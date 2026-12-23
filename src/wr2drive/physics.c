@@ -120,6 +120,66 @@ void wr2_phys_move(wr2_phys *c, float dt)
     for (out(c->m, c->centre, b), k = 0; k < 3; k++) c->pos[k] = c->vel[k] * 10 * dt + c->old_pos[k] + a[k] - b[k];
 }
 
+/* ---- the body: each triangle is cut off at all faces of the simple body. The areas left inside say where it touches and, together, in which
+ * direction; those that face the car count double, those that look away less. */
+int wr2_phys_inside(const wr2_phys *c, const wr2_car_data *d, const float (*tri)[3][3], int n, wr2_dent *o)
+{
+    float all = 0, sum[3] = {0}, dir[3] = {0}, points[256][3], far, most = -1e30f, least = 1e30f, x; int hits = 0, np = 0, i, j, k, f;
+    for (far = 0, i = 0; i < d->nhull; i++) far = fmaxf(far, dot(d->hull[i], d->hull[i]));
+    for (far = sqrtf(far), i = 0; i < n; i++) {
+        float buf[2][24][3], (*p)[3] = buf[0], (*q)[3] = buf[1], area[3] = {0}, mid[3] = {0}, l; int np_ = 3, m, skip = 0;
+        for (k = 0; k < 3; k++) { float a = tri[i][0][k] - c->pos[k], b = tri[i][1][k] - c->pos[k], e = tri[i][2][k] - c->pos[k]; skip |= (a > far && b > far && e > far) || (a < -far && b < -far && e < -far); }
+        if (skip) continue;
+        for (j = 0; j < 3; j++) { float w[3]; for (k = 0; k < 3; k++) w[k] = tri[i][j][k] - c->pos[k]; for (k = 0; k < 3; k++) p[j][k] = c->m[0][k] * w[0] + c->m[1][k] * w[1] + c->m[2][k] * w[2]; }
+        for (f = 0; f < d->nfaces && np_ > 2; f++) {
+            const float *s = d->side[f], *h = d->hull[d->face[f][0]]; float was[3], now[3], a, b, t; void *swap;       /* the order of the sums matters: a corner exactly on a face is dropped */
+            for (k = 0; k < 3; k++) was[k] = p[np_ - 1][k] - h[k];
+            for (a = dot(was, s), m = j = 0; j < np_ && m < 24; j++, memcpy(was, now, 12), a = b) {
+                for (k = 0; k < 3; k++) now[k] = p[j][k] - h[k];
+                b = dot(now, s);
+                if (a < 0) { for (k = 0; k < 3; k++) q[m][k] = was[k] + h[k]; m++; }
+                if (!(a * b < 0) || m >= 24) continue;
+                if (a >= 0) for (t = a / (a - b), k = 0; k < 3; k++) q[m][k] = (now[k] - was[k]) * t + was[k] + h[k];
+                else for (t = b / (b - a), k = 0; k < 3; k++) q[m][k] = now[k] + (was[k] - now[k]) * t + h[k];
+                m++;
+            }
+            swap = p, p = q, q = swap, np_ = m;
+        }
+        if (np_ < 3) continue;
+        if (!hits) o->first = i;
+        for (hits++, j = 0; j < np_; j++) { float w[3]; out(c->m, p[j], w), memcpy(p[j], w, 12); }
+        if (np + np_ < 256) memcpy(points[np], p, 12 * (size_t)np_), np += np_;
+        for (j = 1; j < np_ - 1; j++) {
+            float u[3], v[3], w[3];
+            for (k = 0; k < 3; k++) u[k] = p[j][k] - p[0][k], v[k] = p[j + 1][k] - p[0][k];
+            for (cross(u, v, w), l = sqrtf(dot(w, w)), all += 3 * l, k = 0; k < 3; k++) area[k] += w[k], x = (p[0][k] + p[j][k] + p[j + 1][k]) * l, mid[k] += x, sum[k] += x;
+        }
+        x = 1;
+        if ((l = sqrtf(dot(mid, mid))) > 1e-5f) { x = 1 - dot(area, mid) / l / sqrtf(dot(area, area)); if (x > 1) x = 2; }
+        for (k = 0; k < 3; k++) dir[k] += area[k] * x;
+    }
+    if (!hits || !(all >= 1e-4f) || !((x = sqrtf(dot(dir, dir))) > 0)) return 0;
+    for (k = 0; k < 3; k++) o->at[k] = sum[k] / all, o->normal[k] = dir[k] / x;
+    for (i = 0; i < np; i++) most = fmaxf(most, dot(o->normal, points[i]));
+    for (i = 0; i < d->nhull; i++) { float w[3]; out(c->m, d->hull[i], w), least = fminf(least, dot(o->normal, w)); }
+    for (k = 0; k < 3; k++) o->out[k] = np ? fmaxf(0, most - least) * o->normal[k] : 0;
+    return hits;
+}
+/* when in this step did it touch? Halved five times; it bounces there, starts the step anew with its new speed, and leaves what it is still in */
+float wr2_phys_collide(wr2_phys *c, const wr2_car_data *d, const float (*tri)[3][3], int n, float dt, int *which)
+{
+    wr2_dent o; float from = 0, to = dt, t, hard, l; int i, k;
+    if (!wr2_phys_inside(c, d, tri, n, &o)) return -1;
+    if (which) *which = o.first;
+    for (i = 0; i < 5; i++) if (t = (from + to) * .5f, wr2_phys_move(c, t), wr2_phys_inside(c, d, tri, n, &o)) to = t; else from = t;
+    hard = wr2_phys_bounce(c, o.at, o.normal);
+    if ((l = sqrtf(dot(o.at, o.at))) <= 1e-4f) l = 1;
+    for (k = 0; k < 3; k++) c->spin[k] -= 2 * fabsf(c->m[0][k] * o.at[0] + c->m[1][k] * o.at[1] + c->m[2][k] * o.at[2]) / l * c->spin[k] * dt;
+    wr2_phys_move(c, dt);
+    if (wr2_phys_inside(c, d, tri, n, &o)) for (k = 0; k < 3; k++) c->pos[k] += o.out[k];
+    return hard;
+}
+
 /* ---- the engine */
 float wr2_phys_torque(const wr2_phys *c, float revs, float gas)
 {

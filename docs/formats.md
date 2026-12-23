@@ -109,5 +109,12 @@ changes inertia, grip, slip and torque; see `wr2_phys_setup`. The grip of a grou
 slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast.
 The listed 0-100 times hold with the slider at simulation (median 0.99 of the list); in the middle the cars need 0.87 of it, at arcade 0.73. The top speed
 hardly depends on it. Some cars (33tt12c, golf1_twinjet, zonda ..) cannot reach their listed speed with their own engine and air drag.
-Left out: damage, water, slipstream, traction control as a choice (it is there, but off). Own, not the original's: how the body meets walls and things.
+Left out: damage, water, slipstream, traction control as a choice (it is there, but off). 
+How the body meets walls and things (`wr2_phys_inside`, `wr2_phys_collide`; checked the same way, equal to the last digits): every triangle near the car is
+cut off at all faces of the simple body. What is left inside, weighted by its area, gives one point, one direction (triangles that face the car
+count up to double) and the way out. If anything is inside after the car has moved, the step is halved five times to find when it touched; there it bounces
+once, does the step again with its new speed, and is pushed out of what is still in it. Triangles count with their winding: seen from outside, corner 1 to 2 to 3
+gives the outward normal. Ground types with the i16 at 140 set ("NoKoli") are left out for the body and the wheels.
+
+Still our own guess, to be looked up in the original: the trunks of trees (it has its own simple shapes for them), which parts of an object are solid, when a car is put back.
 Things that give way (`src/loose.c`): kinds with shape 2 (beacons), 3 (can be pushed) or 4 (fly away); the weight is taken as kg. In our own model each is a box; how the original moves them has not been looked at.

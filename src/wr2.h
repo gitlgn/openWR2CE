@@ -16,7 +16,7 @@ typedef struct { char name[32]; int kind; float pos[3], angle, size, m[9]; uint1
 typedef struct { float pos[3], step, radius, m[9] /* columns right, up, forward */, ideal /* to the right of pos */, step2; int16_t left, right, tunnel, column; uint8_t v[4]; } wr2_node;
 #pragma pack(pop)
 
-typedef struct { char name[64]; float grip, grip_rear /* 1 = asphalt */, roll /* holds the wheels back */; } wr2_surface;
+typedef struct { char name[64]; float grip, grip_rear /* 1 = asphalt */, roll /* holds the wheels back */; int air /* "NoKoli": nothing meets it */; } wr2_surface;
 typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3]; } wr2_sky;
 
 typedef struct {

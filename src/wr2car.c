@@ -105,6 +105,7 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
         for (k = 1, i = 0; i < 3; i++) memcpy(&d->lo[i], b + 20 + 8 * i, 4), memcpy(&d->hi[i], b + 24 + 8 * i, 4), k &= d->lo[i] > -60 && d->hi[i] < 60 && d->hi[i] - d->lo[i] > 3;
         memcpy(d->hull, b + 44, 12 * (size_t)d->nhull);
         for (i = 0; i < 3 * d->nfaces; i++) k &= (d->face[i / 3][i % 3] = u16(b + 44 + 12 * d->nhull + 2 * i)) < d->nhull;
+        for (memcpy(d->side, b + 44 + 12 * d->nhull + 6 * d->nfaces, 12 * (size_t)d->nfaces), i = 0; i < d->nfaces; i++) { const float *q = d->side[i]; k &= fabsf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] - 1) < .01f; }
     }
     if (!k) { if (!lacks) snprintf(why, nwhy, "%s is missing or damaged", path); free(b); return 0; }
 out:

@@ -53,7 +53,8 @@ void drive_step(const drive_input *in, drive_pose *p)
         for (g_stuck = 0, i = 0; i < 4; i++) thing |= p->kind[i] == GROUND_THING;
         if (!thing && ++g_since >= DRIVE_RATE / 2) g_since = 0, memmove(g_good + 1, g_good, sizeof g_good - sizeof *g_good), memcpy(g_good[0].pos, p->pos, 12), memcpy(g_good[0].forward, p->axis[2], 12);
     } else if (up < .3f && (p->scraping || !p->touching) && p->pace < 5) { if ((g_stuck += 1.f / DRIVE_RATE) > 2) drive_back(), drive_look(p); }      /* on its roof or side */
-    else g_stuck = 0;
+    else if (p->scraping && p->touching != 15 && p->pace < .7f && fabsf(in->pedal) > .3f) { if ((g_stuck += 1.f / DRIVE_RATE) > 3) drive_back(), drive_look(p); }        /* hangs on something and does not get off */
+    else if (p->pace > 1 || p->touching == 15) g_stuck = 0;
 }
 
 void drive_between(const drive_pose *a, const drive_pose *b, float t, drive_pose *o)

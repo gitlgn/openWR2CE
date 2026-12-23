@@ -99,7 +99,7 @@ static void make_solid(const wr2_scenery *s, int kind, solid *b)
         if (r > .3f && (b->pos = malloc(24 * 12))) {     /* thinner ones are bushes */
             r *= .8f;                                    /* a square instead of the circle */
             for (i = 0; i < 4; i++) for (c = 0; c < 6; c++) {
-                static const int turn[6] = {0, 1, 1, 0, 1, 0}, up[6] = {0, 0, 1, 0, 1, 1}; float *p = b->pos[n++]; int q = (i + turn[c]) & 3;
+                static const int turn[6] = {1, 0, 0, 1, 0, 1} /* seen from outside like all triangles */, up[6] = {0, 0, 1, 0, 1, 1}; float *p = b->pos[n++]; int q = (i + turn[c]) & 3;
                 p[0] = mid[0] + (q == 1 || q == 2 ? r : -r), p[1] = up[c] ? 60.f : -20.f, p[2] = mid[1] + (q >= 2 ? r : -r);
             }
         }
@@ -125,6 +125,8 @@ ground *ground_make(const wr2_scenery *s)
     for (i = 0; i < s->nparts; i++) {
         const wr2_part *p = &s->part[i]; int mode = s->mat[p->mat].mode & 0xf0;
         if (mode == 224 || mode == 240) continue;        /* water: the car drives on the bottom */
+        k = s->mat[p->mat].tex[0];
+        if (k < 256 && s->surface_of[k] < s->nsurfaces && s->surface[s->surface_of[k]].air) continue;
         for (k = p->poly; k < p->poly + p->npoly; k++) g->flags[k] = 128, g->mat[k] = p->mat;
     }
     for (i = 0; i < s->nobjs; i++) if (s->obj[i].kind >= 0 && s->obj[i].kind < s->nkinds && !used[s->obj[i].kind]) used[s->obj[i].kind] = 1, make_solid(s, s->obj[i].kind, &g->solid[s->obj[i].kind]);
@@ -133,6 +135,7 @@ ground *ground_make(const wr2_scenery *s)
     return g;
 }
 const wr2_scenery *ground_scenery(const ground *g) { return g->s; }
+int ground_mat(const ground *g, int tri) { return g->mat[tri]; }
 void ground_free(ground *g)
 {
     int i;

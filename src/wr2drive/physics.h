@@ -39,5 +39,8 @@ void  wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who
 void  wr2_phys_move(wr2_phys *c, float dt);                                                    /* from the old place to the new one */
 void  wr2_phys_push(wr2_phys *c, int n, const float (*at)[3], const float (*force)[3], float dt);       /* at: in the world, from pos */
 float wr2_phys_bounce(wr2_phys *c, const float at[3], const float normal[3]);                  /* off something solid; how hard, m/s */
+typedef struct { float at[3] /* from pos */, normal[3] /* length 1 */, out[3] /* the way out of it */; int first /* the first triangle that is inside */; } wr2_dent;
+int   wr2_phys_inside(const wr2_phys *c, const wr2_car_data *d, const float (*tri)[3][3], int n, wr2_dent *o);          /* what of these triangles is inside the car's simple body: how many of them, 0 = none */
+float wr2_phys_collide(wr2_phys *c, const wr2_car_data *d, const float (*tri)[3][3], int n, float dt, int *which /* triangle, may be NULL */);      /* the car has moved: meets, bounces, moves on. How hard, m/s; < 0 = touched nothing */
 float wr2_phys_torque(const wr2_phys *c, float revs, float gas);
 #endif

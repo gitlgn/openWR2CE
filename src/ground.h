@@ -11,6 +11,7 @@ typedef struct { float t /* 0 at a, 1 at b */, normal[3] /* length 1, against th
 ground *ground_make(const wr2_scenery *s);               /* s must stay, with its vertices */
 void    ground_free(ground *g);
 const wr2_scenery *ground_scenery(const ground *g);
+int     ground_mat(const ground *g, int tri);           /* material of a triangle */
 int     ground_ray(const ground *g, const float a[3], const float b[3], ground_hit *h);      /* the first thing from a to b; 0 = nothing */
 /* for many lines close together: first all triangles that reach into a box, then each line only against these */
 typedef struct { float p[3][3]; int tri, thing; } ground_piece;
