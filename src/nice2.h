@@ -16,4 +16,5 @@ n2_mesh *finer_body(const n2_mesh *m, int k);
 
 int nice2_is_game(const char *folder);                   /* all paths UTF-8 */
 int nice2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy);
+char *nice2_drive_text(const char *game, const char *code, float lo[3], float hi[3]);       /* <car>.txt, to be freed, and the body's box; NULL = no */
 #endif

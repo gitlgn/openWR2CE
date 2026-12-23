@@ -13,7 +13,7 @@ typedef struct { uint16_t x, z; int poly, npoly, part, nparts; float centre[3], 
 typedef struct { int poly, npoly, mat; } wr2_part;
 typedef struct { uint16_t tex[3], mode; float m[3][2][4]; uint32_t crc[3]; } wr2_material;
 typedef struct { char name[32]; int kind; float pos[3], angle, size, m[9]; uint16_t x1, shade; float x5; } wr2_object;
-typedef struct { float pos[3], step, radius, m[9], ideal, step2; int16_t left, right, tunnel, column; uint8_t v[4]; } wr2_node;
+typedef struct { float pos[3], step, radius, m[9] /* columns right, up, forward */, ideal /* to the right of pos */, step2; int16_t left, right, tunnel, column; uint8_t v[4]; } wr2_node;
 #pragma pack(pop)
 
 typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3]; } wr2_sky;

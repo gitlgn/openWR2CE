@@ -55,11 +55,14 @@ Modes 0 and 16 were read off the game's shaders; the rest follows the tool kit a
 * `.tree`: "EERT", i32 vertices, leaf vertices, indices; 2 x 64 text (bark, leaves); 3 steps of the trunk (first vertex, count, first
   index, triangles); 3 steps of the leaves (the same and the number of indices, four times in a row: four orders of drawing);
   32 bytes a vertex; for each leaf vertex 16 bytes: the bundle's centre and colour (grey 108-255: light and dark bundles of the crown). Leaf bundles face the eye.
-* `.trk` track: i32 points, 12 bytes, then 76 each: place, step, curve radius, matrix, ideal line, borders left and right.
+* `.trk` track: i32 points, 12 bytes, then 76 each: place, step, curve radius, matrix (columns right, up, forward), ideal line (to the right of the place), borders left and right.
 
 * `.ro1`-`.ro4` small plants in four densities (Italy: 0.4 to 3.5 million): i32 version, 1, number of kinds, cells x, cells z, cells,
   tufts, largest cell; 32 text (picture with the kinds side by side); 32 bytes a kind (u0, v0, u1, v1, 1, width, height in dm, 0); 8 bytes a
   cell of 25.6 m (first tuft, count); 16 bytes a tuft: f32 place on the ground, u8 kind (2 = with orange flowers), u8 turn (0-15), u16 colour
   (4 bits each, from the top: 0, r, g, b). Checked: no byte left over in the lowest and the highest density of all six sceneries, first weather.
+
+Kinds of objects, first number: 3, 5, 8 flat pictures, 6 palm, 16 tree, 0 anything else; second: 4 flies away (signs, boxes), 2 plastic beacons,
+3 can be pushed (bins, containers, parked cars), 0 stands fast. The names of the classes are guesses from what belongs to them.
 
 Not read yet: `.tob` (objects of a track), `.wtr`, `.sni` (moving things), `.cob`, traffic streets.

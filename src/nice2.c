@@ -251,6 +251,19 @@ int nice2_load_car(const char *game, const char *code, int paint, car *c, char *
     if (!ok) car_free(c);
     return ok;
 }
+/* what the driving physics wants to know: the text file as it is, and the box around the body (y from the body's own origin) */
+char *nice2_drive_text(const char *game, const char *code, float lo[3], float hi[3])
+{
+    static const char *const level[] = {"norm", "hidt"}; char dir[100], name[48], *t; size_t n; n2_mesh *m = NULL; int i, k;
+    if (strlen(code) >= 32 || strpbrk(code, "/\\:.")) return NULL;
+    snprintf(name, sizeof name, "%s.OIF", code);
+    for (i = 0; i < 2 && !m; i++) snprintf(dir, sizeof dir, "Autos/%s/Objects/%s", code, level[i]), m = mesh(game, dir, name);
+    if (!m || !m->nverts) { n2_mesh_free(m); return NULL; }
+    for (i = 0; i < m->nverts; i++) for (k = 0; k < 3; k++) { if (!i || m->pos[i][k] < lo[k]) lo[k] = m->pos[i][k]; if (!i || m->pos[i][k] > hi[k]) hi[k] = m->pos[i][k]; }
+    n2_mesh_free(m), snprintf(dir, sizeof dir, "Autos/%s", code), snprintf(name, sizeof name, "%s.txt", code);
+    t = (char *)read_file(game, dir, name, &n);
+    return t;
+}
 void car_free(car *c)
 {
     int i;

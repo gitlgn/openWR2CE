@@ -1,0 +1,28 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - driving a car. Behind this may stand any physics; the one there is comes from opennice (drive_nice2.c).
+ * One car, steps of the same length; the program draws in between. Axes as in car.h: columns right, up, forward. */
+#ifndef DRIVE_H
+#define DRIVE_H
+#include "car.h"
+#include "ground.h"
+#define DRIVE_RATE 60                                    /* steps a second */
+typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int handbrake; } drive_input;
+typedef struct {
+    float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;
+    float steer /* of the front wheels, rad */, spring[4] /* a wheel's middle above the origin */, turn[4] /* rad, grows without end */;
+    float speed /* m/s, backwards < 0 */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */;
+} drive_pose;
+
+int  drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy);     /* the car's data; 0 = failed */
+void drive_place(const float at[3], const float forward[3]);             /* onto the ground there, standing */
+void drive_back(void);                                                   /* to where it last stood well on its wheels */
+void drive_step(const drive_input *in, drive_pose *p);                   /* 1 / DRIVE_RATE s; p: afterwards */
+void drive_look(drive_pose *p);                                          /* as it is now */
+
+/* the same for every physics (drive.c) */
+void drive_between(const drive_pose *a, const drive_pose *b, float t, drive_pose *o);
+void drive_things(const drive_pose *p, const car *c, float at[5][3][4]); /* body, then the wheels: place -> world, for drawing */
+typedef struct { const wr2_node *node; int n, at; float wheel; int stands, backs /* steps so far, left */, hits; } drive_pilot;    /* drives along a track by itself */
+void drive_pilot_start(drive_pilot *d, const wr2_node *node, int n, const drive_pose *p);
+void drive_pilot_think(drive_pilot *d, const drive_pose *p, drive_input *in);
+#endif

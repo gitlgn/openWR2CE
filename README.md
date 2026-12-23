@@ -3,7 +3,7 @@
 A new racing game on the sceneries of *World Racing 2 - Champion Edition* (Synetic), with its own engine. Not a copy of the
 original's program: only its files are read. **The game itself is not included**; you need your own installation.
 
-Status: a viewer for the sceneries, with the original and a modern look, and parked cars of *N.I.C.E. 2* (also Synetic, also your own installation).
+Status: a viewer for the sceneries, with the original and a modern look, and cars of *N.I.C.E. 2* (also Synetic, also your own installation) to drive in them.
 
 | Step | | |
 |---|---|---|
@@ -11,7 +11,7 @@ Status: a viewer for the sceneries, with the original and a modern look, and par
 | 2a | Vulkan and SDL3 instead of Direct3D, so that it also runs on Linux | done; on Linux checked with pictures of Mesa's software renderer, not yet on a real card |
 | 2b | modern picture, before / after | done for all sceneries; fine tuning later, together with weather effects |
 | 3a | a N.I.C.E. 2 car on the road, with light, shadow and mirroring paint | done, all 47 cars |
-| 3b | drive it | open |
+| 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | built, automatic drives on all tracks; to be judged at the wheel. No sound, dust or movable objects yet |
 | 3c | a WR2 car on the same physics | open |
 | 4 | decide whether it becomes a game (races, opponents, LAN) | open |
 
@@ -25,6 +25,9 @@ Needs a graphics card with Vulkan 1.3.
 * Linux: gcc, SDL3 and the Vulkan headers (Debian: `libsdl3-dev libvulkan-dev`); then `./build.sh` makes `build-linux/openwr2ce`.
 
 It asks once for the folder of the game, and with the first car once for that of N.I.C.E. 2.
+
+Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, R back on the road, mouse button held = look around.
+Gamepad: left stick, triggers, A handbrake, Y back on the road.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V weather, H sky, G original / modern graphics, T next
 track, C next car, L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`

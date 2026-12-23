@@ -1,0 +1,271 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - drives a car of N.I.C.E. 2 with opennice's physics on the ground of World Racing 2.
+ * The files beside this one come from opennice (engine/), which works on the addresses of the original program; here they get one block of
+ * memory that is empty but for the car. This file sets the car up (from opennice's world.c), turns the wishes of the driver into
+ * pedals (controls.c) and answers the physics' questions about the ground, which there were questions about the track. */
+#define _CRT_SECURE_NO_WARNINGS
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include "physics.h"
+#include "../drive.h"
+#include "../nice2.h"
+
+#define LOW        0x468000u                             /* addresses of the original that are in use */
+#define HIGH       0x542000u
+#define TYPE       0x541000u                             /* the car's data, 512 bytes */
+#define ROAD_POINT 0x541200u                             /* the only point of a track there is: where the car is put */
+#define POLYS      0x541300u                             /* what the last wheels touched: 16 of 76 bytes, "polygons" for the physics */
+#define ROAD_BASE  0x4b2fb0u
+#define CAR        CARS
+#define TIME       0x4d4048u
+#define SURFACES   0x4d4050u                             /* 24 bytes each: dust 3, bump, grip, drag */
+
+uint8_t *n2_base;                                        /* address a is n2_base + a */
+static uint8_t *g_memory; static const ground *g_ground;
+static struct { float pos[3], forward[3]; } g_good[4]; static int g_since, g_point, g_poly, g_resets, g_kind[4]; static ground_hit g_touch; static float g_turn[4], g_stuck;
+
+/* ---- what the physics tells the rest of the original: nobody listens yet */
+uint32_t n2_fx(uint32_t fn, int n, const uint32_t *a) { (void)fn, (void)n, (void)a; return 0; }
+void n2_fx_impact(const double pos[3], double vol) { (void)pos, (void)vol; }
+void n2_fx_car_hit(uint32_t car, uint32_t o, double dv1, double dv2) { (void)car, (void)o, (void)dv1, (void)dv2; }
+void n2_fx_item_hit(uint32_t car, int w, const double pos[3]) { (void)car, (void)w, (void)pos; }
+void n2_fx_item_effect(uint32_t v) { (void)v; }
+void n2_fx_skid(int slot) { (void)slot; }
+void n2_fx_particle(uint32_t p) { (void)p; }
+void n2_fx_force_feedback(double x, double y, double lc4) { (void)x, (void)y, (void)lc4; }
+
+/* ---- the ground */
+void n2_contacts(uint32_t car, n2_c *c) { (void)c; SETU(0x3a, 0), SETU(0x3b, 0), g_point = 0; }
+static void axes(uint32_t car, float r[3], float u[3], float f[3])
+{
+    int k;
+    for (k = 0; k < 3; k++) { r[k] = (float)D(ROT + 3 * k); if (u) u[k] = (float)D(ROT + 3 * k + 1); if (f) f[k] = (float)D(ROT + 3 * k + 2); }
+}
+/* mode 0: from the middle of the car to one of the six points of its body; else along a wheel's spring, downwards */
+int n2_terrain_ray(const double a[3], const double b[3], double out[3], int road, int mode)
+{
+    static const float part[3] = {1, .5f, 0}; float from[3], to[3], shift[3], right[3], x, l; ground_hit h; int k, i, tries, found = 0; uint32_t q;
+    (void)road;
+    n2_put_u32(0x4a730c, 0xffffffffu), n2_put_u32(0x4a7288, 0), n2_put_f64(0x4a72f8, 0), n2_put_f64(0x4a7300, 0), n2_put_f64(0x4a72f0, 0);
+    if (mode == 0) {
+        i = g_point++, axes(CAR, right, NULL, NULL);
+        for (x = 0, k = 0; k < 3; k++) x += right[k] * (float)(b[k] - n2_f32(CAR + 4u * (POS + k)));
+        for (tries = 0; tries < (i < 4 ? 3 : 1) && !found; tries++) {     /* between its corners a post would slip through: also there, but only for what stands upright */
+            for (k = 0; k < 3; k++) shift[k] = right[k] * x * (1 - part[tries]), from[k] = (float)a[k], to[k] = (float)b[k] - shift[k];
+            found = ground_ray(g_ground, from, to, &h) && (!tries || fabsf(h.normal[1]) < .5f);
+        }
+        if (!found) return -1;
+        g_touch = h;
+        for (k = 0; k < 3; k++) out[k] = F(from[k] + (to[k] - from[k]) * h.t + shift[k]);
+    } else {
+        for (l = 0, k = 0; k < 3; k++) from[k] = (float)a[k], to[k] = (float)b[k], l += (to[k] - from[k]) * (to[k] - from[k]);
+        for (l = sqrtf(l), tries = 0; tries < 4 && !found; tries++) {
+            if (!ground_ray(g_ground, from, to, &h)) return -1;
+            for (x = 0, k = 0; k < 3; k++) x -= h.normal[k] * (to[k] - from[k]) / l, out[k] = F(from[k] + (to[k] - from[k]) * h.t);
+            if (x > .25f) found = 1;                     /* a wall beside the wheel is nothing to stand on */
+            else for (k = 0; k < 3; k++) from[k] = (float)out[k] + (to[k] - from[k]) / l * .05f;
+        }
+        if (!found) return -1;
+    }
+    n2_put_f32(0x4a7310, h.normal[0]), n2_put_f32(0x4a7318, h.normal[1]), n2_put_f32(0x4a7314, h.normal[2]);
+    g_poly = (g_poly + 1) & 15, q = POLYS + 76u * (uint32_t)g_poly, n2_put_i16(q + 2, (int16_t)h.kind);
+    for (k = 0; k < 3; k++) n2_put_f32(q + 0x10 + 4u * (uint32_t)k, h.normal[k]);
+    return g_poly;
+}
+
+/* ---- the car's text file: as the original reads it */
+static double parse_float(const char *s)
+{
+    int neg = *s == '-'; double v = 0, div = 0;
+    for (s += neg; *s; s++)
+        if (*s == '.') div = 1;
+        else if (*s >= '0' && *s <= '9') { int d = *s - '0'; if (div == 0) v = F(F(v * 10.0) + d); else div = F(div * 10.0), v = F(d / div + v); }
+    return neg ? F(-v) : v;
+}
+static char *text_line(char **t)                         /* the next line, without quotes; empty ones and remarks are skipped */
+{
+    char *s = *t, *start, *o;
+    for (;;) {
+        for (start = o = s; *s && *s != '\r' && *s != '\n'; s++) if (*s != '"') *o++ = *s;
+        if (!*s && o == start) return *t = s, NULL;
+        if (*s) s++;
+        if (*s == '\n') s++;
+        *o = 0;
+        if (*start && *start != ';') return *t = s, start;
+    }
+}
+static char *token(char **t)
+{
+    char *s = *t, *c;
+    if (!s) return NULL;
+    if ((c = strchr(s, ','))) *c = 0, *t = c + 1;
+    else { *t = NULL; if (!*s) return NULL; }
+    return s;
+}
+static int put_floats(const char *offs, char **l)
+{
+    char *t, *e;
+    while (*offs) {
+        uint32_t a = TYPE + (uint32_t)strtoul(offs, &e, 16);
+        if (!(t = token(l))) return 0;
+        if (*e == 'h') n2_put_i16(a, (int16_t)n2_ftol(parse_float(t))); else if (*e != 's') n2_put_f32(a, parse_float(t));
+        for (offs = e + (*e == 's' || *e == 'h'); *offs == ' '; offs++) ;
+    }
+    return 1;
+}
+static int car_type(char *text)
+{
+    static const struct { const char *name, *offs; } sect[] = {
+        {"REIF", "8c 90 94 98 9c b0s a0 a4 a8 ac"}, {"GRIP", "124 128 130 12c 134 138"}, {"BREM", "1d0 1d4"}, {"SOUN", "1d8"}, {"VCAM", "1dc 1e0 1ec 1f0 1e4 1e8"}, {"REFU", "1fah 1f8h 1fch"}};
+    char *l = text_line(&text), *t, sec[8]; unsigned k; int seen = 0;
+    if (!l || *l != '!') return 0;
+    n2_put_i16(TYPE + 0x1f8, 100), n2_put_i16(TYPE + 0x1fa, 10), n2_put_i16(TYPE + 0x1fc, 10);
+    while ((l = text_line(&text))) {
+        if (*l != '#' || strlen(l) != 5) break;
+        memcpy(sec, l + 1, 5);
+        if (!(l = text_line(&text))) break;
+        if (!strcmp(sec, "NMKU")) { for (k = 0; k < 16; k++) n2_put_u32(TYPE + 0xbc + 4 * k, 0); for (k = 0; k < 16 && (t = token(&l)); k++) n2_put_f32(TYPE + 0xbc + 4 * k, parse_float(t)); seen |= 1; }        /* torque */
+        else if (!strcmp(sec, "GETR")) {                 /* most rpm, gears, a ratio for reverse, none and each gear */
+            int g;
+            if (!(t = token(&l))) return 0;
+            n2_put_f32(TYPE + 0x11c, parse_float(t));
+            if (!(t = token(&l)) || (g = n2_ftol(parse_float(t))) < 1 || g > 6) return 0;
+            n2_put_u32(TYPE + 0x120, (uint32_t)g);
+            for (k = 0; (int)k < g + 2; k++) { if (!(t = token(&l))) return 0; n2_put_f32(TYPE + 0xfc + 4 * k, parse_float(t)); }
+            seen |= 2;
+        } else for (k = 0; k < sizeof sect / sizeof *sect; k++) if (!strcmp(sect[k].name, sec)) { if (!put_floats(sect[k].offs, &l)) return 0; seen |= 4 << k; }
+    }
+    return (seen & 15) == 15 && n2_f32(TYPE + 0x9c) > 0 && n2_f32(TYPE + 0x134) > 0 && n2_f32(TYPE + 0x11c) > 0;
+}
+/* 0x424c50 and 0x4253c0, the car as it comes from the dealer */
+static void set_up(const float lo[3], const float hi[3])
+{
+    const uint32_t C = CAR, T = TYPE; uint32_t j; double k, most = 0;
+#define PUT(o, v) n2_put_f32(C + (o), v)
+#define GET(o)    n2_f32(T + (o))
+    for (j = 0; j < 9; j++) PUT(0xf0 + 4 * j, j % 4 ? 0.0 : 1.0);
+    PUT(0x4dc, 1.0), n2_put_u32(C + 0x24c, n2_u32(T + 0x134));
+    PUT(0x188, GET(0x128) * n2_f32(0x4ab848)), PUT(0x264, GET(0x1d0)), PUT(0x254, GET(0x12c)), PUT(0x258, GET(0x130)), PUT(0x268, GET(0x1d4));
+    n2_put_i16(C + 0x222, n2_i16(T + 0x120)), n2_put_u32(C + 0x23c, n2_u32(T + 0x11c)), PUT(0x224, 1000.0), PUT(0x1a8, 1.0), PUT(0x90, 1.0), PUT(0x94, 1.0);
+    for (j = 0; j < 8; j++) PUT(0x378 + 12 * j, j % 4 < 2 ? hi[0] : lo[0]), PUT(0x37c + 12 * j, j < 4 ? lo[1] : hi[1]), PUT(0x380 + 12 * j, j % 4 == 0 || j % 4 == 3 ? hi[2] : lo[2]);
+    PUT(0x6c, hi[0]), PUT(0x70, lo[2]), PUT(0x74, hi[2]);
+    /* the six points of the body that can hit something: corners in the height of the bumpers, two on the roof */
+    PUT(0x450, lo[0]), PUT(0x454, 0.0), PUT(0x458, hi[2]), PUT(0x45c, hi[0]), PUT(0x460, 0.0), PUT(0x464, hi[2]);
+    PUT(0x468, lo[0]), PUT(0x46c, 0.0), PUT(0x470, lo[2]), PUT(0x474, hi[0]), PUT(0x478, 0.0), PUT(0x47c, lo[2]);
+    PUT(0x480, lo[0]), PUT(0x484, hi[1]), PUT(0x488, -4.0), PUT(0x48c, hi[0]), PUT(0x490, hi[1]), PUT(0x494, -4.0);
+    PUT(0x2b4, 40.0), PUT(0x26c, GET(0x1d8));
+    PUT(0x13c, 0.0), PUT(0x138, GET(0x8c)), PUT(0x140, GET(0x94)), PUT(0x148, 0.0), PUT(0x144, GET(0x90)), PUT(0x14c, GET(0x98));
+    PUT(0x168, GET(0xa0)), PUT(0x16c, GET(0xa4)), PUT(0x180, GET(0xa8)), PUT(0x150, GET(0xac));
+    PUT(0x78, GET(0x1dc)), PUT(0x7c, GET(0x1e0)), PUT(0x88, GET(0x1ec)), PUT(0x8c, GET(0x1f0)), PUT(0x80, GET(0x1e4)), PUT(0x84, GET(0x1e8));
+    PUT(0x18c, GET(0x9c)), PUT(0x170, GET(0x138));
+    for (j = 0; j < 8; j++) PUT(0x200 + 4 * j, GET(0xfc + 4 * j));
+    k = F(n2_i16(T + 0x1f8) * 0.01);
+    for (j = 0; j < 16; j++) { double v = F(k * GET(0xbc + 4 * j)); PUT(0x1c0 + 4 * j, v); if (v > most) most = v; }
+    PUT(0x25c, most * 1.5), PUT(0x260, 2.0 * (20160.0 / (most + 50.0)));
+    PUT(0x184, F(GET(0x124) * n2_f32(0x4ab848))), PUT(0x404, sqrt(n2_f32(C + 0x184)));
+#undef PUT
+#undef GET
+}
+
+int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
+{
+    /* N.I.C.E. 2's own numbers for asphalt, dirt, sand, grass (TXExtra.txt of its tracks); dust from which slip on, how much, more with slip; then bump, grip, drag */
+    static const float surface[GROUND_KINDS][6] = {{80, 0, .4f, 0, 1, 0}, {0, 8, 1.5f, .15f, .85f, .01f}, {0, 5, 2.5f, .1f, .75f, .05f}, {0, 3, 2, .1f, .7f, .3f}, {80, 0, .4f, 0, .9f, 0}};
+    float lo[3], hi[3]; char *t; int i, ok; uint32_t k;
+    free(g_memory), g_memory = calloc(HIGH - LOW, 1), g_ground = g, g_resets = 0, g_stuck = 0;
+    memset(g_turn, 0, sizeof g_turn), memset(g_good, 0, sizeof g_good);
+    if (!g_memory) { snprintf(why, nwhy, "no memory"); return 0; }
+    n2_base = (uint8_t *)((uintptr_t)g_memory - LOW);
+    if (!(t = nice2_drive_text(game, code, lo, hi))) { snprintf(why, nwhy, "no data of the car %s for driving", code); return 0; }
+    ok = car_type(t), free(t);
+    if (!ok) { snprintf(why, nwhy, "%s.txt lacks something needed for driving", code); return 0; }
+    n2_put_u32(ROAD_BASE, ROAD_POINT), n2_put_u32(0x4b2e70, 1), n2_put_u32(0x4b2d90, POLYS), n2_put_f32(0x4af530, 1e6);
+    for (k = 0; k < 9; k++) n2_put_f32(ROAD_POINT + 0xc + 4 * k, k % 4 ? 0 : 1);
+    n2_put_f32(0x4c5afc, 6.28318530717958647692), n2_put_f32(0x4ab8a8, 1.8) /* what falls freely falls faster, as there */, n2_put_f32(0x4ab848, 1.0);
+    n2_put_u32(0x4d3e3c, 0x10100) /* gears by itself, brake = reverse */, n2_put_u32(SEED, 1), n2_put_f32(G_DT, 1.0 / DRIVE_RATE), n2_put_f32(0x4d4650, 1.0 / DRIVE_RATE);
+    for (i = 0; i < GROUND_KINDS; i++) { for (k = 0; k < 6; k++) n2_put_f32(SURFACES + 24u * i + 4 * k, surface[i][k]); n2_put_i16(0x534330u + 52u * i + 0xe, 1); }
+    n2_put_u32(CAR_COUNT, 1), n2_put_u32(N2_PLAYER, 0), n2_put_u32(0x4af498, 0);
+    set_up(lo, hi);
+    return 1;
+}
+
+void drive_place(const float at[3], const float forward[3])
+{
+    float from[3], to[3], m[3][3], l; ground_hit h; int k, i; uint32_t car = CAR;
+    for (k = 0; k < 3; k++) from[k] = to[k] = at[k];
+    from[1] += 15, to[1] -= 400;
+    if (ground_ray(g_ground, from, to, &h) && h.normal[1] > .3f) from[1] += h.t * (to[1] - from[1]), memcpy(m[1], h.normal, 12);
+    else from[1] = at[1], m[1][0] = m[1][2] = 0, m[1][1] = 1;
+    for (l = 0, k = 0; k < 3; k++) l += forward[k] * m[1][k];
+    for (k = 0; k < 3; k++) m[2][k] = forward[k] - l * m[1][k];
+    l = sqrtf(m[2][0] * m[2][0] + m[2][1] * m[2][1] + m[2][2] * m[2][2]);
+    if (!(l > 1e-3f)) m[2][0] = 0, m[2][1] = -m[1][2], m[2][2] = m[1][1], l = sqrtf(m[2][1] * m[2][1] + m[2][2] * m[2][2]);
+    for (k = 0; k < 3; k++) m[2][k] /= l;
+    for (k = 0; k < 3; k++) m[0][k] = m[1][(k + 1) % 3] * m[2][(k + 2) % 3] - m[1][(k + 2) % 3] * m[2][(k + 1) % 3];
+    for (k = 0; k < 3; k++) { n2_put_f32(ROAD_POINT + 4u * k, from[k]); for (i = 0; i < 3; i++) n2_put_f32(ROAD_POINT + 0xc + 4u * (3 * k + i), m[i][k]); }
+    n2_grid_place(CAR, 0);
+    SET(0xb, 0.0), SETU(FLAGS, 0), n2_put_i16(CAR + 0x220, 0), n2_put_i16(CAR + 0x3d8, -1), n2_put_u32(CAR + 0x228, 0), n2_put_u32(CAR + 0x22c, 0);
+    n2_put_i16(CAR + 0x220, 1);
+    for (i = 0; i < 4; i++) memcpy(g_good[i].pos, from, 12), memcpy(g_good[i].forward, m[2], 12);
+    g_resets++, g_stuck = 0, g_since = 0;
+}
+void drive_back(void) { float p[3], f[3]; memcpy(p, g_good[3].pos, 12), memcpy(f, g_good[3].forward, 12), drive_place(p, f); }
+
+/* 0x428340 without items: steering answers less the faster the car, the brake becomes reverse at a stand */
+static void pedals(const drive_input *in)
+{
+    const uint32_t car = CAR; double c, s, q, w, x = fmax(-1, fmin(1, in->steer)), p = fmax(-1, fmin(1, in->pedal)); int turn = n2_i16(car + 0x3d8);
+    c = F((((D(VEL + 2) * D(ROT + 8) + D(VEL + 1) * D(ROT + 5)) + D(VEL) * D(ROT + 2)) + 1.0) / -10.0), c = fmax(0, fmin(2, c));
+    s = (D(VEL) * D(VEL) + D(VEL + 1) * D(VEL + 1)) + D(VEL + 2) * D(VEL + 2), q = F(sqrt(s) / 30.0), w = F(x * x), w = x < 0 ? -w : w;
+    s = F(F(x * 0.3 + w * 0.6) * F(1.0 / (q * q + 1.0)) / (3.0 - c)), s *= F((n2_f32(car + 0x140) - n2_f32(car + 0x14c)) / 25.775);
+    n2_put_f32(car + 0x174, fmax(-0.8, fmin(0.8, s)));
+    n2_put_f32(car + 0x2b8, 0.5), n2_put_f32(car + 0x2c0, in->handbrake ? -0.5 : 0.5);
+    if (p < 0 && turn == -1 && n2_i16(car + 0x220) != -1) turn = 1, n2_put_i16(car + 0x220, -1);
+    if (p == 0 && !(D(0x8e) >= 0.5)) { if (turn == 1) n2_put_i16(car + 0x220, 1); turn = -1; }
+    else if (turn == -1) turn = 0;
+    n2_put_i16(car + 0x3d8, (int16_t)turn);
+    if (turn == 1) p = -p;
+    if (p > 0) p = fmin(1, F(fmax(0, p - 0.1) * 1.2)), n2_put_f32(car + 0x228, p * p), n2_put_u32(car + 0x22c, 0);
+    else p = fmin(1, F(fmax(0, -p - 0.1) * 1.5)), n2_put_f32(car + 0x22c, p * p), n2_put_u32(car + 0x228, 0);
+}
+
+void drive_look(drive_pose *p)
+{
+    const uint32_t car = CAR; int i, k;
+    memset(p, 0, sizeof *p), axes(car, p->axis[0], p->axis[1], p->axis[2]);
+    for (k = 0; k < 3; k++) p->pos[k] = (float)D(POS + k), p->speed += (float)D(VEL + k) * p->axis[2][k];
+    for (i = 0; i < 4; i++) p->spring[i] = (float)(D(0x55 + i) + D(WHEEL_RADIUS)), p->turn[i] = g_turn[i], p->kind[i] = g_kind[i];
+    p->steer = (float)D(0x5f), p->rpm = (float)D(RPM), p->gear = n2_i16(car + 0x220), p->touching = U(FLAGS) & 15, p->scraping = (U(FLAGS) & 0x800) != 0, p->resets = g_resets, p->object = g_touch.object, p->mat = g_touch.mat;
+}
+void drive_step(const drive_input *in, drive_pose *p)
+{
+    const uint32_t car = CAR; float before[4], up; int i, k, bad = 0;
+    for (i = 0; i < 4; i++) before[i] = (float)D(0x64 + i);
+    for (i = 0x145; i <= 0x150; i++) SET(i, 0.0);        /* nothing wears out */
+    pedals(in), SET(0xaf, 0.0);                          /* that clock would put the car onto the track again: done below */
+    n2_put_f32(TIME, F(n2_f32(TIME) + 1.0 / DRIVE_RATE));
+    if (n2_f32(TIME) > 3600) n2_put_f32(TIME, 0);
+    n2_physics_step(CAR, 1.f / DRIVE_RATE);
+    for (i = 0; i < 3; i++) if (!(fabs(D(POS + i)) < 1e5) || !(fabs(D(VEL + i)) < 1e3) || !(fabs(D(0x48 + i)) < 1e3)) bad = 1;
+    for (i = 0; i < 9; i++) if (!(fabs(D(ROT + i)) < 1.1)) bad = 1;
+    if (bad || D(POS + 1) < -4000) { drive_back(), drive_look(p); return; }        /* out of the world */
+    for (i = 0; i < 4; i++) {
+        double turn = 0, d = D(0x64 + i) - before[i]; int slot = I4(0xc2 + 4 * i);
+        for (k = 0; k < 3; k++) turn += D(VEL + k) * D(ROT + 2 + 3 * k);
+        turn = i > 1 && U(FLAGS) & 0x400 ? D(0x69) : turn, turn *= 10.0 / DRIVE_RATE / D(WHEEL_RADIUS);
+        g_turn[i] += (float)(d + 6.28318530717958647692 * floor((turn - d) / 6.28318530717958647692 + .5));          /* the physics keeps it below one turn */
+        g_kind[i] = U(FLAGS) & 1u << i ? n2_i16(POLYS + 76u * (uint32_t)(slot & 15) + 2) : -1;
+    }
+    for (i = 0; i < 4; i++) if (fabsf(g_turn[i]) > 6e3f) g_turn[i] = fmodf(g_turn[i], 6.2831853f);
+    up = (float)D(ROT + 4);
+    if ((U(FLAGS) & 15) == 15 && !(U(FLAGS) & 0x800) && up > .85f) {
+        for (g_stuck = 0, k = 0, i = 0; i < 4; i++) k |= g_kind[i] == GROUND_THING;
+        if (!k && ++g_since >= DRIVE_RATE / 2) {
+            g_since = 0, memmove(g_good + 1, g_good, sizeof g_good - sizeof *g_good);
+            for (k = 0; k < 3; k++) g_good[0].pos[k] = (float)D(POS + k), g_good[0].forward[k] = (float)D(ROT + 2 + 3 * k);
+        }
+    } else if (up < .3f && (U(FLAGS) & 0x800 || !(U(FLAGS) & 15)) && D(0x8e) < 5) { if ((g_stuck += 1.f / DRIVE_RATE) > 2) drive_back(); }      /* on its roof or side */
+    else g_stuck = 0;
+    drive_look(p);
+}
