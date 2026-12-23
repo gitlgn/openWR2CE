@@ -70,6 +70,7 @@ static uint8_t *load(const char *path, int *n)
     fclose(f);
     return b;
 }
+uint8_t *wr2_load_file(const char *path, int *n) { return load(path, n); }
 static int i32(const uint8_t *p) { int v; memcpy(&v, p, 4); return v; }
 static float f32(const uint8_t *p) { float v; memcpy(&v, p, 4); return v; }
 static int u16(const uint8_t *p) { return p[0] | p[1] << 8; }
@@ -355,4 +356,28 @@ wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n)
     if (size > 16 && (k = i32(b)) > 1 && k <= (size - 16) / 76 && (r = malloc((size_t)k * 76))) memcpy(r, b + 16, (size_t)k * 76), *n = k;
     free(b);
     return r;
+}
+
+/* Every triangle is tried: about a millisecond. Good for placing things, not for driving. */
+int wr2_ground(const wr2_scenery *s, const float *place, float *y, float normal[3])
+{
+    int i, k, t, found = 0; float best = 1e9f;
+    for (i = 0; i < s->nparts; i++) {
+        const wr2_part *p = &s->part[i]; int mode = s->mat[p->mat].mode & 0xf0;
+        if (mode == 208 || mode == 224 || mode == 240) continue;       /* fences, water */
+        for (t = 0; t < p->npoly; t++) {
+            const uint32_t *x = s->index + 3 * (p->poly + t); const float *a = s->vert[x[0]].pos, *b = s->vert[x[1]].pos, *c = s->vert[x[2]].pos; float d, u, v, h, e[3], f[3], l;
+            d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+            if (fabsf(d) < 1e-6f) continue;
+            u = ((place[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (place[2] - a[2])) / d, v = ((b[0] - a[0]) * (place[2] - a[2]) - (place[0] - a[0]) * (b[2] - a[2])) / d;
+            if (u < -1e-5f || v < -1e-5f || u + v > 1.00001f) continue;
+            h = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]);
+            if (fabsf(h - place[1]) >= best) continue;
+            for (best = fabsf(h - place[1]), *y = h, found = 1, k = 0; k < 3; k++) e[k] = b[k] - a[k], f[k] = c[k] - a[k];
+            normal[0] = e[1] * f[2] - e[2] * f[1], normal[1] = e[2] * f[0] - e[0] * f[2], normal[2] = e[0] * f[1] - e[1] * f[0], l = sqrtf(normal[0] * normal[0] + normal[1] * normal[1] + normal[2] * normal[2]);
+            if (normal[1] < 0) l = -l;
+            for (k = 0; k < 3; k++) normal[k] /= l;
+        }
+    }
+    return found;
 }

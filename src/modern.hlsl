@@ -24,6 +24,7 @@ struct tuft { float3 p; uint w; };
 [[vk::binding(9, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> raw_out;
 [[vk::binding(10, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> effects_out;
 [[vk::binding(11, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> bloom_out[6];
+[[vk::binding(14, 1)]] TextureCube<float4> around;       /* what a car mirrors */
 [[vk::binding(12, 1)]] Texture2D<float4> picture;        /* the finished picture before bloom, one sample */
 
 float3 lin(float3 c) { return pow(max(c, 0), 2.2); }
@@ -39,8 +40,7 @@ float3 sky_mix(float3 d, float4 cloud)
     float3 c = lerp(AIR * 1.15, lerp(float3(.06, .19, .56), float3(.09, .125, .17), saturate(warm * 2)), pow(h, .55));
     float3 k = lin(cloud.rgb) * lin(cloud.rgb) * (2.1 + 1.6 * pow(s, 6)) * lerp(1, SUN / max(luma(SUN), .01), .25);
     c = lerp(c, k, cloud.a * smoothstep(.0, .25, d.y));
-    c += SUN * (pow(s, 6) * .035 + pow(s, 60) * .14);
-    return c + SUN * 24 * smoothstep(.99985, .99996, s) * (1 - .8 * cloud.a);
+    return c + SUN * (pow(s, 6) * .035 + pow(s, 60) * .14);            /* without the sun itself: mirrors bring their own glint, which knows the shadow */
 }
 float2 cloud_at(float3 d) { return d.xz / (saturate(d.y) + .12) * .16 + .5; }
 float3 sky_seen(float3 d, float lod) { d.y = max(d.y, .01); return min(sky_mix(d, pictures[sky_picture].SampleLevel(smp, cloud_at(d), lod)), 6); }     /* in a mirror */
@@ -149,11 +149,11 @@ float4 ground2_ps(gout i) : SV_Target
 
 /* ---- objects */
 struct oout { float4 pos : SV_Position; float3 p : P; float3 n : N; float2 uv : UV; float4 col : COLOR; float size : SIZE; };
-oout object2_vs(oin i)
+oout object_placed(oin i, float3 from, bool sun)       /* seen from there, or from the sun */
 {
     oout o; float3 at = float3(i.m0.w, i.m1.w, i.m2.w), p, n; o.size = 0;
     if (M.leaves) {                                      /* across the sight, or across the sun's rays in the shadow map */
-        float3 c = float3(dot(i.centre, i.m0.xyz), dot(i.centre, i.m1.xyz), dot(i.centre, i.m2.xyz)) + at, f = draw.pass ? -S : normalize(c - eye.xyz), r = normalize(cross(float3(0, 1, 0), f)), u = cross(f, r);
+        float3 c = float3(dot(i.centre, i.m0.xyz), dot(i.centre, i.m1.xyz), dot(i.centre, i.m2.xyz)) + at, f = sun ? -S : normalize(c - from), r = normalize(cross(float3(0, 1, 0), f)), u = cross(f, r);
         float s = length(float3(i.m0.x, i.m1.x, i.m2.x)), wind = sin(right.w * 1.7 + i.centre.x * .2 + at.x) * .03;
         p = c + ((r + u * wind) * i.p.x + (u - r * wind) * i.p.y + f * i.p.z) * s;
         o.size = length(i.p.xy) * s;
@@ -162,9 +162,10 @@ oout object2_vs(oin i)
         p = float3(dot(i.p, i.m0.xyz), dot(i.p, i.m1.xyz), dot(i.p, i.m2.xyz)) + at;
         n = float3(dot(i.n, i.m0.xyz), dot(i.n, i.m1.xyz), dot(i.n, i.m2.xyz));
     }
-    o.p = p, o.pos = seen(p), o.n = n, o.uv = i.uv, o.col = float4(i.col.rgb, i.shade);
+    o.p = p, o.pos = 0, o.n = n, o.uv = i.uv, o.col = float4(i.col.rgb, i.shade);
     return o;
 }
+oout object2_vs(oin i) { oout o = object_placed(i, eye.xyz, draw.pass != 0); o.pos = seen(o.p); return o; }
 void object_hole_ps(oout i) { if (M.cut) clip(pictures[M.t1].Sample(smp, i.uv).a - .5); }
 float4 object2_ps(oout i) : SV_Target
 {
@@ -181,6 +182,73 @@ float4 object2_ps(oout i) : SV_Target
         d = saturate(dot(n, S)), c = c * (SUN * d * sun + l);
         if (ON(SURFACE) && M.gain == 1 && !M.cut) c += SUN * sun * ggx(n, v, .5, .04);
         if (ON(REFLECTIONS) && M.gain == 1 && !M.cut) c += sky_seen(reflect(v, n), 4) * (.02 + .3 * pow(1 - saturate(-dot(v, n)), 5)) * e.x;
+    }
+    return float4(haze(c, i.p, e.y), a);
+}
+
+/* ---- the surroundings of a car: all six sides of a cube in one go, simple light, no effects */
+static const float3 SIDE[6] = {float3(1, 0, 0), float3(-1, 0, 0), float3(0, 1, 0), float3(0, -1, 0), float3(0, 0, 1), float3(0, 0, -1)};
+static const float3 SIDE_R[6] = {float3(0, 0, -1), float3(0, 0, 1), float3(1, 0, 0), float3(1, 0, 0), float3(1, 0, 0), float3(-1, 0, 0)};
+static const float3 SIDE_U[6] = {float3(0, 1, 0), float3(0, 1, 0), float3(0, 0, -1), float3(0, 0, 1), float3(0, 1, 0), float3(0, 1, 0)};
+float4 on_side(float3 p, uint k) { p -= around_at.xyz; return float4(dot(p, SIDE_R[k]), dot(p, SIDE_U[k]), 1, dot(p, SIDE[k])); }
+float3 far_haze(float3 c, float3 p) { float d = length(p - around_at.xyz) * eye.w; return lerp(AIR, c, exp(-d * .2 - d * d * .5)); }
+gout around_ground_vs(gin i, uint k : SV_ViewID)
+{
+    gout o; o.p = i.p, o.pos = on_side(i.p, k), o.n = i.n.zyx * 2 - 1, o.uv = i.uv, o.blend = i.blend, o.light = i.light.zyx;
+    return o;
+}
+float4 around_ground_ps(gout i) : SV_Target
+{
+    float4 r = ON(BEACH) && M.damp ? beach_mix(i.p, i.blend) : ground_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
+    if (M.mode == 208) clip(r.a - .5);
+    if (M.mode == 224) { clip(edge(i.blend.z) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
+    else c = lin(r.rgb) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15);
+    return float4(far_haze(c, i.p), 1);
+}
+oout around_object_vs(oin i, uint k : SV_ViewID) { oout o = object_placed(i, around_at.xyz, false); o.pos = on_side(o.p, k); return o; }
+float4 around_object_ps(oout i) : SV_Target
+{
+    float4 x = pictures[M.t1].Sample(smp, i.uv); float3 n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)); float sun = 1 - i.col.w;
+    if (M.cut) clip(x.a - .5);
+    if (M.leaves) c *= pow(i.col.rgb, 2.6) * (SUN * .5 * sun + sky_light(n)); else c *= SUN * saturate(abs(dot(n, S))) * sun + sky_light(n);
+    return float4(far_haze(c, i.p), 1);
+}
+struct aout { float4 pos : SV_Position; float3 d : D; };
+aout around_sky_vs(uint id : SV_VertexID, uint k : SV_ViewID)
+{
+    aout o; float2 c = float2(id == 1 ? 3 : -1, id == 2 ? 3 : -1);
+    o.pos = float4(c, 0, 1), o.d = SIDE[k] + SIDE_R[k] * c.x + SIDE_U[k] * c.y;
+    return o;
+}
+float4 around_sky_ps(aout i) : SV_Target { float3 d = normalize(i.d); float4 cloud = pictures[sky_picture].SampleLevel(smp, cloud_at(d), 1); return float4(min(d.y > 0 ? sky_mix(d, cloud) : AIR, 40), 1); }
+
+/* ---- cars. The material's mode is the surface (car.h) */
+#define PAINT 2
+#define GLASS 3
+#define LAMP 4
+#define TYRE 5
+float4 car_ps(oout i) : SV_Target
+{
+    float4 x = pictures[M.t1].Sample(smp, i.uv); float a = 1; float3 v = normalize(i.p - eye.xyz), n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb), m, l; float2 e = effect(i.pos, dot(i.p - eye.xyz, fwd.xyz)); int s = M.mode;
+    if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
+    { float back = dot(n, v); if (back > .25) n = -n; else if (back > 0) n = normalize(n - v * back * 1.02); }          /* seen from behind; or only just turned away by the smooth normals */
+    float sun = sunlit(i.p, n, 0), nl = saturate(dot(n, S)), bend = pow(1 - saturate(-dot(n, v)), 5), low = saturate(n.y * .5 + .75), open = min(e.x, low), f, lod;
+    l = around.SampleLevel(clamp_smp, n, 7).rgb * .5 + around.SampleLevel(clamp_smp, normalize(n + float3(0, .4, 0)), 5).rgb * .5;
+    m = reflect(v, n);
+    /* a picture grows coarser where the surface bends quickly, or the mirror image would glitter */
+    lod = clamp(log2(length(fwidth(m)) * 300 + 1e-3), .6, 5);
+    if (s == GLASS) c = float3(.004, .007, .008);
+    if (s == LAMP) c *= 1.3;
+    if (s == TYRE) c *= .8;
+    c = c * (SUN * nl * sun + l * open);
+    if (s == PAINT) c += (SUN * sun * min(ggx(n, v, .42, .05), 1) * .35) * (.4 + .6 * lin(x.rgb));                       /* flakes under the coat */
+    if (s == LAMP && !M.t1) c = c * .3 + around.SampleLevel(clamp_smp, normalize(n * .7 - v), 3).rgb * .35 + around.SampleLevel(clamp_smp, normalize(m + n * .6), 1).rgb * .15;      /* a headlight: clear glass before a bright bowl */
+    if (s >= PAINT && s <= LAMP) {
+        f = s == GLASS ? .07 + .93 * bend : .045 + .75 * bend;
+        c = c * (1 - f) + around.SampleLevel(clamp_smp, m, lod).rgb * f * saturate(open * 1.4 - .1) + SUN * sun * min(ggx(n, v, .13, .045), 25);
+    } else {
+        f = s == 1 ? .04 + .3 * bend : .01 + .08 * bend;
+        c = c * (1 - f) + around.SampleLevel(clamp_smp, m, 4.5).rgb * f * open + SUN * sun * min(ggx(n, v, s == 1 ? .4 : .7, .03), 1);
     }
     return float4(haze(c, i.p, e.y), a);
 }
@@ -231,7 +299,8 @@ sout sky2_vs(uint id : SV_VertexID)
 float4 sky2_ps(sout i) : SV_Target
 {
     float3 d = normalize(i.d), c; float2 at = cloud_at(d), e = effect(i.pos, 1e6);
-    c = sky_mix(d, pictures[sky_picture].SampleGrad(smp, at, ddx(at), ddy(at)));
+    float4 cloud = pictures[sky_picture].SampleGrad(smp, at, ddx(at), ddy(at));
+    c = sky_mix(d, cloud) + SUN * 24 * smoothstep(.99985, .99996, saturate(dot(d, S))) * (1 - .8 * cloud.a);
     c = lerp(c, AIR * 1.1 + SUN * .05, exp(-max(d.y, 0) * 18) * .7);
     if (ON(HAZE)) c += SUN * (.002 + .035 * pow(saturate(dot(d, S)), 5)) * e.y * e.y;
     return float4(c, 1);

@@ -11,6 +11,7 @@
     float4 cascade_texel;                                /* size of a texel in dm */
     float4 screen;           /* width, height, 1 / them */
     uint sky_picture, look, grass_picture, spare;
+    float4 around_at;                                    /* where the surroundings are taken that a car mirrors */
 };
 struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */

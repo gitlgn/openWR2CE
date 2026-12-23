@@ -10,12 +10,12 @@ if not defined EXE set EXE=build\openwr2ce.exe
 if not exist build mkdir build
 rem the shaders end up in src\shader_spv.h, which is kept in the repository so that Linux needs no shader compiler
 for %%e in (ground_vs ground_ps object_vs object_ps sky_vs sky_ps) do call :shader shader %%e || exit /b 1
-for %%e in (ground2_vs hole_ps ground2_ps object2_vs object_hole_ps object2_ps grass_vs grass_ps sky2_vs sky2_ps water_ps effects_cs smooth_cs down_cs up_cs final_ps) do call :shader modern %%e || exit /b 1
+for %%e in (ground2_vs hole_ps ground2_ps object2_vs object_hole_ps object2_ps grass_vs grass_ps around_ground_vs around_ground_ps around_object_vs around_object_ps around_sky_vs around_sky_ps car_ps sky2_vs sky2_ps water_ps effects_cs smooth_cs down_cs up_cs final_ps) do call :shader modern %%e || exit /b 1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\spv.ps1 || exit /b 1
-cl /nologo /O2 /W3 /I"%VULKAN_SDK%\Include" /Ideps\SDL3\include /Fobuild\ src\wr2.c src\draw_vulkan.c src\main.c /Fe%EXE% /link /SUBSYSTEM:WINDOWS deps\SDL3\lib\x64\SDL3.lib shell32.lib || exit /b 1
+cl /nologo /O2 /W3 /I"%VULKAN_SDK%\Include" /Ideps\SDL3\include /Fobuild\ src\wr2.c src\nice2.c src\finer.c src\draw_vulkan.c src\main.c /Fe%EXE% /link /SUBSYSTEM:WINDOWS deps\SDL3\lib\x64\SDL3.lib shell32.lib || exit /b 1
 copy /y deps\SDL3\lib\x64\SDL3.dll build >nul
 exit /b 0
 :shader
 set name=%2
-"%VULKAN_SDK%\Bin\dxc.exe" -spirv -fspv-target-env=vulkan1.3 -O3 -fspv-entrypoint-name=main -T %name:~-2%_6_0 -E %2 -Fo build\%2.spv src\%1.hlsl || exit /b 1
+"%VULKAN_SDK%\Bin\dxc.exe" -spirv -fspv-target-env=vulkan1.3 -O3 -fspv-entrypoint-name=main -T %name:~-2%_6_1 -E %2 -Fo build\%2.spv src\%1.hlsl || exit /b 1
 exit /b 0
