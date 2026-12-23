@@ -4,6 +4,7 @@
 #include <stddef.h>
 #include <string.h>
 #include "physics.h"
+#include "../clip.h"
 
 #define RPM 9.55f                                        /* rad/s -> revolutions a minute */
 #define G   9.81f
@@ -118,23 +119,6 @@ void wr2_phys_move(wr2_phys *c, float dt)
     cross(u, f, r);
     for (k = 0; k < 3; k++) c->m[k][0] = r[k], c->m[k][1] = u[k], c->m[k][2] = f[k];
     for (out(c->m, c->centre, b), k = 0; k < 3; k++) c->pos[k] = c->vel[k] * 10 * dt + c->old_pos[k] + a[k] - b[k];
-}
-
-/* what of a flat shape lies behind a face; the order of the sums matters: a corner exactly on the face is dropped */
-static int cut(const float (*p)[3], int n, const float *h, const float *s, float (*q)[3])
-{
-    float was[3], now[3], a, b, t; int j, k, m = 0;
-    for (k = 0; k < 3; k++) was[k] = p[n - 1][k] - h[k];
-    for (a = dot(was, s), j = 0; j < n && m < 24; j++, memcpy(was, now, 12), a = b) {
-        for (k = 0; k < 3; k++) now[k] = p[j][k] - h[k];
-        b = dot(now, s);
-        if (a < 0) { for (k = 0; k < 3; k++) q[m][k] = was[k] + h[k]; m++; }
-        if (!(a * b < 0) || m >= 24) continue;
-        if (a >= 0) for (t = a / (a - b), k = 0; k < 3; k++) q[m][k] = (now[k] - was[k]) * t + was[k] + h[k];
-        else for (t = b / (b - a), k = 0; k < 3; k++) q[m][k] = now[k] + (was[k] - now[k]) * t + h[k];
-        m++;
-    }
-    return m;
 }
 /* ---- the body: each triangle is cut off at all faces of the simple body. The areas left inside say where it touches and, together, in which
  * direction; those that face the car count double, those that look away less. */

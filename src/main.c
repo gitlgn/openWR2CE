@@ -5,6 +5,7 @@
  *             [--look original|modern|sum of the numbers in draw.h]
  *             [--nice2 folder of N.I.C.E. 2 --car name] [--car @name: one of World Racing 2] [--paint n] [--orbit degrees distance height]
  *             [--ease 0 .. 100: World Racing 2's cars from simulation to arcade]
+ *             [--rivals 0 .. 7: World Racing 2's cars like yours race you] [--strength 40 .. 100 percent, or 0 = as in the original: rubber band and more grip]
  *             [--place x y z yaw: the car there] [--drive: sit in it] [--pilot seconds: it drives that long along the track before the picture] */
 #define _CRT_SECURE_NO_WARNINGS
 #include <SDL3/SDL.h>
@@ -17,6 +18,7 @@
 #include "wr2car.h"
 #include "drive.h"
 #include "nice2.h"
+#define RIVALS (DRIVE_CARS - 1)
 
 static const char *const g_names[] = {"Italien", "Egypten", "Hawaii", "Miami", "HHeimRing", "Testcenter"};
 
@@ -38,12 +40,13 @@ static int stand(const wr2_scenery *s, int weather, int track, int node, draw_vi
 }
 
 /* ---- the game's folder: asked for once, kept in openwr2ce.ini beside the program */
-static char g_folder[300], g_nice2[300]; static int g_asked, g_ease = 50 /* 0 simulation .. 100 arcade */;       /* World Racing 2, N.I.C.E. 2 */
+static char g_folder[300], g_nice2[300]; static int g_asked, g_ease = 50 /* 0 simulation .. 100 arcade */, g_strength = 80 /* of the opponents; 0 = as in the original */;       /* World Racing 2, N.I.C.E. 2 */
 static const char *beside(const char *name) { static char p[600]; const char *b = SDL_GetBasePath(); snprintf(p, sizeof p, "%s%s", b ? b : "", name); return p; }
+static int fair(int s) { return s <= 0 ? 0 : SDL_clamp(s, 40, 100); }
 static void remember(int write)
 {
-    if (write) { char t[700]; snprintf(t, sizeof t, "[openwr2ce]\nfolder=%s\nnice2=%s\nease=%d\n", g_folder, g_nice2, g_ease), SDL_SaveFile(beside("openwr2ce.ini"), t, strlen(t)); }
-    else { char *t = SDL_LoadFile(beside("openwr2ce.ini"), NULL), *a = t ? strstr(t, "\nfolder=") : NULL, *b = t ? strstr(t, "\nnice2=") : NULL, *q = t ? strstr(t, "\nease=") : NULL; if (q) g_ease = atoi(q + 6), g_ease = SDL_clamp(g_ease, 0, 100); if (a) snprintf(g_folder, sizeof g_folder, "%.*s", (int)strcspn(a + 8, "\r\n"), a + 8); if (b) snprintf(g_nice2, sizeof g_nice2, "%.*s", (int)strcspn(b + 7, "\r\n"), b + 7); SDL_free(t); }
+    if (write) { char t[700]; snprintf(t, sizeof t, "[openwr2ce]\nfolder=%s\nnice2=%s\nease=%d\nstrength=%d\n", g_folder, g_nice2, g_ease, g_strength), SDL_SaveFile(beside("openwr2ce.ini"), t, strlen(t)); }
+    else { char *t = SDL_LoadFile(beside("openwr2ce.ini"), NULL), *a = t ? strstr(t, "\nfolder=") : NULL, *b = t ? strstr(t, "\nnice2=") : NULL, *q = t ? strstr(t, "\nease=") : NULL; if (q) g_ease = atoi(q + 6), g_ease = SDL_clamp(g_ease, 0, 100); q = t ? strstr(t, "\nstrength=") : NULL; if (q) g_strength = fair(atoi(q + 10)); if (a) snprintf(g_folder, sizeof g_folder, "%.*s", (int)strcspn(a + 8, "\r\n"), a + 8); if (b) snprintf(g_nice2, sizeof g_nice2, "%.*s", (int)strcspn(b + 7, "\r\n"), b + 7); SDL_free(t); }
 }
 static void SDLCALL chosen(void *into, const char *const *list, int filter) { (void)filter; if (list && list[0]) snprintf(into, sizeof g_folder, "%s", list[0]), g_asked = 2; else g_asked = 3; }
 static int ask(SDL_Window *w, int nice2)
@@ -62,11 +65,12 @@ static float g_at[3], g_ahead[3];     /* where the car stands and looks */
 static car g_car; static int g_model[5]; static float g_orbit[3] = {145, 63, 19};        /* where to look at it from: degrees from its nose to the right, distance, height */
 static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2] - a[2] * b[1], o[1] = a[2] * b[0] - a[0] * b[2], o[2] = a[0] * b[1] - a[1] * b[0]; }
 static void unit(float *a) { float l = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); int i; for (i = 0; i < 3; i++) a[i] /= l; }
-static int take_car(void)                                /* into the graphics card, before the scenery */
+static car g_other[RIVALS]; static int g_other_model[RIVALS][5], g_rivals;
+static int take_car(car *c, int *model)                                /* into the graphics card, before the scenery */
 {
     int i, pic[32];
-    for (i = 0; i < g_car.npictures; i++) pic[i] = draw_texture(&g_car.picture[i]);
-    for (i = 0; i < g_car.nmeshes; i++) if ((g_model[i] = draw_model(&g_car.mesh[i], pic)) < 0) return 0;
+    for (i = 0; i < c->npictures; i++) pic[i] = draw_texture(&c->picture[i]);
+    for (i = 0; i < c->nmeshes; i++) if ((model[i] = draw_model(&c->mesh[i], pic)) < 0) return 0;
     return 1;
 }
 /* all four wheels on the ground; v: a look at it from the side behind */
@@ -105,11 +109,18 @@ static int park(const wr2_scenery *s, int weather, int track, int node, draw_vie
 }
 /* ---- driving: steps of the same length, the picture in between; the camera follows */
 static ground *g_ground; static loose *g_loose; static drive_pose g_pose[2]; static float g_rest, g_wheel, g_cam_y, g_turned[2]; static int g_seen; static SDL_Gamepad *g_pad;
+static drive_pose g_poses[RIVALS][2];
+static int things_of(const drive_pose *p, const car *c, const int *model, draw_thing *g)
+{
+    float at[5][3][4]; int i, k; const int gone = fmodf(p->safe, .5f) > .3f;           /* put back: it blinks for as long as it touches nobody */
+    for (drive_things(p, c, at), i = 0; i < 5; i++) { g[i].model = model[i ? c->wheel[i - 1].mesh : 0], memcpy(g[i].at, at[i], sizeof g[i].at); if (gone) for (k = 0; k < 9; k++) g[i].at[k / 3][k % 3] = 0; }
+    return 5;
+}
 static void show_car(const drive_pose *p)
 {
-    draw_thing g[5]; float at[5][3][4]; int i;
-    for (drive_things(p, &g_car, at), i = 0; i < 5; i++) g[i].model = g_model[i ? g_car.wheel[i - 1].mesh : 0], memcpy(g[i].at, at[i], sizeof g[i].at);
-    draw_things(g, 5);
+    draw_thing g[5 * DRIVE_CARS]; drive_pose q; int i, n = things_of(p, &g_car, g_model, g);
+    for (i = 0; i < g_rivals; i++) drive_between(&g_poses[i][0], &g_poses[i][1], g_rest, &q), n += things_of(&q, &g_other[i], g_other_model[i], g + n);
+    draw_things(g, n);
 }
 static void chase(const drive_pose *p, float dt /* < 0 = at once */, draw_view *v, float *yaw, float *pitch)
 {
@@ -124,14 +135,55 @@ static void chase(const drive_pose *p, float dt /* < 0 = at once */, draw_view *
     if (ground_ray(g_ground, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) v->eye[1] = a[1] + (b[1] - a[1]) * h.t + 6;     /* not into a slope behind the car */
     *yaw = atan2f(a[0] - v->eye[0], a[2] - v->eye[2]), *pitch = atan2f(a[1] - 1 - v->eye[1], hypotf(a[0] - v->eye[0], a[2] - v->eye[2]));
 }
-static int sit(wr2_scenery *s, const char *code, char *why, int nwhy)
+/* ---- the opponents: World Racing 2's cars that are about as fast as this one */
+static char g_other_code[RIVALS][32];
+static int find_rivals(const char *code, int want)
 {
-    static const drive_input none; int i;
+    char dir[600], why[300]; char **l; int i, k, n = 0, got = 0; wr2_car_data mine, d; float *off;
+    if (code[0] != '@' || !wr2_car_facts(g_folder, code + 1, &mine, why, sizeof why)) return 0;
+    snprintf(dir, sizeof dir, "%s/Autos", g_folder), l = SDL_GlobDirectory(dir, NULL, 0, &n), off = SDL_calloc((size_t)n + 1, sizeof *off);
+    for (i = 0; l && off && i < n; i++) off[i] = strlen(l[i]) + 2 < sizeof g_other_code[0] && !strpbrk(l[i], "/\\.") && SDL_strcasecmp(l[i], code + 1) && wr2_car_facts(g_folder, l[i], &d, why, sizeof why) ? fabsf(logf(d.to_100 / mine.to_100)) + fabsf(logf(d.top_speed / mine.top_speed)) : 1e9f;
+    while (l && off && got < want) {
+        for (k = 0, i = 1; i < n; i++) if (off[i] < off[k]) k = i;
+        if (!n || !(off[k] < 1e8f)) break;
+        snprintf(g_other_code[got], sizeof g_other_code[0], "@%s", l[k]), off[k] = 1e9f;
+        if (!wr2_load_car(g_folder, l[k], got % 3, &g_other[got], why, sizeof why)) continue;
+        if (!take_car(&g_other[got], g_other_model[got])) break;
+        got++;
+    }
+    SDL_free(l), SDL_free(off);
+    return got;
+}
+static int g_go;
+static void step_all(const drive_input *in)              /* one step: this car first, then the others in their order */
+{
+    int i;
+    if (!g_go && in && (in->pedal > .3f || in->pedal < -.3f)) drive_go(g_go = 1);      /* they start as soon as the player does */
+    for (i = 0; i <= g_rivals; i++) { drive_pose *p = i ? g_poses[i - 1] : g_pose; p[0] = p[1], drive_who(i), drive_step(i ? NULL : in, &p[1]); }
+    drive_who(0);
+}
+static int place_of(int *lap)                            /* in the race; 0 = there is none */
+{
+    drive_spot a, b; int i, n = 1;
+    if (!g_rivals || !drive_where(0, &a)) return 0;
+    for (i = 1; i <= g_rivals; i++) if (drive_where(i, &b)) n += b.laps * b.lap + b.along > a.laps * a.lap + a.along;
+    *lap = SDL_max(a.laps + 1, 1);
+    return n;
+}
+static int sit(wr2_scenery *s, const char *code, int weather, int track, char *why, int nwhy)
+{
+    static const drive_input none; int i, n = 0; wr2_node *way = NULL;
     if (!g_ground && !(g_ground = ground_make(s))) { snprintf(why, nwhy, "no memory for the ground"); return 0; }
     if (!g_loose && (g_loose = loose_make(s))) drive_loose(g_loose);
+    drive_who(0);
     if (!drive_start(g_ground, code[0] == '@' ? g_folder : g_nice2, code, why, nwhy)) return 0;
-    for (drive_place(g_at, g_ahead), i = 0; i < DRIVE_RATE / 2; i++) drive_step(&none, &g_pose[1]);       /* until it stands on its springs */
-     g_pose[0] = g_pose[1], g_rest = g_wheel = g_turned[0] = g_turned[1] = 0, g_cam_y = g_pose[1].pos[1];
+    if (g_rivals && (way = wr2_load_track(s, weather, track, &n)) && drive_track(way, n)) {
+        for (i = 1; i <= g_rivals; i++) { drive_who(i); if (!drive_start(g_ground, g_folder, g_other_code[i - 1], why, nwhy)) { drive_who(0), free(way); return 0; } drive_grid(i - 1), drive_self(g_strength ? g_strength / 100.f : .8f, !g_strength), drive_look(&g_poses[i - 1][1]); }
+        drive_who(0), drive_grid(g_rivals);
+    } else g_rivals = 0, drive_track(NULL, 0), drive_place(g_at, g_ahead);
+    for (free(way), drive_go(g_go = 0), i = 0; i < DRIVE_RATE / 2; i++) step_all(&none);          /* until all stand on their springs */
+    for (i = 0; i < g_rivals; i++) g_poses[i][0] = g_poses[i][1];
+    g_pose[0] = g_pose[1], g_rest = g_wheel = g_turned[0] = g_turned[1] = 0, g_cam_y = g_pose[1].pos[1];
     return 1;
 }
 static float stick(int axis) { float x = g_pad ? SDL_GetGamepadAxis(g_pad, axis) / 32767.f : 0, a = (fabsf(x) - .1f) / .85f; return a <= 0 ? 0 : x < 0 ? -SDL_min(a, 1) : SDL_min(a, 1); }
@@ -161,7 +213,7 @@ static int by_size(const void *a, const void *b) { double x = *(const double *)a
 
 int main(int argc, char **argv)
 {
-    static wr2_scenery s; static wr2_grass grass; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; int quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, paint = 0, fresh = 0 /* look at the car that comes, do not stay */, look = 0, quit = 0, picture = 0, frames = 0, driving = 0, there = 0, pilot = 0;
+    static wr2_scenery s; static wr2_grass grass; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; int quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, rivals = 0, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, paint = 0, fresh = 0 /* look at the car that comes, do not stay */, look = 0, quit = 0, picture = 0, frames = 0, driving = 0, there = 0, pilot = 0;
     float back[6], yaw = 0, pitch = 0, speed = 300, seconds = 0, told = 0; double gpu = 0; char code[32] = ""; draw_view v = {0}; draw_count c; SDL_Window *win = NULL; Uint64 t0;
     v.tan_y = .52f, v.reach = 14000, remember(0);
     for (i = 1; i < argc; i++) quiet |= !strcmp(argv[i], "--shot");
@@ -180,6 +232,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--orbit") && left >= 3) { int k; for (k = 0; k < 3; k++) g_orbit[k] = (float)atof(argv[++i]); }
         else if (!strcmp(a, "--place") && left >= 4) { int k; float f; for (k = 0; k < 3; k++) g_at[k] = (float)atof(argv[++i]); f = (float)atof(argv[++i]), g_ahead[0] = sinf(f), g_ahead[2] = cosf(f), there = 1; }
         else if (!strcmp(a, "--ease") && left) g_ease = atoi(argv[++i]), g_ease = SDL_clamp(g_ease, 0, 100);
+        else if (!strcmp(a, "--rivals") && left) rivals = atoi(argv[++i]), rivals = SDL_clamp(rivals, 0, RIVALS);
+        else if (!strcmp(a, "--strength") && left) g_strength = fair(atoi(argv[++i]));
         else if (!strcmp(a, "--drive")) driving = 1;
         else if (!strcmp(a, "--pilot") && left) pilot = atoi(argv[++i]), pilot = SDL_clamp(pilot, 0, 3600), driving = 1;
         else if (!strcmp(a, "--shot") && left) shot = argv[++i];
@@ -202,7 +256,8 @@ int main(int argc, char **argv)
     if (!draw_init(win, w, h, why, sizeof why)) return stop(quiet, why);
     wr2_load_grass(&s, weather, 4, &grass);
     while (code[0] && !load_car(code, paint, why, sizeof why)) { if (quiet) return stop(1, why); fprintf(stderr, "%s\n", why), next_car(code, sizeof code, code[0] == '@'), paint = 0; }
-    if (code[0] && !take_car()) return stop(quiet, "the car does not fit into the graphics card");
+    if (code[0] && !take_car(&g_car, g_model)) return stop(quiet, "the car does not fit into the graphics card");
+    if (rivals && code[0]) g_rivals = find_rivals(code, rivals);
     if (!draw_scenery(g_folder, &s, &grass, &missing)) return stop(quiet, "the scenery does not fit into the graphics card");
     free(grass.tuft), free(grass.cell);
     if (!s.nskies) return stop(quiet, "the scenery has no sky");
@@ -210,14 +265,14 @@ int main(int argc, char **argv)
     printf("%s V%d: %d triangles, %d objects, %d files missing, loaded in %.0f ms on %s\n", s.name, weather, s.npolys, s.nobjs, missing, (SDL_GetTicksNS() - t0) / 1e6, draw_card());
     memcpy(back, g_at, 12), memcpy(back + 3, g_ahead, 12);
     for (i = 0; i < 32 && !(code[0] ? park(&s, weather, track, node, placed ? NULL : &v, &yaw, &pitch) : placed || stand(&s, weather, track, node, &v, &yaw, &pitch)); i++) track = track % 32 + 1;
-    if (there) { memcpy(g_at, back, 12), memcpy(g_ahead, back + 3, 12); if (code[0] && !driving && sit(&s, code, why, sizeof why)) show_car(&g_pose[1]); }
+    if (there) { memcpy(g_at, back, 12), memcpy(g_ahead, back + 3, 12); if (code[0] && !driving && sit(&s, code, weather, track, why, sizeof why)) show_car(&g_pose[1]); }
     if (driving && !code[0]) driving = 0;
     if (driving && !there && !g_ahead[0] && !g_ahead[2]) driving = 0;    /* no track to stand on */
-    if (driving && !sit(&s, code, why, sizeof why)) { if (quiet) return stop(1, why); fprintf(stderr, "%s\n", why), driving = 0; }
+    if (driving && !sit(&s, code, weather, track, why, sizeof why)) { if (quiet) return stop(1, why); fprintf(stderr, "%s\n", why), driving = 0; }
     if (driving && pilot && shot) {
         int n, k; wr2_node *way = wr2_load_track(&s, weather, track, &n); drive_pilot d; drive_input in = {0};
         if (!way) return stop(quiet, "no such track");
-        for (drive_pilot_start(&d, way, n, &g_pose[1]), k = 0; k < pilot * DRIVE_RATE; k++) drive_pilot_think(&d, &g_pose[1], &in), drive_step(&in, &g_pose[1]), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch);
+        for (drive_pilot_start(&d, way, n, &g_pose[1]), k = 0; k < pilot * DRIVE_RATE; k++) drive_pilot_think(&d, &g_pose[1], &in), step_all(&in), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch);
         free(way), printf("driven %d s: at %.0f %.0f %.0f, %.0f km/h, gear %d, put back %d times\n", pilot, g_pose[1].pos[0], g_pose[1].pos[1], g_pose[1].pos[2], g_pose[1].speed * 3.6f, g_pose[1].gear, g_pose[1].resets - 1);
     }
     if (driving) { if (g_loose) loose_show(g_loose, 1); show_car(&g_pose[1]); if (!placed) { if (!pilot) chase(&g_pose[1], -1, &v, &yaw, &pitch); } }
@@ -254,12 +309,14 @@ int main(int argc, char **argv)
             else if (e.key.key == SDLK_G) v.look = v.look ? LOOK_ORIGINAL : LOOK_MODERN;
             else if (e.key.key == SDLK_P) picture = 1;
             else if (e.key.key == SDLK_M && code[0] == '@') g_ease = g_ease < 25 ? 50 : g_ease < 75 ? 100 : 0, drive_ease(g_ease / 100.f), remember(1), told = 0;
+            else if (e.key.key == SDLK_O && code[0] == '@') rivals = rivals < 3 ? 3 : rivals < 7 ? 7 : 0, driving = 1, next = 9;
+            else if (e.key.key == SDLK_K && g_rivals) { g_strength = !g_strength ? 60 : g_strength < 80 ? 80 : g_strength < 100 ? 100 : 0, remember(1), told = 0; for (k = 1; k <= g_rivals; k++) drive_who(k), drive_self(g_strength ? g_strength / 100.f : .8f, !g_strength); drive_who(0); }
             else if (e.key.key == SDLK_R && driving) drive_back();
             else if ((e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) && code[0]) {
                 if (driving) driving = 0, memcpy(g_at, g_pose[1].pos, 12), memcpy(g_ahead, g_pose[1].axis[2], 12), there = 1, show_car(&g_pose[1]);
-                else if (g_ahead[0] || g_ahead[2]) { if ((driving = sit(&s, code, why, sizeof why))) chase(&g_pose[1], -1, &v, &yaw, &pitch); else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "openWR2CE", why, win); }
+                else if (g_ahead[0] || g_ahead[2]) { if ((driving = sit(&s, code, weather, track, why, sizeof why))) chase(&g_pose[1], -1, &v, &yaw, &pitch); else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "openWR2CE", why, win); }
             }
-            else if (e.key.key == SDLK_T) for (i = 0; i < 32; i++) { track = track % 32 + 1; node = 0; if (code[0] ? park(&s, weather, track, 0, &v, &yaw, &pitch) : stand(&s, weather, track, 0, &v, &yaw, &pitch)) { there = 0; if (driving && !(driving = sit(&s, code, why, sizeof why))) fprintf(stderr, "%s\n", why); if (driving) chase(&g_pose[1], -1, &v, &yaw, &pitch); break; } }
+            else if (e.key.key == SDLK_T) for (i = 0; i < 32; i++) { track = track % 32 + 1; node = 0; if (code[0] ? park(&s, weather, track, 0, &v, &yaw, &pitch) : stand(&s, weather, track, 0, &v, &yaw, &pitch)) { there = 0; if (driving && !(driving = sit(&s, code, weather, track, why, sizeof why))) fprintf(stderr, "%s\n", why); if (driving) chase(&g_pose[1], -1, &v, &yaw, &pitch); break; } }
             else if (e.key.key == SDLK_C || e.key.key == SDLK_X || (e.key.key == SDLK_L && code[0]) || e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) {
                 int own = e.key.key == SDLK_X || (code[0] == '@' && e.key.key == SDLK_L);
                 if (!own && !nice2_is_game(g_nice2) && !(ask(win, 1) && (remember(1), 1))) break;
@@ -270,7 +327,7 @@ int main(int argc, char **argv)
             break;
         }
         if (next >= 0) {                                 /* another scenery: the program starts anew */
-            char at[5][32], pl[4][32], size[32], wt[8], lk[8], tr[12], nd[12], pt[12]; const char *cmd[48]; SDL_Process *p; float f[5]; int n = 0;
+            char at[5][32], pl[4][32], size[32], wt[8], lk[8], tr[12], nd[12], pt[12], rv[12]; const char *cmd[48]; SDL_Process *p; float f[5]; int n = 0;
 #ifdef _WIN32
             cmd[n++] = beside("openwr2ce.exe");
 #else
@@ -286,6 +343,7 @@ int main(int argc, char **argv)
                 float q[4]; memcpy(q, driving ? g_pose[1].pos : g_at, 12), q[3] = driving ? atan2f(g_pose[1].axis[2][0], g_pose[1].axis[2][2]) : atan2f(g_ahead[0], g_ahead[2]);
                 for (cmd[n++] = "--place", k = 0; k < 4; k++) snprintf(pl[k], sizeof pl[k], "%.4f", q[k]), cmd[n++] = pl[k];
             }
+            if (rivals && next == 9) snprintf(rv, sizeof rv, "%d", rivals), cmd[n++] = "--rivals", cmd[n++] = rv;
             if (driving) cmd[n++] = "--drive";
             cmd[n] = NULL, next = -1;
             if ((p = SDL_CreateProcess(cmd, false))) SDL_DestroyProcess(p), quit = 1;
@@ -294,7 +352,7 @@ int main(int argc, char **argv)
         if (wheel) speed *= powf(1.25f, (float)wheel), speed = SDL_clamp(speed, 10, 20000);
         if (driving) {
             drive_input in; drive_pose p;
-            for (driver(&in, dt), g_rest += dt * DRIVE_RATE; g_rest >= 1; g_rest--) g_pose[0] = g_pose[1], drive_step(&in, &g_pose[1]);
+            for (driver(&in, dt), g_rest += dt * DRIVE_RATE; g_rest >= 1; g_rest--) step_all(&in);
             drive_between(&g_pose[0], &g_pose[1], g_rest, &p), show_car(&p); if (g_loose) loose_show(g_loose, g_rest);
             if (p.resets != g_seen) g_seen = p.resets, g_cam_y = p.pos[1], chase(&p, -1, &v, &yaw, &pitch); else chase(&p, dt, &v, &yaw, &pitch);
         }
@@ -305,9 +363,12 @@ int main(int argc, char **argv)
         if (picture) { char p[64]; SDL_DateTime d; SDL_Time now; picture = 0, SDL_GetCurrentTime(&now), SDL_TimeToDateTime(now, &d, true), snprintf(p, sizeof p, "shot-%02d%02d%02d.bmp", d.hour, d.minute, d.second), draw_picture(p); }
         else if (!draw_show()) return stop(0, "the graphics card is lost");
         if (seconds - told > (driving ? .2f : .5f)) {
-            if (driving) snprintf(gear, sizeof gear, "%d", g_pose[1].gear), snprintf(mode, sizeof mode, code[0] == '@' ? "%s (M) - " : "", g_ease < 25 ? "simulation" : g_ease < 75 ? "middle" : "arcade"), snprintf(title, sizeof title, "%s - %.0f km/h, gear %s - %s%s V%d - %.0f fps, card %.1f ms - arrows or WASD, Space handbrake, R back on the road, mouse button look, Enter get out, T track, C car, X WR2 car, L paint, 1-6 scenery, V weather, H sky, G graphics, P picture",
-                                  g_car.title, fabsf(g_pose[1].speed) * 3.6f, g_pose[1].gear < 0 ? "R" : gear, mode, s.name, weather, frames / (seconds - told), gpu);
-            else snprintf(title, sizeof title, "openWR2CE - %s - %s V%d, sky %d - %.0f fps, card %.1f ms, %d objects - Enter drive, WASD QE fly, mouse button look, wheel speed (%.0f m/s), Shift fast, 1-6 scenery, V weather, H sky, G graphics, T track, C car, X WR2 car, L paint, P picture",
+            char race[80] = "", hard[24] = "as in the original"; int lap = 0; const int place = driving ? place_of(&lap) : 0;
+            if (g_strength) snprintf(hard, sizeof hard, "%d %%", g_strength);
+            if (place) snprintf(race, sizeof race, "place %d of %d, lap %d - opponents %s (K) - ", place, g_rivals + 1, lap, hard);
+            if (driving) snprintf(gear, sizeof gear, "%d", g_pose[1].gear), snprintf(mode, sizeof mode, code[0] == '@' ? "%s (M) - " : "", g_ease < 25 ? "simulation" : g_ease < 75 ? "middle" : "arcade"), snprintf(title, sizeof title, "%s - %.0f km/h, gear %s - %s%s%s V%d - %.0f fps, card %.1f ms - arrows or WASD, Space handbrake, R back on the road, mouse button look, Enter get out, T track, C car, X WR2 car, O opponents, L paint, 1-6 scenery, V weather, H sky, G graphics, P picture",
+                                  g_car.title, fabsf(g_pose[1].speed) * 3.6f, g_pose[1].gear < 0 ? "R" : gear, race, mode, s.name, weather, frames / (seconds - told), gpu);
+            else snprintf(title, sizeof title, "openWR2CE - %s - %s V%d, sky %d - %.0f fps, card %.1f ms, %d objects - Enter drive, WASD QE fly, mouse button look, wheel speed (%.0f m/s), Shift fast, 1-6 scenery, V weather, H sky, G graphics, T track, C car, X WR2 car, O opponents, L paint, P picture",
                           g_car.title[0] ? g_car.title : "no car", s.name, weather, sky + 1, frames / (seconds - told), gpu, c.objects, speed / 10);
             SDL_SetWindowTitle(win, title), told = seconds, frames = 0;
         }

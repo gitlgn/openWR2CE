@@ -35,8 +35,8 @@ int main(int argc, char **argv)
             if (steps < 60) tips = fmaxf(tips, alone[steps][1] - p.axis[1][1]);
             if (!c.moved) now = p.speed;
             loose_show(l, 1), away = sqrtf((o->pos[0] - was[0]) * (o->pos[0] - was[0]) + (o->pos[1] - was[1]) * (o->pos[1] - was[1]) + (o->pos[2] - was[2]) * (o->pos[2] - was[2]));
-            if (loud && steps % 6 == 0 && steps < 240) printf("   %.1f s car %.1f m/s up %.2f, thing %.1f %.1f %.1f up %.2f fastest %.1f awake %d\n", steps / 60.f, p.speed, p.axis[1][1], o->pos[0] - was[0], o->pos[1] - was[1], o->pos[2] - was[2], o->m[4], c.fastest, c.awake);
-            if (c.awake && c.fastest > .15f) still = -1; else if (still < 0 && c.moved) still = steps;
+            if (loud && steps % 20 == 0) printf("   %.1f s car %.1f m/s up %.2f, thing %.1f %.1f %.1f up %.2f fastest %.1f awake %d\n", steps / 60.f, p.speed, p.axis[1][1], o->pos[0] - was[0], o->pos[1] - was[1], o->pos[2] - was[2], o->m[4], c.fastest, c.awake);
+            if (c.awake && c.fastest > .4f) still = -1; else if (still < 0 && c.moved) still = steps;
         }
         if (!c.moved) { missed++; if (loud) printf("%-24s not met\n", s.kind[kind]); }
         else {

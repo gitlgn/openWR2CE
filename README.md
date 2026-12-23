@@ -11,13 +11,15 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 2a | Vulkan and SDL3 instead of Direct3D, so that it also runs on Linux | done; on Linux checked with pictures of Mesa's software renderer, not yet on a real card |
 | 2b | modern picture, before / after | done for all sceneries; fine tuning later, together with weather effects |
 | 3a | a N.I.C.E. 2 car on the road, with light, shadow and mirroring paint | done, all 47 cars |
-| 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | done, usable for now. No sound, dust or movable objects yet |
+| 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | done, usable for now. No sound or dust yet |
 | 3c 1 | WR2's own cars on the road, with their paints and all their driving values | done, all 90 cars |
 | 3c 2 | WR2's own physics for its cars, compared with the original piece by piece | done; N.I.C.E. 2 cars keep opennice's. No damage, water or slipstream |
 | 3c 3 | automatic drives of all WR2 cars against their listed top speed and acceleration (`tools/wr2speed.c`) | done: the list holds for the game's slider at simulation; 67 of 89 cars within 4 % and 8 %, the others miss it in the original too |
 | 3c 4 | things to knock over or push away: signs, beacons, crates, parked cars (`src/loose.c`, `tools/loosetest.c`) | done |
 | 3c 5 | the car's body meets walls and things as in the original (`wr2_phys_collide`, `tools/railtest.c`) | done |
-| 4 | decide whether it becomes a game (races, opponents, LAN) | open |
+| 3c 6 | cars push each other as in the original | done |
+| 3c 7 | up to 7 opponents that drive the tracks after the original's rules, without rubber band and extra grip (`src/wr2drive/rival.c`) | done: laps, place and strength; no start lights, finish or results yet |
+| 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
 
@@ -36,7 +38,7 @@ Enter = get into the car and out again. Drive with the arrows or W A S D, Space 
 Gamepad: left stick, triggers, A handbrake, Y back on the road.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V weather, H sky, G original / modern graphics, T next
-track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
+track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O with one of these: 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
 with it measures the graphics card.
 
 The program starts with the original look. `--look modern` or G: light in HDR, real shadows, ambient occlusion, haze with beams of

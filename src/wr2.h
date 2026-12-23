@@ -13,7 +13,7 @@ typedef struct { uint16_t x, z; int poly, npoly, part, nparts; float centre[3], 
 typedef struct { int poly, npoly, mat; } wr2_part;
 typedef struct { uint16_t tex[3], mode; float m[3][2][4]; uint32_t crc[3]; } wr2_material;
 typedef struct { char name[32]; int kind; float pos[3], angle, size, m[9]; uint16_t x1, shade; float x5; } wr2_object;
-typedef struct { float pos[3], step, radius, m[9] /* columns right, up, forward */, ideal /* to the right of pos */, step2; int16_t left, right, tunnel, column; uint8_t v[4]; } wr2_node;
+typedef struct { float pos[3], along /* the track so far, dm */, radius /* m, > 0 to the right, 0 straight */, m[9] /* columns right, up, forward */, ideal /* line, to the right of pos */, along_ideal; int16_t left, right /* borders, cm */, tunnel, island /* half its width, cm */; uint8_t speed[2] /* at most, at least, m/s; 0 and 255 = none */, v[2]; } wr2_node;
 #pragma pack(pop)
 
 typedef struct { char name[64]; float grip, grip_rear /* 1 = asphalt */, roll /* holds the wheels back */; int air /* "NoKoli": nothing meets it */; } wr2_surface;

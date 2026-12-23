@@ -29,14 +29,14 @@ So "they take corners as if on rails" is true as well.
 
 ## Open improvements, most wanted first
 
-None of these parts exists in our game yet: build them right from the start. S = seen in the original's code, R = only from reviews.
+Rows 1 to 4 are built since the opponents came (2026-12-23), outside a career; the rest does not exist yet. S = seen in the original's code, R = only from reviews.
 
 | | what | complaint | ours |
 |---|---|---|---|
 | 1 | rubber band (S) | most frequent by far: 24 reviews name it, 11 of the 37 negative ones | off as standard, "as in the original" as a choice, in the career too |
 | 2 | grip of opponents (S) | corners as if on rails, no mistakes | the same physics as the player; 1.2 only with "as in the original" |
 | 3 | difficulty (R) | too hard even on the easiest setting; no slider in the career | strength 40 - 100 % everywhere |
-| 4 | contact between cars (R) | a nudge spins the player, the opponent drives on | look up first, then the same rules for both |
+| 4 | contact between cars (R) | a nudge spins the player, the opponent drives on | looked up: the bounce itself is the same for both, the opponent only has more grip. With equal grip it is fair |
 | 5 | penalties (R) | points lost though the other car was at fault; short cuts punished and rewarded at once | only for one's own fault; can be switched off |
 | 6 | career (R) | stuck at 29, 33, 71 %, jumps to 100 %; first place and points both needed; strict order | clear conditions on screen, several races to choose from |
 | 7 | endless wait (R) | "No Escape": opponents start up to 20 minutes later, the race does not end | end the race when it is decided |

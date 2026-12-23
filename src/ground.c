@@ -78,36 +78,18 @@ static void box_of_object(const ground *g, int i, float *lo, float *hi)
     for (k = 0; k < 2; k++) lo[k] = o->pos[2 * k] - r, hi[k] = o->pos[2 * k] + r;
 }
 
-/* The solid part of a kind of object. Its first number says how it moves (3 turns to the eye, 6 palm, 16 tree), the second what happens
- * when a car hits it: 4 flies away (signs, boxes),
- * 2 are warning beacons of plastic, 3 can be pushed (containers, bins, parked cars), 0 stands fast. All but the last are in loose.c. */
+/* The solid part of a kind of object, as in the original: of a tree the coarsest of the three trunks in its file (branches included), of anything
+ * else all but what one can see through. The game leaves out models of more than 120 triangles; here they are solid: a few boats, a DC-3, scaffolds.
+ * The kind's first number says how it moves (3 and 5 turn to the eye, 16 tree), the second what happens when a car hits it: 0 stands fast, the others are in loose.c. */
 static void make_solid(const wr2_scenery *s, int kind, solid *b)
 {
-    wr2_mesh m; int i, k, c, n = 0, move = s->prop[kind][0], tree = move == 6 || move == 16;
+    wr2_mesh m; int i, k, n = 0, pass, move = s->prop[kind][0];
     if (move == 3 || move == 5 || loose_kind(s, kind) || !wr2_load_object(s, kind, &m)) return;
-    if (tree) {                                          /* a post as thick as the foot of the trunk; what has many corners down there is a bush */
-        float r = 0, mid[2] = {0, 0}; int count = 0, round;
-        for (round = 0; round < 2; round++) {
-            for (i = 0; i < m.nparts; i++) if (!m.part[i].leaves && !m.part[i].cut && m.part[i].lod <= 0) for (k = m.part[i].first; k < m.part[i].first + m.part[i].count; k++) {
-                const float *p = m.vert[m.index[k]].pos;
-                if (fabsf(p[1]) >= 3) continue;
-                if (round) r += hypotf(p[0] - mid[0], p[2] - mid[1]) / count; else mid[0] += p[0], mid[1] += p[2], count++;
-            }
-            if (!round && count) mid[0] /= count, mid[1] /= count;
-        }
-        if (count > 80) r = 0;
-        if (r > .3f && (b->pos = malloc(24 * 12))) {     /* thinner ones are bushes */
-            r *= .8f;                                    /* a square instead of the circle */
-            for (i = 0; i < 4; i++) for (c = 0; c < 6; c++) {
-                static const int turn[6] = {1, 0, 0, 1, 0, 1} /* seen from outside like all triangles */, up[6] = {0, 0, 1, 0, 1, 1}; float *p = b->pos[n++]; int q = (i + turn[c]) & 3;
-                p[0] = mid[0] + (q == 1 || q == 2 ? r : -r), p[1] = up[c] ? 60.f : -20.f, p[2] = mid[1] + (q >= 2 ? r : -r);
-            }
-        }
-    } else {
-        for (i = 0; i < m.nparts; i++) if (!m.part[i].leaves && m.part[i].lod <= 0) n += m.part[i].count / 3 * 3;
-        b->pos = malloc(((size_t)n + 1) * 12), n = 0;
-        for (i = 0; b->pos && i < m.nparts; i++) if (!m.part[i].leaves && m.part[i].lod <= 0) for (k = 0; k < m.part[i].count / 3 * 3; k++) memcpy(b->pos[n++], m.vert[m.index[m.part[i].first + k]].pos, 12);
+    for (pass = 0; pass < 2 && (!pass || b->pos); pass++) {
+        for (n = 0, i = 0; i < m.nparts; i++) if (!m.part[i].leaves && !m.part[i].cut && (move == 16 ? m.part[i].lod == 2 : m.part[i].lod <= 0)) for (k = 0; k < m.part[i].count / 3 * 3; k++, n++) if (pass) memcpy(b->pos[n], m.vert[m.index[m.part[i].first + k]].pos, 12);
+        if (!pass) b->pos = malloc(((size_t)n + 1) * 12);
     }
+    if (!b->pos) n = 0;
     for (i = 0; i < n; i++) for (k = 0; k < 3; k++) { float v = b->pos[i][k]; if (!i || v < b->lo[k]) b->lo[k] = v; if (!i || v > b->hi[k]) b->hi[k] = v; }
     b->ntri = n / 3, free(m.vert), free(m.index), free(m.part);
 }

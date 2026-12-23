@@ -58,7 +58,9 @@ Modes 0 and 16 were read off the game's shaders; the rest follows the tool kit a
 * `.tree`: "EERT", i32 vertices, leaf vertices, indices; 2 x 64 text (bark, leaves); 3 steps of the trunk (first vertex, count, first
   index, triangles); 3 steps of the leaves (the same and the number of indices, four times in a row: four orders of drawing);
   32 bytes a vertex; for each leaf vertex 16 bytes: the bundle's centre and colour (grey 108-255: light and dark bundles of the crown). Leaf bundles face the eye.
-* `.trk` track: i32 points, 12 bytes, then 76 each: place, step, curve radius, matrix (columns right, up, forward), ideal line (to the right of the place), borders left and right.
+* `.trk` track, always a closed loop: i32 points (the last is the first again), 12 bytes, then 76 each: place, way so far along the middle (dm), curve radius
+  (m, more than 0 = to the right, 0 = straight), matrix (columns right, up, forward), ideal line (dm to the right of the place), way so far along the ideal line,
+  borders left and right (i16, cm), tunnel, half the width of an island in the middle (i16, cm), u8 speed at most and at least for computer cars (m/s; 0 and 255 = none), 2 bytes.
 
 * `.ro1`-`.ro4` small plants in four densities (Italy: 0.4 to 3.5 million): i32 version, 1, number of kinds, cells x, cells z, cells,
   tufts, largest cell; 32 text (picture with the kinds side by side); 32 bytes a kind (u0, v0, u1, v1, 1, width, height in dm, 0); 8 bytes a
@@ -116,5 +118,26 @@ count up to double) and the way out. If anything is inside after the car has mov
 once, does the step again with its new speed, and is pushed out of what is still in it. Triangles count with their winding: seen from outside, corner 1 to 2 to 3
 gives the outward normal. Ground types with the i16 at 140 set ("NoKoli") are left out for the body and the wheels.
 
-Still our own guess, to be looked up in the original: the trunks of trees (it has its own simple shapes for them), which parts of an object are solid, when a car is put back.
-Things that give way (`src/loose.c`): kinds with shape 2 (beacons), 3 (can be pushed) or 4 (fly away); the weight is taken as kg. In our own model each is a box; how the original moves them has not been looked at.
+Car against car (`wr2_phys_overlap`, `wr2_phys_crash`; checked the same way): the two simple bodies are cut at each other, the bounce acts at the middle of what they share, for both alike.
+
+What is solid, as in the original: the wheels stand on the ground of the scenery only, never on objects. Of a tree the middle step of its trunk without leaves counts,
+of other objects all parts of the finest step except materials whose third class number is not 0 (you drive through them).
+Our own: models of more than 120 triangles stay solid too (boats, aircraft, scaffolds); the original leaves them out.
+
+Things that give way (`src/loose.c`), after the rules and numbers of the original: kind 1 cones, 2 beacons (both with a fixed shape and weight), 3 can be pushed, 4 fly away; shape from
+`All/Colli/<name>.cob` (format as for cars) or a box. They give way at any touch, get 1.4 times the difference in speed shared by weight, have friction 0.85 and fall asleep after 4 s.
+Things do not touch each other. Our own: they lie on their real foot (the original's box reaches half a dm lower), what stood on a pushed thing falls too, creeping things
+fall asleep, and they stay where they lie (the original puts the oldest back). Not compared number by number.
+
+## Computer drivers
+
+`src/wr2drive/rival.c`, after the original's rules and numbers, read in its code; not compared number by number. A car finds its place on the track; looks ahead point by point for as long as it
+would need to stop, and gets from each bend's radius, slope and bank the speed there and how hard to brake; steers to the ideal line, with the tyres' slip and the turn of the road added
+beforehand; and a strength from 0.4 to 1 scales the grip it reckons with. After 5 s without 10 m of progress or without the ground it is put back on the ideal line; for 4 s it then touches no one and blinks.
+The start: the first car 48 m after the line, each next one 4 m behind, 2.5 m to the left and right in turn.
+
+Our own:
+
+* Opponents have the player's grip, not 1.2 times it, and reckon with that. The rubber band is off. Both only with the strength "as in the original" (its slipstream for them is missing: we have none).
+* Getting past others is simpler: each car ahead takes a strip of the road, the driver keeps to the nearest free place, else behind.
+* The opponents are the cars closest to the player's in 0-100 time and top speed. They start when the player does.

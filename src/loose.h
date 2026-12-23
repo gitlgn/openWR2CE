@@ -1,16 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * openWR2CE - things that a car can knock over or push away: signs, beacons, crates, parked cars. Each is a box with the weight the game
- * gives it. Own code, not how the game does it. Knows neither graphics nor any car physics. */
+ * openWR2CE - things that a car can knock over or push away: cones, beacons, signs, crates, parked cars. They move as in World Racing 2, by its
+ * rules and numbers (docs/formats.md, "Things that give way"). Knows neither graphics nor any car physics. */
 #ifndef LOOSE_H
 #define LOOSE_H
 #include "ground.h"
-typedef struct { float pos[3] /* centre of mass, dm */, axis[3][3] /* right, up, forward */, lo[3], hi[3] /* its box, from pos along the axes */, vel[3] /* m/s */, spin[3] /* rad/s, in the world: a point r from pos moves with spin x r */, mass, inertia[3] /* about the axes, kg m2 */; } loose_car;
+typedef struct {
+    float pos[3] /* centre of mass, dm */, axis[3][3] /* right, up, forward */, lo[3], hi[3] /* its box, from pos along the axes */, vel[3] /* m/s */, spin[3] /* rad/s, in the world: a point r from pos moves with spin x r */, mass, inertia[3] /* about the axes, kg m2 */;
+    int nhull, nfaces; const float (*hull)[3]; const uint16_t (*face)[3]; const float (*side)[3]; float from[3];     /* its body, if it has one: corners from there along the axes, triangles, outwards; nfaces 0 = the box */
+} loose_car;
 typedef struct loose loose;
 
 int    loose_kind(const wr2_scenery *s, int kind);       /* does this kind of object give way? ground.c leaves these out */
 loose *loose_make(wr2_scenery *s);                       /* s must stay; NULL = no memory */
 void   loose_free(loose *l);
-/* c: the car, already moved; its place and speeds change if it hits something. NULL = none. How many things it touches. dt 0 = one more car in the same step, no time passes for the things */
+/* c: the car, already moved; only its speeds change if it hits something. NULL = none. How many things it touches. dt 0 = one more car in the same step, no time passes for the things */
 int    loose_step(loose *l, const ground *g, loose_car *c, float dt);
 void   loose_show(loose *l, float t);                    /* writes their places into the scenery's objects: 0 = before the last step .. 1 = after it */
 typedef struct { int n, moved, awake; float fastest /* m/s */, lowest /* dm over the ground its middle is, of the moved ones */; } loose_count;

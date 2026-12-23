@@ -9,7 +9,8 @@ static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b
 static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (k = 0; k < 3; k++) a[k] /= l; }
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
-static struct { const drive_physics *drive; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; } g_all[DRIVE_CARS], *g_me = g_all;
+static wr2_track g_track; static int g_go = 1;
+static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self; float safe; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; } g_all[DRIVE_CARS], *g_me = g_all;
 
 void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_me->drive->who) g_me->drive->who(car); }
 void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
@@ -20,6 +21,7 @@ int drive_start(const ground *g, const char *game, const char *code, char *why, 
     drive_who(g_car);
     return g_me->drive->start(g, game, code + (code[0] == '@'), why, nwhy);
 }
+static void find(void);
 void drive_place(const float at[3], const float forward[3])
 {
     float from[3], to[3], m[3][3], l; ground_hit h; int k, i;
@@ -35,25 +37,82 @@ void drive_place(const float at[3], const float forward[3])
     for (k = 0; k < 3; k++) m[0][k] = m[1][(k + 1) % 3] * m[2][(k + 2) % 3] - m[1][(k + 2) % 3] * m[2][(k + 1) % 3];
     g_me->drive->place(from, m);
     for (i = 0; i < 4; i++) memcpy(g_me->good[i].pos, from, 12), memcpy(g_me->good[i].forward, m[2], 12);
-    g_me->resets++, g_me->stuck = 0, g_me->since = 0;
+    g_me->resets++, g_me->stuck = 0, g_me->since = 0, g_me->safe = 0, find();
 }
-void drive_back(void) { float p[3], f[3]; memcpy(p, g_me->good[3].pos, 12), memcpy(f, g_me->good[3].forward, 12), drive_place(p, f); }
-void drive_look(drive_pose *p) { memset(p, 0, sizeof *p), g_me->drive->look(p), p->resets = g_me->resets; }
+#define SAFE 3.99f                                       /* s, as in the original */
+void drive_back(void) { float p[3], f[3]; memcpy(p, g_me->good[3].pos, 12), memcpy(f, g_me->good[3].forward, 12), drive_place(p, f), g_me->safe = SAFE; }
+void drive_look(drive_pose *p) { memset(p, 0, sizeof *p), g_me->drive->look(p), p->resets = g_me->resets, p->safe = g_me->safe; }
+
+/* ---- the race */
+static void find(void)                                   /* where on the track, and what the others see of it */
+{
+    loose_car b = {0};
+    if (!g_track.n) return;
+    g_me->drive->body(&b), wr2_track_find(&g_track, b.pos, &g_me->spot);
+    g_me->seen.spot = &g_me->spot, g_me->seen.speed = dot(b.vel, g_me->spot.m[2]), g_me->seen.half[0] = (b.hi[0] - b.lo[0]) / 2, g_me->seen.half[1] = (b.hi[2] - b.lo[2]) / 2, g_me->seen.ghost = g_me->safe > 0;
+}
+int drive_track(const wr2_node *node, int n)
+{
+    int i, was = g_car;
+    wr2_track_free(&g_track);
+    for (i = 0; i < DRIVE_CARS; i++) g_all[i].spot.at = -1, g_all[i].spot.laps = 0;
+    if (!node) return 1;
+    if (!wr2_track_make(&g_track, node, n)) return 0;
+    for (i = 0; i < DRIVE_CARS; i++) if (g_all[i].drive) drive_who(i), find();
+    drive_who(was);
+    return 1;
+}
+void drive_grid(int place)                               /* the first 48 m after the line at the earliest, each next one 4 m behind, 2.5 m to either side */
+{
+    float p[3], f[3];
+    if (!g_track.n) return;
+    wr2_track_put(&g_track, 480 - 40.f * place, place & 1 ? 25.f : -25.f, p, f), g_me->spot.at = -1, drive_place(p, f), g_me->spot.laps = g_me->spot.along > g_track.length / 2 ? -1 : 0;
+}
+void drive_self(float strength, int favoured)
+{
+    if (!g_me->drive || !g_me->drive->think) return;
+    g_me->self = strength > 0, wr2_rival_start(&g_me->rival, strength, favoured), g_me->drive->favour(g_me->self && favoured ? 1.2f : 1);
+}
+void drive_go(int go) { g_go = go; }
+int drive_where(int car, drive_spot *s)
+{
+    if (!g_track.n || car < 0 || car >= DRIVE_CARS || !g_all[car].drive) return 0;
+    s->laps = g_all[car].spot.laps, s->along = g_all[car].spot.along / 10, s->offset = g_all[car].spot.offset / 10, s->lap = g_track.length / 10, s->strength = g_all[car].self ? g_all[car].rival.strength : 0;
+    return 1;
+}
+static void think(void)
+{
+    wr2_other o[DRIVE_CARS]; int i, n = 0, me = 0, between = 0; float gap;
+    if (g_all[0].drive && g_all[0].seen.spot && g_car && g_me->rival.favoured) {
+        for (gap = wr2_track_gap(&g_track, &g_all[0].spot, &g_me->spot), i = 1; i < DRIVE_CARS; i++) if (g_all[i].drive && i != g_car) { const float q = wr2_track_gap(&g_track, &g_all[0].spot, &g_all[i].spot); between += q * gap > 0 && fabsf(q) < fabsf(gap); }
+        wr2_rival_band(&g_me->rival, gap / 10, between, 1.f / DRIVE_RATE);
+    }
+    for (i = 0; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].seen.spot) { if (i == g_car) me = n; o[n++] = g_all[i].seen; }
+    g_me->drive->think(&g_me->rival, &g_track, o, n, me, g_go);
+}
 void drive_loose(loose *l) { g_loose = l; }
 static void meet_things(void)
 {
-    loose_car a, b; float d[3][3]; int k;
+    loose_car a = {0}, b; float d[3][3]; int k;
     if (!g_loose) return;
     g_me->drive->body(&a), b = a;
-    if (!loose_step(g_loose, g_ground, &b, g_car ? 0 : 1.f / DRIVE_RATE)) return;
+    if (!loose_step(g_loose, g_ground, g_me->safe > 0 ? NULL : &b, g_car ? 0 : 1.f / DRIVE_RATE)) return;
     for (k = 0; k < 3; k++) d[0][k] = b.pos[k] - a.pos[k], d[1][k] = b.vel[k] - a.vel[k], d[2][k] = b.spin[k] - a.spin[k];
     g_me->drive->push(d[0], d[1], d[2]);
 }
 void drive_step(const drive_input *in, drive_pose *p)
 {
-    int i, thing = 0; float up;
-    if (!g_me->drive->step(in)) { drive_back(), drive_look(p); return; }
-    meet_things(), drive_look(p), up = p->axis[1][1];
+    static const drive_input none; int i, thing = 0; float up; const int self = g_me->self && g_track.n;
+    if (g_me->drive->ghost) { const int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
+    else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
+    if (self) think();
+    if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
+    meet_things(), drive_look(p), find(), up = p->axis[1][1];
+    if (self && (g_me->rival.reset || p->pos[1] < -4000)) {  /* back to the ideal line where it is */
+        float at[3], f[3]; const wr2_rival keep = g_me->rival;
+        wr2_track_put(&g_track, g_track.node[g_me->spot.at & ~1].along, 1e9f, at, f), drive_place(at, f), g_me->safe = SAFE, g_me->rival = keep, g_me->rival.reset = 0, drive_look(p);
+    }
+    if (self) return;
     if (p->pos[1] < -4000) { drive_back(), drive_look(p); return; }       /* out of the world */
     if (p->touching == 15 && !p->scraping && up > .85f) {
         for (g_me->stuck = 0, i = 0; i < 4; i++) thing |= p->kind[i] == GROUND_THING;

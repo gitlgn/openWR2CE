@@ -5,13 +5,14 @@
 #define DRIVE_H
 #include "car.h"
 #include "loose.h"
+#include "wr2drive/rival.h"
 #define DRIVE_CARS 8
 #define DRIVE_RATE 60                                    /* steps a second */
 typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int handbrake; } drive_input;
 typedef struct {
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;
     float steer /* of the front wheels, rad */, spring[4] /* a wheel's middle above the origin */, turn[4] /* rad, grows without end */;
-    float speed /* m/s, backwards < 0 */, pace /* in any direction */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */; float met /* another car, so fast, m/s; since its last own step */;
+    float speed /* m/s, backwards < 0 */, pace /* in any direction */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */; float safe /* s left in which it touches neither cars nor things, after it was put back */, met /* another car, so fast, m/s; since its last own step */;
 } drive_pose;
 
 void drive_who(int car);                                                 /* all below is about this one, 0 .. DRIVE_CARS - 1. Each step of the race: first car 0, then the others in their order */
@@ -23,6 +24,13 @@ void drive_step(const drive_input *in, drive_pose *p);                   /* 1 / 
 void drive_look(drive_pose *p);                                          /* as it is now */
 
 void drive_loose(loose *l);                                              /* what the car can knock over; NULL = nothing. Moves on with each step */
+/* a race on a track. Only cars of World Racing 2 can drive themselves */
+int  drive_track(const wr2_node *node, int n);                           /* as from wr2_load_track, copied; NULL = none. 0 = failed */
+void drive_grid(int place);                                              /* onto the grid, 0 = in front */
+void drive_self(float strength /* .4 .. 1; 0 = no more */, int favoured /* as in the original: 1.2 times the grip and a rubber band to car 0 */);
+void drive_go(int go);                                                   /* 0 = they wait for the start */
+typedef struct { int laps; float along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
+int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
 void drive_ease(float ease);                                             /* World Racing 2's slider: 0 simulation .. 1 arcade; only its cars know it, at once */
 
 /* what a physics has to know; the rest is the same for all (drive.c) */
@@ -35,6 +43,9 @@ typedef struct {
     void (*push)(const float move[3] /* dm */, const float vel[3], const float spin[3]);        /* so much more of each, axes as in loose_car */
     void (*who)(int car);                                /* NULL = knows only one car, 0 */
     void (*leave)(void);
+    int  (*ghost)(int on);                               /* touches no other cars; is it inside one just now? */
+    void (*favour)(float grip);                          /* so many times the grip */
+    void (*think)(wr2_rival *r, const wr2_track *t, const wr2_other *other, int n, int me, int go);        /* instead of a drive_input */
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 
