@@ -156,6 +156,9 @@ Our own:
 
 * The car in 3D: an `Image` of 480 x 380 at (60, 99) into which the engine draws (`ExecEngine` with `InitViewer`, `LoadCar`, `SpinOff`, `ExitViewer`).
 
+* Sounds: `FrontEnd/Daten/Sfx`, plain .wav. The script plays `Click` when a page opens and `SelectMain` when a game is loaded; `StartRace` is there, but no script plays it. Ours: `src/sound.c`, `StartRace` when the race is chosen.
+  The game's music (`Music/*.wma`) is not played.
+
 The car in our menu (`src/stage.hlsl`, `draw_stage`) is our own: smaller, so that the car's figures stay beside it; a dark room with lamps; it turns once in 18 seconds; its colours are the paints in the car's folder.
 
 `src/wr2front.c` reads the tables, `src/menu.c` has the pages at the script's places. Our own: fewer pages, put together from the original's; how wide a letter is, is taken from its picture (the original's

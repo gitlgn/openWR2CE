@@ -9,6 +9,7 @@
 #include "draw.h"
 #include "menu.h"
 #include "nice2.h"
+#include "sound.h"
 #include "wr2car.h"
 #include "wr2front.h"
 
@@ -157,7 +158,7 @@ static void stage(float x, float y, float w, float h)
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { O_EASE, O_STRENGTH, O_LOOK, OPTION_ROWS };
+enum { O_EASE, O_STRENGTH, O_LOOK, O_SOUND, OPTION_ROWS };
 static const int g_main[] = {57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
 static const float g_main_y[] = {108, 144, 216, 288};
 static int rows(void) { return g_page == MENU_MAIN || g_page == MENU_PAUSE ? 4 : g_page == MENU_RACE ? RACE_ROWS : g_page == MENU_OPTIONS ? OPTION_ROWS : 0; }
@@ -259,6 +260,7 @@ static void page_options(int scene)
     char t[64];
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
     value("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), 202, O_EASE), strength(t, sizeof t), value(T(214), t, 238, O_STRENGTH), value("Graphics", g_c->modern ? "Modern" : "Original", 274, O_LOOK);
+    snprintf(t, sizeof t, "%d %%", g_c->sound), value(T(372), t, 310, O_SOUND), choice(T(372), 216, O_SOUND);
     choice("Driving", 108, O_EASE), choice(T(214), 144, O_STRENGTH), choice("Graphics", 180, O_LOOK);
 }
 int menu_draw(int w, int h, int scene)
@@ -285,7 +287,7 @@ void menu_loading(int w, int h) { menu_draw(w, h, 0), g_nq = 0, cover("BGround/T
 static int step(int v, const int *list, int n, int by) { int i = 0, k; for (k = 0; k < n; k++) if (list[k] == v) i = k; return list[(i + by + n) % n]; }
 static int turn(int by)                                  /* left, right */
 {
-    static const int rivals[] = {0, 3, 7}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3};
+    static const int rivals[] = {0, 3, 7}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3}, loud[] = {0, 25, 50, 75, 100};
     const int row = g_row[g_page];
     if (g_page == MENU_TRACK) { int i, s = scenery_now(); s = (s - 1 + by + 6) % 6 + 1; for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { set_track(i); break; } }
     else if (g_page == MENU_CAR && g_ncars) { int i = car_now(), k = i; do i = (i + by + g_ncars) % g_ncars; while (i != k && same_group(i, k)); while (i > 0 && same_group(i - 1, i)) i--; set_car(i); }
@@ -295,6 +297,7 @@ static int turn(int by)                                  /* left, right */
     else if ((g_page == MENU_RACE && row == R_STRENGTH) || (g_page == MENU_OPTIONS && row == O_STRENGTH)) { g_c->strength = step(g_c->strength, hard, 4, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_EASE) { g_c->ease = step(g_c->ease, ease, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_SOUND) { g_c->sound = step(g_c->sound, loud, 5, by), sound_volume(g_c->sound); return MENU_CHANGED; }
     return MENU_STAY;
 }
 static void move(int by)
@@ -402,5 +405,10 @@ int menu_event(const SDL_Event *e)
         break;
     }
     if (a) g_since = SDL_GetTicks();
-    return a ? act(a) : MENU_STAY;
+    if (!a) return MENU_STAY;
+    {   /* a new page or another value is heard, going through a list is not */
+        const int page = g_page, r = act(a);
+        if (r == MENU_GO) sound_play(SOUND_START); else if (r == MENU_ON || r == MENU_AGAIN || r == MENU_RETIRE) sound_play(SOUND_SELECT); else if (g_page != page || (a >= A_LEFT && a < A_ROW && a != A_BACK)) sound_play(SOUND_CLICK);
+        return r;
+    }
 }
