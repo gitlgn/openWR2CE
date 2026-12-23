@@ -1,6 +1,6 @@
 # What players dislike in World Racing 2, and what we could do better
 
-Collected on 2026-12-23: 249 Steam reviews (212 positive), 25 of 28 GOG reviews (3.9 of 5), 20 Steam forum threads, five press tests of 2005/06.
+Collected on 2026-12-23: 249 Steam reviews (212 positive), 26 of 28 GOG reviews (3.9 of 5), threads of the Steam forum, press tests of 2005/06.
 Not readable: GameSpot, GamesRadar, ModDB, PCGamingWiki.
 
 ## Which version
@@ -22,7 +22,7 @@ Its makers write that there is no factor for a rubber band. There is one, only n
 | ahead of the player | loses the same, at most 0.2 below the basic strength |
 | how fast | 0.05 a second; up to 1, in the last 500 m only up to the basic strength |
 | basic strength | starts at 0.4 to 1 and is adapted from what the opponents needed |
-| when | almost always in the career; in single races it can be switched off |
+| when | in the career, except in races with a strength of their own (how many is not counted yet); elsewhere a setting decides |
 
 And, always, whatever is set: **computer cars have 1.2 times the grip of the player's car.** In return the slipstream helps them only half as much.
 So "they take corners as if on rails" is true as well.
@@ -35,7 +35,7 @@ None of these parts exists in our game yet: build them right from the start. S =
 |---|---|---|---|
 | 1 | rubber band (S) | most frequent by far: 24 reviews name it, 11 of the 37 negative ones | off as standard, "as in the original" as a choice, in the career too |
 | 2 | grip of opponents (S) | corners as if on rails, no mistakes | the same physics as the player; 1.2 only with "as in the original" |
-| 3 | difficulty (S, R) | too hard even on the easiest setting; no slider in the career | strength 40 - 100 % everywhere |
+| 3 | difficulty (R) | too hard even on the easiest setting; no slider in the career | strength 40 - 100 % everywhere |
 | 4 | contact between cars (R) | a nudge spins the player, the opponent drives on | look up first, then the same rules for both |
 | 5 | penalties (R) | points lost though the other car was at fault; short cuts punished and rewarded at once | only for one's own fault; can be switched off |
 | 6 | career (R) | stuck at 29, 33, 71 %, jumps to 100 %; first place and points both needed; strict order | clear conditions on screen, several races to choose from |
