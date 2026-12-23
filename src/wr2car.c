@@ -1,0 +1,279 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - reads the cars of World Racing 2. */
+#define _CRT_SECURE_NO_WARNINGS
+#include "wr2car.h"
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#ifndef _WIN32
+#include <strings.h>
+#define _stricmp strcasecmp
+#define _strnicmp strncasecmp
+#endif
+static int i32(const uint8_t *p) { int v; memcpy(&v, p, 4); return v; }
+
+/* ---- the tables: marks of four or eight letters, each with its value behind it */
+typedef struct { const uint8_t *b; int n; } span;
+static int mark(span s, int from, const char *what, int size) { for (; from <= s.n - size; from++) if (s.b[from] == (uint8_t)what[0] && !memcmp(s.b + from, what, size)) return from; return -1; }
+static int label(span s, int from, span *name)           /* "VALb", length, text; the place behind it */
+{
+    int a = mark(s, from, "VALb", 4), k;
+    if (a < 0 || a + 8 > s.n || (k = i32(s.b + a + 4)) < 0 || k > s.n - a - 8) return -1;
+    name->b = s.b + a + 8, name->n = k;
+    return a + 8 + k;
+}
+static int is(span a, const char *b) { return a.n == (int)strlen(b) && !memcmp(a.b, b, a.n); }
+/* the thing of this name that begins with a mark, up to the next such mark */
+static int piece(span s, const char *kind, const char *name, span *out)
+{
+    int a = mark(s, 0, kind, 8), e, next; span l;
+    for (; a >= 0; a = next) {
+        next = mark(s, a + 8, kind, 8);
+        if ((e = label(s, a, &l)) >= 0 && is(l, name)) { out->b = s.b + e, out->n = (next < 0 ? s.n : next) - e; return 1; }
+    }
+    return 0;
+}
+/* cell of a column: 1 = whole number, 2 = with a point, 16 = text */
+static int cell(span table, const char *column, int row, float *f, span *text)
+{
+    span c; int p, k; float v;
+    if (row < 0 || !piece(table, "NDCOVAEn", column, &c) || (p = mark(c, 0, "VASC", 4)) < 0 || p + 8 > c.n || (k = i32(c.b + p + 4)) < 0 || k > c.n - p - 8) return 0;
+    if ((p += 8 + k) < c.n && k && !c.b[p]) p++;
+    for (; p + 5 <= c.n; row--) {
+        k = c.b[p] == 16 ? i32(c.b + p + 1) : 0;
+        if ((c.b[p] != 1 && c.b[p] != 2 && c.b[p] != 16) || k < 0 || k > c.n - p - 5) return 0;
+        if (!row) {
+            if (c.b[p] == 16) { if (!text) return 0; text->b = c.b + p + 5, text->n = k; return 1; }
+            if (!f) return 0;
+            if (c.b[p] == 1) *f = (float)i32(c.b + p + 1); else { memcpy(&v, c.b + p + 1, 4); if (!(fabsf(v) < 1e9f)) return 0; *f = v; }
+            return 1;
+        }
+        p += 5 + k;
+        if (k && p < c.n && !c.b[p]) p++;
+    }
+    return 0;
+}
+static int row_of(span table, const char *column, float value) { int i; float f; for (i = 0; i < 4096 && cell(table, column, i, &f, NULL); i++) if (f == value) return i; return -1; }
+
+static float number(span table, const char *column, int row, const char **lacks) { float f = 0; if (!cell(table, column, row, &f, NULL) && !*lacks) *lacks = column; return f; }
+
+static void utf8(char *to, int size, span s) { int i, n = 0; for (i = 0; i < s.n && s.b[i] && n + 3 < size; i++) if (s.b[i] < 128) to[n++] = (char)s.b[i]; else to[n++] = (char)(0xc0 | s.b[i] >> 6), to[n++] = (char)(0x80 | (s.b[i] & 63)); to[n] = 0; }
+
+int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy)
+{
+    char path[600]; int n, i, row, shape, motor, gears, tyre; uint8_t *b; span all, cars, shapes, motors, boxes, tyres, t = {0}; const char *lacks = NULL; float f, id = 0;
+    memset(d, 0, sizeof *d), snprintf(path, sizeof path, "%s/FrontEnd/WR2.ds", game);
+    if (!(b = wr2_load_file(path, &n))) { snprintf(why, nwhy, "%s is missing", path); return 0; }
+    all.b = b, all.n = n;
+    if (!piece(all, "NDTBVAEn", "CarsDB", &cars) || !piece(all, "NDTBVAEn", "_3DCarsDB", &shapes) || !piece(all, "NDTBVAEn", "MotorenDB", &motors) || !piece(all, "NDTBVAEn", "GetriebeDB", &boxes) || !piece(all, "NDTBVAEn", "ReifenFelgenDB", &tyres)) { lacks = "tables"; goto out; }
+    for (shape = 0, row = -1; row < 0; shape++) {        /* a name may be there twice, and only one of them in use */
+        char name[64];
+        if (!cell(shapes, "EngineName", shape, NULL, &t)) { lacks = code; goto out; }
+        utf8(name, sizeof name, t);
+        if (!_stricmp(name, code)) id = number(shapes, "Index", shape, &lacks), row = row_of(cars, "_3DCarID", id);
+    }
+    shape--;
+    if (cell(cars, "HerstellerName", row, NULL, &t)) utf8(d->title, 32, t);
+    if (cell(cars, "CarName", row, NULL, &t)) { char name[48]; utf8(name, sizeof name, t); if (!strncmp(name, d->title, strlen(d->title))) d->title[0] = 0;       /* some names begin with the maker */
+        snprintf(d->title + strlen(d->title), sizeof d->title - strlen(d->title), "%s%s", d->title[0] ? " " : "", name); }
+    d->half[0] = number(shapes, "Pos-Vorderreifen-Spur", shape, &lacks), d->half[1] = number(shapes, "Pos-Hinterreifen-Spur", shape, &lacks);
+    d->z[0] = number(shapes, "Pos-Vorderreifen-Z-Achse", shape, &lacks), d->z[1] = number(shapes, "Pos-Hinterrreifen-Z-Achse", shape, &lacks);
+    for (i = 0; i < 2; i++) {
+        id = number(cars, i ? "StandardreifenhintenID" : "StandardreifenID", row, &lacks), tyre = row_of(tyres, "Index", id);
+        d->radius[i] = number(tyres, "reifenradius", tyre, &lacks), d->width[i] = number(tyres, "ENGINE_ReifenBreite", tyre, &lacks), d->rim[i] = number(tyres, "ENGINE_FELGENHOEHE", tyre, &lacks);
+    }
+    d->wheel_y = number(cars, "ReifenYPOS", row, &lacks);
+    d->spring = number(cars, "Federh\xe4rte", row, &lacks), d->damper = number(cars, "D\xe4mpferh\xe4rte", row, &lacks), d->out = number(cars, "AusfedernMaximal", row, &lacks), d->in = number(cars, "EinfedernMaximal", row, &lacks), d->stabilizer = number(cars, "Stabilisatoren", row, &lacks);
+    d->mass = number(cars, "Leergewicht_KG", row, &lacks), d->inertia = number(cars, "Drehimpuls", row, &lacks), d->front_weight = number(cars, "GewichtvorneinProzent", row, &lacks), d->centre_y = number(cars, "Schwerpunkt\xfc" "berRRadiusinDM", row, &lacks), d->drag = number(cars, "LuftwiderstandEngine", row, &lacks);
+    d->grip = number(cars, "Grip", row, &lacks), d->grip_rear = number(cars, "GripHintenzuVorneinProzent", row, &lacks), d->slip[0] = number(cars, "Reifenschlupfvorne", row, &lacks), d->slip[1] = number(cars, "Reifenschlupfhinten", row, &lacks);
+    d->slip_less[0] = number(cars, "SchlupfredVorne", row, &lacks), d->slip_less[1] = number(cars, "SchlupfredHinten", row, &lacks), d->back_force = number(cars, "R\xfc" "ckstellkr\xe4" "fte_der_Reifen", row, &lacks);
+    d->drive = (int)number(cars, "Antrieb", row, &lacks), d->lock = (int)number(cars, "Sperrdiff", row, &lacks), d->torque_percent = (int)number(cars, "Drehmomentfalkor", row, &lacks), d->ratio = number(cars, "Gesamt\xfc" "bersetzungSchaltung", row, &lacks);
+    d->top_speed = number(cars, "kmhTopSpeed", row, &lacks), d->to_100 = number(cars, "Beschleunigung0100", row, &lacks);
+    id = number(cars, "GetriebeTypSchaltungID", row, &lacks), gears = row_of(boxes, "Index", id);
+    d->gears = (int)number(boxes, "AnzahlGaenge", gears, &lacks), d->reverse = number(boxes, "RWGang", gears, &lacks);
+    for (i = 0; i < 7; i++) { snprintf(path, sizeof path, "%cang%d", i == 2 ? 'g' : 'G', i + 1); if (cell(boxes, path, gears, &f, NULL)) d->gear[i] = f; else if (!lacks) lacks = "Gang"; }
+    if (d->gears < 1 || d->gears > 7) lacks = lacks ? lacks : "AnzahlGaenge";
+    id = number(cars, "MotorID", row, &lacks), motor = row_of(motors, "Index", id);
+    d->max_revs = number(motors, "MAXDREHZAHL", motor, &lacks), d->torque_step = number(motors, "NMStep", motor, &lacks);
+    for (i = 0; i < 21; i++) { snprintf(path, sizeof path, "DRM%dRevs", i * 500); if (cell(motors, path, motor, &f, NULL)) d->torque[i] = f; else if (!lacks) lacks = "DRM..Revs"; }
+    for (i = 0; i < 2 && !lacks; i++) if (!(d->radius[i] > 1 && d->radius[i] < 10 && d->width[i] > .3f && d->width[i] < 10 && d->rim[i] > .5f && d->rim[i] < d->radius[i] && fabsf(d->half[i]) < 30 && fabsf(d->z[i]) < 60)) lacks = "a wheel that fits";
+out:
+    if (lacks) snprintf(why, nwhy, "FrontEnd/WR2.ds has no %s for car %s", !strcmp(lacks, code) ? "entry" : lacks, code);
+    free(b);
+    return !lacks;
+}
+
+/* ---- colours: every material has one value for each paint */
+typedef struct { int textured, holes, shine, columns; float diffuse[3], second[3], mirror, through, scale[2], offset[2], angle; char tex[64]; } matter;
+static int column(const char *l, const char *e, int which, float c[3])          /* the colour of a paint; the last one there is if there are fewer */
+{
+    int n = 0; unsigned v = 0;
+    while ((l = strstr(l, "0x")) && l < e) { if (n <= which) v = (unsigned)strtoul(l, NULL, 16); n++, l += 2; }
+    c[0] = (v >> 16 & 255) / 255.f, c[1] = (v >> 8 & 255) / 255.f, c[2] = (v & 255) / 255.f;
+    return n;
+}
+static int matter_of(const char *t, int id, int paint, matter *m)
+{
+    char key[16]; const char *a, *e, *l; unsigned k[4] = {0};
+    memset(m, 0, sizeof *m), m->scale[0] = m->scale[1] = 1, m->diffuse[0] = m->diffuse[1] = m->diffuse[2] = .3f, snprintf(key, sizeof key, "# 0x%04x", id);
+    for (a = t; a && _strnicmp(a, key, strlen(key)); ) if ((a = strchr(a, '\n'))) a++;
+    if (!a) return 0;
+    if (!(e = strstr(a + 1, "\n# "))) e = a + strlen(a);
+    for (; a && a < e; a = (l = strchr(a, '\n')) ? l + 1 : NULL) {
+        const char *end = strchr(a, '\n'); if (!end) end = e;
+        if (!strncmp(a, "MatClass", 8)) { if (sscanf(a + 8, "%x %x %x %x", k, k + 1, k + 2, k + 3) == 4) m->textured = (int)k[1], m->holes = (int)k[2], m->shine = (int)k[3]; }
+        else if (!strncmp(a, "Diffuse ", 8)) m->columns = column(a, end, paint, m->diffuse);
+        else if (!strncmp(a, "Reflect ", 8)) { float c[3]; column(a, end, paint, c), m->mirror = (c[0] + c[1] + c[2]) / 3; }
+        else if (!strncmp(a, "Specular2 ", 10)) column(a, end, paint, m->second);
+        else if (!strncmp(a, "Transparency", 12)) sscanf(a + 12, "%f", &m->through);
+        else if (!strncmp(a, "Tex1Name \"", 10) && a[10] != '"') sscanf(a + 10, "%63[^\"]", m->tex);
+        else if (!strncmp(a, "TexOffset", 9)) sscanf(a + 9, "%f %f", m->offset, m->offset + 1);
+        else if (!strncmp(a, "TexScale", 8)) sscanf(a + 8, "%f %f", m->scale, m->scale + 1);
+        else if (!strncmp(a, "TexAngle", 8)) sscanf(a + 8, "%f", &m->angle);
+    }
+    return 1;
+}
+static int paints(const char *t)                         /* "ColSetInf" names them; the last may stand for the windows */
+{
+    int n = 0; const char *e = strchr(t, '\n'), *a = t, *z;
+    if (strncmp(t, "ColSetInf", 9) || !e) return 1;
+    while ((a = memchr(a, '"', e - a)) && (z = memchr(a + 1, '"', e - a - 1))) { if (_strnicmp(a + 1, "Fenster", 7)) n++; a = z + 1; }
+    return n < 1 ? 1 : n > 16 ? 16 : n;
+}
+
+/* ---- pictures. The car's own is painted here: where it is transparent the colour of the car shows */
+static void block(const uint8_t *b, int kind, uint8_t out[16][4])               /* BC1 or BC3 -> b g r a */
+{
+    const uint8_t *c = kind == 3 ? b + 8 : b; int a = c[0] | c[1] << 8, d = c[2] | c[3] << 8, i, k, q[4][4]; uint8_t al[8]; unsigned bits; unsigned long long ab = 0;
+    q[0][2] = (a >> 11) * 255 / 31, q[0][1] = (a >> 5 & 63) * 255 / 63, q[0][0] = (a & 31) * 255 / 31, q[1][2] = (d >> 11) * 255 / 31, q[1][1] = (d >> 5 & 63) * 255 / 63, q[1][0] = (d & 31) * 255 / 31;
+    q[0][3] = q[1][3] = q[2][3] = q[3][3] = 255;
+    for (k = 0; k < 3; k++) if (kind == 3 || a > d) q[2][k] = (2 * q[0][k] + q[1][k]) / 3, q[3][k] = (q[0][k] + 2 * q[1][k]) / 3; else q[2][k] = (q[0][k] + q[1][k]) / 2, q[3][k] = 0, q[3][3] = 0;
+    bits = c[4] | c[5] << 8 | c[6] << 16 | (unsigned)c[7] << 24;
+    for (i = 0; i < 16; i++) for (k = 0; k < 4; k++) out[i][k] = (uint8_t)q[bits >> 2 * i & 3][k];
+    if (kind != 3) return;
+    al[0] = b[0], al[1] = b[1];
+    for (i = 2; i < 8; i++) al[i] = (uint8_t)(b[0] > b[1] ? ((8 - i) * b[0] + (i - 1) * b[1]) / 7 : i < 6 ? ((6 - i) * b[0] + (i - 1) * b[1]) / 5 : i == 6 ? 0 : 255);
+    for (i = 0; i < 6; i++) ab |= (unsigned long long)b[2 + i] << 8 * i;
+    for (i = 0; i < 16; i++) out[i][3] = al[ab >> 3 * i & 7];
+}
+static int painted(wr2_picture *p, const float c[3])     /* p becomes a plain picture without transparency, with new smaller steps */
+{
+    wr2_picture o = {0}; int x, y, i, k, w = p->w, h = p->h; uint8_t *d, px[16][4];
+    if (w < 1 || h < 1 || !(d = malloc((size_t)w * h * 4))) return 0;
+    if (p->kind == 4) memcpy(d, p->data[0], (size_t)w * h * 4);
+    else for (y = 0; y < h; y += 4) for (x = 0; x < w; x += 4) {
+        block(p->data[0] + (size_t)(y / 4 * ((w + 3) / 4) + x / 4) * (p->kind == 3 ? 16 : 8), p->kind, px);
+        for (i = 0; i < 16; i++) if (x + i % 4 < w && y + i / 4 < h) memcpy(d + 4 * ((size_t)(y + i / 4) * w + x + i % 4), px[i], 4);
+    }
+    for (i = 0; i < w * h; i++) { uint8_t *q = d + 4 * (size_t)i; for (k = 0; k < 3; k++) q[k] = (uint8_t)((q[k] * q[3] + c[2 - k] * 255 * (255 - q[3])) / 255 + .5f); q[3] = 255; }
+    for (o.w = w, o.h = h, o.kind = 4; ; ) {
+        uint8_t *s = d; int nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
+        o.data[o.levels] = d, o.size[o.levels++] = w * h * 4;
+        if ((w == 1 && h == 1) || o.levels == 14 || !(d = malloc((size_t)nw * nh * 4))) break;
+        for (y = 0; y < nh; y++) for (x = 0; x < nw; x++) for (k = 0; k < 4; k++) {
+            int x1 = 2 * x + 1 < w ? 2 * x + 1 : w - 1, y1 = 2 * y + 1 < h ? 2 * y + 1 : h - 1, x0 = 2 * x < w ? 2 * x : w - 1, y0 = 2 * y < h ? 2 * y : h - 1;
+            d[4 * ((size_t)y * nw + x) + k] = (uint8_t)((s[4 * ((size_t)y0 * w + x0) + k] + s[4 * ((size_t)y0 * w + x1) + k] + s[4 * ((size_t)y1 * w + x0) + k] + s[4 * ((size_t)y1 * w + x1) + k] + 2) / 4);
+        }
+        w = nw, h = nh;
+    }
+    wr2_free_picture(p), *p = o;
+    return 1;
+}
+typedef struct { char name[72]; int at; } known;
+static int picture(const char *dir, const char *tex, const float *coat, car *c, known *k, int *nk)
+{
+    char base[64], key[72], path[600], *dot; int i;
+    snprintf(base, sizeof base, "%s", tex);
+    if ((dot = strrchr(base, '.'))) *dot = 0;
+    snprintf(key, sizeof key, "%s%s", coat ? "*" : "", base);
+    for (i = 0; i < *nk; i++) if (!_stricmp(k[i].name, key)) return k[i].at;
+    if (*nk == 32 || c->npictures == 32) return -1;
+    snprintf(path, sizeof path, "%s/textures_PC/%s.ptx", dir, base);
+    i = wr2_load_picture(path, &c->picture[c->npictures]) ? c->npictures : -1;
+    if (i >= 0 && coat && !painted(&c->picture[i], coat)) wr2_free_picture(&c->picture[i]), i = -1;
+    if (i >= 0) c->npictures++;
+    snprintf(k[*nk].name, sizeof k->name, "%s", key), k[(*nk)++].at = i;
+    return i;
+}
+
+/* ---- meshes */
+static int tyre_part(const char *tex) { return !_strnicmp(tex, "reifen", 6) || !_strnicmp(tex, "profi", 5); }
+/* The wheels come in a few sizes; the tables say how large tyre and rim of this car are. */
+static void fit_wheel(wr2_mesh *m, const matter *a, float radius, float width, float rim)
+{
+    float inner = 1e9f, outer = 0, lo = 1e9f, hi = -1e9f, mid; int i, k;
+    for (i = 0; i < m->nparts; i++) if (tyre_part(a[i].tex)) for (k = m->part[i].first; k < m->part[i].first + m->part[i].count; k++) {
+        const float *p = m->vert[m->index[k]].pos; float r = hypotf(p[1], p[2]);
+        if (r < inner) inner = r;
+        if (r > outer) outer = r;
+        if (p[0] < lo) lo = p[0];
+        if (p[0] > hi) hi = p[0];
+    }
+    if (!(outer > .5f)) for (inner = 0, i = 0; i < m->nverts; i++) { const float *p = m->vert[i].pos; float r = hypotf(p[1], p[2]); if (r > outer) outer = r; if (p[0] < lo) lo = p[0]; if (p[0] > hi) hi = p[0]; }
+    if (!(outer > .5f) || !(hi - lo > .1f)) return;
+    if (inner < outer * .3f || inner > outer * .95f) inner = outer * rim / radius;                /* no ring: as a whole */
+    mid = (lo + hi) / 2;
+    for (i = 0; i < m->nverts; i++) {
+        float *p = m->vert[i].pos, r = hypotf(p[1], p[2]), to = r < inner ? r * rim / inner : rim + (r - inner) * (radius - rim) / (outer - inner);
+        if (r > 1e-4f) p[1] *= to / r, p[2] *= to / r;
+        p[0] = mid + (p[0] - mid) * width / (hi - lo);
+    }
+}
+static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float coat[3], car *c, known *k, int *nk, car_mesh *o)
+{
+    int i, j, q;
+    memset(o, 0, sizeof *o);
+    if (!(o->vert = malloc(((size_t)m->nindex + 1) * sizeof *o->vert)) || !(o->part = calloc(m->nparts + 1, sizeof *o->part))) { free(o->vert), o->vert = NULL; return 0; }
+    for (i = 0; i < m->nparts; i++) {
+        const wr2_mesh_part *p = &m->part[i]; const matter *t = &a[i]; car_part *d = &o->part[o->nparts]; int paint = body && t->textured >= 3 && t->tex[0]; float ca = cosf(t->angle), sa = sinf(t->angle);
+        if (!p->count || !_strnicmp(p->node, "nplate_us", 9)) continue;              /* the plate for America lies in the same place */
+        memset(d, 0, sizeof *d), d->picture = t->tex[0] ? picture(dir, t->tex, paint ? coat : NULL, c, k, nk) : -1;
+        for (j = 0; j < 3; j++) { float v = 2 * t->diffuse[j] + .7f * t->second[j]; d->colour[j] = paint ? 1 : v > 1 ? 1 : v; }       /* the game lights with 2 x */
+        if (!body && tyre_part(t->tex)) d->surface = SURFACE_TYRE;
+        else if (t->holes && (!t->tex[0] || (t->shine && t->diffuse[0] + t->diffuse[1] + t->diffuse[2] < .3f))) d->surface = SURFACE_GLASS, d->picture = -1, d->clear = t->through < .9f ? t->through : .9f;
+        else if (t->holes && !t->shine) d->cut = 1, d->surface = SURFACE_GLOSS;
+        else if (!paint && t->mirror > .24f && (!t->tex[0] || t->mirror > .35f)) { d->surface = SURFACE_LAMP, d->picture = -1; for (j = 0; j < 3; j++) d->colour[j] = .45f + .4f * d->colour[j]; }      /* chrome, mirrors */
+        else d->surface = paint ? SURFACE_PAINT : t->shine & 5 ? t->tex[0] ? SURFACE_LAMP : SURFACE_PAINT : t->shine ? SURFACE_PAINT : body ? SURFACE_DULL : SURFACE_GLOSS;
+        d->first = o->nverts;
+        for (j = 0; j < p->count; j++) {
+            wr2_mesh_vertex *v = &o->vert[o->nverts++]; float x, y, l;
+            *v = m->vert[m->index[p->first + j]], x = v->uv[0], y = v->uv[1];
+            if (t->scale[0] != 0 && t->scale[1] != 0) x = (x - .5f) * t->scale[0] + .5f + t->offset[0], y = (y - .5f) * t->scale[1] + .5f + t->offset[1];
+            v->uv[0] = (x - .5f) * ca - (y - .5f) * sa + .5f, v->uv[1] = (x - .5f) * sa + (y - .5f) * ca + .5f;
+            if ((l = sqrtf(v->normal[0] * v->normal[0] + v->normal[1] * v->normal[1] + v->normal[2] * v->normal[2])) > 1e-6f) for (q = 0; q < 3; q++) v->normal[q] /= l; else v->normal[1] = 1;
+        }
+        d->count = o->nverts - d->first, o->nparts++;
+    }
+    return 1;
+}
+
+int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
+{
+    static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; float coat[3] = {.5f, .5f, .5f}, lift;
+    memset(c, 0, sizeof *c);
+    if (!code[0] || strlen(code) >= sizeof c->code || strpbrk(code, "/\\:.")) { snprintf(why, nwhy, "no car %s", code); return 0; }
+    if (!wr2_car_facts(game, code, &f, why, nwhy)) return 0;
+    snprintf(dir, sizeof dir, "%s/Autos/%s", game, code), snprintf(c->code, sizeof c->code, "%s", code), snprintf(c->title, sizeof c->title, "%.47s", f.title);
+    c->radius = f.radius[0], lift = (f.radius[0] + f.radius[1]) / 2 - f.wheel_y;
+    for (i = 0; i < 5 && ok; i++) {
+        wr2_mesh m; matter *a; char *t;
+        snprintf(path, sizeof path, "%s/%s%s.mtl", dir, code, side[i]), t = (char *)wr2_load_file(path, &n);
+        snprintf(path, sizeof path, "%s/%s%s.mox", dir, code, side[i]);
+        if (!t || !wr2_load_model(path, &m)) { snprintf(why, nwhy, "%s or its .mtl is missing or damaged", path), free(t), ok = 0; break; }
+        if (!i) c->npaints = paints(t), paint = (paint % c->npaints + c->npaints) % c->npaints;
+        if (!(a = calloc(m.nparts + 1, sizeof *a))) ok = 0;
+        for (j = 0; ok && j < m.nparts; j++) {
+            matter_of(t, m.part[j].mat, i ? 0 : paint, &a[j]);
+            if (!i && a[j].textured >= 3 && a[j].tex[0] && nk == 0 && coat[0] == .5f) { int q; for (q = 0; q < 3; q++) { float v = 2 * a[j].diffuse[q] + .7f * a[j].second[q]; coat[q] = v > .95f ? .95f : v; } }
+        }
+        if (ok && i) fit_wheel(&m, a, f.radius[i > 2], f.width[i > 2], f.rim[i > 2]);
+        if (ok) ok = build(dir, &m, a, !i, coat, c, k, &nk, &c->mesh[i]), c->nmeshes = i + 1;
+        if (!ok) snprintf(why, nwhy, "no memory for the car");
+        for (j = 0; ok && !i && j < c->mesh[0].nverts; j++) c->mesh[0].vert[j].pos[1] += lift;
+        free(a), free(t), wr2_free_mesh(&m);
+    }
+    for (i = 0; i < 4; i++) c->wheel[i].mesh = i + 1, c->wheel[i].radius = f.radius[i / 2], c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.radius[i / 2] - f.out, c->wheel[i].at[2] = f.z[i / 2];
+    if (!ok) car_free(c);
+    return ok;
+}

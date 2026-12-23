@@ -1,0 +1,23 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - reads the cars of World Racing 2: bodies and wheels (Autos/), and what the game knows of their driving
+ * (the tables in FrontEnd/WR2.ds). Formats: docs/formats.md. Knows nothing of the graphics API. */
+#ifndef WR2CAR_H
+#define WR2CAR_H
+#include "car.h"
+
+typedef struct {                                         /* front, rear where there are two; lengths in dm */
+    char title[64];
+    float half[2], z[2];                                 /* the wheels' places beside and before the middle */
+    float radius[2], width[2], rim[2], wheel_y;          /* wheel_y: their middle over the body's origin */
+    float spring, damper, out, in, stabilizer;
+    float mass, inertia, front_weight /* % */, centre_y, drag;
+    float grip, grip_rear, slip[2], slip_less[2], back_force;
+    int drive /* 1 rear, 2 front, 3 all */, lock /* % */, torque_percent;
+    float ratio, gear[7], reverse; int gears;
+    float max_revs, torque[21], torque_step;             /* Nm at 0, 500 .. 10000 a minute */
+    float top_speed, to_100;                             /* what the game's list says: km/h, s */
+} wr2_car_data;
+
+int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy);       /* code = the name of the folder in Autos */
+int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy);
+#endif

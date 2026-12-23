@@ -5,9 +5,9 @@
 #define CAR_H
 #include "wr2.h"
 enum { SURFACE_DULL, SURFACE_GLOSS, SURFACE_PAINT, SURFACE_GLASS, SURFACE_LAMP, SURFACE_TYRE };
-typedef struct { int first, count, picture /* -1 = none */, surface, cut; float colour[3]; } car_part;        /* corners in vert, three a triangle */
+typedef struct { int first, count, picture /* -1 = none */, surface, cut; float colour[3], clear /* glass: how much of what is behind it shows */; } car_part;        /* corners in vert, three a triangle */
 typedef struct { int nverts, nparts; wr2_mesh_vertex *vert; car_part *part; } car_mesh;
-typedef struct { int mesh, mirrored; float at[3]; } car_wheel;       /* at: its middle, the springs hanging down; mirrored: seen from the other side */
+typedef struct { int mesh, mirrored; float at[3], radius; } car_wheel;       /* at: its middle, the springs hanging down; mirrored: seen from the other side */
 typedef struct {
     char code[32], title[48]; int npaints, npictures, nmeshes;
     float radius;                                        /* of the wheels */

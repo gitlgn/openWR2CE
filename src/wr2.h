@@ -31,7 +31,7 @@ typedef struct {
 } wr2_scenery;
 
 typedef struct { float pos[3], normal[3], uv[2], centre[3], colour[4]; } wr2_mesh_vertex;       /* centre: leaves only */
-typedef struct { int first, count; char tex[64]; float diffuse[3]; int cut, leaves, lod; } wr2_mesh_part;    /* triangles of index; lod -1 = always */
+typedef struct { int first, count; char tex[64]; float diffuse[3]; int cut, leaves, lod, mat /* its number in the .mtl */; char node[32]; /* the part of a model it belongs to */ } wr2_mesh_part;    /* triangles of index; lod -1 = always */
 typedef struct { int nverts, nindex, nparts; wr2_mesh_vertex *vert; uint32_t *index; wr2_mesh_part *part; } wr2_mesh;
 
 /* small plants: the game has a place, a kind and a colour for each tuft, in cells of 25.6 m */
@@ -46,6 +46,8 @@ int  wr2_load_picture(const char *path, wr2_picture *p); /* .ptx; 0 = failed */
 void wr2_free_picture(wr2_picture *p);
 int  wr2_load_scenery(const char *game, const char *name, int weather, wr2_scenery *s, char *why, int nwhy);
 int  wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m);
+int  wr2_load_model(const char *path, wr2_mesh *m);      /* a .mox alone, without its materials */
+void wr2_free_mesh(wr2_mesh *m);
 int  wr2_load_grass(const wr2_scenery *s, int weather, int density /* 1..4 */, wr2_grass *g);         /* needs the vertices of s */
 int  wr2_ground(const wr2_scenery *s, const float *place, float *y, float normal[3]);    /* the ground above or below a point, the one closest to it; needs the vertices */
 wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n);       /* NULL = not there */

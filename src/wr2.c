@@ -253,13 +253,15 @@ static int load_mox(const uint8_t *b, int n, const char *mtl, wr2_mesh *m)
         const uint8_t *c = b + ci + (old ? 12 : 24) * i; wr2_mesh_part *p = &m->part[i];
         p->first = 3 * (old ? u16(c + 4) : i32(c + 8)), p->count = 3 * (old ? u16(c + 6) : i32(c + 12)), p->lod = -1;
         if (p->first < 0 || p->count < 0 || p->count > m->nindex - p->first) p->first = p->count = 0;
-        if (mtl) material(mtl, old ? u16(c + 2) : i32(c + 4), p); else p->diffuse[0] = p->diffuse[1] = p->diffuse[2] = .5f;
+        p->mat = old ? u16(c + 2) : i32(c + 4);
+        if (mtl) material(mtl, p->mat, p); else p->diffuse[0] = p->diffuse[1] = p->diffuse[2] = .5f;
     }
     for (i = 0; i < np; i++) {                           /* parts hang on each other; parents come first */
         const uint8_t *p = b + pi + 196 * i; float l[16]; int up = (int16_t)u16(p + 128), c0 = (int16_t)u16(p + 136), cn = (int16_t)u16(p + 138), r, c;
         memcpy(l, p + 64, 64);
         if (up >= 0 && up < i) for (r = 0; r < 4; r++) for (c = 0; c < 4; c++) w[i][4 * r + c] = l[4 * r] * w[up][c] + l[4 * r + 1] * w[up][4 + c] + l[4 * r + 2] * w[up][8 + c] + l[4 * r + 3] * w[up][12 + c];
         else memcpy(w[i], l, 64);
+        for (j = c0; j >= 0 && j < c0 + cn && j < nc; j++) snprintf(m->part[j].node, sizeof m->part[j].node, "%.31s", (const char *)p);
         for (j = c0; j >= 0 && j < c0 + cn && j < nc; j++) for (k = m->part[j].first; k < m->part[j].first + m->part[j].count; k++) {
             wr2_mesh_vertex *q = &m->vert[m->index[k]]; float a[3], d[3];
             if (moved[m->index[k]]) continue;
@@ -269,6 +271,17 @@ static int load_mox(const uint8_t *b, int n, const char *mtl, wr2_mesh *m)
     }
     free(w), free(moved);
     return 1;
+}
+
+void wr2_free_mesh(wr2_mesh *m) { free(m->vert), free(m->index), free(m->part), memset(m, 0, sizeof *m); }
+int wr2_load_model(const char *path, wr2_mesh *m)
+{
+    int n, ok; uint8_t *b = load(path, &n);
+    memset(m, 0, sizeof *m);
+    if (!b) return 0;
+    if (!(ok = load_mox(b, n, NULL, m))) wr2_free_mesh(m);
+    free(b);
+    return ok;
 }
 
 int wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m)

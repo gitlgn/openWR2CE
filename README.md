@@ -3,7 +3,7 @@
 A new racing game on the sceneries of *World Racing 2 - Champion Edition* (Synetic), with its own engine. Not a copy of the
 original's program: only its files are read. **The game itself is not included**; you need your own installation.
 
-Status: a viewer for the sceneries, with the original and a modern look, and cars of *N.I.C.E. 2* (also Synetic, also your own installation) to drive in them.
+Status: a viewer for the sceneries, with the original and a modern look, cars of *N.I.C.E. 2* (also Synetic, also your own installation) to drive in them, and the game's own cars to look at.
 
 | Step | | |
 |---|---|---|
@@ -11,8 +11,10 @@ Status: a viewer for the sceneries, with the original and a modern look, and car
 | 2a | Vulkan and SDL3 instead of Direct3D, so that it also runs on Linux | done; on Linux checked with pictures of Mesa's software renderer, not yet on a real card |
 | 2b | modern picture, before / after | done for all sceneries; fine tuning later, together with weather effects |
 | 3a | a N.I.C.E. 2 car on the road, with light, shadow and mirroring paint | done, all 47 cars |
-| 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | built, automatic drives on all tracks; to be judged at the wheel. No sound, dust or movable objects yet |
-| 3c | a WR2 car on the same physics | open |
+| 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | done, usable for now. No sound, dust or movable objects yet |
+| 3c 1 | WR2's own cars on the road, with their paints and all their driving values | done, all 90 cars |
+| 3c 2 | WR2's own physics instead of opennice's, compared with the original | open |
+| 3c 3 | automatic drives of all WR2 cars against their listed top speed and acceleration | open |
 | 4 | decide whether it becomes a game (races, opponents, LAN) | open |
 
 ## Build and start
@@ -30,7 +32,7 @@ Enter = get into the car and out again. Drive with the arrows or W A S D, Space 
 Gamepad: left stick, triggers, A handbrake, Y back on the road.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V weather, H sky, G original / modern graphics, T next
-track, C next car, L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
+track, C next car of N.I.C.E. 2, X next car of World Racing 2 (they cannot be driven yet), L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
 with it measures the graphics card.
 
 The program starts with the original look. `--look modern` or G: light in HDR, real shadows, ambient occlusion, haze with beams of

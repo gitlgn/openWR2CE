@@ -247,7 +247,7 @@ int nice2_load_car(const char *game, const char *code, int paint, car *c, char *
         for (v = 0; !k && v < c->mesh[0].nverts; v++) c->mesh[0].vert[v].pos[1] += f.radius;       /* the body's origin lies one radius above the ground */
         n2_mesh_free(fine), n2_mesh_free(m);
     }
-    for (i = 0; i < 4; i++) c->wheel[i].mesh = 1, c->wheel[i].mirrored = !(i & 1), c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.y + f.radius, c->wheel[i].at[2] = f.z[i / 2];
+    for (i = 0; i < 4; i++) c->wheel[i].mesh = 1, c->wheel[i].radius = f.radius, c->wheel[i].mirrored = !(i & 1), c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.y + f.radius, c->wheel[i].at[2] = f.z[i / 2];
     if (!ok) car_free(c);
     return ok;
 }

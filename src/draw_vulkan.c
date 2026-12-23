@@ -59,7 +59,7 @@ static VkSwapchainKHR g_swap; static VkImage g_shown[8]; static VkSemaphore g_dr
 static block g_block[64]; static int g_nblocks;
 static target g_color, g_flat, g_depth;                   /* g_depth serves both looks */
 static VkSampler g_smp;
-static VkDescriptorSetLayout g_set; static VkPipelineLayout g_layout; static VkPipeline g_pipe[4];  /* ground, objects, sky, water */
+static VkDescriptorSetLayout g_set; static VkPipelineLayout g_layout; static VkPipeline g_pipe[5];  /* ground, objects, sky, water, glass */
 static frame g_frames[2], *g_f; static unsigned g_nframe;
 static VkQueryPool g_query;
 static int g_w, g_h, g_lost;
@@ -81,7 +81,7 @@ static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
 #define HDR VK_FORMAT_R16G16B16A16_SFLOAT
 #define SHADOW 2048
 #define STEPS 6                                          /* of the bloom */
-enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_COUNT };
+enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_GLASS, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_COUNT };
 static VkPipeline g_mod[P_COUNT]; static VkPipelineLayout g_mlayout; static VkDescriptorSetLayout g_mset; static VkDescriptorSet g_big; static VkSampler g_cmp, g_clamp;
 #define VIEWS 6                                          /* the eye, four shadow maps, the surroundings of the car */
 #define AROUND 512
@@ -364,8 +364,8 @@ static int pipelines(void)
     g.vertexBindingDescriptionCount = COUNT(gb), g.pVertexBindingDescriptions = gb, g.vertexAttributeDescriptionCount = COUNT(ga), g.pVertexAttributeDescriptions = ga;
     o.vertexBindingDescriptionCount = COUNT(ob), o.pVertexBindingDescriptions = ob, o.vertexAttributeDescriptionCount = COUNT(oa), o.pVertexAttributeDescriptions = oa;
     {
-        const pipe_kind k[4] = {{SHADERS(ground_vs, ground_ps), &g, 0, 1, 0, 0, 0, FORMAT, g_layout}, {SHADERS(object_vs, object_ps), &o, 0, 1, 0, 0, 0, FORMAT, g_layout},
-                                {SHADERS(sky_vs, sky_ps), &none, 0, 0, 0, 0, 0, FORMAT, g_layout}, {SHADERS(ground_vs, ground_ps), &g, 1, 0, 0, 0, 0, FORMAT, g_layout}};
+        const pipe_kind k[5] = {{SHADERS(ground_vs, ground_ps), &g, 0, 1, 0, 0, 0, FORMAT, g_layout}, {SHADERS(object_vs, object_ps), &o, 0, 1, 0, 0, 0, FORMAT, g_layout},
+                                {SHADERS(sky_vs, sky_ps), &none, 0, 0, 0, 0, 0, FORMAT, g_layout}, {SHADERS(ground_vs, ground_ps), &g, 1, 0, 0, 0, 0, FORMAT, g_layout}, {SHADERS(object_vs, glass_ps), &o, 1, 0, 0, 0, 0, FORMAT, g_layout}};
         const pipe_kind m[P_EFFECTS] = {
             [P_SHADOW_GROUND] = {ground2_vs, sizeof ground2_vs, NULL, 0, &g, 0, 1, 1, 0, -2.5f, 0, g_mlayout}, [P_SHADOW_HOLES] = {SHADERS(ground2_vs, hole_ps), &g, 0, 1, 1, 0, -2.5f, 0, g_mlayout},
             [P_SHADOW_OBJECTS] = {SHADERS(object2_vs, object_hole_ps), &o, 0, 1, 1, 0, -2.5f, 0, g_mlayout},
@@ -374,10 +374,11 @@ static int pipelines(void)
             [P_GROUND] = {SHADERS(ground2_vs, ground2_ps), &g, 0, 1, 0, 0, 0, HDR, g_mlayout}, [P_OBJECTS] = {SHADERS(object2_vs, object2_ps), &o, 0, 1, 0, 0, 0, HDR, g_mlayout},
             [P_GRASS] = {SHADERS(grass_vs, grass_ps), &none, 0, 1, 0, 0, 0, HDR, g_mlayout}, [P_SKY] = {SHADERS(sky2_vs, sky2_ps), &none, 0, 0, 0, 0, 0, HDR, g_mlayout},
             [P_WATER] = {SHADERS(ground2_vs, water_ps), &g, 1, 0, 0, 0, 0, HDR, g_mlayout}, [P_FINAL] = {SHADERS(sky2_vs, final_ps), &none, 0, 0, 1, 1, 0, FORMAT, g_mlayout},
+            [P_GLASS] = {SHADERS(object2_vs, car_ps), &o, 1, 0, 0, 0, 0, HDR, g_mlayout},
             [P_CAR] = {SHADERS(object2_vs, car_ps), &o, 0, 1, 0, 0, 0, HDR, g_mlayout}, [P_AROUND_GROUND] = {SHADERS(around_ground_vs, around_ground_ps), &g, 0, 1, 1, 0, 0, HDR, g_mlayout, 63},
             [P_AROUND_OBJECTS] = {SHADERS(around_object_vs, around_object_ps), &o, 0, 1, 1, 0, 0, HDR, g_mlayout, 63}, [P_AROUND_SKY] = {SHADERS(around_sky_vs, around_sky_ps), &none, 0, 0, 1, 0, 0, HDR, g_mlayout, 63}};
         int i, ok = 1;
-        for (i = 0; i < 4; i++) ok &= (g_pipe[i] = pipeline(k[i])) != VK_NULL_HANDLE;
+        for (i = 0; i < 5; i++) ok &= (g_pipe[i] = pipeline(k[i])) != VK_NULL_HANDLE;
         for (i = 0; i < P_EFFECTS; i++) ok &= (g_mod[i] = pipeline(m[i])) != VK_NULL_HANDLE;
         g_mod[P_EFFECTS] = compute(effects_cs, sizeof effects_cs), g_mod[P_SMOOTH] = compute(smooth_cs, sizeof smooth_cs), g_mod[P_DOWN] = compute(down_cs, sizeof down_cs), g_mod[P_UP] = compute(up_cs, sizeof up_cs);
         for (i = P_EFFECTS; i < P_COUNT; i++) ok &= g_mod[i] != VK_NULL_HANDLE;
@@ -550,7 +551,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         d->mat = nmat, mat = grow(mat, &rmat, nmat + d->nparts, sizeof *mat);
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat++]; const car_part *p = &d->part[k];
-            memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1, q->tex[0] = p->picture;
+            memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture;
         }
     }
     g_cvert = upload(g_corner, (size_t)g_ncorners * sizeof *g_corner, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT), free(g_corner), g_corner = NULL;
@@ -633,8 +634,8 @@ static void use(VkCommandBuffer c, int pipe, VkBuffer vert, VkBuffer index)
 }
 static void name(VkCommandBuffer c, uint32_t mat) { vkCmdPushConstants(c, g_layout, STAGES, 0, 4, &mat); }
 
-/* the cars, their instances lie behind those of all objects; layout: 0 = the original look, else the modern one with this pass */
-static void draw_cars(VkCommandBuffer c, int pass, int modern, draw_count *n)
+/* the cars, their instances lie behind those of all objects; clear: 0 = all but clear glass, 1 = that */
+static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_count *n)
 {
     int i, k;
     for (i = 0; i < g_nthings; i++) {
@@ -645,6 +646,7 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, draw_count *n)
         }
         for (m = &g_model[g_thing[i].model], k = 0; k < m->nparts; k++) {
             uint32_t p[4] = {0}; p[0] = m->mat + k, p[1] = pass;
+            if ((m->part[k].clear > 0) != clear) continue;
             vkCmdPushConstants(c, modern ? g_mlayout : g_layout, STAGES, 0, modern ? 16 : 4, p), vkCmdDraw(c, m->part[k].count, 1, m->first + m->part[k].first, g_s.nobjs * VIEWS + i), n->calls++, n->triangles += m->part[k].count / 3;
         }
     }
@@ -677,12 +679,13 @@ static void draw_original(VkCommandBuffer c, const frame_data *f, int sky, int c
                 name(c, m->mat + j), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
         }
     }
-    if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), draw_cars(c, 0, 0, n);
+    if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), draw_cars(c, 0, 0, 0, n);
     for (j = 0; j < 2; j++) {                            /* ground and buildings, then the sky, then water */
         use(c, j ? 3 : 0, g_vert.b, g_index.b);
         for (i = 0; i < g_nrun; i++) if ((class_of(g_run[i].mat) == 2) == j) name(c, g_run[i].mat), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
         if (!j) use(c, 2, VK_NULL_HANDLE, VK_NULL_HANDLE), name(c, g_skymat + sky), vkCmdDraw(c, 3, 1, 0, 0);
     }
+    if (g_nthings) use(c, 4, g_cvert.b, g_mindex.b), draw_cars(c, 0, 0, 1, n);
     vkCmdEndRendering(c);
 }
 
@@ -746,7 +749,7 @@ static void draw_solid(VkCommandBuffer c, int ground, int holes, int objects, in
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[holes]);
     for (i = 0; i < g_nrun; i++) if (class_of(g_run[i].mat) == 1) tell(c, g_run[i].mat, pass, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
     draw_objects(c, objects, pass, n);
-    if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[objects]), draw_cars(c, pass, 1, n);
+    if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[objects]), draw_cars(c, pass, 1, 0, n);
 }
 /* the surroundings of the first car with all smaller sizes; the car itself is not in them */
 static void draw_around(VkCommandBuffer c, int all, draw_count *n)
@@ -811,12 +814,13 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     use(c, 0, g_vert.b, g_index.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_GROUND]);
     for (i = 0; i < g_nrun; i++) if (class_of(g_run[i].mat) < 2) tell(c, g_run[i].mat, 0, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
     draw_objects(c, P_OBJECTS, 0, n), draw_grass(c, P_GRASS, v, see, n);
-    if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_CAR]), draw_cars(c, 0, 1, n);
+    if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_CAR]), draw_cars(c, 0, 1, 0, n);
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_SKY]), tell(c, 0, 0, 0, 0), vkCmdDraw(c, 3, 1, 0, 0), vkCmdEndRendering(c);
     /* 5. water, which sees what is behind it and mirrors it */
     turn(c, g_behind.i, ca, co, ro), turn(c, g_light.i, ca, co, co), turn(c, g_picture.i, ca, none, co), a.resolveImageView = g_picture.v, a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, turn(c, g_depth.i, da, de, de), z.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
     draw_into(c, g_w, g_h, &a, &z), use(c, 0, g_vert.b, g_index.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_WATER]);
     for (i = 0; i < g_nrun; i++) if (class_of(g_run[i].mat) == 2) tell(c, g_run[i].mat, 0, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
+    if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_GLASS]), draw_cars(c, 0, 1, 1, n);
     vkCmdEndRendering(c), turn(c, g_picture.i, ca, co, ro), turn(c, g_light.i, ca, co, ro), turn(c, g_bloom.i, ca, none, ge);
     /* 6. bloom, then the picture */
     for (i = 0; i < STEPS; i++) work(c, P_DOWN, i, w >> i, h >> i), turn(c, g_bloom.i, ca, ge, ge);

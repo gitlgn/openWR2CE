@@ -66,3 +66,29 @@ Kinds of objects, first number: 3, 5, 8 flat pictures, 6 palm, 16 tree, 0 anythi
 3 can be pushed (bins, containers, parked cars), 0 stands fast. The names of the classes are guesses from what belongs to them.
 
 Not read yet: `.tob` (objects of a track), `.wtr`, `.sni` (moving things), `.cob`, traffic streets.
+
+## Cars
+
+`Autos/<name>/`: `<name>.mox` and `.mtl` = the body, `<name>_r_vl`, `_r_vr`, `_r_hl`, `_r_hr` = the wheels (front/rear, left/right), `<name>_colli.cob` =
+the hull for collisions, `textures_PC/*.ptx`. `.mox` as for the objects of a scenery; a part (196 bytes) also has its name at the start, its matrix at +64, parent (i16) at +128,
+first chunk (i16) at +136, number of chunks at +138. Parts `nplate_us_*` lie on top of `nplate_eu_*`: only one of the two is to be shown.
+
+* `.mtl`: the line `ColSetInf` names the paints, "Fensterglass" at the end is the windows and no paint. Each colour line of a material has a value for every paint, or one for all.
+  `MatClass` = four numbers: the second >= 3 means the picture's alpha 0 lets the paint through, the third not 0 = see-through (`Transparency` = how much).
+* Paint colour as drawn here: 2 x `Diffuse` + 0.7 x `Specular2` (own approximation). `Reflect` above about a quarter = chrome.
+* Wheels come in a few standard sizes and are stretched to the radius, width and rim of the table. `ReifenYPOS` = middle of the wheel above the body's origin.
+
+## FrontEnd/WR2.ds - the tables
+
+A database. A table starts with `NDTBVAEn`, a column with `NDCOVAEn`; the name follows after `VALb` + u32 length. The rows follow after `VASC` + u32 length + text + 0;
+a cell = a type byte: 1 = i32, 2 = f32, 0x10 = u32 length + Latin-1 text. A name may stand there twice, only one of the two is in use.
+
+| Table | Rows | |
+|---|---|---|
+| `CarsDB` | 104 | one for each car: weight, springs, dampers, grip, drive, brakes, listed top speed and 0 - 100 |
+| `_3DCarsDB` | 101 | folder, places and sizes of the wheels |
+| `MotorenDB` | 91 | engines, torque at every 500 revolutions |
+| `GetriebeDB` | 53 | gears |
+| `ReifenFelgenDB` | 161 | tyres and rims |
+
+`tools/wr2cars.c` prints what the program reads of it.

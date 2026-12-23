@@ -60,6 +60,7 @@ float4 object_ps(oout i, bool front : SV_IsFrontFace) : SV_Target
     float3 l = sun_col.rgb * d * (1 - i.col.w) + ambient.rgb * (1 + .4 * n.y);
     return float4(haze(x.rgb * M.diffuse.rgb * 2 * M.gain * l, i.p), a);
 }
+float4 glass_ps(oout i, bool front : SV_IsFrontFace) : SV_Target { return float4(object_ps(i, front).rgb, M.diffuse.a); }     /* windows of cars */
 
 struct sout { float4 pos : SV_Position; float3 d : D; };
 sout sky_vs(uint id : SV_VertexID)

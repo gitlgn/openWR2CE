@@ -237,7 +237,7 @@ float4 car_ps(oout i) : SV_Target
     m = reflect(v, n);
     /* a picture grows coarser where the surface bends quickly, or the mirror image would glitter */
     lod = clamp(log2(length(fwidth(m)) * 300 + 1e-3), .6, 5);
-    if (s == GLASS) c = float3(.004, .007, .008);
+    if (s == GLASS) c = float3(.004, .007, .008), a = saturate(M.diffuse.a + bend);
     if (s == LAMP) c *= 1.3;
     if (s == TYRE) c *= .8;
     c = c * (SUN * nl * sun + l * open);
