@@ -154,6 +154,10 @@ Our own:
 * `TracksDB`: `SceneryID` (1 Italy, 2 Egypt, 3 Hawaii, 4 Miami, 5 test centre, 6 Hockenheim), `TrackNo` = number of the `.trk`, `mDistance`, `Direction` (1 clockwise, 2 against it), `TrackMaps` = name of the bitmap, `FlagWaypoint` 1 = no closed track.
   17 to 32 are 1 to 16 the other way round. `CarsDB` with `MotorenDB` has what the page of a car shows; some numbers are texts ("5.461").
 
+* The car in 3D: an `Image` of 480 x 380 at (60, 99) into which the engine draws (`ExecEngine` with `InitViewer`, `LoadCar`, `SpinOff`, `ExitViewer`).
+
+The car in our menu (`src/stage.hlsl`, `draw_stage`) is our own: smaller, so that the car's figures stay beside it; a dark room with lamps; it turns once in 18 seconds; its colours are the paints in the car's folder.
+
 `src/wr2front.c` reads the tables, `src/menu.c` has the pages at the script's places. Our own: fewer pages, put together from the original's; how wide a letter is, is taken from its picture (the original's
 spacing was not looked up); long texts get narrower; what a wide window shows beside the sheet is its mirror image; behind the pause the race shows through; "Light" (morning, day, evening = V1, V2, V3, named
 by their colours: the game's own words for its weathers are not tied to a folder in its data), "Driving" and "Graphics" are our words, in English only.

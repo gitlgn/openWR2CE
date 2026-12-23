@@ -19,7 +19,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3c 5 | the car's body meets walls and things as in the original (`wr2_phys_collide`, `tools/railtest.c`) | done |
 | 3c 6 | cars push each other as in the original | done |
 | 3c 7 | up to 7 opponents that drive the tracks after the original's rules, without rubber band and extra grip (`src/wr2drive/rival.c`) | done: laps, place and strength; no start lights, finish or results yet |
-| 3d | the menu, after WR2's own: its pictures, letters and texts are read from the installed game | done: race or free drive, track, car, opponents, options, pause. No car in 3D, colours or career yet |
+| 3d | the menu, after WR2's own: its pictures, letters and texts are read from the installed game | done: race or free drive, track, car, opponents, options, pause, the car in 3D with its colours. No career yet |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
@@ -35,7 +35,7 @@ Needs a graphics card with Vulkan 1.3.
 
 It asks once for the folder of the game, and with the first car once for that of N.I.C.E. 2.
 
-It starts with the menu: arrows, Enter and Backspace, mouse or gamepad. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The last choice is kept in `openwr2ce.ini`.
+It starts with the menu: arrows, Enter and Backspace, mouse or gamepad; L (gamepad: upper button) or a click on the car = its next colour. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The last choice is kept in `openwr2ce.ini`.
 
 Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, R back on the road, mouse button held = look around.
 Gamepad: left stick, triggers, A handbrake, Y back on the road.

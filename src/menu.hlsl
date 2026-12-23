@@ -11,4 +11,4 @@ vout menu_vs(uint n : SV_VertexID)
     o.pos = float4(lerp(Q.at.xy, Q.at.zw, c), 0, 1), o.uv = lerp(Q.uv.xy, Q.uv.zw, c), o.colour = lerp(Q.top, Q.bottom, c.y);
     return o;
 }
-float4 menu_ps(vout i) : SV_Target { return saturate(pictures[Q.picture].Sample(smp, i.uv) * i.colour); }
+float4 menu_ps(vout i) : SV_Target { float4 c = saturate(pictures[Q.picture].Sample(smp, i.uv) * i.colour); return Q.picture == 1 ? c : float4(c.rgb * c.a, c.a); }      /* 1 = the car on its stage, multiplied already */

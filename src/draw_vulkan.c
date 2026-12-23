@@ -94,6 +94,10 @@ static target g_around, g_around_z; static VkImageView g_cube, g_sides;
 #define FLAT 256
 typedef struct { float at[4], uv[4], top[4], bottom[4]; uint32_t picture; } flat;
 static VkPipelineLayout g_flayout; static VkDescriptorSet g_fset[2]; static VkPipeline g_fpipe; static VkDescriptorImageInfo g_fpic[FLAT]; static int g_nfpic, g_fold[2] /* pictures each set knows */; static const draw_quad *g_quad; static int g_nquads;
+/* a car alone in the menu. In g_fpic: 0 white, 1 the finished view, 2 .. its own pictures */
+#define KEPT 34
+typedef struct { float view[4], lens[4], colour[4]; uint32_t picture, surface, cut; } turned;
+static target g_sview, g_scolor, g_sdepth, g_spic[KEPT]; static int g_sw, g_sh, g_nspart, g_scorners; static struct { int first, count; turned look; } g_spart[256]; static buffer g_svert; static int g_sroom; static float g_sfrom[2] = {35, 10}, g_slong, g_shigh; static VkPipeline g_spipe[2];
 static target g_shadow, g_light, g_behind, g_picture, g_depth1, g_raw, g_effects, g_bloom; static VkImageView g_layer[4], g_step[STEPS]; static int g_bigw, g_bigh;
 
 static int fail(char *why, int n, const char *text) { snprintf(why, n, "%s", text); return 0; }
@@ -205,15 +209,11 @@ static buffer upload(const void *p, size_t n, VkBufferUsageFlags use)
     }
     return b;
 }
-/* number in the array of pictures; 0 = the white one, also for what is not there */
-static int add_picture(const wr2_picture *p)
+static VkFormat format_of(const wr2_picture *p) { return p->kind == 1 ? VK_FORMAT_BC1_RGBA_UNORM_BLOCK : p->kind == 3 ? VK_FORMAT_BC3_UNORM_BLOCK : VK_FORMAT_B8G8R8A8_UNORM; }
+static VkDeviceSize weight(const wr2_picture *p) { VkDeviceSize all = 0; int k; for (k = 0; k < p->levels; k++) all += (p->size[k] + 15) & ~15; return all; }
+static void copy_in(VkImage i, const wr2_picture *p)     /* after up_room(weight(p)) */
 {
-    VkFormat f = p->kind == 1 ? VK_FORMAT_BC1_RGBA_UNORM_BLOCK : p->kind == 3 ? VK_FORMAT_BC3_UNORM_BLOCK : VK_FORMAT_B8G8R8A8_UNORM; VkImage i; VkMemoryRequirements r; VkDeviceSize at, all = 0; block *b;
-    VkBufferImageCopy c[14]; int k; VkImageView v;
-    for (k = 0; k < p->levels; k++) all += (p->size[k] + 15) & ~15;
-    if (g_npic >= PICTURES || all > STAGE || !(i = make_image(p->w, p->h, p->levels, f, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))) return 0;
-    vkGetImageMemoryRequirements(g_dev, i, &r);
-    if (!(b = place(r, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 1, &at)) || vkBindImageMemory(g_dev, i, b->m, at) || !up_room(all) || !(v = make_view(i, f, VK_IMAGE_ASPECT_COLOR_BIT, p->levels))) { vkDestroyImage(g_dev, i, NULL); return 0; }
+    VkBufferImageCopy c[14]; int k;
     memset(c, 0, sizeof c);
     for (k = 0; k < p->levels; k++) {
         memcpy(g_stage.map + g_staged, p->data[k], p->size[k]), c[k].bufferOffset = g_staged, g_staged += (p->size[k] + 15) & ~15;
@@ -222,7 +222,15 @@ static int add_picture(const wr2_picture *p)
     barrier(g_up, i, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     vkCmdCopyBufferToImage(g_up, g_stage.b, i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, p->levels, c);
     barrier(g_up, i, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
-    g_pic[g_npic].imageView = v, g_pic[g_npic].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+}
+/* number in the array of pictures; 0 = the white one, also for what is not there */
+static int add_picture(const wr2_picture *p)
+{
+    const VkFormat f = format_of(p); const VkDeviceSize all = weight(p); VkImage i; VkMemoryRequirements r; VkDeviceSize at; block *b; VkImageView v;
+    if (g_npic >= PICTURES || all > STAGE || !(i = make_image(p->w, p->h, p->levels, f, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))) return 0;
+    vkGetImageMemoryRequirements(g_dev, i, &r);
+    if (!(b = place(r, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 1, &at)) || vkBindImageMemory(g_dev, i, b->m, at) || !up_room(all) || !(v = make_view(i, f, VK_IMAGE_ASPECT_COLOR_BIT, p->levels))) { vkDestroyImage(g_dev, i, NULL); return 0; }
+    copy_in(i, p), g_pic[g_npic].imageView = v, g_pic[g_npic].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
     return g_npic++;
 }
 int draw_menu_picture(const wr2_picture *p)
@@ -341,7 +349,7 @@ static int swapchain(void)
     return 1;
 }
 
-typedef struct { const uint32_t *vs; size_t nvs; const uint32_t *ps; size_t nps; const VkPipelineVertexInputStateCreateInfo *input; int see_through, depth_write, one_sample, no_depth; float push; VkFormat color; VkPipelineLayout layout; uint32_t views /* a bit for each layer drawn at once */; } pipe_kind;
+typedef struct { const uint32_t *vs; size_t nvs; const uint32_t *ps; size_t nps; const VkPipelineVertexInputStateCreateInfo *input; int see_through /* 2 = colours multiplied with alpha */, depth_write, one_sample, no_depth; float push; VkFormat color; VkPipelineLayout layout; uint32_t views /* a bit for each layer drawn at once */; } pipe_kind;
 #define SHADERS(v, p) v, sizeof v, p, sizeof p
 static VkPipeline pipeline(pipe_kind k)
 {
@@ -361,7 +369,8 @@ static VkPipeline pipeline(pipe_kind k)
     ia.topology = VK_PRIMITIVE_TOPOLOGY_TRIANGLE_LIST, vp.viewportCount = vp.scissorCount = 1, rs.polygonMode = VK_POLYGON_MODE_FILL, rs.cullMode = VK_CULL_MODE_NONE, rs.lineWidth = 1, rs.depthBiasEnable = k.push != 0, rs.depthBiasSlopeFactor = k.push;
     ms.rasterizationSamples = k.one_sample ? VK_SAMPLE_COUNT_1_BIT : SAMPLES, ms.alphaToCoverageEnable = !k.see_through && f && !k.one_sample;                  /* leaves and fences by coverage */
     ds.depthTestEnable = !k.no_depth, ds.depthWriteEnable = k.depth_write, ds.depthCompareOp = VK_COMPARE_OP_GREATER_OR_EQUAL;
-    at.colorWriteMask = 15, at.blendEnable = k.see_through, at.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA, at.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, at.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO, at.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    at.colorWriteMask = 15, at.blendEnable = k.see_through != 0, at.srcColorBlendFactor = VK_BLEND_FACTOR_SRC_ALPHA, at.dstColorBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA, at.srcAlphaBlendFactor = VK_BLEND_FACTOR_ZERO, at.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE;
+    if (k.see_through == 2) at.srcColorBlendFactor = at.srcAlphaBlendFactor = VK_BLEND_FACTOR_ONE, at.dstAlphaBlendFactor = VK_BLEND_FACTOR_ONE_MINUS_SRC_ALPHA;       /* multiplied with their alpha already */
     cb.attachmentCount = f != 0, cb.pAttachments = &at, dy.dynamicStateCount = COUNT(dyn), dy.pDynamicStates = dyn, re.colorAttachmentCount = f != 0, re.pColorAttachmentFormats = &f, re.depthAttachmentFormat = k.no_depth ? VK_FORMAT_UNDEFINED : VK_FORMAT_D32_SFLOAT;
     re.viewMask = k.views, g.pNext = &re, g.stageCount = stages, g.pStages = st, g.pVertexInputState = k.input, g.pInputAssemblyState = &ia, g.pViewportState = &vp, g.pRasterizationState = &rs, g.pMultisampleState = &ms, g.pDepthStencilState = &ds, g.pColorBlendState = &cb, g.pDynamicState = &dy, g.layout = k.layout;
     if (vkCreateGraphicsPipelines(g_dev, VK_NULL_HANDLE, 1, &g, NULL, &p)) p = VK_NULL_HANDLE;
@@ -384,8 +393,9 @@ static int pipelines(void)
     static const VkVertexInputAttributeDescription ga[] = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12}, {2, 0, VK_FORMAT_R32G32_SFLOAT, 16}, {3, 0, VK_FORMAT_R8G8B8A8_UNORM, 24}, {4, 0, VK_FORMAT_R8G8B8A8_UNORM, 28}},
         oa[] = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12}, {2, 0, VK_FORMAT_R32G32_SFLOAT, 24}, {3, 0, VK_FORMAT_R32G32B32_SFLOAT, 32}, {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 44},
                 {5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 0}, {6, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 16}, {7, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 32}, {8, 1, VK_FORMAT_R32_SFLOAT, 48}};
-    NEW(VkPipelineVertexInputStateCreateInfo, g, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO); NEW(VkPipelineVertexInputStateCreateInfo, o, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO); NEW(VkPipelineVertexInputStateCreateInfo, none, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO);
+    NEW(VkPipelineVertexInputStateCreateInfo, g, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO); NEW(VkPipelineVertexInputStateCreateInfo, o, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO); VkPipelineVertexInputStateCreateInfo s; NEW(VkPipelineVertexInputStateCreateInfo, none, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO);
     g.vertexBindingDescriptionCount = COUNT(gb), g.pVertexBindingDescriptions = gb, g.vertexAttributeDescriptionCount = COUNT(ga), g.pVertexAttributeDescriptions = ga;
+    s = o, s.vertexBindingDescriptionCount = 1, s.pVertexBindingDescriptions = ob, s.vertexAttributeDescriptionCount = 5, s.pVertexAttributeDescriptions = oa;
     o.vertexBindingDescriptionCount = COUNT(ob), o.pVertexBindingDescriptions = ob, o.vertexAttributeDescriptionCount = COUNT(oa), o.pVertexAttributeDescriptions = oa;
     {
         const pipe_kind k[5] = {{SHADERS(ground_vs, ground_ps), &g, 0, 1, 0, 0, 0, FORMAT, g_layout}, {SHADERS(object_vs, object_ps), &o, 0, 1, 0, 0, 0, FORMAT, g_layout},
@@ -402,9 +412,10 @@ static int pipelines(void)
             [P_CAR] = {SHADERS(object2_vs, car_ps), &o, 0, 1, 0, 0, 0, HDR, g_mlayout}, [P_AROUND_GROUND] = {SHADERS(around_ground_vs, around_ground_ps), &g, 0, 1, 1, 0, 0, HDR, g_mlayout, 63},
             [P_AROUND_OBJECTS] = {SHADERS(around_object_vs, around_object_ps), &o, 0, 1, 1, 0, 0, HDR, g_mlayout, 63}, [P_AROUND_SKY] = {SHADERS(around_sky_vs, around_sky_ps), &none, 0, 0, 1, 0, 0, HDR, g_mlayout, 63}};
         int i, ok = 1;
-        const pipe_kind menu = {SHADERS(menu_vs, menu_ps), &none, 1, 0, 1, 1, 0, FORMAT, g_flayout};
+        const pipe_kind menu = {SHADERS(menu_vs, menu_ps), &none, 2, 0, 1, 1, 0, FORMAT, g_flayout};
+        const pipe_kind stage[2] = {{SHADERS(stage_vs, stage_ps), &s, 0, 1, 0, 0, 0, FORMAT, g_flayout}, {SHADERS(stage_vs, stage_ps), &s, 2, 0, 0, 0, 0, FORMAT, g_flayout}};
         for (i = 0; i < 5; i++) ok &= (g_pipe[i] = pipeline(k[i])) != VK_NULL_HANDLE;
-        ok &= (g_fpipe = pipeline(menu)) != VK_NULL_HANDLE;
+        ok &= (g_fpipe = pipeline(menu)) != VK_NULL_HANDLE && (g_spipe[0] = pipeline(stage[0])) != VK_NULL_HANDLE && (g_spipe[1] = pipeline(stage[1])) != VK_NULL_HANDLE;
         for (i = 0; i < P_EFFECTS; i++) ok &= (g_mod[i] = pipeline(m[i])) != VK_NULL_HANDLE;
         g_mod[P_EFFECTS] = compute(effects_cs, sizeof effects_cs), g_mod[P_SMOOTH] = compute(smooth_cs, sizeof smooth_cs), g_mod[P_DOWN] = compute(down_cs, sizeof down_cs), g_mod[P_UP] = compute(up_cs, sizeof up_cs);
         for (i = P_EFFECTS; i < P_COUNT; i++) ok &= g_mod[i] != VK_NULL_HANDLE;
@@ -497,7 +508,8 @@ int draw_init(void *window, int w, int h, char *why, int nwhy)
     g_stage = make_buffer(STAGE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, 1), g_pic = calloc(PICTURES, sizeof *g_pic);
     p.w = p.h = p.levels = 1, p.kind = 4, p.data[0] = (uint8_t *)&white, p.size[0] = 4;
     if (!g_stage.b || !g_pic || (add_picture(&p), g_npic != 1)) return fail(why, nwhy, "out of memory");
-    g_fpic[0] = g_pic[0], g_nfpic = 1;
+    for (k = 0; k < KEPT; k++) g_fpic[k] = g_pic[0];
+    g_nfpic = KEPT;
     if (!pipelines() || !targets()) return fail(why, nwhy, "the graphics card refuses a part of the drawing");
     return 1;
 }
@@ -856,6 +868,75 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     draw_into(c, g_w, g_h, &a, NULL), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_FINAL]), tell(c, 0, 0, 0, 0), vkCmdDraw(c, 3, 1, 0, 0), vkCmdEndRendering(c);
 }
 
+void draw_stage_from(float turn, float down) { g_sfrom[0] = turn, g_sfrom[1] = down; }
+int draw_stage(const car *c)
+{
+    wr2_mesh_vertex *v; int i, k, j, m, n = 0, room = 6; const float around = 1.15f; float lo[3] = {0}, hi[3] = {0};
+    if (g_nspart || g_spic[0].i) up_send(), vkDeviceWaitIdle(g_dev);      /* nothing may still use the old one, waiting uploads included */
+    g_nspart = 0;
+    if (!c || g_lost) return 0;
+    for (i = 0; i < 5; i++) if ((m = i ? c->wheel[i - 1].mesh : 0) >= 0 && m < c->nmeshes) room += c->mesh[m].nverts;
+    if (room > g_sroom) { g_sroom = room * 3 / 2, g_svert = make_buffer((VkDeviceSize)g_sroom * sizeof *v, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1); if (!g_svert.b) { g_sroom = 0; return 0; } }
+    for (i = 0; i < KEPT - 2; i++) {
+        const wr2_picture *p = &c->picture[i]; target *t = &g_spic[i];
+        g_fpic[i + 2] = g_fpic[0], drop_target(t);
+        if (i >= c->npictures || p->levels < 1 || weight(p) > STAGE) continue;
+        if (!make_target2(t, p->w, p->h, p->levels, 1, format_of(p), VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT) || !up_room(weight(p))) { drop_target(t); continue; }
+        copy_in(t->i, p), g_fpic[i + 2].imageView = t->v;
+    }
+    for (v = (wr2_mesh_vertex *)g_svert.map, n = 6, i = 0; i < 5; i++) {
+        const car_wheel *w = i ? &c->wheel[i - 1] : NULL; const car_mesh *q; const float s = w && w->mirrored ? -1.f : 1.f;
+        if ((m = w ? w->mesh : 0) < 0 || m >= c->nmeshes) continue;
+        for (q = &c->mesh[m], k = 0; k < q->nparts && g_nspart < COUNT(g_spart); k++) {
+            const car_part *p = &q->part[k]; turned *l = &g_spart[g_nspart].look;
+            g_spart[g_nspart].first = n + p->first, g_spart[g_nspart++].count = p->count, memset(l, 0, sizeof *l);
+            memcpy(l->colour, p->colour, 12), l->colour[3] = 1 - p->clear, l->picture = p->picture >= 0 && p->picture < KEPT - 2 ? p->picture + 2 : 0, l->surface = p->surface, l->cut = p->cut;
+        }
+        for (k = 0; k < q->nverts; k++) {
+            wr2_mesh_vertex o = q->vert[s < 0 ? k / 3 * 3 + 2 - k % 3 : k];                         /* a mirrored wheel is turned inside out */
+            o.pos[0] *= s, o.normal[0] *= s;
+            if (w) o.pos[0] += w->at[0], o.pos[1] += w->radius, o.pos[2] += w->at[2];
+            for (j = 0; j < 3; j++) lo[j] = SDL_min(lo[j], o.pos[j]), hi[j] = SDL_max(hi[j], o.pos[j]);
+            v[n + k] = o;
+        }
+        n += q->nverts;
+    }
+    for (k = 0; k < 6; k++) { static const uint8_t at[6][2] = {{0, 0}, {1, 0}, {0, 1}, {0, 1}, {1, 0}, {1, 1}}; memset(&v[k], 0, sizeof *v), v[k].uv[0] = at[k][0], v[k].uv[1] = at[k][1], v[k].pos[0] = around * (at[k][0] ? hi[0] : lo[0]), v[k].pos[1] = .1f, v[k].pos[2] = around * (at[k][1] ? hi[2] : lo[2]); }
+    g_slong = SDL_max(hi[2], -lo[2]), g_shigh = hi[1], g_scorners = n, g_fold[0] = g_fold[1] = 0;
+    return g_nspart > 0;
+}
+static int stage_targets(int w, int h)                   /* the view as large as it is shown */
+{
+    if (w == g_sw && h == g_sh) return 1;
+    vkDeviceWaitIdle(g_dev), g_sw = g_sh = 0;
+    if (!make_target2(&g_sview, w, h, 1, 1, FORMAT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_COLOR_BIT) || !make_target2(&g_scolor, w, h, 1, 1, FORMAT, SAMPLES, VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT, VK_IMAGE_ASPECT_COLOR_BIT)
+        || !make_target2(&g_sdepth, w, h, 1, 1, VK_FORMAT_D32_SFLOAT, SAMPLES, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT)) return 0;
+    g_sw = w, g_sh = h, g_fpic[DRAW_STAGE].imageView = g_sview.v, g_fold[0] = g_fold[1] = 0;
+    return 1;
+}
+static void draw_turning(VkCommandBuffer c, int k)
+{
+    const VkImageAspectFlags ca = VK_IMAGE_ASPECT_COLOR_BIT; const VkDeviceSize zero = 0; const float turn = g_sfrom[0] * 3.14159265f / 180, down = g_sfrom[1] * 3.14159265f / 180, tan_y = .2f, tan_x = tan_y * g_sw / g_sh; int i, pass; turned l = {0};
+    NEW(VkRenderingAttachmentInfo, a, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO); NEW(VkRenderingAttachmentInfo, z, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO); NEW(VkRenderingInfo, r, VK_STRUCTURE_TYPE_RENDERING_INFO); VkViewport vp = {0};
+    barrier(c, g_sview.i, ca, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT);
+    barrier(c, g_scolor.i, ca, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
+    barrier(c, g_sdepth.i, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT,
+            VK_PIPELINE_STAGE_2_EARLY_FRAGMENT_TESTS_BIT | VK_PIPELINE_STAGE_2_LATE_FRAGMENT_TESTS_BIT, VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_DEPTH_STENCIL_ATTACHMENT_READ_BIT);
+    a.imageView = g_scolor.v, a.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, a.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT, a.resolveImageView = g_sview.v, a.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, a.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, a.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    z.imageView = g_sdepth.v, z.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, z.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, z.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
+    r.renderArea.extent.width = g_sw, r.renderArea.extent.height = g_sh, r.layerCount = 1, r.colorAttachmentCount = 1, r.pColorAttachments = &a, r.pDepthAttachment = &z, vp.y = (float)g_sh, vp.width = (float)g_sw, vp.height = -(float)g_sh, vp.maxDepth = 1;
+    vkCmdBeginRendering(c, &r), vkCmdSetViewport(c, 0, 1, &vp), vkCmdSetScissor(c, 0, 1, &r.renderArea), vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_flayout, 0, 1, &g_fset[k], 0, NULL), vkCmdBindVertexBuffers(c, 0, 1, &g_svert.b, &zero);
+    l.view[0] = sinf(turn), l.view[1] = cosf(turn), l.view[2] = g_shigh * .45f, l.view[3] = SDL_max(g_slong * .98f / tan_x, g_shigh * .75f / tan_y) + g_slong * .5f, l.lens[0] = tan_x, l.lens[1] = tan_y, l.lens[2] = sinf(down), l.lens[3] = cosf(down);
+    for (pass = 0; pass < 3; pass++) {                   /* its shadow, the car, its windows */
+        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_spipe[pass != 1]), vkCmdSetCullMode(c, pass ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE);
+        if (!pass) { l.surface = 9, vkCmdPushConstants(c, g_flayout, STAGES, 0, sizeof l, &l), vkCmdDraw(c, 6, 1, 0, 0); continue; }
+        for (i = 0; i < g_nspart; i++) if ((g_spart[i].look.colour[3] < 1) == (pass == 2)) {
+            turned q = g_spart[i].look; memcpy(q.view, l.view, 32), vkCmdPushConstants(c, g_flayout, STAGES, 0, sizeof q, &q), vkCmdDraw(c, g_spart[i].count, 1, g_spart[i].first, 0);
+        }
+    }
+    vkCmdEndRendering(c);
+    barrier(c, g_sview.i, ca, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+}
 void draw_over(const draw_quad *q, int n) { g_quad = q, g_nquads = n; }
 /* the quads into the finished picture, clear = on black; then it is ready to be shown. The frame's last use of its set is over (its fence) */
 static void finish(VkCommandBuffer c, int clear)
@@ -863,6 +944,9 @@ static void finish(VkCommandBuffer c, int clear)
     const int k = g_f == &g_frames[1]; int i;
     if (g_nquads || clear) {
         NEW(VkRenderingAttachmentInfo, a, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO); NEW(VkRenderingInfo, r, VK_STRUCTURE_TYPE_RENDERING_INFO); VkViewport vp = {0};
+        int sw = 0, sh = 0, stage;
+        for (i = 0; i < g_nquads; i++) if (g_quad[i].picture == DRAW_STAGE) sw = SDL_max(sw, (int)(g_quad[i].x1 - g_quad[i].x0)), sh = SDL_max(sh, (int)(g_quad[i].y1 - g_quad[i].y0));
+        stage = g_nspart && sw >= 8 && sh >= 8 && sw <= 8192 && sh <= 8192 && stage_targets(sw, sh);
         if (clear) barrier(c, g_flat.i, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_ALL_TRANSFER_BIT, 0, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
         else barrier(c, g_flat.i, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT, VK_PIPELINE_STAGE_2_COLOR_ATTACHMENT_OUTPUT_BIT, VK_ACCESS_2_COLOR_ATTACHMENT_WRITE_BIT | VK_ACCESS_2_COLOR_ATTACHMENT_READ_BIT);
         a.imageView = g_flat.v, a.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, a.loadOp = clear ? VK_ATTACHMENT_LOAD_OP_CLEAR : VK_ATTACHMENT_LOAD_OP_LOAD, a.storeOp = VK_ATTACHMENT_STORE_OP_STORE, a.clearValue.color.float32[3] = 1;
@@ -872,9 +956,11 @@ static void finish(VkCommandBuffer c, int clear)
             w.dstSet = g_fset[k], w.dstBinding = 1, w.dstArrayElement = g_fold[k], w.descriptorCount = g_nfpic - g_fold[k], w.descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, w.pImageInfo = g_fpic + g_fold[k];
             vkUpdateDescriptorSets(g_dev, 1, &w, 0, NULL), g_fold[k] = g_nfpic;
         }
+        if (stage) draw_turning(c, k);
         vkCmdBeginRendering(c, &r), vkCmdSetViewport(c, 0, 1, &vp), vkCmdSetScissor(c, 0, 1, &r.renderArea), vkCmdSetCullMode(c, VK_CULL_MODE_NONE), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_fpipe), vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_flayout, 0, 1, &g_fset[k], 0, NULL);
         for (i = 0; i < g_nquads; i++) {
-            const draw_quad *q = &g_quad[i]; flat f = {{q->x0 * 2 / g_w - 1, q->y0 * 2 / g_h - 1, q->x1 * 2 / g_w - 1, q->y1 * 2 / g_h - 1}, {q->u0, q->v0, q->u1, q->v1}};
+            const draw_quad *q = &g_quad[i]; if (q->picture == DRAW_STAGE && !stage) continue;
+            flat f = {{q->x0 * 2 / g_w - 1, q->y0 * 2 / g_h - 1, q->x1 * 2 / g_w - 1, q->y1 * 2 / g_h - 1}, {q->u0, q->v0, q->u1, q->v1}};
             memcpy(f.top, q->top, 16), memcpy(f.bottom, q->bottom, 16), f.picture = q->picture > 0 && q->picture < g_nfpic ? q->picture : 0;
             vkCmdPushConstants(c, g_flayout, STAGES, 0, sizeof f, &f), vkCmdDraw(c, 6, 1, 0, 0);
         }

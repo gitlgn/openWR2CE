@@ -7,7 +7,7 @@
 enum { MENU_CLOSED = -1, MENU_MAIN, MENU_TRACK, MENU_CAR, MENU_RACE, MENU_OPTIONS, MENU_PAUSE };
 enum { MENU_STAY, MENU_CHANGED /* one of the settings */, MENU_GO /* load and drive */, MENU_ON /* close, drive on */, MENU_AGAIN /* from the start */, MENU_RETIRE, MENU_QUIT };
 typedef struct {
-    char scenery[32], car[32] /* @ before one of World Racing 2 */; int track, weather /* 1..3 */, rivals;
+    char scenery[32], car[32] /* @ before one of World Racing 2 */; int paint, track, weather /* 1..3 */, rivals;
     int ease, strength, modern;                          /* settings: 0 simulation .. 100 arcade; %, 0 = as in the original; the look */
 } menu_choice;
 int  menu_load(const char *game, const char *nice2, menu_choice *c);      /* after draw_init; c stays the caller's; 0 = the game's tables are missing */
