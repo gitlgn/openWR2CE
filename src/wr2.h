@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - reads the files of World Racing 2 (docs/formats.md). Knows nothing of the graphics API.
+ * World as in the game: 1 unit = 1 dm, Y up, left-handed, row vectors. */
+#ifndef WR2_H
+#define WR2_H
+#include <stdint.h>
+
+typedef struct { int w, h, levels, kind /* 1 = BC1, 3 = BC3, 4 = BGRA */; uint8_t *data[14]; int size[14]; } wr2_picture;
+
+#pragma pack(push, 1)
+typedef struct { float pos[3]; uint8_t normal[4] /* z y x - */; float uv[2]; uint8_t blend[3], shade, light[4] /* b g r - */; } wr2_vertex;
+typedef struct { uint16_t x, z; int poly, npoly, part, nparts; float centre[3], radius; int16_t obj, nobj, light, nlight, page, pad; } wr2_block;
+typedef struct { int poly, npoly, mat; } wr2_part;
+typedef struct { uint16_t tex[3], mode; float m[3][2][4]; uint32_t crc[3]; } wr2_material;
+typedef struct { char name[32]; int kind; float pos[3], angle, size, m[9]; uint16_t x1, shade; float x5; } wr2_object;
+typedef struct { float pos[3], step, radius, m[9], ideal, step2; int16_t left, right, tunnel, column; uint8_t v[4]; } wr2_node;
+#pragma pack(pop)
+
+typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3]; } wr2_sky;
+
+typedef struct {
+    char folder[260], name[64];                          /* .../Scenarios/<name> */
+    int blocks_x, blocks_z, nblocks, nparts, ntex, nkinds, nmats, nobjs, npolys, nverts, nskies;
+    char (*tex)[32], (*kind)[32];
+    uint16_t (*prop)[58];                                /* [0] = how the kind of object behaves: 3 turns to the eye, 16 tree */
+    wr2_block *block; wr2_part *part; wr2_material *mat; wr2_object *obj;
+    wr2_vertex *vert;
+    uint32_t *index;                                     /* npolys * 3, into vert */
+    float sun[3];                                        /* towards the sun */
+    wr2_sky sky[32];
+} wr2_scenery;
+
+typedef struct { float pos[3], normal[3], uv[2], centre[3], colour[4]; } wr2_mesh_vertex;       /* centre: leaves only */
+typedef struct { int first, count; char tex[64]; float diffuse[3]; int cut, leaves, lod; } wr2_mesh_part;    /* triangles of index; lod -1 = always */
+typedef struct { int nverts, nindex, nparts; wr2_mesh_vertex *vert; uint32_t *index; wr2_mesh_part *part; } wr2_mesh;
+
+int  wr2_load_picture(const char *path, wr2_picture *p); /* .ptx; 0 = failed */
+void wr2_free_picture(wr2_picture *p);
+int  wr2_load_scenery(const char *game, const char *name, int weather, wr2_scenery *s, char *why, int nwhy);
+int  wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m);
+wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n);       /* NULL = not there */
+#endif

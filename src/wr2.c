@@ -1,0 +1,241 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - reads the files of World Racing 2. The formats are described in docs/formats.md. */
+#define _CRT_SECURE_NO_WARNINGS
+#include "wr2.h"
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+static uint8_t *load(const char *path, int *n)
+{
+    FILE *f = fopen(path, "rb"); uint8_t *b; long k;
+    if (!f) return NULL;
+    fseek(f, 0, SEEK_END), k = ftell(f), rewind(f);
+    b = malloc(k + 1);
+    if (b && fread(b, 1, k, f) != (size_t)k) free(b), b = NULL;
+    if (b) b[k] = 0, *n = k;
+    fclose(f);
+    return b;
+}
+static int i32(const uint8_t *p) { int v; memcpy(&v, p, 4); return v; }
+static float f32(const uint8_t *p) { float v; memcpy(&v, p, 4); return v; }
+static int u16(const uint8_t *p) { return p[0] | p[1] << 8; }
+
+/* LZSS with a window of 4096 bytes that starts empty; a pair names a place in the window, not a distance */
+static int unpack(const uint8_t *s, int ns, uint8_t *d, int nd)
+{
+    uint8_t win[4096] = {0}; int at = 0xfee, i = 0, o = 0, bits = 0, left = 0;
+    while (o < nd && i < ns) {
+        if (!left) { bits = s[i++], left = 8; continue; }
+        left--;
+        if (bits & 1) d[o++] = win[at] = s[i++], at = (at + 1) & 4095;
+        else {
+            int from, len;
+            if (i + 1 >= ns) break;
+            from = s[i] | (s[i + 1] & 0xf0) << 4, len = (s[i + 1] & 15) + 3, i += 2;
+            while (len-- && o < nd) d[o++] = win[at] = win[from], from = (from + 1) & 4095, at = (at + 1) & 4095;
+        }
+        bits >>= 1;
+    }
+    return o == nd;
+}
+
+int wr2_load_picture(const char *path, wr2_picture *p)
+{
+    int n, o = 16, w, h; uint8_t *b = load(path, &n);
+    memset(p, 0, sizeof *p);
+    if (!b) return 0;
+    if (n < 24) { free(b); return 0; }
+    p->w = w = i32(b + 4), p->h = h = i32(b + 8);
+    while (o + 8 <= n && p->levels < 14 && w > 0 && h > 0) {
+        int size = i32(b + o), packed = i32(b + o + 4), blocks = ((w + 3) / 4) * ((h + 3) / 4);
+        int kind = size == w * h * 4 ? 4 : size == blocks * 16 ? 3 : size == blocks * 8 ? 1 : 0;
+        o += 8;
+        if (!kind || (p->kind && kind != p->kind) || size < 0 || packed < 0 || (packed ? packed : size) > n - o) break;
+        if (!(p->data[p->levels] = malloc(size))) break;
+        if (!packed) memcpy(p->data[p->levels], b + o, size);
+        else if (!unpack(b + o, packed, p->data[p->levels], size)) { free(p->data[p->levels]), p->data[p->levels] = NULL; break; }
+        p->kind = kind, p->size[p->levels++] = size, o += packed ? packed : size;
+        if (w < 8 || h < 8) break;                       /* block pictures end at 4 */
+        w /= 2, h /= 2;
+    }
+    free(b);
+    return p->levels > 0;
+}
+void wr2_free_picture(wr2_picture *p) { int i; for (i = 0; i < p->levels; i++) free(p->data[i]); memset(p, 0, sizeof *p); }
+
+static void colour(const char *s, float c[3]) { unsigned v = 0; sscanf(s, "%x", &v); c[0] = (v >> 16 & 255) / 255.f, c[1] = (v >> 8 & 255) / 255.f, c[2] = (v & 255) / 255.f; }
+
+static void load_sky(wr2_scenery *s, const char *path)
+{
+    int n; char *b = (char *)load(path, &n), *l; wr2_sky *k = NULL;
+    if (!b) return;
+    for (l = strtok(b, "\r\n"); l; l = strtok(NULL, "\r\n")) {
+        char key[32] = "", val[64] = "";
+        if (l[0] == '#') { k = s->nskies < 32 ? &s->sky[s->nskies++] : NULL; continue; }
+        if (!k || sscanf(l, "%31s %63[^\r\n]", key, val) < 2) continue;
+        if (!_stricmp(key, "SkyTex")) strcpy(k->sky, val);
+        else if (!_stricmp(key, "FogTab")) strcpy(k->fogtab, val);
+        else if (!_stricmp(key, "FogCol")) colour(val, k->fog);
+        else if (!_stricmp(key, "SunCol")) colour(val, k->sun);
+        else if (!_stricmp(key, "AmbCol")) colour(val, k->ambient);
+    }
+    free(b);
+}
+
+/* one array of the .qad after the other; keeps the reading inside the file */
+static void *take(const uint8_t *b, int n, int *o, int count, int size)
+{
+    void *p;
+    if (*o < 0 || count < 0 || (int64_t)count * size > n - *o) { *o = -1; return NULL; }
+    if ((p = malloc((size_t)count * size + 1))) memcpy(p, b + *o, (size_t)count * size), *o += count * size; else *o = -1;
+    return p;
+}
+
+int wr2_load_scenery(const char *game, const char *name, int weather, wr2_scenery *s, char *why, int nwhy)
+{
+    char path[400]; uint8_t *b, *v, *x; int n = 0, nv = 0, nx = 0, o = 64, i, k, page[65] = {0}, colli;
+    memset(s, 0, sizeof *s);
+    snprintf(s->folder, sizeof s->folder, "%s/Scenarios/%s", game, name), snprintf(s->name, sizeof s->name, "%s", name);
+    snprintf(path, sizeof path, "%s/V%d/%s.qad", s->folder, weather, name), b = load(path, &n);
+    snprintf(path, sizeof path, "%s/V%d/%s.vtx", s->folder, weather, name), v = load(path, &nv);
+    snprintf(path, sizeof path, "%s/V%d/%s.idx", s->folder, weather, name), x = load(path, &nx);
+    if (!b || !v || !x || n < 64 || nv < 256 || nx < 4) { snprintf(why, nwhy, "files of the scenery missing: %s V%d", name, weather); goto bad; }
+    s->blocks_x = i32(b + 8), s->blocks_z = i32(b + 12), s->nblocks = i32(b + 16), s->nparts = i32(b + 20), s->ntex = u16(b + 24);
+    s->nkinds = i32(b + 28), s->npolys = i32(b + 32), s->nmats = i32(b + 36), s->nobjs = i32(b + 40), colli = i32(b + 48);
+    s->tex = take(b, n, &o, s->ntex, 32); if (o > 0) o += 32 * u16(b + 26);
+    s->kind = take(b, n, &o, s->nkinds, 32), s->prop = take(b, n, &o, s->nkinds, 116);
+    s->block = take(b, n, &o, s->nblocks, sizeof *s->block); if (o > 0) o += colli;          /* the size counts its table of offsets */
+    s->part = take(b, n, &o, s->nparts, sizeof *s->part), s->mat = take(b, n, &o, s->nmats, sizeof *s->mat), s->obj = take(b, n, &o, s->nobjs, sizeof *s->obj);
+    if (o < 0) { snprintf(why, nwhy, "%s.qad is damaged or of another kind", name); goto bad; }
+    /* vertices lie in pages of up to 65536, so that 16 bits can name them */
+    for (i = 0; i < 63; i++) page[i + 1] = page[i] + i32(v + 4 * i);
+    s->nverts = page[63];
+    if (s->nverts < 0 || nv < 256 + s->nverts * (int)sizeof(wr2_vertex) || s->npolys < 0 || s->npolys > (nx - 4) / 6) { snprintf(why, nwhy, "%s.vtx or .idx is damaged", name); goto bad; }
+    s->vert = malloc((size_t)s->nverts * sizeof(wr2_vertex) + 1), s->index = calloc((size_t)s->npolys * 3 + 1, 4);
+    if (!s->vert || !s->index) { snprintf(why, nwhy, "out of memory"); goto bad; }
+    memcpy(s->vert, v + 256, (size_t)s->nverts * sizeof(wr2_vertex));
+    for (i = 0; i < s->nblocks; i++) {
+        const wr2_block *q = &s->block[i];
+        if (q->page < 0 || q->page > 62 || q->poly < 0 || q->npoly < 0 || q->npoly > s->npolys - q->poly) { snprintf(why, nwhy, "%s.qad: block %d is damaged", name, i); goto bad; }
+        for (k = 3 * q->poly; k < 3 * (q->poly + q->npoly); k++) {
+            s->index[k] = page[q->page] + u16(x + 4 + 2 * k);
+            if (s->index[k] >= (uint32_t)s->nverts) { snprintf(why, nwhy, "%s.idx names a missing vertex", name); goto bad; }
+        }
+    }
+    for (i = 0; i < s->nparts; i++)
+        if (s->part[i].mat < 0 || s->part[i].mat >= s->nmats || s->part[i].poly < 0 || s->part[i].npoly < 0 || s->part[i].npoly > s->npolys - s->part[i].poly) { snprintf(why, nwhy, "%s.qad: part %d is damaged", name, i); goto bad; }
+    for (i = 0; i < s->ntex; i++) s->tex[i][31] = 0;
+    for (i = 0; i < s->nkinds; i++) s->kind[i][31] = 0;
+    free(b), free(v), free(x);
+    snprintf(path, sizeof path, "%s/V%d/%s.lvl", s->folder, weather, name);
+    s->sun[1] = 1;
+    if ((b = load(path, &n))) { if (n >= 64) for (i = 0; i < 3; i++) s->sun[i] = f32(b + 48 + 4 * i); free(b); }
+    snprintf(path, sizeof path, "%s/V%d/%s.sky", s->folder, weather, name), load_sky(s, path);
+    return 1;
+bad:
+    free(b), free(v), free(x);
+    return 0;
+}
+
+static int load_tree(const uint8_t *b, int n, wr2_mesh *m)
+{
+    int nv, nl, ni, i, k, o = 16 + 128 + 48 + 60; const uint8_t *v, *l, *x;
+    if (n < o || memcmp(b, "EERT", 4)) return 0;
+    nv = i32(b + 4), nl = i32(b + 8), ni = i32(b + 12);
+    if (nv < 0 || nl < 0 || nl > nv || ni < 0 || (int64_t)nv * 32 + (int64_t)nl * 16 + (int64_t)ni * 2 > n - o) return 0;
+    v = b + o, l = v + 32 * nv, x = l + 16 * nl;
+    m->nverts = nv, m->nindex = ni, m->vert = calloc(nv + 1, sizeof *m->vert), m->index = calloc(ni + 1, 4), m->part = calloc(6, sizeof *m->part);
+    if (!m->vert || !m->index || !m->part) return 0;
+    for (i = 0; i < nv; i++) {
+        memcpy(m->vert[i].pos, v + 32 * i, 32);
+        if (i < nl) { memcpy(m->vert[i].centre, l + 16 * i, 12); for (k = 0; k < 4; k++) m->vert[i].colour[k] = l[16 * i + 12 + k] / 255.f; }
+        else m->vert[i].colour[0] = m->vert[i].colour[1] = m->vert[i].colour[2] = m->vert[i].colour[3] = 1;
+    }
+    for (i = 0; i < ni; i++) m->index[i] = u16(x + 2 * i) < nv ? u16(x + 2 * i) : 0;
+    for (i = 0; i < 6; i++) {                            /* three steps of the trunk, three of the leaves (there four orders of drawing; the first will do) */
+        wr2_mesh_part *p = &m->part[m->nparts]; const uint8_t *t = i < 3 ? b + 144 + 16 * i : b + 192 + 20 * (i - 3);
+        p->first = i32(t + 8), p->count = 3 * i32(t + 12), p->leaves = i >= 3, p->cut = i >= 3, p->lod = i % 3;
+        p->diffuse[0] = p->diffuse[1] = p->diffuse[2] = .5f;
+        snprintf(p->tex, sizeof p->tex, "%.63s", (const char *)b + (i < 3 ? 16 : 80));
+        if (p->count > 0 && p->first >= 0 && p->count <= ni - p->first) m->nparts++;
+    }
+    return 1;
+}
+
+/* a material's block in the .mtl text; every value stands for 16 paints, the first is taken */
+static void material(const char *t, int id, wr2_mesh_part *p)
+{
+    char key[16]; const char *a, *e; unsigned c = 0x808080; int k[4] = {0};
+    p->diffuse[0] = p->diffuse[1] = p->diffuse[2] = .5f;
+    snprintf(key, sizeof key, "# 0x%04x", id);
+    for (a = t; a && _strnicmp(a, key, strlen(key)); ) if ((a = strchr(a, '\n'))) a++;
+    if (!a) return;
+    if (!(e = strstr(a + 1, "\n# "))) e = a + strlen(a);
+    while (a && a < e) {
+        if (!strncmp(a, "Diffuse ", 8) && sscanf(a + 8, " 0x%x", &c) == 1) p->diffuse[0] = (c >> 16 & 255) / 255.f, p->diffuse[1] = (c >> 8 & 255) / 255.f, p->diffuse[2] = (c & 255) / 255.f;
+        else if (!strncmp(a, "Tex1Name", 8)) sscanf(a + 8, " \"%63[^\"]", p->tex);
+        else if (!strncmp(a, "MatClass", 8) && sscanf(a + 8, "%x %x %x %x", (unsigned *)&k[0], (unsigned *)&k[1], (unsigned *)&k[2], (unsigned *)&k[3]) == 4) p->cut = k[2] != 0;
+        a = strchr(a, '\n'); if (a) a++;
+    }
+}
+
+static int load_mox(const uint8_t *b, int n, const char *mtl, wr2_mesh *m)
+{
+    int nv, nt, nc, nm, np, i, k, j, vi, ti, ci, pi; float (*w)[16]; char *moved; int old;
+    if (n < 32 || memcmp(b, "!XOM", 4)) return 0;
+    old = u16(b + 6) == 1;                               /* from Mercedes-Benz World Racing: short parts, no hierarchy */
+    nv = i32(b + 8), nt = i32(b + 12), nc = i32(b + 16), nm = i32(b + 20), np = i32(b + 24);
+    if (nv < 0 || nt < 0 || nc < 0 || nm < 0 || np < 0) return 0;
+    vi = 32, ti = vi + 40 * nv, ci = ti + 6 * nt, pi = ci + (old ? 12 : 24) * nc + 336 * nm;
+    if ((int64_t)32 + 40ll * nv + 6ll * nt + (old ? 12ll : 24ll) * nc > n) return 0;
+    if ((int64_t)pi + 196ll * np > n || old) np = 0;
+    m->nverts = nv, m->nindex = 3 * nt, m->nparts = nc, m->vert = calloc(nv + 1, sizeof *m->vert), m->index = calloc(3 * nt + 1, 4), m->part = calloc(nc + 1, sizeof *m->part);
+    w = calloc(np + 1, 64), moved = calloc(nv + 1, 1);
+    if (!m->vert || !m->index || !m->part || !w || !moved) { free(w), free(moved); return 0; }
+    for (i = 0; i < nv; i++) memcpy(m->vert[i].pos, b + vi + 40 * i, 32), m->vert[i].colour[0] = m->vert[i].colour[1] = m->vert[i].colour[2] = m->vert[i].colour[3] = 1;
+    for (i = 0; i < 3 * nt; i++) m->index[i] = u16(b + ti + 2 * i) < nv ? u16(b + ti + 2 * i) : 0;
+    for (i = 0; i < nc; i++) {
+        const uint8_t *c = b + ci + (old ? 12 : 24) * i; wr2_mesh_part *p = &m->part[i];
+        p->first = 3 * (old ? u16(c + 4) : i32(c + 8)), p->count = 3 * (old ? u16(c + 6) : i32(c + 12)), p->lod = -1;
+        if (p->first < 0 || p->count < 0 || p->count > m->nindex - p->first) p->first = p->count = 0;
+        if (mtl) material(mtl, old ? u16(c + 2) : i32(c + 4), p); else p->diffuse[0] = p->diffuse[1] = p->diffuse[2] = .5f;
+    }
+    for (i = 0; i < np; i++) {                           /* parts hang on each other; parents come first */
+        const uint8_t *p = b + pi + 196 * i; float l[16]; int up = (int16_t)u16(p + 128), c0 = (int16_t)u16(p + 136), cn = (int16_t)u16(p + 138), r, c;
+        memcpy(l, p + 64, 64);
+        if (up >= 0 && up < i) for (r = 0; r < 4; r++) for (c = 0; c < 4; c++) w[i][4 * r + c] = l[4 * r] * w[up][c] + l[4 * r + 1] * w[up][4 + c] + l[4 * r + 2] * w[up][8 + c] + l[4 * r + 3] * w[up][12 + c];
+        else memcpy(w[i], l, 64);
+        for (j = c0; j >= 0 && j < c0 + cn && j < nc; j++) for (k = m->part[j].first; k < m->part[j].first + m->part[j].count; k++) {
+            wr2_mesh_vertex *q = &m->vert[m->index[k]]; float a[3], d[3];
+            if (moved[m->index[k]]) continue;
+            moved[m->index[k]] = 1, memcpy(a, q->pos, 12), memcpy(d, q->normal, 12);
+            for (c = 0; c < 3; c++) q->pos[c] = a[0] * w[i][c] + a[1] * w[i][4 + c] + a[2] * w[i][8 + c] + w[i][12 + c], q->normal[c] = d[0] * w[i][c] + d[1] * w[i][4 + c] + d[2] * w[i][8 + c];
+        }
+    }
+    free(w), free(moved);
+    return 1;
+}
+
+int wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m)
+{
+    char path[400]; const char *name = s->kind[kind]; int n, k, tree = !strncmp(name, "T\\", 2), ok; uint8_t *b, *t = NULL;
+    memset(m, 0, sizeof *m);
+    if (tree) name += 2;
+    snprintf(path, sizeof path, "%s/All/Objects/%s.%s", s->folder, name, tree ? "tree" : "mox");
+    if (!(b = load(path, &n))) return 0;
+    if (!tree) snprintf(path, sizeof path, "%s/All/Objects/%s.mtl", s->folder, name), t = load(path, &k);
+    ok = tree ? load_tree(b, n, m) : load_mox(b, n, (char *)t, m);
+    free(b), free(t);
+    return ok;
+}
+
+wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n)
+{
+    char path[400]; int size, k; uint8_t *b; wr2_node *r = NULL;
+    *n = 0, snprintf(path, sizeof path, "%s/All/Tracks/%s_%02d.trk", s->folder, s->name, track);
+    if (!(b = load(path, &size))) { snprintf(path, sizeof path, "%s/V%d/Tracks/%s_%02d.trk", s->folder, weather, s->name, track); if (!(b = load(path, &size))) return NULL; }
+    if (size > 16 && (k = i32(b)) > 1 && k <= (size - 16) / 76 && (r = malloc((size_t)k * 76))) memcpy(r, b + 16, (size_t)k * 76), *n = k;
+    free(b);
+    return r;
+}

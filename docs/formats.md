@@ -1,0 +1,60 @@
+# Files of World Racing 2 - Champion Edition
+
+Little-endian. 1 unit = 1 dm, Y up, left-handed, row vectors. Facts first described by Krom's Scenery ToolKit 2 (read, no code
+taken); checked here against all 18 maps (6 sceneries x 3 weathers): no byte is left over.
+
+`Scenarios/<name>/V1..V3/` = weather (each with its own mesh and baked light), `All/` = what they share.
+
+## <name>.qad - the map
+
+Head, 64 bytes: i32 width, length, blocks x, blocks z, blocks, parts; u16 textures, bump textures; i32 kinds of objects, triangles,
+materials, objects, ground types, size of the collision data; u16 lights, 3 unknown; i32 sounds. Then:
+
+| | bytes each | |
+|---|---|---|
+| texture names, kinds of objects | 32 | text |
+| properties of the kinds | 116 | u16 behaviour (3, 8 turns to the eye, 4 floats, 7 turns, 16 tree), shape, weight; at 20 and 68 sounds |
+| blocks (102.4 m square) | 48 | u16 x, z; i32 first triangle, count, first part, count; f32 centre, radius; i16 first object, count, first light, count, page of vertices, 0 |
+| collision data | | 16 i32 offsets for each block, counted from the table's start, then u16. **The size in the head includes the table** |
+| parts | 12 | i32 first triangle, count, material |
+| materials | 116 | u16 texture 1, 2, 3, mode; 3 layers x 2 x 4 f32 (place -> u, v); 3 x u32 check sum |
+| objects | 100 | name; i32 kind; f32 place, angle, size, 3x3 matrix; u16 ?, in the shade; f32 ? |
+| lights, ground types, texture -> ground type, sounds | 88, 156, 512 in all, 68 | not used yet |
+
+`.vtx`: 64 i32 vertices in each page, then 32 bytes each: f32 place; u8 normal **z, y, x**, 0; f32 u, v; u8 blend 3, -, 2; u8 shade
+(high = the sun does not get there); u8 baked light b, g, r, 0. `.idx`: i32 number of indices, then u16 within the block's page.
+`.lvl`: 16 f32, the last four: towards the sun. `.sky`: text, several skies with picture, colours of haze, sun and shade.
+
+## Materials
+
+mode & 0xf0; the lowest bits are unknown. Colour = 2 x mix x (sun x max(0, n.l) x (1 - shade) + baked light). The blend values and the
+shade get sharp borders: (v - 0.4375) x 8, cut to 0 .. 1. "Place" = by the world place, "picture" = by u, v (layer 2: turned by its matrix).
+
+| mode | layer 1 | layer 2, weight | layer 3, weight |
+|---|---|---|---|
+| 0 ground | place | place, blend 2 x alpha 1 x alpha 2 | place, blend 3 x alpha 3 |
+| 16 road border | picture | picture, blend 2 x alpha 2 | place, blend 3 x alpha 1 x alpha 3 |
+| 48, 64, 144 | picture | picture, blend 2 | |
+| 96, 176 | picture | picture, blend 2 x alpha 2 | |
+| 80, 160 | picture | place, blend 2 x alpha 2 | |
+| 32, 128, 192 | picture | (128, 192: gloss by alpha) | |
+| 112 windows | picture, mirrors by alpha | | |
+| 208 | picture with holes | | |
+| 224 water | place, normal map | (seen as strong as blend 2) | |
+
+Modes 0 and 16 were read off the game's shaders; the rest follows the tool kit and looks right in the pictures.
+
+## Others
+
+* `.ptx` picture: 16 bytes head (u8 version, bits; u16; i32 width, height; u32), then each step: i32 size, packed size (0 = plain), data.
+  BC1, BC3 or BGRA by the size. Packing: LZSS, window 4096, start 0xfee, pairs of 12 bit place and 4 bit length - 3.
+* `.mox` model: "!XOM", version, i32 vertices, triangles, chunks, materials, parts, blinkers; 40 bytes a vertex (place, normal, uv, uv2),
+  3 u16 a triangle. Version 0x02..: 24 bytes a chunk (?, material, first, count, ..), 336 a material, 196 a part with matrix and parent.
+  Version 0x0001 (from World Racing 1, still used for signs and flowers): 12 bytes a chunk (?, material, first, count as u16), no parts.
+* `.mtl`: text beside it, one section for each material.
+* `.tree`: "EERT", i32 vertices, leaf vertices, indices; 2 x 64 text (bark, leaves); 3 steps of the trunk (first vertex, count, first
+  index, triangles); 3 steps of the leaves (the same and the number of indices, four times in a row: four orders of drawing);
+  32 bytes a vertex; for each leaf vertex 16 bytes: the bundle's centre and colour. Leaf bundles face the eye.
+* `.trk` track: i32 points, 12 bytes, then 76 each: place, step, curve radius, matrix, ideal line, borders left and right.
+
+Not read yet: `.ro1`-`.ro4` (grass, small plants), `.tob` (objects of a track), `.wtr`, `.sni` (moving things), `.cob`, traffic streets.
