@@ -19,6 +19,7 @@
 #include "drive.h"
 #include "nice2.h"
 #include "menu.h"
+#include "race.h"
 #include "sound.h"
 #define RIVALS (DRIVE_CARS - 1)
 
@@ -44,12 +45,12 @@ static int stand(const wr2_scenery *s, int weather, int track, int node, draw_vi
 /* ---- the game's folder: asked for once, kept in openwr2ce.ini beside the program */
 static char g_folder[300], g_nice2[300]; static int g_asked, g_ease = 50 /* 0 simulation .. 100 arcade */, g_strength = 80 /* of the opponents; 0 = as in the original */;       /* World Racing 2, N.I.C.E. 2 */
 static const char *beside(const char *name) { static char p[600]; const char *b = SDL_GetBasePath(); snprintf(p, sizeof p, "%s%s", b ? b : "", name); return p; }
-static struct { char scenery[32], car[32]; int track, weather, rivals, modern, paint, sound; } g_last = {"Italien", "", 1, 2, 3, 0, 0, 75};      /* what was chosen in the menu, and the look */
+static struct { char scenery[32], car[32]; int track, weather, rivals, modern, paint, sound, laps, dials; } g_last = {"Italien", "", 1, 2, 3, 0, 0, 75, 3, 1};      /* what was chosen in the menu, and the look */
 static int fair(int s) { return s <= 0 ? 0 : SDL_clamp(s, 40, 100); }
 static void remember(int write)
 {
-    if (write) { char t[900]; snprintf(t, sizeof t, "[openwr2ce]\nfolder=%s\nnice2=%s\nease=%d\nstrength=%d\nlook=%d\nlast=%s %d %d %d %s\npaint=%d\nsound=%d\n", g_folder, g_nice2, g_ease, g_strength, g_last.modern, g_last.scenery, g_last.track, g_last.weather, g_last.rivals, g_last.car[0] ? g_last.car : "-", g_last.paint, g_last.sound), SDL_SaveFile(beside("openwr2ce.ini"), t, strlen(t)); }
-    else { char *t = SDL_LoadFile(beside("openwr2ce.ini"), NULL), *a = t ? strstr(t, "\nfolder=") : NULL, *b = t ? strstr(t, "\nnice2=") : NULL, *q = t ? strstr(t, "\nease=") : NULL; if (q) g_ease = atoi(q + 6), g_ease = SDL_clamp(g_ease, 0, 100); q = t ? strstr(t, "\nstrength=") : NULL; if (q) g_strength = fair(atoi(q + 10)); q = t ? strstr(t, "\nlook=") : NULL; if (q) g_last.modern = atoi(q + 6) != 0; q = t ? strstr(t, "\npaint=") : NULL; if (q) g_last.paint = SDL_clamp(atoi(q + 7), 0, 99); q = t ? strstr(t, "\nsound=") : NULL; if (q) g_last.sound = SDL_clamp(atoi(q + 7), 0, 100); q = t ? strstr(t, "\nlast=") : NULL; if (q && sscanf(q + 6, "%31s %d %d %d %31s", g_last.scenery, &g_last.track, &g_last.weather, &g_last.rivals, g_last.car) == 5) g_last.weather = SDL_clamp(g_last.weather, 1, 3), g_last.rivals = SDL_clamp(g_last.rivals, 0, 7); if (a) snprintf(g_folder, sizeof g_folder, "%.*s", (int)strcspn(a + 8, "\r\n"), a + 8); if (b) snprintf(g_nice2, sizeof g_nice2, "%.*s", (int)strcspn(b + 7, "\r\n"), b + 7); SDL_free(t); }
+    if (write) { char t[900]; snprintf(t, sizeof t, "[openwr2ce]\nfolder=%s\nnice2=%s\nease=%d\nstrength=%d\nlook=%d\nlast=%s %d %d %d %s\npaint=%d\nsound=%d\nlaps=%d\ndials=%d\n", g_folder, g_nice2, g_ease, g_strength, g_last.modern, g_last.scenery, g_last.track, g_last.weather, g_last.rivals, g_last.car[0] ? g_last.car : "-", g_last.paint, g_last.sound, g_last.laps, g_last.dials), SDL_SaveFile(beside("openwr2ce.ini"), t, strlen(t)); }
+    else { char *t = SDL_LoadFile(beside("openwr2ce.ini"), NULL), *a = t ? strstr(t, "\nfolder=") : NULL, *b = t ? strstr(t, "\nnice2=") : NULL, *q = t ? strstr(t, "\nease=") : NULL; if (q) g_ease = atoi(q + 6), g_ease = SDL_clamp(g_ease, 0, 100); q = t ? strstr(t, "\nstrength=") : NULL; if (q) g_strength = fair(atoi(q + 10)); q = t ? strstr(t, "\nlook=") : NULL; if (q) g_last.modern = atoi(q + 6) != 0; q = t ? strstr(t, "\npaint=") : NULL; if (q) g_last.paint = SDL_clamp(atoi(q + 7), 0, 99); q = t ? strstr(t, "\nsound=") : NULL; if (q) g_last.sound = SDL_clamp(atoi(q + 7), 0, 100); q = t ? strstr(t, "\nlaps=") : NULL; if (q) g_last.laps = SDL_clamp(atoi(q + 6), 0, 99); q = t ? strstr(t, "\ndials=") : NULL; if (q) g_last.dials = atoi(q + 7) != 0; q = t ? strstr(t, "\nlast=") : NULL; if (q && sscanf(q + 6, "%31s %d %d %d %31s", g_last.scenery, &g_last.track, &g_last.weather, &g_last.rivals, g_last.car) == 5) g_last.weather = SDL_clamp(g_last.weather, 1, 3), g_last.rivals = SDL_clamp(g_last.rivals, 0, 7); if (a) snprintf(g_folder, sizeof g_folder, "%.*s", (int)strcspn(a + 8, "\r\n"), a + 8); if (b) snprintf(g_nice2, sizeof g_nice2, "%.*s", (int)strcspn(b + 7, "\r\n"), b + 7); SDL_free(t); }
 }
 static void SDLCALL chosen(void *into, const char *const *list, int filter) { (void)filter; if (list && list[0]) snprintf(into, sizeof g_folder, "%s", list[0]), g_asked = 2; else g_asked = 3; }
 static int ask(SDL_Window *w, int nice2)
@@ -157,13 +158,33 @@ static int find_rivals(const char *code, int want)
     SDL_free(l), SDL_free(off);
     return got;
 }
-static int g_go;
+static int g_go, g_laps /* 0 = no race */, g_wr2 /* this car is of that game */; static race g_race; static float g_max_revs;
+static void referee(void)
+{
+    drive_spot at[DRIVE_CARS]; float speed[DRIVE_CARS]; int i, what;
+    for (i = 0; i < g_race.cars; i++) if (!drive_where(i, &at[i])) return; else speed[i] = i ? g_poses[i - 1][1].speed : g_pose[1].speed;
+    what = race_step(&g_race, at, speed, 1.f / DRIVE_RATE);
+    if (!g_go && race_others_go(&g_race)) drive_go(g_go = 1);
+    if (what == RACE_COUNT && g_race.count <= 3) sound_play(SOUND_GO + g_race.count);
+    if (what == RACE_FINISH) sound_play(SOUND_SELECT), drive_who(0), drive_self(g_wr2 ? .6f : 0, 0);       /* it rolls on by itself */
+}
+static void fill(menu_show *s, int full)
+{
+    int i, order[DRIVE_CARS]; const race_car *c = &g_race.car[0]; const drive_pose *p = &g_pose[1];
+    memset(s, 0, sizeof *s), s->count = -1, s->dials = g_last.dials, s->gear = p->gear, s->kmh = p->speed * 3.6f, s->revs = p->rpm, s->max_revs = g_max_revs;
+    if (!g_race.on) return;
+    s->cars = g_race.cars, s->place = c->place, s->lap = c->laps + 1, s->laps = g_race.laps, s->there = c->there, s->last = c->last, s->best = c->best, s->time = c->there ? c->time : g_race.time;
+    if (g_race.count < 99 && (g_race.wait > 0 || g_race.time < 1)) s->count = g_race.count;
+    if (full) for (race_order(&g_race, order), i = 0; i < g_race.cars; i++) { const race_car *k = &g_race.car[order[i]]; s->line[i].name = order[i] ? g_other[order[i] - 1].title : g_car.title, s->line[i].time = k->there ? k->time : 0, s->line[i].best = k->best, s->nlines++; if (!order[i]) s->mine = i; }
+}
 static void step_all(const drive_input *in)              /* one step: this car first, then the others in their order */
 {
-    int i;
-    if (!g_go && in && (in->pedal > .3f || in->pedal < -.3f)) drive_go(g_go = 1);      /* they start as soon as the player does */
+    static const drive_input held = {0, 0, 1}; int i;
+    if (g_race.on && (g_race.wait > 0 || (g_race.car[0].there && !g_wr2))) in = &held;
+    if (!g_race.on && !g_go && in && (in->pedal > .3f || in->pedal < -.3f)) drive_go(g_go = 1);      /* they start as soon as the player does */
     for (i = 0; i <= g_rivals; i++) { drive_pose *p = i ? g_poses[i - 1] : g_pose; p[0] = p[1], drive_who(i), drive_step(i ? NULL : in, &p[1]); }
     drive_who(0);
+    if (g_race.on) referee();
 }
 static int place_of(int *lap)                            /* in the race; 0 = there is none */
 {
@@ -181,14 +202,17 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     if (!g_ground && !(g_ground = ground_make(s))) { snprintf(why, nwhy, "no memory for the ground"); return 0; }
     if (!g_as_it_was && (g_as_it_was = malloc((size_t)s->nobjs * sizeof *s->obj + 1))) memcpy(g_as_it_was, s->obj, (size_t)s->nobjs * sizeof *s->obj);
     if (!g_loose && (g_loose = loose_make(s))) drive_loose(g_loose);
-    drive_who(0);
+    drive_who(0), g_race.on = 0, g_wr2 = code[0] == '@', g_max_revs = 7000;
+    { wr2_car_data d; char w[200]; if (g_wr2 && wr2_car_facts(g_folder, code + 1, &d, w, sizeof w)) g_max_revs = d.max_revs; }
     if (!drive_start(g_ground, code[0] == '@' ? g_folder : g_nice2, code, why, nwhy)) return 0;
-    if (g_rivals && (way = wr2_load_track(s, weather, track, &n)) && drive_track(way, n)) {
+    drive_self(0, 0);
+    if ((g_rivals || g_laps) && (way = wr2_load_track(s, weather, track, &n)) && drive_track(way, n)) {
         for (i = 1; i <= g_rivals; i++) { drive_who(i); if (!drive_start(g_ground, g_folder, g_other_code[i - 1], why, nwhy)) { drive_who(0), free(way); return 0; } drive_grid(i - 1), drive_self(g_strength ? g_strength / 100.f : .8f, !g_strength), drive_look(&g_poses[i - 1][1]); }
         drive_who(0), drive_grid(g_rivals);
     } else g_rivals = 0, drive_track(NULL, 0), drive_place(g_at, g_ahead);
     for (free(way), drive_go(g_go = 0), i = 0; i < DRIVE_RATE / 2; i++) step_all(&none);          /* until all stand on their springs */
     for (i = 0; i < g_rivals; i++) g_poses[i][0] = g_poses[i][1];
+    if (g_laps && way) race_start(&g_race, g_rivals + 1, g_laps, 0);
     g_pose[0] = g_pose[1], g_rest = g_wheel = g_turned[0] = g_turned[1] = 0, g_cam_y = g_pose[1].pos[1];
     return 1;
 }
@@ -231,7 +255,7 @@ static int choose(SDL_Window *win, int *w, int *h, menu_choice *m)
             if (e.type == SDL_EVENT_QUIT) return 0;
             if (e.type == SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED && e.window.data1 > 0) *w = e.window.data1, *h = e.window.data2, draw_resize(*w, *h);
             if ((r = menu_event(&e)) == MENU_QUIT) return 0;
-            if (r == MENU_CHANGED) g_ease = m->ease, g_strength = m->strength, g_last.modern = m->modern, g_last.sound = m->sound, remember(1);
+            if (r == MENU_CHANGED) g_ease = m->ease, g_strength = m->strength, g_last.modern = m->modern, g_last.sound = m->sound, g_last.dials = m->dials, remember(1);
             if (r == MENU_GO) { menu_loading(*w, *h), draw_plain(); return draw_show() ? 1 : -1; }
         }
         if (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) { SDL_Delay(50); continue; }
@@ -264,9 +288,10 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--place") && left >= 4) { int k; float f; for (k = 0; k < 3; k++) g_at[k] = (float)atof(argv[++i]); f = (float)atof(argv[++i]), g_ahead[0] = sinf(f), g_ahead[2] = cosf(f), there = 1; }
         else if (!strcmp(a, "--ease") && left) g_ease = atoi(argv[++i]), g_ease = SDL_clamp(g_ease, 0, 100);
         else if (!strcmp(a, "--rivals") && left) rivals = atoi(argv[++i]), rivals = SDL_clamp(rivals, 0, RIVALS);
+        else if (!strcmp(a, "--laps") && left) g_laps = atoi(argv[++i]), g_laps = SDL_clamp(g_laps, 0, 99);
         else if (!strcmp(a, "--strength") && left) g_strength = fair(atoi(argv[++i]));
         else if (!strcmp(a, "--drive")) driving = 1;
-        else if (!strcmp(a, "--menu") && left) { if ((page = menu_named(argv[++i])) < 0) return stop(quiet, "--menu main, track, car, race, options or pause"); }
+        else if (!strcmp(a, "--menu") && left) { if ((page = menu_named(argv[++i])) < 0) return stop(quiet, "--menu main, track, car, race, options, pause or result"); }
         else if (!strcmp(a, "--pilot") && left) pilot = atoi(argv[++i]), pilot = SDL_clamp(pilot, 0, 3600), driving = 1;
         else if (!strcmp(a, "--shot") && left) shot = argv[++i];
         else if (!strcmp(a, "--look") && left) a = argv[++i], v.look = !strcmp(a, "original") ? LOOK_ORIGINAL : !strcmp(a, "modern") ? LOOK_MODERN : atoi(a) & LOOK_MODERN;
@@ -285,15 +310,15 @@ int main(int argc, char **argv)
     if (!draw_init(win, w, h, why, sizeof why)) return stop(quiet, why);
     if (plain && !quiet && page < 0) page = MENU_MAIN;
     if (plain) scen = g_last.scenery, track = g_last.track, weather = g_last.weather, rivals = g_last.rivals, paint = g_last.paint, snprintf(code, sizeof code, "%s", !strcmp(g_last.car, "-") ? "" : g_last.car);
-    snprintf(m.scenery, sizeof m.scenery, "%s", scen), snprintf(m.car, sizeof m.car, "%s", code), m.paint = paint, m.track = track, m.weather = weather, m.rivals = rivals, m.ease = g_ease, m.strength = g_strength, m.modern = v.look != LOOK_ORIGINAL, m.sound = g_last.sound;
+    snprintf(m.scenery, sizeof m.scenery, "%s", scen), snprintf(m.car, sizeof m.car, "%s", code), m.paint = paint, m.track = track, m.weather = weather, m.rivals = rivals, m.ease = g_ease, m.strength = g_strength, m.modern = v.look != LOOK_ORIGINAL, m.sound = g_last.sound, m.laps = plain ? g_last.laps : g_laps, m.dials = g_last.dials;
     if (!quiet) sound_open(g_folder), sound_volume(m.sound);
     if (page >= 0 && !menu_load(g_folder, g_nice2, &m)) { fprintf(stderr, "no menu: FrontEnd/WR2.ds or its letters are missing or damaged\n"); if (quiet) return 1; page = MENU_CLOSED; }
-    if (page >= 0 && page != MENU_PAUSE) {
+    if (page >= 0 && page < MENU_PAUSE) {
         menu_open(page);
         if (shot) { menu_draw(w, h, 0), draw_plain(); return draw_picture(shot) ? 0 : stop(1, "picture not written"); }
         if ((i = choose(win, &w, &h, &m)) <= 0) return i ? stop(0, "the graphics card is lost") : 0;
-        scen = m.scenery, paint = m.paint, track = m.track, weather = m.weather, rivals = m.rivals, snprintf(code, sizeof code, "%s", m.car), v.look = m.modern ? LOOK_MODERN : LOOK_ORIGINAL, node = 0, driving = 1, menu_open(MENU_CLOSED);
-        snprintf(g_last.scenery, sizeof g_last.scenery, "%s", scen), snprintf(g_last.car, sizeof g_last.car, "%s", code), g_last.track = track, g_last.weather = weather, g_last.rivals = rivals, g_last.paint = paint, remember(1);
+        scen = m.scenery, paint = m.paint, track = m.track, weather = m.weather, rivals = m.rivals, g_laps = m.laps, snprintf(code, sizeof code, "%s", m.car), v.look = m.modern ? LOOK_MODERN : LOOK_ORIGINAL, node = 0, driving = 1, menu_open(MENU_CLOSED);
+        snprintf(g_last.scenery, sizeof g_last.scenery, "%s", scen), snprintf(g_last.car, sizeof g_last.car, "%s", code), g_last.track = track, g_last.weather = weather, g_last.rivals = rivals, g_last.paint = paint, g_last.laps = g_laps, remember(1);
     }
     drive_ease(g_ease / 100.f), t0 = SDL_GetTicksNS();
     if (!wr2_load_scenery(g_folder, scen, weather, &s, why, sizeof why)) return stop(quiet, why);
@@ -327,10 +352,13 @@ int main(int argc, char **argv)
             if (n) qsort(ms, n, sizeof *ms, by_size), printf("graphics card: median %.2f ms, slowest 5 %% from %.2f ms, %d frames of %dx%d\n", ms[n / 2], ms[n * 95 / 100], n, w, h);
             free(ms);
         }
-        if (page == MENU_PAUSE) menu_open(page), menu_draw(w, h, 1);
+        { menu_show q; if (driving) fill(&q, 1);
+        if (driving && g_race.on) { static char t[600]; int n = 0; for (i = 0; i < q.nlines; i++) n += snprintf(t + n, sizeof t - n, "%d. %.40s %.2f best %.2f\n", i + 1, q.line[i].name, q.line[i].time, q.line[i].best); printf("race: %.2f s, count %d, lap %d, place %d\n%s", g_race.time, q.count, q.lap, q.place, t); }
+        if (page >= MENU_PAUSE) menu_result(&q), menu_open(page), menu_draw(w, h, 1); else if (driving && g_race.on && menu_load(g_folder, g_nice2, &m)) menu_drive(w, h, &q); }
         draw_frame(&v, sky, &c), printf("at %.0f %.0f %.0f %.3f %.3f: %d triangles, %d objects, %d calls\n", v.eye[0], v.eye[1], v.eye[2], yaw, pitch, c.triangles, c.objects, c.calls);
         return draw_picture(shot) ? 0 : stop(1, "picture not written");
     }
+    menu_load(g_folder, g_nice2, &m);
     t0 = SDL_GetTicksNS();
     while (!quit) {
         SDL_Event e; float dt, go; int k, wheel = 0; const bool *key; Uint64 t1; char gear[12], mode[40];
@@ -339,7 +367,7 @@ int main(int argc, char **argv)
             if (menu_page() >= 0 && e.type != SDL_EVENT_QUIT && e.type != SDL_EVENT_WINDOW_PIXEL_SIZE_CHANGED) {
                 switch (menu_event(&e)) {
                 case MENU_ON: menu_open(MENU_CLOSED); break;
-                case MENU_CHANGED: g_ease = m.ease, drive_ease(g_ease / 100.f), harder(m.strength), v.look = m.modern ? LOOK_MODERN : LOOK_ORIGINAL, g_last.modern = m.modern, g_last.sound = m.sound, remember(1), told = 0; break;
+                case MENU_CHANGED: g_ease = m.ease, drive_ease(g_ease / 100.f), harder(m.strength), v.look = m.modern ? LOOK_MODERN : LOOK_ORIGINAL, g_last.modern = m.modern, g_last.sound = m.sound, g_last.dials = m.dials, remember(1), told = 0; break;
                 case MENU_RETIRE: next = 9, leave = 1; break;
                 case MENU_AGAIN:
                     if (code[0] && park(&s, weather, track, node = 0, &v, &yaw, &pitch)) { there = 0, tidy(&s); if ((driving = sit(&s, code, weather, track, why, sizeof why))) chase(&g_pose[1], -1, &v, &yaw, &pitch); }
@@ -386,7 +414,7 @@ pause:          m.ease = g_ease, m.strength = g_strength, m.modern = v.look != L
             }
         }
         if (next >= 0) {                                 /* another scenery: the program starts anew */
-            char at[5][32], pl[4][32], size[32], wt[8], lk[8], tr[12], nd[12], pt[12], rv[12]; const char *cmd[48]; SDL_Process *p; float f[5]; int n = 0;
+            char at[5][32], pl[4][32], size[32], wt[8], lk[8], tr[12], nd[12], pt[12], rv[12], lp[12]; const char *cmd[48]; SDL_Process *p; float f[5]; int n = 0;
 #ifdef _WIN32
             cmd[n++] = beside("openwr2ce.exe");
 #else
@@ -403,6 +431,7 @@ pause:          m.ease = g_ease, m.strength = g_strength, m.modern = v.look != L
                 for (cmd[n++] = "--place", k = 0; k < 4; k++) snprintf(pl[k], sizeof pl[k], "%.4f", q[k]), cmd[n++] = pl[k];
             }
             if (rivals && next == 9) snprintf(rv, sizeof rv, "%d", rivals), cmd[n++] = "--rivals", cmd[n++] = rv;
+            if (g_laps && next == 9) snprintf(lp, sizeof lp, "%d", g_laps), cmd[n++] = "--laps", cmd[n++] = lp;
             if (leave) cmd[n++] = "--menu", cmd[n++] = "main"; else if (driving) cmd[n++] = "--drive";
             cmd[n] = NULL, next = -1;
             if ((p = SDL_CreateProcess(cmd, false))) SDL_DestroyProcess(p), quit = 1;
@@ -420,7 +449,8 @@ pause:          m.ease = g_ease, m.strength = g_strength, m.modern = v.look != L
         view_from(&v, yaw, pitch), key = SDL_GetKeyboardState(NULL), go = driving ? 0 : speed * dt * (key[SDL_SCANCODE_LSHIFT] || key[SDL_SCANCODE_RSHIFT] ? 5 : 1);
         for (k = 0; k < 3; k++) v.eye[k] += go * ((key[SDL_SCANCODE_W] - key[SDL_SCANCODE_S]) * v.fwd[k] + (key[SDL_SCANCODE_D] - key[SDL_SCANCODE_A]) * v.right[k] + (k == 1) * (key[SDL_SCANCODE_E] - key[SDL_SCANCODE_Q]));
         if (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) { SDL_Delay(50); continue; }
-        if (menu_page() >= 0) menu_draw(w, h, 1);
+        if (g_race.on && g_race.after > 4 && menu_page() < 0 && menu_load(g_folder, g_nice2, &m)) { menu_show q; fill(&q, 1), g_race.on = 0, menu_result(&q), menu_open(MENU_RESULT); }
+        if (menu_page() >= 0) menu_draw(w, h, 1); else if (driving) { menu_show q; fill(&q, 0), menu_drive(w, h, &q); }
         draw_frame(&v, sky, &c), frames++, seconds += dt, gpu = c.gpu_ms;
         if (picture) { char p[64]; SDL_DateTime d; SDL_Time now; picture = 0, SDL_GetCurrentTime(&now), SDL_TimeToDateTime(now, &d, true), snprintf(p, sizeof p, "shot-%02d%02d%02d.bmp", d.hour, d.minute, d.second), draw_picture(p); }
         else if (!draw_show()) return stop(0, "the graphics card is lost");

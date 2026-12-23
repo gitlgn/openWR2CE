@@ -13,7 +13,7 @@ void draw_resize(int w, int h);
 int  draw_model(const car_mesh *m, const int *pictures);                  /* takes it over; its number, -1 = failed. All models before the scenery */
 int  draw_texture(const wr2_picture *p);                                  /* 0 = white, also if it fails */
 typedef struct { int model; float at[3][4]; } draw_thing;                 /* place -> world, one row each for x, y, z */
-typedef struct { float x0, y0, x1, y1 /* pixels of the window, from the top left */, u0, v0, u1, v1, top[4], bottom[4] /* colours; 1 = as the picture */; int picture; } draw_quad;
+typedef struct { float x0, y0, x1, y1 /* pixels of the window, from the top left */, u0, v0, u1, v1, top[4], bottom[4] /* colours; 1 = as the picture */; int picture; float turn, about[2]; /* rad, clockwise, around this pixel */ } draw_quad;
 int  draw_menu_picture(const wr2_picture *p);                             /* at any time, for quads only; 0 = white, also if it fails */
 enum { DRAW_STAGE = 1 };                                                 /* a quad's picture: the car on its own, as big as the largest quad that shows it */
 int  draw_stage(const car *c);                                            /* this car now, at any time; copies what it needs. 0 = failed or c = NULL: none */

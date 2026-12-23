@@ -164,3 +164,14 @@ The car in our menu (`src/stage.hlsl`, `draw_stage`) is our own: smaller, so tha
 `src/wr2front.c` reads the tables, `src/menu.c` has the pages at the script's places. Our own: fewer pages, put together from the original's; how wide a letter is, is taken from its picture (the original's
 spacing was not looked up); long texts get narrower; what a wide window shows beside the sheet is its mirror image; behind the pause the race shows through; "Light" (morning, day, evening = V1, V2, V3, named
 by their colours: the game's own words for its weathers are not tied to a folder in its data), "Driving" and "Graphics" are our words, in English only.
+
+## A race
+
+`src/race.c`, after the original where it was looked up:
+
+* Countdown: the seconds left before the player may go, rounded up, are shown from 3 on (with a head start for others from 8 on); `Sounds/cd_three`, `cd_two`, `cd_one`, `cd_go`. Whoever has a head start leaves so much earlier.
+* `stdstuff/tachos/tachorpm1..7.ptx`, 256 x 128: left 100 the needle (hub at 28.5, 107.5), then the dial (middle at 171.5, 72.5; from 145.6 degrees left of the top to 145.6 right), up to 6, 7, 8, 10, 12, 13 and 9 thousand;
+  small box = gear, wide box = speed. `tachokmh`, `tachomph` are the same for the speed, `tachol` smaller ones.
+
+Our own: one quiet second before the three; where the numbers stand, with the menu's letters; the dial that just holds the engine's highest revs; a car that has not arrived when the result is shown has no time (the original estimates one);
+after the finish a car of World Racing 2 drives on by itself; the result comes four seconds later.

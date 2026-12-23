@@ -8,10 +8,10 @@ static struct { Uint8 *data; Uint32 size; SDL_AudioStream *stream; } g_s[SOUNDS]
 
 void sound_open(const char *game)
 {
-    static const char *const file[SOUNDS] = {"Click", "SelectMain", "StartRace"}; char path[420]; int i; SDL_AudioSpec f; SDL_AudioDeviceID d;
+    static const char *const file[SOUNDS] = {"FrontEnd/Daten/Sfx/Click", "FrontEnd/Daten/Sfx/SelectMain", "FrontEnd/Daten/Sfx/StartRace", "Sounds/cd_go", "Sounds/cd_one", "Sounds/cd_two", "Sounds/cd_three"}; char path[420]; int i; SDL_AudioSpec f; SDL_AudioDeviceID d;
     if (g_s[0].stream || !SDL_InitSubSystem(SDL_INIT_AUDIO) || !(d = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, NULL))) return;
     for (i = 0; i < SOUNDS; i++) {
-        snprintf(path, sizeof path, "%s/FrontEnd/Daten/Sfx/%s.wav", game, file[i]);
+        snprintf(path, sizeof path, "%s/%s.wav", game, file[i]);
         if (!SDL_LoadWAV(path, &f, &g_s[i].data, &g_s[i].size)) { fprintf(stderr, "%s is missing or damaged\n", path); continue; }
         if ((g_s[i].stream = SDL_CreateAudioStream(&f, NULL)) && !SDL_BindAudioStream(d, g_s[i].stream)) SDL_DestroyAudioStream(g_s[i].stream), g_s[i].stream = NULL;
     }

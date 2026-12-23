@@ -4,17 +4,22 @@
 #ifndef MENU_H
 #define MENU_H
 #include <SDL3/SDL.h>
-enum { MENU_CLOSED = -1, MENU_MAIN, MENU_TRACK, MENU_CAR, MENU_RACE, MENU_OPTIONS, MENU_PAUSE };
+enum { MENU_CLOSED = -1, MENU_MAIN, MENU_TRACK, MENU_CAR, MENU_RACE, MENU_OPTIONS, MENU_PAUSE, MENU_RESULT };
 enum { MENU_STAY, MENU_CHANGED /* one of the settings */, MENU_GO /* load and drive */, MENU_ON /* close, drive on */, MENU_AGAIN /* from the start */, MENU_RETIRE, MENU_QUIT };
 typedef struct {
-    char scenery[32], car[32] /* @ before one of World Racing 2 */; int paint, track, weather /* 1..3 */, rivals;
-    int ease, strength, modern, sound /* % */;                          /* settings: 0 simulation .. 100 arcade; %, 0 = as in the original; the look */
+    char scenery[32], car[32] /* @ before one of World Racing 2 */; int paint, track, weather /* 1..3 */, rivals, laps /* 0 = no race, just drive */;
+    int ease, strength, modern, sound /* % */, dials;                          /* settings: 0 simulation .. 100 arcade; %, 0 = as in the original; the look */
 } menu_choice;
+typedef struct { const char *name; float time, best; /* s, 0 = none */ } menu_line;
+/* what the display shows while driving; lines = the result, first place first */
+typedef struct { int cars /* 0 = no race */, place, lap, laps, count /* > 0: the countdown's number, 0 = go, < 0 = neither */, there, dials, gear; float time, last, best, kmh, revs, max_revs; int nlines, mine; menu_line line[8]; } menu_show;
 int  menu_load(const char *game, const char *nice2, menu_choice *c);      /* after draw_init; c stays the caller's; 0 = the game's tables are missing */
 int  menu_named(const char *name);                                        /* -1 = no such page */
 void menu_open(int page);
 int  menu_page(void);
 int  menu_event(const SDL_Event *e);                                      /* one of the above */
 int  menu_draw(int w, int h, int scene /* one is behind it */);           /* hands its quads to draw_over */
+void menu_drive(int w, int h, const menu_show *s);                        /* the display, instead of menu_draw; hands its quads to draw_over */
+void menu_result(const menu_show *s);                                     /* for MENU_RESULT; copied but for the names */
 void menu_loading(int w, int h);                                          /* likewise */
 #endif

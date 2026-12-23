@@ -92,7 +92,7 @@ static model g_model[64]; static int g_nmodels, g_nthings, g_ncorners; static wr
 static target g_around, g_around_z; static VkImageView g_cube, g_sides;
 /* the menu */
 #define FLAT 256
-typedef struct { float at[4], uv[4], top[4], bottom[4]; uint32_t picture; } flat;
+typedef struct { float at[4], uv[4], top[4], bottom[4], spin[4]; uint32_t picture; float wide; } flat;
 static VkPipelineLayout g_flayout; static VkDescriptorSet g_fset[2]; static VkPipeline g_fpipe; static VkDescriptorImageInfo g_fpic[FLAT]; static int g_nfpic, g_fold[2] /* pictures each set knows */; static const draw_quad *g_quad; static int g_nquads;
 /* a car alone in the menu. In g_fpic: 0 white, 1 the finished view, 2 .. its own pictures */
 #define KEPT 34
@@ -960,7 +960,7 @@ static void finish(VkCommandBuffer c, int clear)
         vkCmdBeginRendering(c, &r), vkCmdSetViewport(c, 0, 1, &vp), vkCmdSetScissor(c, 0, 1, &r.renderArea), vkCmdSetCullMode(c, VK_CULL_MODE_NONE), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_fpipe), vkCmdBindDescriptorSets(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_flayout, 0, 1, &g_fset[k], 0, NULL);
         for (i = 0; i < g_nquads; i++) {
             const draw_quad *q = &g_quad[i]; if (q->picture == DRAW_STAGE && !stage) continue;
-            flat f = {{q->x0 * 2 / g_w - 1, q->y0 * 2 / g_h - 1, q->x1 * 2 / g_w - 1, q->y1 * 2 / g_h - 1}, {q->u0, q->v0, q->u1, q->v1}};
+            flat f = {{q->x0 * 2 / g_w - 1, q->y0 * 2 / g_h - 1, q->x1 * 2 / g_w - 1, q->y1 * 2 / g_h - 1}, {q->u0, q->v0, q->u1, q->v1}, {0}, {0}, {sinf(q->turn), cosf(q->turn), q->about[0] * 2 / g_w - 1, q->about[1] * 2 / g_h - 1}, 0, (float)g_w / g_h};
             memcpy(f.top, q->top, 16), memcpy(f.bottom, q->bottom, 16), f.picture = q->picture > 0 && q->picture < g_nfpic ? q->picture : 0;
             vkCmdPushConstants(c, g_flayout, STAGES, 0, sizeof f, &f), vkCmdDraw(c, 6, 1, 0, 0);
         }
