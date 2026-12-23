@@ -1,0 +1,13 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Puts the compiled shaders of build\ into src\shader_spv.h.
+$out = @("/* made by build.cmd from shader.hlsl; do not edit */", "#include <stdint.h>")
+foreach ($n in 'ground_vs', 'ground_ps', 'object_vs', 'object_ps', 'sky_vs', 'sky_ps') {
+    $b = [IO.File]::ReadAllBytes("$PSScriptRoot\..\build\$n.spv")
+    $out += "static const uint32_t $n[] = {"
+    for ($i = 0; $i -lt $b.Length; $i += 48) {
+        $line = for ($k = $i; $k -lt [Math]::Min($i + 48, $b.Length); $k += 4) { '0x{0:x},' -f [BitConverter]::ToUInt32($b, $k) }
+        $out += -join $line
+    }
+    $out += "};"
+}
+[IO.File]::WriteAllText("$PSScriptRoot\..\src\shader_spv.h", ($out -join "`n") + "`n")

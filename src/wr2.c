@@ -5,12 +5,64 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#include <windows.h>
+
+static FILE *open_file(const char *path)                  /* paths are UTF-8 everywhere */
+{
+    wchar_t w[600];
+    return MultiByteToWideChar(CP_UTF8, 0, path, -1, w, 600) ? _wfopen(w, L"rb") : NULL;
+}
+#else
+#include <dirent.h>
+#include <strings.h>
+#include <unistd.h>
+#define _stricmp strcasecmp
+#define _strnicmp strncasecmp
+
+/* The game was made for Windows and spells its files now one way, now another. Folders are read once and remembered. */
+typedef struct { char path[400]; char **name; int n; } folder;
+static const char *spelled(const char *dir, const char *name)
+{
+    static folder f[64]; static int nf; folder *d; int i;
+    for (i = 0; i < nf && strcmp(f[i].path, dir); i++) ;
+    if (i == nf) {
+        DIR *o = opendir(dir); struct dirent *e;
+        if (!o) return NULL;
+        if (nf == 64) for (i = 0, nf = 0; i < 64; i++) { while (f[i].n) free(f[i].name[--f[i].n]); free(f[i].name), f[i].name = NULL; }
+        d = &f[nf++], snprintf(d->path, sizeof d->path, "%s", dir), d->n = 0, d->name = NULL;
+        while ((e = readdir(o))) { char **g = d->n & 255 ? d->name : realloc(d->name, (d->n + 256) * sizeof *g); if (!g) break; d->name = g; if (!(g[d->n] = strdup(e->d_name))) break; d->n++; }
+        closedir(o);
+    } else d = &f[i];
+    for (i = 0; i < d->n; i++) if (!strcasecmp(d->name[i], name)) return d->name[i];
+    return NULL;
+}
+static int find(char *path, size_t size)                  /* puts the real spelling into path */
+{
+    char dir[600], *cut; const char *name;
+    if (!access(path, F_OK)) return 1;
+    if (!(cut = strrchr(path, '/')) || cut == path || !cut[1]) return 0;
+    snprintf(dir, sizeof dir, "%.*s", (int)(cut - path), path);
+    if (!find(dir, sizeof dir) || !(name = spelled(dir, cut + 1)) || strlen(dir) + strlen(name) + 2 > size) return 0;
+    snprintf(path, size, "%s/%s", dir, name);
+    return 1;
+}
+static FILE *open_file(const char *path)
+{
+    char p[600], *c;
+    snprintf(p, sizeof p, "%s", path);
+    for (c = p; *c; c++) if (*c == '\\') *c = '/';
+    return find(p, sizeof p) ? fopen(p, "rb") : NULL;
+}
+#endif
 
 static uint8_t *load(const char *path, int *n)
 {
-    FILE *f = fopen(path, "rb"); uint8_t *b; long k;
+    FILE *f = open_file(path); uint8_t *b; long k;
     if (!f) return NULL;
     fseek(f, 0, SEEK_END), k = ftell(f), rewind(f);
+    if (k < 0 || k > 0x7ffffff0) { fclose(f); return NULL; }
     b = malloc(k + 1);
     if (b && fread(b, 1, k, f) != (size_t)k) free(b), b = NULL;
     if (b) b[k] = 0, *n = k;
@@ -228,6 +280,14 @@ int wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m)
     ok = tree ? load_tree(b, n, m) : load_mox(b, n, (char *)t, m);
     free(b), free(t);
     return ok;
+}
+
+int wr2_is_game(const char *folder)
+{
+    char p[600]; FILE *f;
+    snprintf(p, sizeof p, "%s/Scenarios/Italien/V1/Italien.qad", folder), f = open_file(p);
+    if (f) fclose(f);
+    return f != NULL;
 }
 
 wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n)

@@ -7,8 +7,11 @@ First read `local/HANDOVER.md` if it exists, then `README.md` and `docs/formats.
 * Never commit or publish data of the game, pictures of it, or disassembler output. Only own code and descriptions of formats.
   Kromster80/wr_toolkit has no licence: read for facts only, never copy its code.
 * No private data in the repository (names, local paths). Never publish, push or release without the owner's word.
-* `src/wr2.c` reads files and knows no graphics; `src/draw_d3d11.c` is the only file that knows the graphics API.
+* `src/wr2.c` reads files and knows no graphics; `src/draw_vulkan.c` is the only file that knows the graphics API; window, input and
+  dialogs only through SDL3. Nothing of Windows alone outside `#ifdef _WIN32`: the program must build and run on Linux as well.
+* `src/shader_spv.h` is made by `build.cmd` from `src/shader.hlsl` and committed with it.
+* After a change in the drawing: run once with the validation layer (`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`); it must stay silent.
 * Files come from outside: check every count and offset against the file's size. `python tools/scene.py <game folder>` must say
   "bytes left 0" for all 18 maps.
-* `min` and `max` are macros of windows.h: never put `++` or a call with effects into them.
+* `SDL_min`, `SDL_max`, `SDL_clamp` are macros: never put `++` or a call with effects into them.
 * Small packages; matters of taste in the picture get example pictures first. Then let the owner choose.

@@ -19,7 +19,7 @@ typedef struct { float pos[3], step, radius, m[9], ideal, step2; int16_t left, r
 typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3]; } wr2_sky;
 
 typedef struct {
-    char folder[260], name[64];                          /* .../Scenarios/<name> */
+    char folder[300], name[64];                          /* .../Scenarios/<name> */
     int blocks_x, blocks_z, nblocks, nparts, ntex, nkinds, nmats, nobjs, npolys, nverts, nskies;
     char (*tex)[32], (*kind)[32];
     uint16_t (*prop)[58];                                /* [0] = how the kind of object behaves: 3 turns to the eye, 16 tree */
@@ -34,6 +34,8 @@ typedef struct { float pos[3], normal[3], uv[2], centre[3], colour[4]; } wr2_mes
 typedef struct { int first, count; char tex[64]; float diffuse[3]; int cut, leaves, lod; } wr2_mesh_part;    /* triangles of index; lod -1 = always */
 typedef struct { int nverts, nindex, nparts; wr2_mesh_vertex *vert; uint32_t *index; wr2_mesh_part *part; } wr2_mesh;
 
+/* all paths UTF-8; upper and lower case do not matter, on Linux neither */
+int  wr2_is_game(const char *folder);
 int  wr2_load_picture(const char *path, wr2_picture *p); /* .ptx; 0 = failed */
 void wr2_free_picture(wr2_picture *p);
 int  wr2_load_scenery(const char *game, const char *name, int weather, wr2_scenery *s, char *why, int nwhy);

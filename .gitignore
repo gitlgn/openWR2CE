@@ -1,5 +1,8 @@
 build/
+build-linux/
+deps/
 local/
 __pycache__/
 *.tga
+*.bmp
 *.log
