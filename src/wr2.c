@@ -116,6 +116,39 @@ int wr2_load_picture(const char *path, wr2_picture *p)
     free(b);
     return p->levels > 0;
 }
+void wr2_smaller(wr2_picture *p)                         /* BGRA: all smaller sizes after the first */
+{
+    int w = p->w, h = p->h, x, y, k, c;
+    for (k = 1; k < 14 && (w > 1 || h > 1); k++) {
+        int w2 = w > 1 ? w / 2 : 1, h2 = h > 1 ? h / 2 : 1; const uint8_t *s = p->data[k - 1]; uint8_t *d = malloc((size_t)w2 * h2 * 4);
+        if (!d) break;
+        for (y = 0; y < h2; y++) for (x = 0; x < w2; x++) {
+            int x0 = x * w / w2, y0 = y * h / h2, x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0;
+            for (c = 0; c < 4; c++) d[(y * w2 + x) * 4 + c] = (uint8_t)((s[(y0 * w + x0) * 4 + c] + s[(y0 * w + x1) * 4 + c] + s[(y1 * w + x0) * 4 + c] + s[(y1 * w + x1) * 4 + c] + 2) / 4);
+        }
+        p->data[k] = d, p->size[k] = w2 * h2 * 4, p->levels = k + 1, w = w2, h = h2;
+    }
+}
+/* .tga as in the menu: 24 or 32 bits, or 8 = how solid a white picture is */
+int wr2_load_tga(const char *path, wr2_picture *p)
+{
+    int n, w, h, bpp, i, o; uint8_t *b = wr2_load_file(path, &n), *d;
+    memset(p, 0, sizeof *p);
+    if (!b) return 0;
+    if (n < 18 || b[1] || (b[2] != 2 && b[2] != 3)) goto bad;
+    w = b[12] | b[13] << 8, h = b[14] | b[15] << 8, bpp = b[16] / 8, o = 18 + b[0];
+    if (!w || !h || w > 8192 || h > 8192 || (b[2] == 3 ? b[16] != 8 : b[16] != 24 && b[16] != 32) || n < o || w > (n - o) / bpp / h || !(d = malloc((size_t)w * h * 4))) goto bad;
+    for (i = 0; i < w * h; i++) {
+        const uint8_t *q = b + o + ((size_t)(b[17] & 0x20 ? i / w : h - 1 - i / w) * w + i % w) * bpp;
+        if (bpp == 1) memset(d + 4 * i, 255, 3), d[4 * i + 3] = q[0]; else memcpy(d + 4 * i, q, 3), d[4 * i + 3] = bpp == 4 ? q[3] : 255;
+    }
+    free(b), p->w = w, p->h = h, p->kind = 4, p->levels = 1, p->data[0] = d, p->size[0] = w * h * 4;
+    wr2_smaller(p);
+    return 1;
+bad:
+    free(b);
+    return 0;
+}
 void wr2_free_picture(wr2_picture *p) { int i; for (i = 0; i < p->levels; i++) free(p->data[i]); memset(p, 0, sizeof *p); }
 
 static void colour(const char *s, float c[3]) { unsigned v = 0; sscanf(s, "%x", &v); c[0] = (v >> 16 & 255) / 255.f, c[1] = (v >> 8 & 255) / 255.f, c[2] = (v & 255) / 255.f; }

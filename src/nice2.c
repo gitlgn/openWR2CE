@@ -60,7 +60,7 @@ static uint8_t *read_file(const char *game, const char *dir, const char *name, s
 /* ---- pictures: .TGA with 8, 16, 24 or 32 bits; made into BGRA with all smaller sizes */
 static int tga(const uint8_t *b, size_t n, int keyed, wr2_picture *p)
 {
-    int w, h, bpp, x, y, k, pal, palbytes, c; size_t off, need;
+    int w, h, bpp, x, y, k, pal, palbytes; size_t off, need;
     memset(p, 0, sizeof *p);
     if (n < 18) return 0;
     w = le16(b + 12), h = le16(b + 14), bpp = b[16], pal = b[1] == 1 && b[2] == 1 && bpp == 8 && b[7] == 24, palbytes = pal ? le16(b + 5) * 3 : 0;
@@ -75,15 +75,7 @@ static int tga(const uint8_t *b, size_t n, int keyed, wr2_picture *p)
         else { if (pal) s = b + 18 + b[0] + s[0] * 3; memcpy(d, s, 3); }
         d[3] = !keyed ? 255 : bpp == 32 ? s[3] : d[0] | d[1] | d[2] ? 255 : 0;
     }
-    for (k = 1; k < 14 && (w > 1 || h > 1); k++) {
-        int w2 = w > 1 ? w / 2 : 1, h2 = h > 1 ? h / 2 : 1; const uint8_t *s = p->data[k - 1]; uint8_t *d = malloc((size_t)w2 * h2 * 4);
-        if (!d) break;
-        for (y = 0; y < h2; y++) for (x = 0; x < w2; x++) {
-            int x0 = x * w / w2, y0 = y * h / h2, x1 = x0 + 1 < w ? x0 + 1 : x0, y1 = y0 + 1 < h ? y0 + 1 : y0;
-            for (c = 0; c < 4; c++) d[(y * w2 + x) * 4 + c] = (uint8_t)((s[(y0 * w + x0) * 4 + c] + s[(y0 * w + x1) * 4 + c] + s[(y1 * w + x0) * 4 + c] + s[(y1 * w + x1) * 4 + c] + 2) / 4);
-        }
-        p->data[k] = d, p->size[k] = w2 * h2 * 4, p->levels = k + 1, w = w2, h = h2;
-    }
+    wr2_smaller(p);
     return 1;
 }
 
@@ -230,6 +222,7 @@ int nice2_is_game(const char *folder)
     free(b);
     return b != NULL;
 }
+int nice2_name(const char *game, const char *code, char *title, int size) { static car c; facts f; memset(&c, 0, sizeof c); if (!describe(game, code, &f, &c)) return 0; snprintf(title, size, "%s", c.title); return 1; }
 int nice2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
     static const char *const level[] = {"hidt", "norm"}; facts f; int i, k, pic, ok = 1;

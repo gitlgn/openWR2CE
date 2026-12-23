@@ -141,3 +141,19 @@ Our own:
 * Opponents have the player's grip, not 1.2 times it, and reckon with that. The rubber band is off. Both only with the strength "as in the original" (its slipstream for them is missing: we have none).
 * Getting past others is simpler: each car ahead takes a strip of the road, the driver keeps to the nearest free place, else behind.
 * The opponents are the cars closest to the player's in 0-100 time and top speed. They start when the player does.
+
+## The menu
+
+`FrontEnd/runtime.fxp` is the script of all pages, in plain text: `Dialog`, `Image`, `Text`, `Box`, `Slider` with place, size, colour (texts: 128 = white), bitmap, letter scale, alignment
+(0 left or top, 1 middle, 2 right or bottom) and `UID(table:column:row)`, a cell of `WR2.ds`; plus small scripts. The sheet is 848 x 480; places of 100000 and more = put aside.
+`Bitmap <name>` with `Pfad( ".\\TrackMaps\\Italy01.tga" )` names a picture below `FrontEnd/Daten`.
+
+* Pictures: `.tga`, not packed, 24 or 32 bits, or 8 bits = how solid a white picture is; bottom line first.
+* `Daten/Fonts/Font28.tga`: 224 letters of 32 x 28, one below the other, from the space on in Windows-1252.
+* `Texte` in `WR2.ds`: row = number of the text, a column for each language; "---leer---" = not translated. `WR2-Configs/Language/Language.wr2`: the last number is the column in use (2 German, 3 English ..).
+* `TracksDB`: `SceneryID` (1 Italy, 2 Egypt, 3 Hawaii, 4 Miami, 5 test centre, 6 Hockenheim), `TrackNo` = number of the `.trk`, `mDistance`, `Direction` (1 clockwise, 2 against it), `TrackMaps` = name of the bitmap, `FlagWaypoint` 1 = no closed track.
+  17 to 32 are 1 to 16 the other way round. `CarsDB` with `MotorenDB` has what the page of a car shows; some numbers are texts ("5.461").
+
+`src/wr2front.c` reads the tables, `src/menu.c` has the pages at the script's places. Our own: fewer pages, put together from the original's; how wide a letter is, is taken from its picture (the original's
+spacing was not looked up); long texts get narrower; what a wide window shows beside the sheet is its mirror image; behind the pause the race shows through; "Light" (morning, day, evening = V1, V2, V3, named
+by their colours: the game's own words for its weathers are not tied to a folder in its data), "Driving" and "Graphics" are our words, in English only.

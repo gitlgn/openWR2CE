@@ -13,6 +13,10 @@ void draw_resize(int w, int h);
 int  draw_model(const car_mesh *m, const int *pictures);                  /* takes it over; its number, -1 = failed. All models before the scenery */
 int  draw_texture(const wr2_picture *p);                                  /* 0 = white, also if it fails */
 typedef struct { int model; float at[3][4]; } draw_thing;                 /* place -> world, one row each for x, y, z */
+typedef struct { float x0, y0, x1, y1 /* pixels of the window, from the top left */, u0, v0, u1, v1, top[4], bottom[4] /* colours; 1 = as the picture */; int picture; } draw_quad;
+int  draw_menu_picture(const wr2_picture *p);                             /* at any time, for quads only; 0 = white, also if it fails */
+void draw_over(const draw_quad *q, int n);                                /* flat, over the next frame; must stay there until then */
+void draw_plain(void);                                                    /* a black frame with the quads alone, without any scenery; followed like draw_frame */
 void draw_things(const draw_thing *t, int n);                             /* stay until the next call; the first is what the mirrored surroundings are taken around */
 int  draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing);  /* takes over all it needs; 0 = failed */
 void draw_frame(const draw_view *v, int sky, draw_count *n);              /* must be followed by one of the next two */

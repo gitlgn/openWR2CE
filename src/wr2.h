@@ -45,6 +45,8 @@ typedef struct { int n, ncells; wr2_tuft *tuft; wr2_cell *cell; } wr2_grass;
 uint8_t *wr2_load_file(const char *path, int *n);        /* whole, with a 0 behind it; NULL = not there */
 int  wr2_is_game(const char *folder);
 int  wr2_load_picture(const char *path, wr2_picture *p); /* .ptx; 0 = failed */
+int  wr2_load_tga(const char *path, wr2_picture *p);     /* those of the menu */
+void wr2_smaller(wr2_picture *p);                        /* makes the smaller sizes of a BGRA picture */
 void wr2_free_picture(wr2_picture *p);
 int  wr2_load_scenery(const char *game, const char *name, int weather, wr2_scenery *s, char *why, int nwhy);
 int  wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m);

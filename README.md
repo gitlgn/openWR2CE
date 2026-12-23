@@ -19,6 +19,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3c 5 | the car's body meets walls and things as in the original (`wr2_phys_collide`, `tools/railtest.c`) | done |
 | 3c 6 | cars push each other as in the original | done |
 | 3c 7 | up to 7 opponents that drive the tracks after the original's rules, without rubber band and extra grip (`src/wr2drive/rival.c`) | done: laps, place and strength; no start lights, finish or results yet |
+| 3d | the menu, after WR2's own: its pictures, letters and texts are read from the installed game | done: race or free drive, track, car, opponents, options, pause. No car in 3D, colours or career yet |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
@@ -34,14 +35,16 @@ Needs a graphics card with Vulkan 1.3.
 
 It asks once for the folder of the game, and with the first car once for that of N.I.C.E. 2.
 
-Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, R back on the road, mouse button held = look around.
+It starts with the menu: arrows, Enter and Backspace, mouse or gamepad. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The last choice is kept in `openwr2ce.ini`.
+
+Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, R back on the road, mouse button held = look around.
 Gamepad: left stick, triggers, A handbrake, Y back on the road.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V weather, H sky, G original / modern graphics, T next
 track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O with one of these: 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
 with it measures the graphics card.
 
-The program starts with the original look. `--look modern` or G: light in HDR, real shadows, ambient occlusion, haze with beams of
+The program starts with the original look, later with the one used last. `--look modern`, the options or G: light in HDR, real shadows, ambient occlusion, haze with beams of
 light, mirroring water and windows, blades of grass where the game has its tufts, relief, bloom, damp instead of black sand on Hawaii's beaches. Cars mirror their surroundings. Each can be had alone, see `src/draw.h`.
 
 GPL-3.0-or-later. World Racing 2 is a trademark of its owners; this project has nothing to do with them.
