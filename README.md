@@ -14,7 +14,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | done, usable for now. No sound, dust or movable objects yet |
 | 3c 1 | WR2's own cars on the road, with their paints and all their driving values | done, all 90 cars |
 | 3c 2 | WR2's own physics for its cars, compared with the original piece by piece | done; N.I.C.E. 2 cars keep opennice's. No damage, water or slipstream |
-| 3c 3 | automatic drives of all WR2 cars against their listed top speed and acceleration | open |
+| 3c 3 | automatic drives of all WR2 cars against their listed top speed and acceleration (`tools/wr2speed.c`) | done: the list holds for the game's slider at simulation; 67 of 89 cars within 4 % and 8 %, the others miss it in the original too |
 | 4 | decide whether it becomes a game (races, opponents, LAN) | open |
 
 ## Build and start

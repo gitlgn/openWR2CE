@@ -107,4 +107,6 @@ Checked by running single functions of the original beside `src/wr2drive/physics
 tyres. The numbers of `WR2.ds` do not go in as they are: the game's slider between simulation and arcade (here in the middle, 50 %)
 changes inertia, grip, slip and torque; see `wr2_phys_setup`. The grip of a ground type counts squared. A tyre pulls with slip^0.3 up to the
 slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast.
+The listed 0-100 times hold with the slider at simulation (median 0.99 of the list); in the middle the cars need 0.87 of it, at arcade 0.73. The top speed
+hardly depends on it. Some cars (33tt12c, golf1_twinjet, zonda ..) cannot reach their listed speed with their own engine and air drag.
 Left out: damage, water, slipstream, traction control as a choice (it is there, but off). Own, not the original's: how the body meets walls and things.
