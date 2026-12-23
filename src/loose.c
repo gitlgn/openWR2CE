@@ -197,15 +197,15 @@ static void move(thing *t, const ground *g, float dt)
 
 int loose_step(loose *l, const ground *g, loose_car *c, float dt)
 {
-    enum { PARTS = 2 }; int round, i, j, k, n, hits = 0; float at[8][3], deep[8], normal[3], h = dt / PARTS, reach = 0; box car;
-    for (i = 0; i < l->n; i++) if (l->t[i].fresh || l->t[i].state == 1) memcpy(l->t[i].old_pos, l->t[i].pos, 12), memcpy(l->t[i].old_m, l->t[i].m, sizeof l->t[i].m), l->t[i].fresh = l->t[i].state == 1;
+    enum { PARTS = 2 }; int round, i, j, k, n, hits = 0; float at[8][3], deep[8], normal[3], h = dt / PARTS, way = h > 0 ? h : 1 / 120.f, reach = 0; box car;
+    for (i = 0; dt > 0 && i < l->n; i++) if (l->t[i].fresh || l->t[i].state == 1) memcpy(l->t[i].old_pos, l->t[i].pos, 12), memcpy(l->t[i].old_m, l->t[i].m, sizeof l->t[i].m), l->t[i].fresh = l->t[i].state == 1;
     for (round = 0; round < PARTS; round++) {
         for (g_n = 0, i = 0; i < l->nawake; i++) l->t[l->awake[i]].vel[1] -= 9.81f * h, move(&l->t[l->awake[i]], g, h);
         if (c) {
             for (reach = 0, k = 0; k < 3; k++) { memcpy(car.ax[k], c->axis[k], 12), car.half[k] = (c->hi[k] - c->lo[k]) / 2, reach += car.half[k] * car.half[k]; for (car.mid[k] = c->pos[k], j = 0; j < 3; j++) car.mid[k] += c->axis[j][k] * (c->lo[j] + c->hi[j]) / 2; }
             for (reach = sqrtf(reach), i = 0; i < l->n; i++) {
                 thing *t = &l->t[i]; float d[3], v[3], all; box b;
-                for (k = 0; k < 3; k++) d[k] = t->pos[k] - car.mid[k], v[k] = (t->vel[k] - c->vel[k]) * h * 10;
+                for (k = 0; k < 3; k++) d[k] = t->pos[k] - car.mid[k], v[k] = (t->vel[k] - c->vel[k]) * way * 10;
                 all = reach + t->reach;
                 if (dot(d, d) > all * all || (foot_box(t, &b), !(n = meet(&b, &car, v, 0, at, deep, normal)))) continue;
                 if (t->mass < LIGHT && dot(normal, c->axis[1]) < -.6f) continue;         /* under the car: it drives over it */
@@ -226,9 +226,9 @@ int loose_step(loose *l, const ground *g, loose_car *c, float dt)
             for (j = 0; j < l->n; j++) {
                 thing *o = &l->t[j]; float d[3], v[3], all = o->reach + t->reach; box b;
                 if (j == me || (o->state == 1 && j < me)) continue;
-                for (k = 0; k < 3; k++) d[k] = o->pos[k] - t->pos[k], v[k] = (t->vel[k] - o->vel[k]) * h * 10;
+                for (k = 0; k < 3; k++) d[k] = o->pos[k] - t->pos[k], v[k] = (t->vel[k] - o->vel[k]) * way * 10;
                 if (dot(d, d) > all * all || (foot_box(o, &b), !(n = meet(&a, &b, v, 0, at, deep, normal)))) continue;
-                if (o->state != 1 && dot(v, normal) < -.5f * h * 10) wake(l, j);
+                if (o->state != 1 && dot(v, normal) < -.5f * way * 10) wake(l, j);
                 for (k = 0; k < n; k++) add(l, c, me, j, at[k], normal, deep[k], .15f);
             }
         }
@@ -239,7 +239,7 @@ int loose_step(loose *l, const ground *g, loose_car *c, float dt)
             memcpy(t->safe, t->pos, 12);
         }
     }
-    for (i = l->nawake - 1; i >= 0; i--) {
+    for (i = l->nawake - 1; dt > 0 && i >= 0; i--) {
         thing *t = &l->t[l->awake[i]]; int held = 0; float v = dot(t->vel, t->vel), w = dot(t->spin, t->spin) * t->reach * t->reach * .01f;
         for (j = 0; j < g_n && !held; j++) held = g_touch[j].a == l->awake[i] || g_touch[j].b == l->awake[i];
         for (k = 0; k < 3; k++) t->vel[k] *= 1 - .1f * dt, t->spin[k] *= 1 - (held ? 1.5f : .3f) * dt;

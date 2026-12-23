@@ -42,5 +42,7 @@ float wr2_phys_bounce(wr2_phys *c, const float at[3], const float normal[3]);   
 typedef struct { float at[3] /* from pos */, normal[3] /* length 1 */, out[3] /* the way out of it */; int first /* the first triangle that is inside */; } wr2_dent;
 int   wr2_phys_inside(const wr2_phys *c, const wr2_car_data *d, const float (*tri)[3][3], int n, wr2_dent *o);          /* what of these triangles is inside the car's simple body: how many of them, 0 = none */
 float wr2_phys_collide(wr2_phys *c, const wr2_car_data *d, const float (*tri)[3][3], int n, float dt, int *which /* triangle, may be NULL */);      /* the car has moved: meets, bounces, moves on. How hard, m/s; < 0 = touched nothing */
+int   wr2_phys_overlap(const wr2_phys *a, const wr2_car_data *da, const wr2_phys *b, const wr2_car_data *db, float at[3]);      /* do two cars touch, and where (world) */
+float wr2_phys_crash(wr2_phys *a, const wr2_car_data *da, wr2_phys *b, const wr2_car_data *db);     /* a has moved: is put beside b, then they push each other. How fast they met, m/s; < 0 = did not touch */
 float wr2_phys_torque(const wr2_phys *c, float revs, float gas);
 #endif

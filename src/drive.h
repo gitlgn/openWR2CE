@@ -1,18 +1,21 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - driving a car. Behind this stand two physics: opennice's for the cars of N.I.C.E. 2 (nice2drive/), World Racing 2's own for its cars (wr2drive/).
- * One car, steps of the same length; the program draws in between. Axes as in car.h: columns right, up, forward. */
+ * Steps of the same length; the program draws in between. Car 0 can be of either game, all others are of World Racing 2. Axes as in car.h: columns right, up, forward. */
 #ifndef DRIVE_H
 #define DRIVE_H
 #include "car.h"
 #include "loose.h"
+#define DRIVE_CARS 8
 #define DRIVE_RATE 60                                    /* steps a second */
 typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int handbrake; } drive_input;
 typedef struct {
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;
     float steer /* of the front wheels, rad */, spring[4] /* a wheel's middle above the origin */, turn[4] /* rad, grows without end */;
-    float speed /* m/s, backwards < 0 */, pace /* in any direction */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */;
+    float speed /* m/s, backwards < 0 */, pace /* in any direction */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */; float met /* another car, so fast, m/s; since its last own step */;
 } drive_pose;
 
+void drive_who(int car);                                                 /* all below is about this one, 0 .. DRIVE_CARS - 1. Each step of the race: first car 0, then the others in their order */
+void drive_leave(void);                                                  /* it is no longer there */
 int  drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy);     /* game: the folder the car comes from; code: with a @ before it = of World Racing 2. 0 = failed */
 void drive_place(const float at[3], const float forward[3]);             /* onto the ground there, standing */
 void drive_back(void);                                                   /* to where it last stood well on its wheels */
@@ -30,6 +33,8 @@ typedef struct {
     void (*look)(drive_pose *p);                         /* all but resets */
     void (*body)(loose_car *c);                          /* as something that others hit */
     void (*push)(const float move[3] /* dm */, const float vel[3], const float spin[3]);        /* so much more of each, axes as in loose_car */
+    void (*who)(int car);                                /* NULL = knows only one car, 0 */
+    void (*leave)(void);
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 

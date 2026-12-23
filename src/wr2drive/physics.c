@@ -120,6 +120,22 @@ void wr2_phys_move(wr2_phys *c, float dt)
     for (out(c->m, c->centre, b), k = 0; k < 3; k++) c->pos[k] = c->vel[k] * 10 * dt + c->old_pos[k] + a[k] - b[k];
 }
 
+/* what of a flat shape lies behind a face; the order of the sums matters: a corner exactly on the face is dropped */
+static int cut(const float (*p)[3], int n, const float *h, const float *s, float (*q)[3])
+{
+    float was[3], now[3], a, b, t; int j, k, m = 0;
+    for (k = 0; k < 3; k++) was[k] = p[n - 1][k] - h[k];
+    for (a = dot(was, s), j = 0; j < n && m < 24; j++, memcpy(was, now, 12), a = b) {
+        for (k = 0; k < 3; k++) now[k] = p[j][k] - h[k];
+        b = dot(now, s);
+        if (a < 0) { for (k = 0; k < 3; k++) q[m][k] = was[k] + h[k]; m++; }
+        if (!(a * b < 0) || m >= 24) continue;
+        if (a >= 0) for (t = a / (a - b), k = 0; k < 3; k++) q[m][k] = (now[k] - was[k]) * t + was[k] + h[k];
+        else for (t = b / (b - a), k = 0; k < 3; k++) q[m][k] = now[k] + (was[k] - now[k]) * t + h[k];
+        m++;
+    }
+    return m;
+}
 /* ---- the body: each triangle is cut off at all faces of the simple body. The areas left inside say where it touches and, together, in which
  * direction; those that face the car count double, those that look away less. */
 int wr2_phys_inside(const wr2_phys *c, const wr2_car_data *d, const float (*tri)[3][3], int n, wr2_dent *o)
@@ -132,17 +148,7 @@ int wr2_phys_inside(const wr2_phys *c, const wr2_car_data *d, const float (*tri)
         if (skip) continue;
         for (j = 0; j < 3; j++) { float w[3]; for (k = 0; k < 3; k++) w[k] = tri[i][j][k] - c->pos[k]; for (k = 0; k < 3; k++) p[j][k] = c->m[0][k] * w[0] + c->m[1][k] * w[1] + c->m[2][k] * w[2]; }
         for (f = 0; f < d->nfaces && np_ > 2; f++) {
-            const float *s = d->side[f], *h = d->hull[d->face[f][0]]; float was[3], now[3], a, b, t; void *swap;       /* the order of the sums matters: a corner exactly on a face is dropped */
-            for (k = 0; k < 3; k++) was[k] = p[np_ - 1][k] - h[k];
-            for (a = dot(was, s), m = j = 0; j < np_ && m < 24; j++, memcpy(was, now, 12), a = b) {
-                for (k = 0; k < 3; k++) now[k] = p[j][k] - h[k];
-                b = dot(now, s);
-                if (a < 0) { for (k = 0; k < 3; k++) q[m][k] = was[k] + h[k]; m++; }
-                if (!(a * b < 0) || m >= 24) continue;
-                if (a >= 0) for (t = a / (a - b), k = 0; k < 3; k++) q[m][k] = (now[k] - was[k]) * t + was[k] + h[k];
-                else for (t = b / (b - a), k = 0; k < 3; k++) q[m][k] = now[k] + (was[k] - now[k]) * t + h[k];
-                m++;
-            }
+            void *swap; m = cut((const float (*)[3])p, np_, d->hull[d->face[f][0]], d->side[f], q);
             swap = p, p = q, q = swap, np_ = m;
         }
         if (np_ < 3) continue;
@@ -178,6 +184,65 @@ float wr2_phys_collide(wr2_phys *c, const wr2_car_data *d, const float (*tri)[3]
     wr2_phys_move(c, dt);
     if (wr2_phys_inside(c, d, tri, n, &o)) for (k = 0; k < 3; k++) c->pos[k] += o.out[k];
     return hard;
+}
+
+/* ---- two cars. The faces of b are cut off at those of a: the middle of what is left, by area, is where they touch */
+int wr2_phys_overlap(const wr2_phys *a, const wr2_car_data *da, const wr2_phys *b, const wr2_car_data *db, float at[3])
+{
+    float mid[3], corner[2][64][3], side[128][3], sum[3] = {0}, all = 0; int i, j, k, f;
+    for (k = 0; k < 3; k++) mid[k] = (a->pos[k] + b->pos[k]) * .5f;
+    for (j = 0; j < da->nhull; j++) for (out(a->m, da->hull[j], corner[0][j]), k = 0; k < 3; k++) corner[0][j][k] = corner[0][j][k] + a->pos[k] - mid[k];      /* in this order, see cut() */
+    for (j = 0; j < db->nhull; j++) for (out(b->m, db->hull[j], corner[1][j]), k = 0; k < 3; k++) corner[1][j][k] = corner[1][j][k] + b->pos[k] - mid[k];
+    for (f = 0; f < da->nfaces; f++) out(a->m, da->side[f], side[f]);
+    for (i = 0; i < db->nfaces; i++) {
+        float buf[2][25][3], (*p)[3] = buf[0], (*q)[3] = buf[1]; int n = 3; void *swap;
+        for (j = 0; j < 3; j++) memcpy(p[j], corner[1][db->face[i][j]], 12);
+        for (f = 0; f < da->nfaces && n > 2 && n < 24; f++) n = cut((const float (*)[3])p, n, corner[0][da->face[f][0]], side[f], q), swap = p, p = q, q = swap;
+        for (j = 1; j < n - 1; j++) {
+            float u[3], v[3], w[3], l;
+            for (k = 0; k < 3; k++) u[k] = p[j][k] - p[0][k], v[k] = p[j + 1][k] - p[0][k];
+            for (cross(u, v, w), l = sqrtf(dot(w, w)), all += 3 * l, k = 0; k < 3; k++) sum[k] += (p[0][k] + p[j][k] + p[j + 1][k]) * l;
+        }
+    }
+    if (!(all >= 1e-4f)) return 0;
+    for (k = 0; k < 3; k++) at[k] = sum[k] / all + mid[k];
+    return 1;
+}
+/* a is moved away from b until they are free of each other, only then they push: along the line between them and so hard that they part half as fast
+ * as they met. The mass of each decides, nobody is favoured. */
+float wr2_phys_crash(wr2_phys *a, const wr2_car_data *da, wr2_phys *b, const wr2_car_data *db)
+{
+    float at[3], last[3], in[3], free_[3], ra = 0, rb = 0, l = 0, lever[2][3], w[3], va[3], vb[3], dir[3], met, one[2][3], force[2][3], x; wr2_phys *c[2]; int i, k, pass;
+    for (i = 0; i < da->nhull; i++) ra = fmaxf(ra, dot(da->hull[i], da->hull[i]));
+    for (i = 0; i < db->nhull; i++) rb = fmaxf(rb, dot(db->hull[i], db->hull[i]));
+    for (ra = sqrtf(ra) + sqrtf(rb), k = 0; k < 3; k++) dir[k] = a->pos[k] - b->pos[k], l += dir[k] * dir[k];
+    if (l > ra * ra || !wr2_phys_overlap(a, da, b, db, at)) return -1;
+    if ((l = sqrtf(l)) <= 1e-4f) axis(a->m, 0, dir), l = 1;
+    for (memcpy(last, at, 12), k = 0; k < 3; k++) in[k] = a->pos[k], free_[k] = in[k] + dir[k] * (ra / l), a->pos[k] = (in[k] + free_[k]) * .5f;
+    for (i = 0; i < 17; i++)
+        if (wr2_phys_overlap(a, da, b, db, last)) for (k = 0; k < 3; k++) in[k] = a->pos[k], a->pos[k] = (in[k] + free_[k]) * .5f;
+        else { for (k = 0; k < 3; k++) free_[k] = a->pos[k], a->pos[k] = (in[k] + free_[k]) * .5f; if (i >= 8) break; }
+    for (l = 0, k = 0; k < 3; k++) at[k] = (at[k] + last[k]) * .5f, dir[k] = a->pos[k] - b->pos[k], l += dir[k] * dir[k];
+    for (l = sqrtf(l), c[0] = a, c[1] = b, i = 0; i < 2; i++) for (k = 0; k < 3; k++) one[i][k] = at[k] - c[i]->pos[k];
+    if (l < 1e-4f) return 0;
+    lever_of(a, one[0], lever[0]), lever_of(b, one[1], lever[1]);
+    round_axis(a, w), speed_at(a, w, lever[0], va), round_axis(b, w), speed_at(b, w, lever[1], vb);
+    for (met = 0, k = 0; k < 3; k++) dir[k] /= l, force[0][k] = dir[k], force[1][k] = -dir[k], met += (vb[k] - va[k]) * dir[k];
+    if (met <= 0) return 0;
+    for (pass = 0; pass < 12; pass++) {
+        float v[2][3], keep[6]; double much;
+        for (i = 0; i < 2; i++) {
+            memcpy(keep, c[i]->vel, 12), memcpy(keep + 3, c[i]->spin, 12);
+            wr2_phys_push(c[i], 1, (const float (*)[3])one[i], (const float (*)[3])force[i], .1f), round_axis(c[i], w), speed_at(c[i], w, lever[i], v[i]);
+            memcpy(c[i]->vel, keep, 12), memcpy(c[i]->spin, keep + 3, 12);
+        }
+        for (x = 0, k = 0; k < 3; k++) x += ((vb[k] - va[k]) - (v[1][k] - v[0][k])) * dir[k];
+        if (fabsf(x) < 1e-5f) break;
+        if (!((much = met * 1.5 / x) > 0)) return 0;
+        for (i = 0; i < 2; i++) for (k = 0; k < 3; k++) force[i][k] = (float)(force[i][k] * much);
+    }
+    for (i = 0; i < 2; i++) wr2_phys_push(c[i], 1, (const float (*)[3])one[i], (const float (*)[3])force[i], .1f);
+    return met;
 }
 
 /* ---- the engine */

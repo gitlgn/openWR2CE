@@ -1,18 +1,24 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - driving, what does not depend on the physics: see drive.h. */
 #include <math.h>
+#include <stdio.h>
 #include <string.h>
 #include "drive.h"
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (k = 0; k < 3; k++) a[k] /= l; }
 
-static const drive_physics *g_drive = &drive_nice2; static const ground *g_ground; static struct { float pos[3], forward[3]; } g_good[4]; static int g_since, g_resets; static float g_stuck; static loose *g_loose;
+static const ground *g_ground; static loose *g_loose; static int g_car;
+static struct { const drive_physics *drive; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; } g_all[DRIVE_CARS], *g_me = g_all;
 
+void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_me->drive->who) g_me->drive->who(car); }
+void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
 int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
-    g_drive = code[0] == '@' ? &drive_wr2 : &drive_nice2, g_ground = g, g_resets = 0, g_stuck = 0, memset(g_good, 0, sizeof g_good);
-    return g_drive->start(g, game, code + (code[0] == '@'), why, nwhy);
+    drive_leave(), memset(g_me, 0, sizeof *g_me), g_ground = g, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
+    if (!g_me->drive->who && g_car) { snprintf(why, nwhy, "only cars of World Racing 2 can be the others"); g_me->drive = NULL; return 0; }
+    drive_who(g_car);
+    return g_me->drive->start(g, game, code + (code[0] == '@'), why, nwhy);
 }
 void drive_place(const float at[3], const float forward[3])
 {
@@ -27,34 +33,34 @@ void drive_place(const float at[3], const float forward[3])
     if (!(l > 1e-3f)) m[2][0] = 0, m[2][1] = -m[1][2], m[2][2] = m[1][1], l = sqrtf(m[2][1] * m[2][1] + m[2][2] * m[2][2]);
     for (k = 0; k < 3; k++) m[2][k] /= l;
     for (k = 0; k < 3; k++) m[0][k] = m[1][(k + 1) % 3] * m[2][(k + 2) % 3] - m[1][(k + 2) % 3] * m[2][(k + 1) % 3];
-    g_drive->place(from, m);
-    for (i = 0; i < 4; i++) memcpy(g_good[i].pos, from, 12), memcpy(g_good[i].forward, m[2], 12);
-    g_resets++, g_stuck = 0, g_since = 0;
+    g_me->drive->place(from, m);
+    for (i = 0; i < 4; i++) memcpy(g_me->good[i].pos, from, 12), memcpy(g_me->good[i].forward, m[2], 12);
+    g_me->resets++, g_me->stuck = 0, g_me->since = 0;
 }
-void drive_back(void) { float p[3], f[3]; memcpy(p, g_good[3].pos, 12), memcpy(f, g_good[3].forward, 12), drive_place(p, f); }
-void drive_look(drive_pose *p) { memset(p, 0, sizeof *p), g_drive->look(p), p->resets = g_resets; }
+void drive_back(void) { float p[3], f[3]; memcpy(p, g_me->good[3].pos, 12), memcpy(f, g_me->good[3].forward, 12), drive_place(p, f); }
+void drive_look(drive_pose *p) { memset(p, 0, sizeof *p), g_me->drive->look(p), p->resets = g_me->resets; }
 void drive_loose(loose *l) { g_loose = l; }
 static void meet_things(void)
 {
     loose_car a, b; float d[3][3]; int k;
     if (!g_loose) return;
-    g_drive->body(&a), b = a;
-    if (!loose_step(g_loose, g_ground, &b, 1.f / DRIVE_RATE)) return;
+    g_me->drive->body(&a), b = a;
+    if (!loose_step(g_loose, g_ground, &b, g_car ? 0 : 1.f / DRIVE_RATE)) return;
     for (k = 0; k < 3; k++) d[0][k] = b.pos[k] - a.pos[k], d[1][k] = b.vel[k] - a.vel[k], d[2][k] = b.spin[k] - a.spin[k];
-    g_drive->push(d[0], d[1], d[2]);
+    g_me->drive->push(d[0], d[1], d[2]);
 }
 void drive_step(const drive_input *in, drive_pose *p)
 {
     int i, thing = 0; float up;
-    if (!g_drive->step(in)) { drive_back(), drive_look(p); return; }
+    if (!g_me->drive->step(in)) { drive_back(), drive_look(p); return; }
     meet_things(), drive_look(p), up = p->axis[1][1];
     if (p->pos[1] < -4000) { drive_back(), drive_look(p); return; }       /* out of the world */
     if (p->touching == 15 && !p->scraping && up > .85f) {
-        for (g_stuck = 0, i = 0; i < 4; i++) thing |= p->kind[i] == GROUND_THING;
-        if (!thing && ++g_since >= DRIVE_RATE / 2) g_since = 0, memmove(g_good + 1, g_good, sizeof g_good - sizeof *g_good), memcpy(g_good[0].pos, p->pos, 12), memcpy(g_good[0].forward, p->axis[2], 12);
-    } else if (up < .3f && (p->scraping || !p->touching) && p->pace < 5) { if ((g_stuck += 1.f / DRIVE_RATE) > 2) drive_back(), drive_look(p); }      /* on its roof or side */
-    else if (p->scraping && p->touching != 15 && p->pace < .7f && fabsf(in->pedal) > .3f) { if ((g_stuck += 1.f / DRIVE_RATE) > 3) drive_back(), drive_look(p); }        /* hangs on something and does not get off */
-    else if (p->pace > 1 || p->touching == 15) g_stuck = 0;
+        for (g_me->stuck = 0, i = 0; i < 4; i++) thing |= p->kind[i] == GROUND_THING;
+        if (!thing && ++g_me->since >= DRIVE_RATE / 2) g_me->since = 0, memmove(g_me->good + 1, g_me->good, sizeof g_me->good - sizeof *g_me->good), memcpy(g_me->good[0].pos, p->pos, 12), memcpy(g_me->good[0].forward, p->axis[2], 12);
+    } else if (up < .3f && (p->scraping || !p->touching) && p->pace < 5) { if ((g_me->stuck += 1.f / DRIVE_RATE) > 2) drive_back(), drive_look(p); }      /* on its roof or side */
+    else if (p->scraping && p->touching != 15 && p->pace < .7f && fabsf(in->pedal) > .3f) { if ((g_me->stuck += 1.f / DRIVE_RATE) > 3) drive_back(), drive_look(p); }        /* hangs on something and does not get off */
+    else if (p->pace > 1 || p->touching == 15) g_me->stuck = 0;
 }
 
 void drive_between(const drive_pose *a, const drive_pose *b, float t, drive_pose *o)

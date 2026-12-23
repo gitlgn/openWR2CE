@@ -10,7 +10,7 @@ typedef struct loose loose;
 int    loose_kind(const wr2_scenery *s, int kind);       /* does this kind of object give way? ground.c leaves these out */
 loose *loose_make(wr2_scenery *s);                       /* s must stay; NULL = no memory */
 void   loose_free(loose *l);
-/* c: the car, already moved; its place and speeds change if it hits something. NULL = none. How many things it touches */
+/* c: the car, already moved; its place and speeds change if it hits something. NULL = none. How many things it touches. dt 0 = one more car in the same step, no time passes for the things */
 int    loose_step(loose *l, const ground *g, loose_car *c, float dt);
 void   loose_show(loose *l, float t);                    /* writes their places into the scenery's objects: 0 = before the last step .. 1 = after it */
 typedef struct { int n, moved, awake; float fastest /* m/s */, lowest /* dm over the ground its middle is, of the moved ones */; } loose_count;
