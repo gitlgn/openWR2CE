@@ -19,6 +19,8 @@ void drive_back(void);                                                   /* to w
 void drive_step(const drive_input *in, drive_pose *p);                   /* 1 / DRIVE_RATE s; p: afterwards */
 void drive_look(drive_pose *p);                                          /* as it is now */
 
+void drive_ease(float ease);                                             /* World Racing 2's slider: 0 simulation .. 1 arcade; only its cars know it, at once */
+
 /* what a physics has to know; the rest is the same for all (drive.c) */
 typedef struct {
     int  (*start)(const ground *g, const char *game, const char *code, char *why, int nwhy);

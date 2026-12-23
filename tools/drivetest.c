@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - drives by itself, without a picture: does the physics hold on every track and with every car?
  *   drivetest <World Racing 2> <N.I.C.E. 2> <scenery> <seconds> <track, 0 = all> <car, @car = of World Racing 2> [car ..] [-v]
- * One line for each drive: how far along the track, speeds, how often put back, and what does not look right. */
+ * EASE=0..1 in the environment: World Racing 2's slider. One line for each drive: how far along the track, speeds, how often put back, and what does not look right. */
 #define _CRT_SECURE_NO_WARNINGS
 #include <math.h>
 #include <stdio.h>
@@ -20,6 +20,7 @@ int main(int argc, char **argv)
     printf("%s loaded %.0f ms", argv[3], (clock() - c0) * 1e3 / CLOCKS_PER_SEC), c0 = clock();
     if (!(g = ground_make(&s))) return printf("no ground\n"), 1;
     printf(", ground %.0f ms\n", (clock() - c0) * 1e3 / CLOCKS_PER_SEC);
+    if (getenv("EASE")) drive_ease((float)atof(getenv("EASE")));
     for (c = 6; c < argc; c++) for (t = only ? only : 1; t <= (only ? only : 32); t++) {
         int n, steps, back = 0, air = 0, scrape = 0, deep = 0, on[GROUND_KINDS + 1] = {0}, stand = 0, was, passed = 0; float far = 0, fast = 0, sum = 0; drive_pose p, o; drive_input in = {0}; drive_pilot d; float f[3]; double ms;
         wr2_node *node = wr2_load_track(&s, 1, t, &n);

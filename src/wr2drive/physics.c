@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - how the cars of World Racing 2 drive, see physics.h. */
 #include <math.h>
+#include <stddef.h>
 #include <string.h>
 #include "physics.h"
 
@@ -49,6 +50,7 @@ void wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease)
     for (i = 0; i < 16; i++) if (c->torque[i] > 0) c->torque[i] += i * c->torque_step * (c->engine_brake / RPM);     /* the table is meant without what the engine itself holds back */
     c->by_itself = 1, c->falls = 1;
 }
+void wr2_phys_ease(wr2_phys *c, const wr2_car_data *d, float ease) { wr2_phys n; wr2_phys_setup(&n, d, ease), memcpy(c, &n, offsetof(wr2_phys, want_steer)); }      /* only what the car is, not how it moves */
 void wr2_phys_stand(wr2_phys *c, const float pos[3], const float right[3], const float up[3], const float forward[3])
 {
     int i, k;

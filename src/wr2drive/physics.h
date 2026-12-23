@@ -31,6 +31,7 @@ struct wr2_phys {
 };
 
 void  wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease /* 0 .. 1, the game's slider between simulation and arcade */);
+void  wr2_phys_ease(wr2_phys *c, const wr2_car_data *d, float ease);                           /* another place of the slider while it drives */
 void  wr2_phys_stand(wr2_phys *c, const float pos[3], const float right[3], const float up[3], const float forward[3]);
 void  wr2_phys_driver(wr2_phys *c, float steer, float gas, float brake, int handbrake);        /* -1 .. 1, 0 .. 1 */
 void  wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who);

@@ -32,7 +32,7 @@ Enter = get into the car and out again. Drive with the arrows or W A S D, Space 
 Gamepad: left stick, triggers, A handbrake, Y back on the road.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V weather, H sky, G original / modern graphics, T next
-track, C next car of N.I.C.E. 2, X next car of World Racing 2, L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
+track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
 with it measures the graphics card.
 
 The program starts with the original look. `--look modern` or G: light in HDR, real shadows, ambient occlusion, haze with beams of

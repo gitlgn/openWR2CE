@@ -8,7 +8,7 @@
 #include "../drive.h"
 #define LINES 160
 
-static wr2_phys g_car; static const ground *g_ground; static float g_lift /* the body's origin over the road */, g_line[LINES][2][3]; static int g_lines, g_kind[4], g_scrapes, g_free /* nothing was left inside the car */; static ground_hit g_touch;
+static wr2_phys g_car; static wr2_car_data g_data; static float g_ease = .5f; static const ground *g_ground; static float g_lift /* the body's origin over the road */, g_line[LINES][2][3]; static int g_lines, g_kind[4], g_scrapes, g_free /* nothing was left inside the car */; static ground_hit g_touch;
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void place(const wr2_phys *c, const float *a, float *o) { int k; for (k = 0; k < 3; k++) o[k] = c->pos[k] + dot(c->m[k], a); }
@@ -39,7 +39,7 @@ static int start(const ground *g, const char *game, const char *code, char *why,
 {
     wr2_car_data d; float mid[3], half[3], y[2]; int i, k, s;
     if (!wr2_car_facts(game, code, &d, why, nwhy)) return 0;
-    wr2_phys_setup(&g_car, &d, .5f), g_ground = g, g_lift = (d.radius[0] + d.radius[1]) / 2 - d.wheel_y, g_lines = g_scrapes = 0;
+    wr2_phys_setup(&g_car, &d, g_ease), g_data = d, g_ground = g, g_lift = (d.radius[0] + d.radius[1]) / 2 - d.wheel_y, g_lines = g_scrapes = 0;
     memset(&g_touch, 0, sizeof g_touch), g_touch.object = g_touch.mat = -1;
     for (k = 0; k < 3; k++) mid[k] = (d.lo[k] + d.hi[k]) / 2, half[k] = (d.hi[k] - d.lo[k]) / 2;
     y[0] = d.lo[1] + half[1] * .3f, y[1] = d.lo[1] + half[1] * .9f;       /* bumpers, and where the bonnet begins */
@@ -54,6 +54,8 @@ static int start(const ground *g, const char *game, const char *code, char *why,
     if (g_lines < 20) { snprintf(why, nwhy, "%s_colli.cob is no closed body", code); return 0; }
     return 1;
 }
+
+void drive_ease(float ease) { g_ease = ease < 0 ? 0 : ease > 1 ? 1 : ease; if (g_data.mass > 0) wr2_phys_ease(&g_car, &g_data, g_ease); }
 
 static int ask(void *who, int wheel, const float from[3], const float to[3], wr2_touch *t)
 {
