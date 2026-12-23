@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - drives by itself, without a picture: does the physics hold on every track and with every car?
- *   drivetest <World Racing 2> <N.I.C.E. 2> <scenery> <seconds> <track, 0 = all> <car> [car ..] [-v]
+ *   drivetest <World Racing 2> <N.I.C.E. 2> <scenery> <seconds> <track, 0 = all> <car, @car = of World Racing 2> [car ..] [-v]
  * One line for each drive: how far along the track, speeds, how often put back, and what does not look right. */
 #define _CRT_SECURE_NO_WARNINGS
 #include <math.h>
@@ -24,7 +24,7 @@ int main(int argc, char **argv)
         int n, steps, back = 0, air = 0, scrape = 0, deep = 0, on[GROUND_KINDS + 1] = {0}, stand = 0, was, passed = 0; float far = 0, fast = 0, sum = 0; drive_pose p, o; drive_input in = {0}; drive_pilot d; float f[3]; double ms;
         wr2_node *node = wr2_load_track(&s, 1, t, &n);
         if (!node) continue;
-        if (!drive_start(g, argv[2], argv[c], why, sizeof why)) { printf("%-10s %s\n", argv[c], why), free(node), bad++; break; }
+        if (!drive_start(g, argv[c][0] == '@' ? argv[1] : argv[2], argv[c], why, sizeof why)) { printf("%-10s %s\n", argv[c], why), free(node), bad++; break; }
         for (k = 0; k < 3; k++) f[k] = node[2 % n].pos[k] - node[0].pos[k];
         drive_place(node[0].pos, f), drive_look(&p), drive_pilot_start(&d, node, n, &p), was = d.at, back = p.resets, c0 = clock();
         for (steps = 0; steps < seconds * DRIVE_RATE; steps++) {

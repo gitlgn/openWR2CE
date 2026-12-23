@@ -23,7 +23,7 @@
 
 uint8_t *n2_base;                                        /* address a is n2_base + a */
 static uint8_t *g_memory; static const ground *g_ground;
-static struct { float pos[3], forward[3]; } g_good[4]; static int g_since, g_point, g_poly, g_resets, g_kind[4]; static ground_hit g_touch; static float g_turn[4], g_stuck;
+static int g_point, g_poly, g_kind[4]; static ground_hit g_touch; static float g_turn[4];
 
 /* ---- what the physics tells the rest of the original: nobody listens yet */
 uint32_t n2_fx(uint32_t fn, int n, const uint32_t *a) { (void)fn, (void)n, (void)a; return 0; }
@@ -168,13 +168,13 @@ static void set_up(const float lo[3], const float hi[3])
 #undef GET
 }
 
-int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
+static int start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
     /* N.I.C.E. 2's own numbers for asphalt, dirt, sand, grass (TXExtra.txt of its tracks); dust from which slip on, how much, more with slip; then bump, grip, drag */
     static const float surface[GROUND_KINDS][6] = {{80, 0, .4f, 0, 1, 0}, {0, 8, 1.5f, .15f, .85f, .01f}, {0, 5, 2.5f, .1f, .75f, .05f}, {0, 3, 2, .1f, .7f, .3f}, {80, 0, .4f, 0, .9f, 0}};
     float lo[3], hi[3]; char *t; int i, ok; uint32_t k;
-    free(g_memory), g_memory = calloc(HIGH - LOW, 1), g_ground = g, g_resets = 0, g_stuck = 0;
-    memset(g_turn, 0, sizeof g_turn), memset(g_good, 0, sizeof g_good);
+    free(g_memory), g_memory = calloc(HIGH - LOW, 1), g_ground = g;
+    memset(g_turn, 0, sizeof g_turn);
     if (!g_memory) { snprintf(why, nwhy, "no memory"); return 0; }
     n2_base = (uint8_t *)((uintptr_t)g_memory - LOW);
     if (!(t = nice2_drive_text(game, code, lo, hi))) { snprintf(why, nwhy, "no data of the car %s for driving", code); return 0; }
@@ -190,27 +190,14 @@ int drive_start(const ground *g, const char *game, const char *code, char *why, 
     return 1;
 }
 
-void drive_place(const float at[3], const float forward[3])
+static void place(const float at[3], float m[3][3])
 {
-    float from[3], to[3], m[3][3], l; ground_hit h; int k, i; uint32_t car = CAR;
-    for (k = 0; k < 3; k++) from[k] = to[k] = at[k];
-    from[1] += 15, to[1] -= 400;
-    if (ground_ray(g_ground, from, to, &h) && h.normal[1] > .3f) from[1] += h.t * (to[1] - from[1]), memcpy(m[1], h.normal, 12);
-    else from[1] = at[1], m[1][0] = m[1][2] = 0, m[1][1] = 1;
-    for (l = 0, k = 0; k < 3; k++) l += forward[k] * m[1][k];
-    for (k = 0; k < 3; k++) m[2][k] = forward[k] - l * m[1][k];
-    l = sqrtf(m[2][0] * m[2][0] + m[2][1] * m[2][1] + m[2][2] * m[2][2]);
-    if (!(l > 1e-3f)) m[2][0] = 0, m[2][1] = -m[1][2], m[2][2] = m[1][1], l = sqrtf(m[2][1] * m[2][1] + m[2][2] * m[2][2]);
-    for (k = 0; k < 3; k++) m[2][k] /= l;
-    for (k = 0; k < 3; k++) m[0][k] = m[1][(k + 1) % 3] * m[2][(k + 2) % 3] - m[1][(k + 2) % 3] * m[2][(k + 1) % 3];
-    for (k = 0; k < 3; k++) { n2_put_f32(ROAD_POINT + 4u * k, from[k]); for (i = 0; i < 3; i++) n2_put_f32(ROAD_POINT + 0xc + 4u * (3 * k + i), m[i][k]); }
+    int k, i; uint32_t car = CAR;
+    for (k = 0; k < 3; k++) { n2_put_f32(ROAD_POINT + 4u * k, at[k]); for (i = 0; i < 3; i++) n2_put_f32(ROAD_POINT + 0xc + 4u * (3 * k + i), m[i][k]); }
     n2_grid_place(CAR, 0);
     SET(0xb, 0.0), SETU(FLAGS, 0), n2_put_i16(CAR + 0x220, 0), n2_put_i16(CAR + 0x3d8, -1), n2_put_u32(CAR + 0x228, 0), n2_put_u32(CAR + 0x22c, 0);
     n2_put_i16(CAR + 0x220, 1);
-    for (i = 0; i < 4; i++) memcpy(g_good[i].pos, from, 12), memcpy(g_good[i].forward, m[2], 12);
-    g_resets++, g_stuck = 0, g_since = 0;
 }
-void drive_back(void) { float p[3], f[3]; memcpy(p, g_good[3].pos, 12), memcpy(f, g_good[3].forward, 12), drive_place(p, f); }
 
 /* 0x428340 without items: steering answers less the faster the car, the brake becomes reverse at a stand */
 static void pedals(const drive_input *in)
@@ -230,17 +217,17 @@ static void pedals(const drive_input *in)
     else p = fmin(1, F(fmax(0, -p - 0.1) * 1.5)), n2_put_f32(car + 0x22c, p * p), n2_put_u32(car + 0x228, 0);
 }
 
-void drive_look(drive_pose *p)
+static void look(drive_pose *p)
 {
     const uint32_t car = CAR; int i, k;
-    memset(p, 0, sizeof *p), axes(car, p->axis[0], p->axis[1], p->axis[2]);
+    axes(car, p->axis[0], p->axis[1], p->axis[2]);
     for (k = 0; k < 3; k++) p->pos[k] = (float)D(POS + k), p->speed += (float)D(VEL + k) * p->axis[2][k];
     for (i = 0; i < 4; i++) p->spring[i] = (float)(D(0x55 + i) + D(WHEEL_RADIUS)), p->turn[i] = g_turn[i], p->kind[i] = g_kind[i];
-    p->steer = (float)D(0x5f), p->rpm = (float)D(RPM), p->gear = n2_i16(car + 0x220), p->touching = U(FLAGS) & 15, p->scraping = (U(FLAGS) & 0x800) != 0, p->resets = g_resets, p->object = g_touch.object, p->mat = g_touch.mat;
+    p->steer = (float)D(0x5f), p->rpm = (float)D(RPM), p->gear = n2_i16(car + 0x220), p->touching = U(FLAGS) & 15, p->scraping = (U(FLAGS) & 0x800) != 0, p->pace = (float)D(0x8e), p->object = g_touch.object, p->mat = g_touch.mat;
 }
-void drive_step(const drive_input *in, drive_pose *p)
+static int step(const drive_input *in)
 {
-    const uint32_t car = CAR; float before[4], up; int i, k, bad = 0;
+    const uint32_t car = CAR; float before[4]; int i, k, bad = 0;
     for (i = 0; i < 4; i++) before[i] = (float)D(0x64 + i);
     for (i = 0x145; i <= 0x150; i++) SET(i, 0.0);        /* nothing wears out */
     pedals(in), SET(0xaf, 0.0);                          /* that clock would put the car onto the track again: done below */
@@ -249,7 +236,7 @@ void drive_step(const drive_input *in, drive_pose *p)
     n2_physics_step(CAR, 1.f / DRIVE_RATE);
     for (i = 0; i < 3; i++) if (!(fabs(D(POS + i)) < 1e5) || !(fabs(D(VEL + i)) < 1e3) || !(fabs(D(0x48 + i)) < 1e3)) bad = 1;
     for (i = 0; i < 9; i++) if (!(fabs(D(ROT + i)) < 1.1)) bad = 1;
-    if (bad || D(POS + 1) < -4000) { drive_back(), drive_look(p); return; }        /* out of the world */
+    if (bad || D(POS + 1) < -4000) return 0;             /* out of the world */
     for (i = 0; i < 4; i++) {
         double turn = 0, d = D(0x64 + i) - before[i]; int slot = I4(0xc2 + 4 * i);
         for (k = 0; k < 3; k++) turn += D(VEL + k) * D(ROT + 2 + 3 * k);
@@ -258,14 +245,6 @@ void drive_step(const drive_input *in, drive_pose *p)
         g_kind[i] = U(FLAGS) & 1u << i ? n2_i16(POLYS + 76u * (uint32_t)(slot & 15) + 2) : -1;
     }
     for (i = 0; i < 4; i++) if (fabsf(g_turn[i]) > 6e3f) g_turn[i] = fmodf(g_turn[i], 6.2831853f);
-    up = (float)D(ROT + 4);
-    if ((U(FLAGS) & 15) == 15 && !(U(FLAGS) & 0x800) && up > .85f) {
-        for (g_stuck = 0, k = 0, i = 0; i < 4; i++) k |= g_kind[i] == GROUND_THING;
-        if (!k && ++g_since >= DRIVE_RATE / 2) {
-            g_since = 0, memmove(g_good + 1, g_good, sizeof g_good - sizeof *g_good);
-            for (k = 0; k < 3; k++) g_good[0].pos[k] = (float)D(POS + k), g_good[0].forward[k] = (float)D(ROT + 2 + 3 * k);
-        }
-    } else if (up < .3f && (U(FLAGS) & 0x800 || !(U(FLAGS) & 15)) && D(0x8e) < 5) { if ((g_stuck += 1.f / DRIVE_RATE) > 2) drive_back(); }      /* on its roof or side */
-    else g_stuck = 0;
-    drive_look(p);
+    return 1;
 }
+const drive_physics drive_nice2 = {start, place, step, look};

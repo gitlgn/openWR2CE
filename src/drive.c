@@ -7,6 +7,45 @@
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (k = 0; k < 3; k++) a[k] /= l; }
 
+static const drive_physics *g_drive = &drive_nice2; static const ground *g_ground; static struct { float pos[3], forward[3]; } g_good[4]; static int g_since, g_resets; static float g_stuck;
+
+int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
+{
+    g_drive = code[0] == '@' ? &drive_wr2 : &drive_nice2, g_ground = g, g_resets = 0, g_stuck = 0, memset(g_good, 0, sizeof g_good);
+    return g_drive->start(g, game, code + (code[0] == '@'), why, nwhy);
+}
+void drive_place(const float at[3], const float forward[3])
+{
+    float from[3], to[3], m[3][3], l; ground_hit h; int k, i;
+    for (k = 0; k < 3; k++) from[k] = to[k] = at[k];
+    from[1] += 15, to[1] -= 400;
+    if (ground_ray(g_ground, from, to, &h) && h.normal[1] > .3f) from[1] += h.t * (to[1] - from[1]), memcpy(m[1], h.normal, 12);
+    else from[1] = at[1], m[1][0] = m[1][2] = 0, m[1][1] = 1;
+    for (l = 0, k = 0; k < 3; k++) l += forward[k] * m[1][k];
+    for (k = 0; k < 3; k++) m[2][k] = forward[k] - l * m[1][k];
+    l = sqrtf(m[2][0] * m[2][0] + m[2][1] * m[2][1] + m[2][2] * m[2][2]);
+    if (!(l > 1e-3f)) m[2][0] = 0, m[2][1] = -m[1][2], m[2][2] = m[1][1], l = sqrtf(m[2][1] * m[2][1] + m[2][2] * m[2][2]);
+    for (k = 0; k < 3; k++) m[2][k] /= l;
+    for (k = 0; k < 3; k++) m[0][k] = m[1][(k + 1) % 3] * m[2][(k + 2) % 3] - m[1][(k + 2) % 3] * m[2][(k + 1) % 3];
+    g_drive->place(from, m);
+    for (i = 0; i < 4; i++) memcpy(g_good[i].pos, from, 12), memcpy(g_good[i].forward, m[2], 12);
+    g_resets++, g_stuck = 0, g_since = 0;
+}
+void drive_back(void) { float p[3], f[3]; memcpy(p, g_good[3].pos, 12), memcpy(f, g_good[3].forward, 12), drive_place(p, f); }
+void drive_look(drive_pose *p) { memset(p, 0, sizeof *p), g_drive->look(p), p->resets = g_resets; }
+void drive_step(const drive_input *in, drive_pose *p)
+{
+    int i, thing = 0; float up;
+    if (!g_drive->step(in)) { drive_back(), drive_look(p); return; }
+    drive_look(p), up = p->axis[1][1];
+    if (p->pos[1] < -4000) { drive_back(), drive_look(p); return; }       /* out of the world */
+    if (p->touching == 15 && !p->scraping && up > .85f) {
+        for (g_stuck = 0, i = 0; i < 4; i++) thing |= p->kind[i] == GROUND_THING;
+        if (!thing && ++g_since >= DRIVE_RATE / 2) g_since = 0, memmove(g_good + 1, g_good, sizeof g_good - sizeof *g_good), memcpy(g_good[0].pos, p->pos, 12), memcpy(g_good[0].forward, p->axis[2], 12);
+    } else if (up < .3f && (p->scraping || !p->touching) && p->pace < 5) { if ((g_stuck += 1.f / DRIVE_RATE) > 2) drive_back(), drive_look(p); }      /* on its roof or side */
+    else g_stuck = 0;
+}
+
 void drive_between(const drive_pose *a, const drive_pose *b, float t, drive_pose *o)
 {
     int i, k;

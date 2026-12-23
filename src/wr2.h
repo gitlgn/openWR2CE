@@ -16,11 +16,12 @@ typedef struct { char name[32]; int kind; float pos[3], angle, size, m[9]; uint1
 typedef struct { float pos[3], step, radius, m[9] /* columns right, up, forward */, ideal /* to the right of pos */, step2; int16_t left, right, tunnel, column; uint8_t v[4]; } wr2_node;
 #pragma pack(pop)
 
+typedef struct { char name[64]; float grip, grip_rear /* 1 = asphalt */, roll /* holds the wheels back */; } wr2_surface;
 typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3]; } wr2_sky;
 
 typedef struct {
     char folder[300], name[64];                          /* .../Scenarios/<name> */
-    int blocks_x, blocks_z, nblocks, nparts, ntex, nkinds, nmats, nobjs, npolys, nverts, nskies;
+    int blocks_x, blocks_z, nblocks, nparts, ntex, nkinds, nmats, nobjs, npolys, nverts, nskies, nsurfaces;
     char (*tex)[32], (*kind)[32];
     uint16_t (*prop)[58];                                /* [0] = how the kind of object behaves: 3 turns to the eye, 16 tree */
     wr2_block *block; wr2_part *part; wr2_material *mat; wr2_object *obj;
@@ -28,6 +29,7 @@ typedef struct {
     uint32_t *index;                                     /* npolys * 3, into vert */
     float sun[3];                                        /* towards the sun */
     wr2_sky sky[32];
+    wr2_surface *surface; uint16_t surface_of[256];      /* kinds of ground, and which one each texture is */
 } wr2_scenery;
 
 typedef struct { float pos[3], normal[3], uv[2], centre[3], colour[4]; } wr2_mesh_vertex;       /* centre: leaves only */

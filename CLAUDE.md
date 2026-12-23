@@ -7,7 +7,8 @@ First read `local/HANDOVER.md` if it exists, then `README.md` and `docs/formats.
 * Never commit or publish data of the game, pictures of it, or disassembler output. Only own code and descriptions of formats.
   Kromster80/wr_toolkit has no licence: read for facts only, never copy its code.
 * No private data in the repository (names, local paths). Never publish, push or release without the owner's word.
-* `src/wr2.c` (World Racing 2) and `src/nice2.c` (cars of N.I.C.E. 2, formats: opennice, `docs/formats.md`) read files and know no graphics; `src/wr2car.c` = WR2's own cars and their driving values (check: `tools/wr2cars.c`); `src/ground.c` is the solid ground of a scenery, `src/drive.h` the driving for any physics;
+* `src/wr2.c` (World Racing 2) and `src/nice2.c` (cars of N.I.C.E. 2, formats: opennice, `docs/formats.md`) read files and know no graphics; `src/wr2car.c` = WR2's own cars and their driving values (check: `tools/wr2cars.c`);
+  `src/wr2drive/physics.c` = how they drive, equal to the original (keep it so; what is ours, like the body's collisions, goes into `drive_wr2.c`); `src/ground.c` is the solid ground of a scenery, `src/drive.h` the driving for any physics;
   `src/nice2drive/` = that of N.I.C.E. 2: `drive_nice2.c` is own, the rest comes from opennice (`engine/`), change both. `src/car.h` is
   the car for both games; `src/finer.c` comes from opennice (`game/refine.c`), change both. `src/draw_vulkan.c` is the only file that knows the graphics API; window, input and
   dialogs only through SDL3. Nothing of Windows alone outside `#ifdef _WIN32`: the program must build and run on Linux as well.

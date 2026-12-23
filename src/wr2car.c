@@ -12,6 +12,7 @@
 #define _strnicmp strncasecmp
 #endif
 static int i32(const uint8_t *p) { int v; memcpy(&v, p, 4); return v; }
+static int u16(const uint8_t *p) { return p[0] | p[1] << 8; }
 
 /* ---- the tables: marks of four or eight letters, each with its value behind it */
 typedef struct { const uint8_t *b; int n; } span;
@@ -62,7 +63,7 @@ static void utf8(char *to, int size, span s) { int i, n = 0; for (i = 0; i < s.n
 
 int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy)
 {
-    char path[600]; int n, i, row, shape, motor, gears, tyre; uint8_t *b; span all, cars, shapes, motors, boxes, tyres, t = {0}; const char *lacks = NULL; float f, id = 0;
+    char path[600]; int k, n, i, row, shape, motor, gears, tyre; uint8_t *b; span all, cars, shapes, motors, boxes, tyres, t = {0}; const char *lacks = NULL; float f, id = 0;
     memset(d, 0, sizeof *d), snprintf(path, sizeof path, "%s/FrontEnd/WR2.ds", game);
     if (!(b = wr2_load_file(path, &n))) { snprintf(why, nwhy, "%s is missing", path); return 0; }
     all.b = b, all.n = n;
@@ -98,6 +99,14 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     d->max_revs = number(motors, "MAXDREHZAHL", motor, &lacks), d->torque_step = number(motors, "NMStep", motor, &lacks);
     for (i = 0; i < 21; i++) { snprintf(path, sizeof path, "DRM%dRevs", i * 500); if (cell(motors, path, motor, &f, NULL)) d->torque[i] = f; else if (!lacks) lacks = "DRM..Revs"; }
     for (i = 0; i < 2 && !lacks; i++) if (!(d->radius[i] > 1 && d->radius[i] < 10 && d->width[i] > .3f && d->width[i] < 10 && d->rim[i] > .5f && d->rim[i] < d->radius[i] && fabsf(d->half[i]) < 30 && fabsf(d->z[i]) < 60)) lacks = "a wheel that fits";
+    /* the simple body: numbers of corners and triangles, three pointers, the box as low, high for x, y, z; corners, triangles, their normals */
+    free(b), snprintf(path, sizeof path, "%s/Autos/%s/%s_colli.cob", game, code, code), k = 0;
+    if ((b = wr2_load_file(path, &n)) && n >= 44 && (d->nhull = i32(b)) > 3 && d->nhull <= 64 && (d->nfaces = i32(b + 4)) > 3 && d->nfaces <= 128 && 44 + 12 * d->nhull + 18 * d->nfaces <= n) {
+        for (k = 1, i = 0; i < 3; i++) memcpy(&d->lo[i], b + 20 + 8 * i, 4), memcpy(&d->hi[i], b + 24 + 8 * i, 4), k &= d->lo[i] > -60 && d->hi[i] < 60 && d->hi[i] - d->lo[i] > 3;
+        memcpy(d->hull, b + 44, 12 * (size_t)d->nhull);
+        for (i = 0; i < 3 * d->nfaces; i++) k &= (d->face[i / 3][i % 3] = u16(b + 44 + 12 * d->nhull + 2 * i)) < d->nhull;
+    }
+    if (!k) { if (!lacks) snprintf(why, nwhy, "%s is missing or damaged", path); free(b); return 0; }
 out:
     if (lacks) snprintf(why, nwhy, "FrontEnd/WR2.ds has no %s for car %s", !strcmp(lacks, code) ? "entry" : lacks, code);
     free(b);

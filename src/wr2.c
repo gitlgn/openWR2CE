@@ -148,7 +148,7 @@ static void *take(const uint8_t *b, int n, int *o, int count, int size)
 
 int wr2_load_scenery(const char *game, const char *name, int weather, wr2_scenery *s, char *why, int nwhy)
 {
-    char path[400]; uint8_t *b, *v, *x; int n = 0, nv = 0, nx = 0, o = 64, i, k, page[65] = {0}, colli;
+    char path[400]; uint8_t *b, *v, *x; int n = 0, nv = 0, nx = 0, o = 64, i, k, page[65] = {0}, colli, lights;
     memset(s, 0, sizeof *s);
     snprintf(s->folder, sizeof s->folder, "%s/Scenarios/%s", game, name), snprintf(s->name, sizeof s->name, "%s", name);
     snprintf(path, sizeof path, "%s/V%d/%s.qad", s->folder, weather, name), b = load(path, &n);
@@ -156,12 +156,19 @@ int wr2_load_scenery(const char *game, const char *name, int weather, wr2_scener
     snprintf(path, sizeof path, "%s/V%d/%s.idx", s->folder, weather, name), x = load(path, &nx);
     if (!b || !v || !x || n < 64 || nv < 256 || nx < 4) { snprintf(why, nwhy, "files of the scenery missing: %s V%d", name, weather); goto bad; }
     s->blocks_x = i32(b + 8), s->blocks_z = i32(b + 12), s->nblocks = i32(b + 16), s->nparts = i32(b + 20), s->ntex = u16(b + 24);
-    s->nkinds = i32(b + 28), s->npolys = i32(b + 32), s->nmats = i32(b + 36), s->nobjs = i32(b + 40), colli = i32(b + 48);
+    s->nkinds = i32(b + 28), s->npolys = i32(b + 32), s->nmats = i32(b + 36), s->nobjs = i32(b + 40), s->nsurfaces = i32(b + 44), colli = i32(b + 48), lights = 88 * u16(b + 52);
     s->tex = take(b, n, &o, s->ntex, 32); if (o > 0) o += 32 * u16(b + 26);
     s->kind = take(b, n, &o, s->nkinds, 32), s->prop = take(b, n, &o, s->nkinds, 116);
     s->block = take(b, n, &o, s->nblocks, sizeof *s->block); if (o > 0) o += colli;          /* the size counts its table of offsets */
     s->part = take(b, n, &o, s->nparts, sizeof *s->part), s->mat = take(b, n, &o, s->nmats, sizeof *s->mat), s->obj = take(b, n, &o, s->nobjs, sizeof *s->obj);
-    if (o < 0) { snprintf(why, nwhy, "%s.qad is damaged or of another kind", name); goto bad; }
+    if (o < 0 || s->nsurfaces < 0 || s->nsurfaces > 1000 || lights > n - o || 156 * s->nsurfaces + 512 > n - o - lights) { snprintf(why, nwhy, "%s.qad is damaged or of another kind", name); goto bad; }
+    if (!(s->surface = calloc((size_t)s->nsurfaces + 1, sizeof *s->surface))) { snprintf(why, nwhy, "out of memory"); goto bad; }
+    for (o += lights, i = 0; i < s->nsurfaces; i++, o += 156) {
+        wr2_surface *q = &s->surface[i];
+        snprintf(q->name, sizeof q->name, "%.63s", (const char *)b + o);
+        q->grip = (int16_t)u16(b + o + 66) * .01f, q->grip_rear = (int16_t)u16(b + o + 68) * .01f, q->roll = (int16_t)u16(b + o + 70) * .01f;
+    }
+    for (i = 0; i < 256; i++) s->surface_of[i] = u16(b + o + 2 * i);
     /* vertices lie in pages of up to 65536, so that 16 bits can name them */
     for (i = 0; i < 63; i++) page[i + 1] = page[i] + i32(v + 4 * i);
     s->nverts = page[63];

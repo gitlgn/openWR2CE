@@ -1,0 +1,42 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - how the cars of World Racing 2 drive: own code, compared with the original piece by piece.
+ * Knows neither files nor the scenery; it asks for the ground under a wheel. Lengths in dm, speeds in m/s, forces in N, angles in rad.
+ * Wheels: 0 front left, 1 front right, 2 rear left, 3 rear right. */
+#ifndef WR2_PHYSICS_H
+#define WR2_PHYSICS_H
+#include "../wr2car.h"
+
+typedef struct { float point[3], normal[3], grip /* 1 = asphalt */, roll /* what the ground holds back */; } wr2_touch;
+typedef struct wr2_phys wr2_phys;
+typedef int (*wr2_ask)(void *who, int wheel, const float from[3], const float to[3], wr2_touch *t);     /* 0 = nothing there */
+typedef void (*wr2_body)(void *who, wr2_phys *c, float dt);                                             /* after the car has moved: does its body hit something? */
+
+struct wr2_phys {
+    /* the car */
+    float mass, inertia[3] /* about right, up, forward */, centre[3], mount[2][3] /* half track, height, z; front, rear */, radius[2];
+    float spring, damper, low, high /* travel, low < 0 */, stabilizer, front /* share of the weight */;
+    float grip, grip_rear, slip[2], slip_less[2], back_force, drag;
+    int drive /* 0 rear, 1 front, 2 all */, gears; float lock, ratio[9] /* reverse, 0, 1st .. */;
+    float torque[22], torque_step, top_revs, clutch_most, flywheel, engine_brake;
+    /* what the driver wants */
+    float want_steer /* rad, to the right */, gas, brake, handbrake; int by_itself /* changes gears */, traction /* control */;
+    /* how it is */
+    float pos[3], m[3][3] /* columns right, up, forward */, vel[3], spin[3] /* about right, up and, the other way round, forward */;
+    float old_pos[3], old_m[3][3];
+    float travel[4], mean_travel[4], load[4], load_now[4], wheel[4] /* rad/s */, turn[4], last[4][3] /* where they touched */, normal[4][3];
+    float ahead[4] /* speed over the ground in the wheel's direction */, wheel_vel[4][3];
+    float steer, lock_to[2] /* left, right */, revs, mean_revs, clutch, shift_wait, shift_cut, power;
+    float falls /* 1 = as fast as in the original */;
+    int gear /* -1 .. */, touching /* a bit for each wheel */, slips[4] /* 1 spins, 2 locked */, reversing;
+};
+
+void  wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease /* 0 .. 1, the game's slider between simulation and arcade */);
+void  wr2_phys_stand(wr2_phys *c, const float pos[3], const float right[3], const float up[3], const float forward[3]);
+void  wr2_phys_driver(wr2_phys *c, float steer, float gas, float brake, int handbrake);        /* -1 .. 1, 0 .. 1 */
+void  wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who);
+/* pieces of it, for the body and for comparing */
+void  wr2_phys_move(wr2_phys *c, float dt);                                                    /* from the old place to the new one */
+void  wr2_phys_push(wr2_phys *c, int n, const float (*at)[3], const float (*force)[3], float dt);       /* at: in the world, from pos */
+float wr2_phys_bounce(wr2_phys *c, const float at[3], const float normal[3]);                  /* off something solid; how hard, m/s */
+float wr2_phys_torque(const wr2_phys *c, float revs, float gas);
+#endif

@@ -132,6 +132,7 @@ ground *ground_make(const wr2_scenery *s)
     if (!lists(g, s->npolys, box_of_triangle, &g->at, &g->tri) || !lists(g, s->nobjs, box_of_object, &g->at_thing, &g->thing)) { ground_free(g); return NULL; }
     return g;
 }
+const wr2_scenery *ground_scenery(const ground *g) { return g->s; }
 void ground_free(ground *g)
 {
     int i;
@@ -156,19 +157,33 @@ static int meets(const float *a, const float *d, const float *p, const float *q,
     *t = at, *u = uu, *v = vv;
     return 1;
 }
-static int material_at(const ground *g, int tri, float u, float v)
+static int material_at(const ground *g, int tri, float u, float v, int *surface)
 {
     const wr2_material *m = &g->s->mat[g->mat[tri]]; const uint32_t *x = g->s->index + 3 * (size_t)tri; int mode = m->mode & 0xf0, layer = 0, i, kind; float w[2];
+    *surface = -1;
     if (mode == 208) return GROUND_THING;
     for (i = 0; i < 2; i++) { const wr2_vertex *a = &g->s->vert[x[0]], *b = &g->s->vert[x[1]], *c = &g->s->vert[x[2]]; int q = i ? 0 : 2; w[i] = (a->blend[q] * (1 - u - v) + b->blend[q] * u + c->blend[q] * v) / 255.f; }
     if (mode == 0 && w[0] > .5f) layer = 1;
     if ((mode == 0 || mode == 16) && w[1] > .5f) layer = 2;
+    if (m->tex[layer] < 256 && g->s->surface_of[m->tex[layer]] < g->s->nsurfaces) *surface = g->s->surface_of[m->tex[layer]];
     kind = m->tex[layer] < g->s->ntex ? g->tex[m->tex[layer]] : -1;
     return kind >= 0 ? kind : mode == 0 ? GROUND_GRASS : GROUND_ROAD;
 }
+static int found(const ground *g, const float *d, float t, const float *best, int tri, int thing, float bu, float bv, ground_hit *h)
+{
+    float l; int k;
+    if (tri < 0 && thing < 0) return 0;
+    l = sqrtf(best[0] * best[0] + best[1] * best[1] + best[2] * best[2]);
+    if (!(l > 0)) return 0;
+    if (best[0] * d[0] + best[1] * d[1] + best[2] * d[2] > 0) l = -l;
+    for (h->t = t, k = 0; k < 3; k++) h->normal[k] = best[k] / l;
+    h->object = thing, h->mat = tri >= 0 ? g->mat[tri] : -1, h->surface = -1;
+    h->kind = tri >= 0 ? material_at(g, tri, bu, bv, &h->surface) : GROUND_THING;
+    return 1;
+}
 int ground_ray(const ground *g, const float a[3], const float b[3], ground_hit *h)
 {
-    float d[3], t = 1, n[3], best[3] = {0, 1, 0}, u, v, bu = 0, bv = 0, l; int k, i, x, z, x0, x1, z0, z1, tri = -1, thing = -1;
+    float d[3], t = 1, n[3], best[3] = {0, 1, 0}, u, v, bu = 0, bv = 0; int k, i, x, z, x0, x1, z0, z1, tri = -1, thing = -1;
     for (k = 0; k < 3; k++) { d[k] = b[k] - a[k]; if (!(fabsf(a[k]) < 1e6f) || !(fabsf(b[k]) < 1e6f)) return 0; }
     x0 = inside(cell(fminf(a[0], b[0]) - g->x0), g->w), x1 = inside(cell(fmaxf(a[0], b[0]) - g->x0), g->w), z0 = inside(cell(fminf(a[2], b[2]) - g->z0), g->h), z1 = inside(cell(fmaxf(a[2], b[2]) - g->z0), g->h);
     for (z = z0; z <= z1; z++) for (x = x0; x <= x1; x++) {
@@ -186,12 +201,58 @@ int ground_ray(const ground *g, const float a[3], const float b[3], ground_hit *
             for (r = 0; r < s->ntri; r++) if (meets(la, ld, s->pos[3 * r], s->pos[3 * r + 1], s->pos[3 * r + 2], &t, n, &u, &v)) for (thing = g->thing[i], tri = -1, k = 0; k < 3; k++) best[k] = o->m[k] * n[0] + o->m[3 + k] * n[1] + o->m[6 + k] * n[2];
         }
     }
-    if (tri < 0 && thing < 0) return 0;
-    l = sqrtf(best[0] * best[0] + best[1] * best[1] + best[2] * best[2]);
-    if (!(l > 0)) return 0;
-    if (best[0] * d[0] + best[1] * d[1] + best[2] * d[2] > 0) l = -l;
-    for (h->t = t, k = 0; k < 3; k++) h->normal[k] = best[k] / l;
-    h->object = thing, h->mat = tri >= 0 ? g->mat[tri] : -1;
-    h->kind = tri >= 0 ? material_at(g, tri, bu, bv) : GROUND_THING;
-    return 1;
+    return found(g, d, t, best, tri, thing, bu, bv, h);
+}
+
+static int apart(const float (*p)[3], const float *lo, const float *hi)
+{
+    int k;
+    for (k = 0; k < 3; k++) if ((p[0][k] < lo[k] && p[1][k] < lo[k] && p[2][k] < lo[k]) || (p[0][k] > hi[k] && p[1][k] > hi[k] && p[2][k] > hi[k])) return 1;
+    return 0;
+}
+int ground_near(const ground *g, const float lo[3], const float hi[3], ground_piece *q, int most)
+{
+    int n = 0, x, z, x0, x1, z0, z1, i, k, c, r;
+    for (k = 0; k < 3; k++) if (!(fabsf(lo[k]) < 1e6f) || !(fabsf(hi[k]) < 1e6f)) return 0;
+    x0 = inside(cell(lo[0] - g->x0), g->w), x1 = inside(cell(hi[0] - g->x0), g->w), z0 = inside(cell(lo[2] - g->z0), g->h), z1 = inside(cell(hi[2] - g->z0), g->h);
+    for (z = z0; z <= z1; z++) for (x = x0; x <= x1; x++) {
+        const span *s = &g->at[z * g->w + x]; float p[3][3], from[2], to[2];
+        for (i = s->first; i < s->first + s->count; i++) {
+            const uint32_t *v = g->s->index + 3 * (size_t)g->tri[i];
+            for (c = 0; c < 3; c++) memcpy(p[c], g->s->vert[v[c]].pos, 12);
+            if (apart((const float (*)[3])p, lo, hi)) continue;
+            box_of_triangle(g, g->tri[i], from, to);     /* listed in several cells: only in the first one here */
+            if (x != x0 && inside(cell(from[0] - g->x0), g->w) < x) continue;
+            if (z != z0 && inside(cell(from[1] - g->z0), g->h) < z) continue;
+            if (n >= most) return -1;
+            memcpy(q[n].p, p, sizeof p), q[n].tri = g->tri[i], q[n++].thing = -1;
+        }
+        s = &g->at_thing[z * g->w + x];
+        for (i = s->first; i < s->first + s->count; i++) {
+            const wr2_object *o = &g->s->obj[g->thing[i]]; const solid *b = &g->solid[o->kind]; float l[3], h[3];
+            box_of_object(g, g->thing[i], from, to);
+            if (x != x0 && inside(cell(from[0] - g->x0), g->w) < x) continue;
+            if (z != z0 && inside(cell(from[1] - g->z0), g->h) < z) continue;
+            for (r = 0; r < 3; r++) {                    /* the box as the object sees it */
+                float mid = 0, wide = 0;
+                for (k = 0; k < 3; k++) mid += ((lo[k] + hi[k]) / 2 - o->pos[k]) * o->m[3 * r + k] / o->size, wide += fabsf((hi[k] - lo[k]) / 2 * o->m[3 * r + k] / o->size);
+                l[r] = mid - wide, h[r] = mid + wide;
+            }
+            if (l[0] > b->hi[0] || l[1] > b->hi[1] || l[2] > b->hi[2] || h[0] < b->lo[0] || h[1] < b->lo[1] || h[2] < b->lo[2]) continue;
+            for (r = 0; r < b->ntri; r++) {
+                if (apart((const float (*)[3])&b->pos[3 * r], l, h)) continue;
+                if (n >= most) return -1;
+                for (c = 0; c < 3; c++) for (k = 0; k < 3; k++) q[n].p[c][k] = o->pos[k] + (o->m[k] * b->pos[3 * r + c][0] + o->m[3 + k] * b->pos[3 * r + c][1] + o->m[6 + k] * b->pos[3 * r + c][2]) * o->size;
+                q[n].tri = -1, q[n++].thing = g->thing[i];
+            }
+        }
+    }
+    return n;
+}
+int ground_ray_near(const ground *g, const ground_piece *q, int n, const float a[3], const float b[3], ground_hit *h)
+{
+    float d[3], t = 1, m[3], best[3] = {0, 1, 0}, u, v, bu = 0, bv = 0; int k, i, tri = -1, thing = -1;
+    for (k = 0; k < 3; k++) d[k] = b[k] - a[k];
+    for (i = 0; i < n; i++) if (meets(a, d, q[i].p[0], q[i].p[1], q[i].p[2], &t, m, &u, &v)) tri = q[i].tri, thing = q[i].thing, memcpy(best, m, 12), bu = u, bv = v;
+    return found(g, d, t, best, tri, thing, bu, bv, h);
 }

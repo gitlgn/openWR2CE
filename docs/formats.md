@@ -19,7 +19,10 @@ materials, objects, ground types, size of the collision data; u16 lights, 3 unkn
 | parts | 12 | i32 first triangle, count, material |
 | materials | 116 | u16 texture 1, 2, 3, mode; 3 layers x 2 x 4 f32 (place -> u, v); 3 x u32 check sum |
 | objects | 100 | name; i32 kind; f32 place, angle, size, 3x3 matrix; u16 ?, in the shade; f32 ? |
-| lights, ground types, texture -> ground type, sounds | 88, 156, 512 in all, 68 | not used yet |
+| lights | 88 | not used yet |
+| ground types | 156 | name, 64 bytes; i16 dust %, grip in front %, at the rear %, rolling resistance %, kind of particles, sound; at 140 i16 1 = cannot be hit, class of sound |
+| texture -> ground type | 2 | 256 of them |
+| sounds | 68 | not used yet |
 
 `.vtx`: 64 i32 vertices in each page, then 32 bytes each: f32 place; u8 normal **z, y, x**, 0; f32 u, v; u8 blend 3, -, 2; u8 shade
 (high = the sun does not get there); u8 baked light b, g, r, 0. `.idx`: i32 number of indices, then u16 within the block's page.
@@ -92,3 +95,16 @@ a cell = a type byte: 1 = i32, 2 = f32, 0x10 = u32 length + Latin-1 text. A name
 | `ReifenFelgenDB` | 161 | tyres and rims |
 
 `tools/wr2cars.c` prints what the program reads of it.
+
+## Autos/<car>/<car>_colli.cob - the simple body
+
+i32 corners, triangles; 3 old pointers; box as f32 low, high for x, y, z; corners as 3 f32; all triangles as 3 u16; then all their normals as 3 f32.
+At most 28 corners and 42 triangles, not always closed.
+
+## How a car drives
+
+Checked by running single functions of the original beside `src/wr2drive/physics.c`. One step for each picture up to 1/30 s, inside it 24 for the
+tyres. The numbers of `WR2.ds` do not go in as they are: the game's slider between simulation and arcade (here in the middle, 50 %)
+changes inertia, grip, slip and torque; see `wr2_phys_setup`. The grip of a ground type counts squared. A tyre pulls with slip^0.3 up to the
+slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast.
+Left out: damage, water, slipstream, traction control as a choice (it is there, but off). Own, not the original's: how the body meets walls and things.

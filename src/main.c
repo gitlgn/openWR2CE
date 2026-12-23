@@ -126,9 +126,8 @@ static void chase(const drive_pose *p, float dt /* < 0 = at once */, draw_view *
 static int sit(const wr2_scenery *s, const char *code, char *why, int nwhy)
 {
     static const drive_input none; int i;
-    if (code[0] == '@') { snprintf(why, nwhy, "World Racing 2's cars only stand on the road so far; their driving is the next step. C fetches a car of N.I.C.E. 2."); return 0; }
     if (!g_ground && !(g_ground = ground_make(s))) { snprintf(why, nwhy, "no memory for the ground"); return 0; }
-    if (!drive_start(g_ground, g_nice2, code, why, nwhy)) return 0;
+    if (!drive_start(g_ground, code[0] == '@' ? g_folder : g_nice2, code, why, nwhy)) return 0;
     for (drive_place(g_at, g_ahead), i = 0; i < DRIVE_RATE / 2; i++) drive_step(&none, &g_pose[1]);       /* until it stands on its springs */
      g_pose[0] = g_pose[1], g_rest = g_wheel = g_turned[0] = g_turned[1] = 0, g_cam_y = g_pose[1].pos[1];
     return 1;
