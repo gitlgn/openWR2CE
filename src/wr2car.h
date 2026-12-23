@@ -21,5 +21,6 @@ typedef struct {                                         /* front, rear where th
 } wr2_car_data;
 
 int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy);       /* code = the name of the folder in Autos */
+int wr2_load_thing(const char *game, const char *name, car *c);           /* from stdstuff: gates, arrows. As a car without wheels; 0 = not there */
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy);
 #endif

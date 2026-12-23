@@ -8,7 +8,7 @@ static struct { Uint8 *data; Uint32 size; SDL_AudioStream *stream; } g_s[SOUNDS]
 
 void sound_open(const char *game)
 {
-    static const char *const file[SOUNDS] = {"FrontEnd/Daten/Sfx/Click", "FrontEnd/Daten/Sfx/SelectMain", "FrontEnd/Daten/Sfx/StartRace", "Sounds/cd_go", "Sounds/cd_one", "Sounds/cd_two", "Sounds/cd_three"}; char path[420]; int i; SDL_AudioSpec f; SDL_AudioDeviceID d;
+    static const char *const file[SOUNDS] = {"FrontEnd/Daten/Sfx/Click", "FrontEnd/Daten/Sfx/SelectMain", "FrontEnd/Daten/Sfx/StartRace", "Sounds/cd_go", "Sounds/cd_one", "Sounds/cd_two", "Sounds/cd_three", "Sounds/waypoint"}; char path[420]; int i; SDL_AudioSpec f; SDL_AudioDeviceID d;
     if (g_s[0].stream || !SDL_InitSubSystem(SDL_INIT_AUDIO) || !(d = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, NULL))) return;
     for (i = 0; i < SOUNDS; i++) {
         snprintf(path, sizeof path, "%s/%s.wav", game, file[i]);

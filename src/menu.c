@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "draw.h"
+#include "gates.h"
 #include "menu.h"
 #include "nice2.h"
 #include "sound.h"
@@ -17,11 +18,12 @@ enum { ROWS = 11, QUADS = 6000 };
 typedef struct { char code[32], group[32], title[64]; int own /* its place in g_front.car, -1 = N.I.C.E. 2 */; } entry;
 static wr2_front g_front; static menu_choice *g_c; static char g_game[300];
 static entry *g_car; static int g_ncars;
-static int g_page = MENU_CLOSED, g_from /* where the options lead back to */, g_row[MENU_RESULT + 1]; static menu_show g_end;
+static int g_page = MENU_CLOSED, g_from /* where the options lead back to */, g_row[MENU_VERDICT + 1]; static menu_show g_end;
+static career_verdict g_said; static career_task g_task /* the race under way in the career */; static int g_told /* the mission the verdict is about */, g_mission /* chosen in the list */, g_list[FRONT_MISSIONS], g_nlist; static menu_choice g_own /* what was chosen before the career took the page */;
 static struct { char path[48]; int number; } g_pic[200]; static int g_npics;
 static int g_font, g_wide[256];
 static draw_quad g_q[QUADS]; static int g_nq; static float g_scale, g_left; static int g_w, g_h;
-static struct { float x, y, w, h; int act; } g_spot[40]; static int g_nspots;                /* where the mouse finds something */
+static struct { float x, y, w, h; int act; } g_spot[60]; static int g_nspots;                /* where the mouse finds something */
 enum { R_PAINT, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_GO, RACE_ROWS };
 enum { A_UP = 1, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_PAINT, A_ROW = 100 };
 static float g_mouse[2]; static int g_stick;
@@ -127,17 +129,48 @@ static void set_track(int i) { snprintf(g_c->scenery, sizeof g_c->scenery, "%s",
 static void set_car(int i) { if (i < g_ncars && SDL_strcasecmp(g_c->car, g_car[i].code)) g_c->paint = 0, g_paints = 0; if (i < g_ncars) snprintf(g_c->car, sizeof g_c->car, "%s", g_car[i].code); }
 static const char *scenery_name(int s) { static const int id[7] = {0, 256, 257, 258, 259, 260, 261}; return T(id[s]); }
 
+/* the career's missions, by the points they ask for */
+static int by_points(const void *a, const void *b) { const int x = *(const int *)a, y = *(const int *)b, k = g_front.mission[x].points - g_front.mission[y].points; return k ? k : x - y; }
+static void missions(void)
+{
+    int i;
+    for (g_nlist = 0, i = 1; i < g_front.nmissions; i++) if (g_front.mission[i].races) g_list[g_nlist++] = i;
+    qsort(g_list, g_nlist, sizeof *g_list, by_points);
+    if (g_c->career && !g_mission) { for (g_mission = g_c->career->now, i = 0; i < g_nlist && !g_mission; i++) if (g_c->career->mission[g_list[i]].open && !g_c->career->mission[g_list[i]].medal) g_mission = g_list[i]; if (!g_mission && g_nlist) g_mission = g_list[0]; }
+}
+static int place_in_list(int mission) { int i; for (i = 0; i < g_nlist; i++) if (g_list[i] == mission) return i; return 0; }
+/* the mission's next race becomes what is chosen; what was before comes back with it */
+static void take_task(int on)
+{
+    if (on && g_c->career && career_next(g_c->career, &g_front, &g_task)) {
+        const front_race *r = &g_task.r; const int again = g_c->task && !SDL_strcasecmp(g_c->car + 1, r->car);
+        if (!g_c->task) g_own = *g_c;
+        snprintf(g_c->scenery, sizeof g_c->scenery, "%s", front_scenery[r->scenery]), g_c->track = r->number, g_c->laps = r->laps, g_c->rivals = r->open ? 0 : r->cars - 1, g_c->task = 1;
+        if (!again) snprintf(g_c->car, sizeof g_c->car, "@%.30s", r->car), g_c->paint = 0, g_paints = 0;
+    } else if (g_c->task) { const int changed = g_c->changed; *g_c = g_own, g_c->task = 0, g_c->changed = changed; }
+}
+void menu_career(void) { g_mission = 0, missions(); }
+const wr2_front *menu_front(void) { return &g_front; }
+
 int menu_load(const char *game, const char *nice2, menu_choice *c)
 {
     if (g_c) return 1;
     snprintf(g_game, sizeof g_game, "%s", game);
     if (!wr2_load_front(game, &g_front) || !letters()) return 0;
-    snprintf(g_nice, sizeof g_nice, "%s", nice2), g_c = c, cars(nice2), set_track(track_now()), set_car(car_now());
+    snprintf(g_nice, sizeof g_nice, "%s", nice2), g_c = c, cars(nice2);
+    if (!c->task) set_track(track_now()), set_car(car_now());
+    missions();
     return 1;
 }
-int menu_named(const char *name) { static const char *const n[] = {"main", "track", "car", "race", "options", "pause", "result"}; int i; for (i = 0; i < 7; i++) if (!strcmp(name, n[i])) return i; return -1; }
+int menu_named(const char *name) { static const char *const n[] = {"main", "track", "car", "race", "options", "career", "mission", "pause", "result", "verdict"}; int i; for (i = 0; i < (int)SDL_arraysize(n); i++) if (!strcmp(name, n[i])) return i; return -1; }
 int menu_page(void) { return g_page; }
-void menu_open(int page) { g_page = page; if (page == MENU_PAUSE || page == MENU_RESULT) g_row[page] = 0; else if (page == MENU_RACE) g_row[page] = R_GO; }
+void menu_open(int page)
+{
+    if (page == MENU_MISSION && !(g_c && g_c->career && g_c->career->now)) page = MENU_CAREER;
+    if (page == MENU_MISSION) g_mission = g_c->career->now, take_task(1); else if (page >= 0 && page < MENU_PAUSE && page != MENU_OPTIONS && g_c) take_task(0);
+    g_page = page;
+    if (page == MENU_PAUSE || page == MENU_RESULT) g_row[page] = 0; else if (page == MENU_RACE) g_row[page] = R_GO;
+}
 
 /* the car chosen, turning on its own. It is read from its files, so not while the player still runs through the list */
 static void stage(float x, float y, float w, float h)
@@ -160,9 +193,10 @@ static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paint
 
 /* ---- pages */
 enum { O_EASE, O_STRENGTH, O_LOOK, O_SOUND, O_DIALS, OPTION_ROWS };
-static const int g_main[] = {57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
-static const float g_main_y[] = {108, 144, 216, 288};
-static int rows(void) { return g_page == MENU_MAIN || g_page == MENU_PAUSE ? 4 : g_page == MENU_RACE ? RACE_ROWS : g_page == MENU_OPTIONS ? OPTION_ROWS : g_page == MENU_RESULT ? 2 : 0; }
+static const int g_main[] = {9 /* career */, 57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
+enum { M_CAREER, M_RACE, M_JOYRIDE, M_OPTIONS, M_EXIT, MAIN_ROWS };
+static const float g_main_y[] = {108, 144, 180, 252, 324}, g_pause_y[] = {108, 144, 216, 288};
+static int rows(void) { return g_page == MENU_MAIN ? MAIN_ROWS : g_page == MENU_PAUSE ? 4 : g_page == MENU_RACE ? RACE_ROWS : g_page == MENU_OPTIONS ? OPTION_ROWS : g_page == MENU_RESULT ? 2 : 0; }
 
 /* the frame of all pages but the first look: circle, headline, what the two buttons do */
 static void frame(const char *head, const char *icon, const char *ok, int scene, const char *behind)
@@ -277,9 +311,113 @@ static void page_result(int scene)
         if (i == g_end.mine) bar(322, y, 356);
         snprintf(t, sizeof t, "%d.", i + 1), text(t, 326, y, 26, 24, RIGHT, .9f, grey), text(l->name, 360, y, 156, 24, LEFT, .9f, grey), text(clock_of(l->time, t, sizeof t), 520, y, 72, 24, RIGHT, .9f, grey), text(clock_of(l->best, t, sizeof t), 600, y, 72, 24, RIGHT, .9f, grey);
     }
-    choice(T(20), 336, 0), choice(T(4), 368, 1);
+    choice(T(g_c->task ? 1033 : 20), 336, 0), choice(T(g_c->task ? 20 : 4), 368, 1);
 }
 void menu_result(const menu_show *s) { g_end = *s; }
+
+/* ---- the career */
+static const char *const g_medal[] = {"", "Buttons/MarkGold.tga", "Buttons/MarkSilver.tga", "Buttons/MarkBronze.tga"}; static const int g_medal_text[] = {130, 34, 35, 36};
+static int special(int m) { const int e = g_front.mission[m].event; return e == 8 || e >= 10; }          /* paid by the number, without medals */
+/* broken into lines between words; the height it took */
+static float lines(const char *s, float x, float y, float w, float size, float grey, float until)
+{
+    char line[160], all[2000]; int n = 0, cut = 0, k; const char *p = all; const float from = y;
+    while (*s && n < (int)sizeof all - 1) {              /* "[609]" stands for the text of that number */
+        if (*s == '[' && sscanf(s, "[%d]%n", &k, &cut) == 1 && cut && k > 0 && k < FRONT_TEXTS) n += snprintf(all + n, sizeof all - n, "%s", T(k)), n = SDL_min(n, (int)sizeof all - 1), s += cut, cut = 0;
+        else all[n++] = *s++;
+    }
+    all[n] = 0;
+    while (*p && y < until) {
+        for (n = 0, cut = 0; p[n] && p[n] != '\n' && p[n] != '\r' && n < (int)sizeof line - 1; n++) {
+            memcpy(line, p, n + 1), line[n + 1] = 0;
+            if (width(line) * size > w) break;
+            if (p[n] == ' ') cut = n;
+        }
+        if (p[n] && p[n] != '\n' && p[n] != '\r' && cut) n = cut;
+        while (n && ((unsigned char)p[n] & 0xc0) == 0x80) n--;       /* not within a letter */
+        if (!n && p[0] != '\n' && p[0] != '\r' && p[0]) n = 1;
+        memcpy(line, p, n), line[n] = 0, text(line, x, y, w + 4, 28 * size, LEFT, size, grey), y += 28 * size * .86f, p += n;
+        if (*p == '\r') p++;
+        if (*p == '\n' || *p == ' ') p++;
+    }
+    return y - from;
+}
+static void goal(int i, int v, char *t, int size)        /* as it is said */
+{
+    switch (i) {
+    case GOAL_PLACE: snprintf(t, size, "%d.", v); break;
+    case GOAL_AHEAD: case GOAL_TIME: case GOAL_LAP: case GOAL_SILVER: case GOAL_GOLD: if (v >= 600) snprintf(t, size, "%d:%04.1f", v / 600, v % 600 / 10.f); else snprintf(t, size, "%.1f %s", v / 10.f, T(1074)); break;
+    case GOAL_AVERAGE: snprintf(t, size, "%d %s", v, T(203)); break;
+    case GOAL_FAST: snprintf(t, size, "%d x %d", v, g_task.r.fast); break;
+    case GOAL_DAMAGE: snprintf(t, size, "%d %%", v); break;
+    default: snprintf(t, size, "%d", v);
+    }
+}
+static const int g_goal_text[GOALS] = {178, 1084, 184, 181, 182, 183, 180, 35, 34, 126};
+static float gold_of(void) { race_gate g[GATES]; float s = 0; const front_race *r = &g_task.r; if (r->open) gates_way(g_game, front_scenery[r->scenery], r->number, g, &s); return s; }
+static void page_career(int scene)
+{
+    char t[96]; const int now = place_in_list(g_mission), top = window(g_nlist, now), points = career_points(g_c->career); int i, done = 0; const front_mission *m = &g_front.mission[g_mission]; const career_mission *q = &g_c->career->mission[g_mission]; float y = 206;
+    frame(T(9), "Logos/Drive.tga", T(2), scene, NULL);
+    if (!g_nlist) return;
+    for (i = 0; i < g_nlist; i++) done += g_c->career->mission[g_list[i]].medal > 0;
+    snprintf(t, sizeof t, "%s %d/%d", T(74), done, g_nlist), text(t, 480, 94, 170, 24, MIDDLE, 1, 255), box(490, 120, 160, 1.5f, 168, 130, 0, 255);
+    for (i = 0; i < ROWS && top + i < g_nlist; i++) {
+        const int k = g_list[top + i]; const career_mission *c = &g_c->career->mission[k]; const float line = 130 + 24.f * i, grey = top + i == now ? 255.f : c->open ? 144.f : 80.f;
+        if (top + i == now) bar(470, line, 190);
+        image(!c->open ? "Buttons/Lock.tga" : c->medal ? special(k) ? "Buttons/MarkOK.tga" : g_medal[c->medal] : "Buttons/CheckMark.tga", 474, line + 3, 18, 18, 255, 255, 255, c->open && !c->medal ? 70.f : 255.f);
+        text(T(g_front.mission[k].name), 498, line, 158, 24, LEFT, .9f, grey), spot(470, line, 190, 24, A_ROW + top + i);
+    }
+    text(T(75), 190, 150, 100, 24, LEFT, .8f, 128), snprintf(t, sizeof t, "%d", points), text(t, 300, 146, 136, 30, RIGHT, 1.2f, 255), box(190, 178, 246, 1.5f, 168, 130, 0, 255);
+    text(T(m->name), 190, y - 22, 246, 28, LEFT, 1, 255), y += 14;
+    snprintf(t, sizeof t, "%d", m->races), fact(T(56), t, y), y += 24;
+    snprintf(t, sizeof t, m->event == 8 || m->event >= 10 ? "%d x" : "%d", m->cash), fact(T(207), t, y), y += 24;
+    if (q->medal) { text(special(g_mission) ? T(129) : T(g_medal_text[q->medal]), 190, y, 130, 24, LEFT, .8f, 128), snprintf(t, sizeof t, "%d", q->cash), text(t, 300, y, 136, 24, RIGHT, .8f, 192), y += 24; }
+    if (q->bonus) snprintf(t, sizeof t, "%d", q->bonus), fact("Bonus", t, y), y += 24;
+    if (!q->open) { y += 8, image("Buttons/Lock.tga", 190, y + 2, 20, 20, 255, 255, 255, 255), text(T(1072), 216, y, 110, 24, LEFT, .8f, 160); if (m->after) lines(T(g_front.mission[m->after].name), 216, y + 22, 220, .8f, 220, 400); else snprintf(t, sizeof t, "%d", m->points), text(t, 300, y, 136, 24, RIGHT, .9f, 255); }
+    else if (g_c->career->now == g_mission && g_c->career->order) snprintf(t, sizeof t, "%d", g_c->career->order + 1), fact(T(14), t, y);
+}
+static void page_mission(int scene)
+{
+    char t[96], own[32]; const front_race *r = &g_task.r; int i, want[GOALS]; float y = 262, h; const char *name = r->car;
+    frame(T(g_front.mission[g_mission].name), "Logos/Drive.tga", T(14), scene, NULL);
+    for (i = 0; i < g_front.ncars; i++) if (!SDL_strcasecmp(g_front.car[i].code, r->car)) name = g_front.car[i].title;
+    text(name, 316, 84, 120, 24, RIGHT, 1, 255);
+    if (g_task.of != 1) { if (g_task.of) snprintf(t, sizeof t, "%s %d/%d", T(56), g_task.order + 1, g_task.of); else snprintf(t, sizeof t, "%d", g_task.order + 1); text(t, 316, 108, 120, 22, RIGHT, .8f, 160); }
+    stage(170, 128, 280, 132);
+#define ROW(label, ...) snprintf(t, sizeof t, __VA_ARGS__), text(label, 190, y, 130, 20, LEFT, .72f, 128), text(t, 300, y, 136, 20, RIGHT, .72f, 208), y += 18
+    snprintf(own, sizeof own, "%.31s", scenery_name(r->scenery));
+    ROW(own, "%d m", r->metres);
+    if (!r->open) { ROW(T(81), "%d", r->laps); }
+    if (r->cars > 1 && !r->open) { ROW(T(1063), "%d", r->cars); }
+    if (r->lead) { ROW(T(1068), "%.1f %s", r->lead / 10.f, T(1074)); }
+    if (r->lead_metres) { ROW(T(1068), "%d m", r->lead_metres); }
+    box(190, y + 1, 246, 1, 168, 130, 0, 200), y += 4;
+    for (career_limits(&g_task, gold_of(), want), i = 0; i < GOALS; i++) if (want[i] >= 0 && y < 402) { char v[40]; goal(i, want[i], v, sizeof v); ROW(T(g_goal_text[i]), "%s%s", v, i == GOAL_DAMAGE || i == GOAL_DRIFTS ? " (*)" : ""); }
+    if ((want[GOAL_DAMAGE] >= 0 || want[GOAL_DRIFTS] >= 0) && y < 408) text("(*) not measured yet", 190, y, 246, 16, LEFT, .6f, 110);
+    h = lines(T(r->headline), 474, 92, 184, .95f, 255, 150), lines(T(r->text), 474, 100 + h, 184, .72f, 176, 404);
+}
+void menu_verdict(const career_verdict *v, const career_task *t, int mission) { g_said = *v, g_task = *t, g_told = g_mission = mission; }
+static void page_verdict(int scene)
+{
+    char t[64]; int i; float y = 128; const float gold[4] = {1, .8f, .25f, 1}, red[4] = {.9f, .25f, .2f, 1}, *c = g_said.passed || g_said.medal ? gold : red; const int m = g_told;
+    frame(T(g_front.mission[m].name), "Logos/Drive.tga", T(2), scene, NULL);
+    text2(T(g_said.over ? g_said.medal ? special(m) ? 129 : g_medal_text[g_said.medal] : 130 : g_said.passed ? 129 : 130), 300, 88, 140, 32, RIGHT, 1.1f, c, c);
+    for (i = 0; i < GOALS; i++) if (g_said.goal[i].set) {
+        const float grey = g_said.goal[i].met ? 208.f : 128.f;
+        image(g_said.goal[i].met ? "Buttons/MarkOK.tga" : "Buttons/MarkFailed.tga", 188, y + 60, 16, 16, 255, 255, 255, g_said.goal[i].counted ? 255.f : 60.f);
+        text(T(g_goal_text[i]), 208, y + 57, 92, 22, LEFT, .7f, grey), goal(i, g_said.goal[i].want, t, sizeof t), text(t, 296, y + 57, 56, 22, RIGHT, .7f, grey);
+        if (g_said.goal[i].counted) goal(i, g_said.goal[i].got, t, sizeof t); else snprintf(t, sizeof t, "-");
+        text(t, 354, y + 57, 56, 22, RIGHT, .7f, 255); if (g_said.goal[i].bonus) snprintf(t, sizeof t, "+%d", g_said.goal[i].bonus), text(t, 410, y + 57, 32, 22, RIGHT, .7f, 200);
+        y += 20;
+    }
+    y = SDL_max(y + 66, 270), box(190, y, 250, 1.5f, 168, 130, 0, 255), y += 6;
+    snprintf(t, sizeof t, "+%d", g_said.bonus), fact("Bonus", t, y), y += 22;
+    if (g_said.over) snprintf(t, sizeof t, "%d", g_said.cash), fact(T(207), t, y), y += 22;
+    snprintf(t, sizeof t, "%d", career_points(g_c->career)), fact(T(75), t, y), y += 22;
+    if (g_said.opened) snprintf(t, sizeof t, "%d", g_said.opened), fact(T(32), t, y);
+    lines(T(g_said.text), 474, 96, 184, .8f, 208, 400);
+}
 static void view(int w, int h) { g_w = w, g_h = h, g_scale = h / 480.f, g_left = (w - 848 * g_scale) / 2, g_nq = g_nspots = 0; }
 
 /* ---- while driving. Dial: 256 x 128, on the left the needle, on the right the dial with a small box for the gear and a wide one */
@@ -299,19 +437,23 @@ static void dial(const menu_show *s, float x, float y, float k)
 }
 void menu_drive(int w, int h, const menu_show *s)
 {
-    char t[64]; float edge; const float white[4] = {1, 1, 1, 1}, gold[4] = {1, .8f, .25f, 1};
+    char t[64]; float edge; const float white[4] = {1, 1, 1, 1}, gold[4] = {1, .8f, .25f, 1}, low[4] = {1, .3f, .2f, 1};
     if (!g_c) { draw_over(g_q, g_nq = 0); return; }
     view(w, h), edge = -g_left / g_scale;
     if (s->dials) dial(s, 848 - edge - 156 * 1.15f - 12, 480 - 128 * 1.15f - 10, 1.15f);
     if (s->cars) {
         const float r = 848 - edge - 16, l = edge + 16;
-        snprintf(t, sizeof t, "%d/%d", s->place, s->cars), text2(t, l, 10, 120, 44, LEFT, 1.7f, white, white);
-        snprintf(t, sizeof t, "%s %d/%d", T(81), SDL_min(s->lap, s->laps), s->laps), text(t, l, 52, 160, 22, LEFT, .8f, 128);
+        if (s->cars > 1) snprintf(t, sizeof t, "%d/%d", s->place, s->cars), text2(t, l, 10, 120, 44, LEFT, 1.7f, white, white);
+        if (s->gates) snprintf(t, sizeof t, "%s %d/%d", T(544), s->gate, s->gates), text(t, l, s->cars > 1 ? 74.f : 14.f, 200, 22, LEFT, .8f, 128);
+        if (!s->gates || s->cars > 1) snprintf(t, sizeof t, "%s %d/%d", T(81), SDL_min(s->lap, s->laps), s->laps), text(t, l, 52, 160, 22, LEFT, .8f, 128);
+        if (s->left > 0) { const float *k = s->left < 5 ? low : white; snprintf(t, sizeof t, "%.1f", s->left), text2(t, 324, 14, 200, 50, MIDDLE, 1.8f, k, k); }
+        if (s->limit > 0 && !s->there) text(T(181), r - 190, 82, 100, 22, RIGHT, .7f, 100), text(clock_of(s->limit, t, sizeof t), r - 80, 82, 80, 22, RIGHT, .8f, s->time > s->limit ? 80.f : 128.f);
         text(clock_of(s->time, t, sizeof t), r - 160, 10, 160, 32, RIGHT, 1.2f, 128);
-        text(T(176), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->best, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, 128);
+        if (s->gates && s->cars == 1) { if (s->gold > 0) text(T(34), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->gold, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, s->time > s->gold ? 80.f : 128.f); }
+        else text(T(176), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->best, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, 128);
         if (s->last > 0) text(T(103), r - 190, 62, 100, 22, RIGHT, .7f, 100), text(clock_of(s->last, t, sizeof t), r - 80, 62, 80, 22, RIGHT, .8f, 128);
         if (s->count > 0) snprintf(t, sizeof t, "%d", s->count), text2(t, 324, 120, 200, 110, MIDDLE, 3.6f, white, gold);
-        if (s->there) text2(T(535), 224, 110, 400, 60, MIDDLE, 2, white, gold), snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
+        if (s->there) text2(T(s->there == 2 ? 534 : 535), 224, 110, 400, 60, MIDDLE, 2, white, gold), snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
     }
     draw_over(g_q, g_nq);
 }
@@ -323,13 +465,16 @@ int menu_draw(int w, int h, int scene)
     case MENU_MAIN: case MENU_PAUSE:
         frame(T(g_page == MENU_MAIN ? 4 : 22), g_page == MENU_MAIN ? "Logos/FreeRide.tga" : "Logos/Drive.tga", T(2), scene, NULL);
         if (g_page == MENU_MAIN) image("BGround/TitleLogo.tga", 190, 230, 250, 49, 255, 255, 255, 255);
-        for (i = 0; i < 4; i++) choice(T((g_page == MENU_MAIN ? g_main : g_pause)[i]), g_main_y[i], i);
+        if (g_page == MENU_MAIN) for (i = 0; i < MAIN_ROWS; i++) choice(T(g_main[i]), g_main_y[i], i); else for (i = 0; i < 4; i++) choice(T(g_pause[i]), g_pause_y[i], i);
         break;
     case MENU_TRACK: page_track(scene); break;
     case MENU_CAR: page_car(scene); break;
     case MENU_RACE: page_race(scene); break;
     case MENU_OPTIONS: page_options(scene); break;
     case MENU_RESULT: page_result(scene); break;
+    case MENU_CAREER: page_career(scene); break;
+    case MENU_MISSION: page_mission(scene); break;
+    case MENU_VERDICT: page_verdict(scene); break;
     }
     draw_over(g_q, g_nq);
     return g_nq;
@@ -344,6 +489,8 @@ static int turn(int by)                                  /* left, right */
     const int row = g_row[g_page];
     if (g_page == MENU_TRACK) { int i, s = scenery_now(); s = (s - 1 + by + 6) % 6 + 1; for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { set_track(i); break; } }
     else if (g_page == MENU_CAR && g_ncars) { int i = car_now(), k = i; do i = (i + by + g_ncars) % g_ncars; while (i != k && same_group(i, k)); while (i > 0 && same_group(i - 1, i)) i--; set_car(i); }
+    else if (g_page == MENU_CAREER && g_nlist) { int k = place_in_list(g_mission) + by * (ROWS - 1); g_mission = g_list[SDL_clamp(k, 0, g_nlist - 1)]; }
+    else if (g_page == MENU_MISSION) paint(by);
     else if (g_page == MENU_RACE && row == R_PAINT) paint(by);
     else if (g_page == MENU_RACE && row == R_RIVALS) g_c->rivals = step(g_c->rivals, rivals, 3, by);
     else if (g_page == MENU_RACE && row == R_LAPS) g_c->laps = step(g_c->laps, laps, 6, by);
@@ -359,6 +506,7 @@ static void move(int by)
 {
     if (g_page == MENU_TRACK) { int i = track_now(), k = i + by; if (k >= 0 && k < g_front.ntracks && g_front.track[k].scenery == g_front.track[i].scenery) set_track(k); }
     else if (g_page == MENU_CAR) { int i = car_now(), k = i + by; if (k >= 0 && k < g_ncars && same_group(i, k)) set_car(k); }
+    else if (g_page == MENU_CAREER) { const int k = place_in_list(g_mission) + by; if (k >= 0 && k < g_nlist) g_mission = g_list[k]; }
     else { const int n = rows(); if (n) g_row[g_page] = (g_row[g_page] + by + n) % n; }
 }
 static int ok(void)
@@ -366,9 +514,16 @@ static int ok(void)
     const int row = g_row[g_page];
     switch (g_page) {
     case MENU_MAIN:
-        if (row == 3) return MENU_QUIT;
-        if (row == 2) g_from = MENU_MAIN, menu_open(MENU_OPTIONS); else g_c->rivals = row ? 0 : g_c->rivals ? g_c->rivals : 3, g_c->laps = row ? 0 : g_c->laps ? g_c->laps : 3, menu_open(MENU_TRACK);
+        if (row == M_EXIT) return MENU_QUIT;
+        if (row == M_CAREER) { if (g_c->career && g_nlist) menu_open(MENU_CAREER); break; }
+        if (row == M_OPTIONS) g_from = MENU_MAIN, menu_open(MENU_OPTIONS); else g_c->rivals = row == M_JOYRIDE ? 0 : g_c->rivals ? g_c->rivals : 3, g_c->laps = row == M_JOYRIDE ? 0 : g_c->laps ? g_c->laps : 3, menu_open(MENU_TRACK);
         break;
+    case MENU_CAREER:                                    /* one under way goes on where it was */
+        if (!g_c->career->mission[g_mission].open) break;
+        if (g_c->career->now != g_mission) career_begin(g_c->career, &g_front, g_mission), g_c->changed = 1;
+        menu_open(MENU_MISSION);
+        break;
+    case MENU_MISSION: return MENU_GO;
     case MENU_TRACK: menu_open(MENU_CAR); break;
     case MENU_CAR: if (g_ncars) menu_open(MENU_RACE); break;
     case MENU_RACE: if (row == R_GO) return MENU_GO; return turn(1);
@@ -376,7 +531,8 @@ static int ok(void)
     case MENU_PAUSE:
         if (row == 2) { g_from = MENU_PAUSE, menu_open(MENU_OPTIONS); break; }
         return row == 0 ? MENU_ON : row == 1 ? MENU_AGAIN : MENU_RETIRE;
-    case MENU_RESULT: return row ? MENU_RETIRE : MENU_AGAIN;
+    case MENU_RESULT: return g_c->task ? row ? MENU_AGAIN : MENU_SETTLE : row ? MENU_RETIRE : MENU_AGAIN;
+    case MENU_VERDICT: return MENU_RETIRE;
     }
     return MENU_STAY;
 }
@@ -384,12 +540,15 @@ static int back(void)
 {
     switch (g_page) {
     case MENU_PAUSE: return MENU_ON;
-    case MENU_RESULT: return MENU_RETIRE;
+    case MENU_RESULT: return g_c->task ? MENU_SETTLE : MENU_RETIRE;
+    case MENU_VERDICT: return MENU_RETIRE;
+    case MENU_CAREER: menu_open(MENU_MAIN); break;
+    case MENU_MISSION: menu_open(MENU_CAREER); break;
     case MENU_OPTIONS: g_page = g_from; break;           /* the pause keeps its line */
     case MENU_TRACK: menu_open(MENU_MAIN); break;
     case MENU_CAR: menu_open(MENU_TRACK); break;
     case MENU_RACE: menu_open(MENU_CAR); break;
-    default: g_row[MENU_MAIN] = 3;                       /* the first page: go to the way out, do not leave at once */
+    default: g_row[MENU_MAIN] = M_EXIT;                      /* the first page: go to the way out, do not leave at once */
     }
     return MENU_STAY;
 }
@@ -402,8 +561,8 @@ static int act(int a)
     case A_RIGHT: return turn(1);
     case A_OK: return ok();
     case A_BACK: return back();
-    case A_PAINT: if (g_page == MENU_CAR || g_page == MENU_RACE) paint(1); break;
-    default: if (a >= A_ROW) { a -= A_ROW; if (g_page == MENU_TRACK) set_track(a); else if (g_page == MENU_CAR) set_car(a); else g_row[g_page] = a; }
+    case A_PAINT: if (g_page == MENU_CAR || g_page == MENU_RACE || g_page == MENU_MISSION) paint(1); break;
+    default: if (a >= A_ROW) { a -= A_ROW; if (g_page == MENU_TRACK) set_track(a); else if (g_page == MENU_CAR) set_car(a); else if (g_page == MENU_CAREER) g_mission = g_list[SDL_clamp(a, 0, g_nlist - 1)]; else g_row[g_page] = a; }
     }
     return MENU_STAY;
 }
@@ -456,7 +615,7 @@ int menu_event(const SDL_Event *e)
     case SDL_EVENT_MOUSE_BUTTON_DOWN:
         if (e->button.button == SDL_BUTTON_RIGHT) a = A_BACK;
         else if ((a = under(e, e->button.x, e->button.y)) >= A_ROW) {
-            const int before = g_page == MENU_TRACK ? track_now() : g_page == MENU_CAR ? car_now() : -1;
+            const int before = g_page == MENU_TRACK ? track_now() : g_page == MENU_CAR ? car_now() : g_page == MENU_CAREER ? place_in_list(g_mission) : -1;
             act(a), a = before < 0 || before == a - A_ROW ? A_OK : 0;                         /* a long list: the first click chooses, the second goes on */
         }
         break;
@@ -465,7 +624,7 @@ int menu_event(const SDL_Event *e)
     if (!a) return MENU_STAY;
     {   /* a new page or another value is heard, going through a list is not */
         const int page = g_page, r = act(a);
-        if (r == MENU_GO) sound_play(SOUND_START); else if (r == MENU_ON || r == MENU_AGAIN || r == MENU_RETIRE) sound_play(SOUND_SELECT); else if (g_page != page || (a >= A_LEFT && a < A_ROW && a != A_BACK)) sound_play(SOUND_CLICK);
+        if (r == MENU_GO) sound_play(SOUND_START); else if (r == MENU_ON || r == MENU_AGAIN || r == MENU_RETIRE || r == MENU_SETTLE) sound_play(SOUND_SELECT); else if (g_page != page || (a >= A_LEFT && a < A_ROW && a != A_BACK)) sound_play(SOUND_CLICK);
         return r;
     }
 }

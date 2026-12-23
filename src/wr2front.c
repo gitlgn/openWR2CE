@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - see wr2front.h. Formats: docs/formats.md, "The menu". */
 #define _CRT_SECURE_NO_WARNINGS
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "wr2.h"
@@ -25,6 +26,45 @@ static void picture_of(const char *script, span name, char *to, int size)
 }
 static int whole(const char *t) { int n = 0; for (; *t && n < 1000000; t++) if (*t >= '0' && *t <= '9') n = 10 * n + *t - '0'; else if (*t != '.') break; return n; }      /* "5.461" */
 static int row(const float *index, int n, float value) { int i; for (i = 0; i < n; i++) if (index[i] == value) return i; return -1; }
+
+/* a text's number: "[944]" */
+static int text_no(span s) { int i, n = 0; if (s.n < 3 || s.n > 6 || s.b[0] != '[') return 0; for (i = 1; i < s.n && s.b[i] >= '0' && s.b[i] <= '9'; i++) n = 10 * n + s.b[i] - '0'; return n < FRONT_TEXTS ? n : 0; }
+typedef struct { const char *name; size_t at; int text; } column;
+static int rows(span table, const column *c, int n, void *to, size_t size, int room, span *a, float *v)
+{
+    int i, k, m, all = 0;
+    for (; n--; c++) for (m = cells(table, c->name, c->text ? a : NULL, c->text ? NULL : v, room), all = m > all ? m : all, i = 0; i < m; i++) k = c->text ? text_no(a[i]) : (int)v[i], memcpy((char *)to + i * size + c->at, &k, sizeof k);
+    return all;
+}
+/* the car of a row in CarsDB, by the folder's name; "" = none */
+static void car_code(span cars, span shapes, int id, char *to, int size)
+{
+    float shape; span s; int k;
+    to[0] = 0;
+    if (id > 0 && (k = row_of(cars, "Index", (float)id)) >= 0 && cell(cars, "_3DCarID", k, &shape, NULL) && (k = row_of(shapes, "Index", shape)) >= 0 && cell(shapes, "EngineName", k, NULL, &s) && s.n > 0 && s.n < size) utf8(to, size, s);
+}
+static void career_tables(span all, span cars, span shapes, wr2_front *f, span *a, float *v)
+{
+#define M(name, field, text) {name, offsetof(front_mission, field), text}
+#define R(name, field, text) {name, offsetof(front_race, field), text}
+    static const column of_mission[] = {M("MissionName", name, 1), M("Score", points, 0), M("NumRaces", races, 0), M("ReleaseMission", after, 0), M("EventCode", event, 0), M("DefCash", cash, 0), M("InitCShip", series, 0), M("RefTextFailed", failed, 1), M("RefTextGold", gold, 1), M("RefTextSilber", silver, 1), M("RefTextBronze", bronze, 1)};
+    static const column of_race[] = {R("HeadlineTextID", headline, 1), R("MissionTextID", text, 1), R("RefTextSuccess", success, 1), R("RefTextFailed", failed, 1), R("MissionIndex", mission, 0), R("MissionRaceOrder", order, 0), R("NumLaps", laps, 0), R("NumDrivers", cars, 0), R("StartPosPlayer", start, 0), R("LeadTime", lead, 0), R("LeadMetre", lead_metres, 0), R("LeadPositions", lead_from, 0), R("RaceMode", mode, 0),
+        R("MinPlacement", place, 0), R("AverageSpeed", average, 0), R("Drifts", drifts, 0), R("FinishLeadTime", ahead, 0), R("MaxCarDamage", damage, 0), R("RaceTimeTotal", total, 0), R("MaxLapTime", lap, 0), R("TopSpeed", fast, 0), R("TopSpeedNum", fast_times, 0), R("OppStrength", strength, 0), R("EventCode", event, 0), R("InitCode", init, 0), R("BonusIndex", bonus_row, 0), R("InitOppCars", same, 0)};
+    static const char *const other[] = {"OppCar1", "OppCar2", "OppCar3", "OppCar4", "OppCar5"};
+    span x, tracks; int i, k, n; float w[4]; int bad;
+    if (!piece(all, "NDTBVAEn", "MissionsDB", &x)) return;
+    f->nmissions = rows(x, of_mission, (int)(sizeof of_mission / sizeof *of_mission), f->mission, sizeof *f->mission, FRONT_MISSIONS, a, v);
+    if (!piece(all, "NDTBVAEn", "MissionRacesDB", &x) || !piece(all, "NDTBVAEn", "TracksDB", &tracks)) { f->nmissions = 0; return; }
+    f->nraces = rows(x, of_race, (int)(sizeof of_race / sizeof *of_race), f->race, sizeof *f->race, FRONT_RACES, a, v);
+    for (n = cells(x, "PlayerCarID", NULL, v, FRONT_RACES), i = 1; i < n; i++) car_code(cars, shapes, (int)v[i], f->race[i].car, sizeof f->race[i].car);
+    for (k = 0; k < 5; k++) for (n = cells(x, other[k], NULL, v, FRONT_RACES), i = 1; i < n; i++) if (v[i] > 0) car_code(cars, shapes, (int)v[i], f->race[i].other[k], sizeof f->race[i].other[k]);
+    for (n = cells(x, "TrackID", NULL, v, FRONT_RACES), i = 1; i < f->nraces; i++) {
+        front_race *r = &f->race[i]; static const char *const want[] = {"SceneryID", "TrackNo", "mDistance", "FlagWaypoint"};
+        for (bad = i >= n, k = 0; k < 4 && !bad; k++) bad = !cell(tracks, want[k], (int)v[i], &w[k], NULL);
+        if (bad || w[0] < 1 || w[0] > 6 || w[1] < 1 || w[1] > 32 || !r->car[0] || r->laps < 1 || r->laps > 99) { r->laps = r->mission = 0; continue; }
+        r->scenery = (int)w[0], r->number = (int)w[1], r->metres = (int)w[2], r->open = w[3] != 0;
+    }
+}
 
 int wr2_load_front(const char *game, wr2_front *f)
 {
@@ -53,6 +93,7 @@ int wr2_load_front(const char *game, wr2_front *f)
     }
     qsort(f->track, f->ntracks, sizeof *f->track, by_number);                 /* 17 .. 32 = 1 .. 16 the other way round, far behind in the table */
     if (!piece(all, "NDTBVAEn", "CarsDB", &cars) || !piece(all, "NDTBVAEn", "_3DCarsDB", &shapes) || !piece(all, "NDTBVAEn", "MotorenDB", &motors)) goto out;
+    career_tables(all, cars, shapes, f, a, v);
     {
         static const char *const want[] = {"LeistungKW", "LeistungPS", "Hubraum", "LeistungbeiUmin", "max_Drehmoment", "max_Drehmoment_beiUmin"}; span code; float shape[ROWS]; int nmotors = cells(motors, "Index", NULL, V(5), ROWS), nshapes = cells(shapes, "Index", NULL, shape, ROWS), j; span *maker = a;
         n = cells(cars, "_3DCarID", NULL, V(0), ROWS), cells(cars, "MotorID", NULL, V(1), ROWS), cells(cars, "kmhTopSpeed", NULL, V(2), ROWS), cells(cars, "Leergewicht_KG", NULL, V(3), ROWS), cells(cars, "Beschleunigung0100", NULL, V(4), ROWS);

@@ -26,9 +26,9 @@ void drive_look(drive_pose *p);                                          /* as i
 void drive_loose(loose *l);                                              /* what the car can knock over; NULL = nothing. Moves on with each step */
 /* a race on a track. Only cars of World Racing 2 can drive themselves */
 int  drive_track(const wr2_node *node, int n);                           /* as from wr2_load_track, copied; NULL = none. 0 = failed */
-void drive_grid(int place);                                              /* onto the grid, 0 = in front */
+void drive_grid(int place, float further /* m */);                       /* onto the grid, 0 = in front */
 void drive_self(float strength /* .4 .. 1; 0 = no more */, int favoured /* as in the original: 1.2 times the grip and a rubber band to car 0 */);
-void drive_go(int go);                                                   /* 0 = they wait for the start */
+void drive_go(int go);                                                   /* 0 = this one waits for the start */
 typedef struct { int laps; float along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
 void drive_ease(float ease);                                             /* World Racing 2's slider: 0 simulation .. 1 arcade; only its cars know it, at once */

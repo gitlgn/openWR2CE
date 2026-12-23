@@ -175,3 +175,21 @@ by their colours: the game's own words for its weathers are not tied to a folder
 
 Our own: one quiet second before the three; where the numbers stand, with the menu's letters; the dial that just holds the engine's highest revs; a car that has not arrived when the result is shown has no time (the original estimates one);
 after the finish a car of World Racing 2 drives on by itself; the result comes four seconds later.
+
+## Gates (Scenarios/<S>/All/Tracks/<S>_NN.wtr, RaceDat/<S>_NN.wpt and .cpt)
+
+* `.wtr`, a way across country: i32 count, 12 bytes 0, then 52 bytes a gate: i32, float position[3], float matrix[9] (columns right, up, forward). Many look the wrong way; the original turns each so that it looks to the next one, the last away from the one before.
+* `.wpt`, `.cpt`: text. First line: the time the makers needed (= gold). Then a line for each gate: node of the track (`.cpt` only), time there, time to the next gate.
+* Passed = the car's middle changes the side of the gate, either way, within 7 m of it; in order. The car starts on the first gate, which counts at once. `.cpt` gates stand on a closed track; their reach is half the road + 1 m.
+* Race modes: 3 = a way of gates with a time limit; 4 = the same, but each gate gives the seconds to the next, and at 0 it is over; 5 = like 4 on a closed track, with opponents.
+* The models are the game's (`stdstuff/CHECKPOINT*.MOX`, `Pfeil1.mox`). Ours: the gate to come and the one after it are shown; how the arrow floats over the car; `.cpt` gates are as wide as the road.
+
+## The career (MissionsDB, MissionRacesDB; src/career.c)
+
+* **Open:** points = prizes + all bonuses ever got. A mission opens at `Score` points, or, with `ReleaseMission`, when that mission is won with gold. The points are meant to need repeating some missions.
+* **Goals of a race**, all must be met: place, lead over the next car, total time, best lap, times at top speed (all wheels down for half a second, then five seconds pause), average speed, damage, drift points. Times in 1/10 s, rounded up. Bonus: place 10 each, lead 1 per 1/10 s, times 1 per s, top speed 10 each, average 1 per km/h.
+* **Prize:** gold all of `DefCash`, silver half, bronze a quarter, only if better than before; "as many as you can" missions pay `DefCash` for each. How a mission is judged is `EventCode` (see `finish` in career.c); above 20 in a race = this race again and again.
+* **Series:** `InitCShip` cars, points 30 24 18 12 6 3; the next grid is the last result.
+* **Carried over** by `InitCode`: start place, seconds left as head start or as time limit, the lead at the finish as head start; opponents 10 % weaker.
+* **Head start:** with `LeadPositions` all from that place on start `LeadTime` later, else each place that much after the one before; `LeadMetre` puts the first car so far ahead.
+* **Ours, or not there yet:** damage, drift points, nitro and traffic do not exist yet: such goals are shown, marked, taken as met and give no bonus. "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.

@@ -3,14 +3,18 @@
 #ifndef RACE_H
 #define RACE_H
 #include "drive.h"
-enum { RACE_NOTHING, RACE_COUNT /* another second of the countdown: see count */, RACE_LAP /* the player has another lap */, RACE_FINISH /* ... the last one */ };
+enum { RACE_NOTHING, RACE_COUNT /* another second of the countdown: see count */, RACE_LAP /* the player has another lap */, RACE_FINISH /* ... the last one */, RACE_GATE, RACE_OUT /* its time has run out */ };
 typedef struct { int laps /* complete */, place, there /* over the line for the last time */; float time /* s; then the whole */, since /* the lap began */, last, best /* 0 = none */; double way; } race_car;
+typedef struct { float pos[3], ahead[3] /* length 1 */, reach /* dm */, gives /* s */, m[9] /* for the eye: columns right, up, forward */, wide /* likewise: 1 = 11 m */; } race_gate;
 typedef struct {
-    int cars, laps, on, count /* 3, 2, 1, 0 = go; more = not yet shown */; float lead /* s the others start earlier */, wait /* s until the player starts */, time /* s since then */, after /* s since the player's finish */; race_car car[DRIVE_CARS];
+    int cars, laps, on, out /* the time ran out */, count /* 3, 2, 1, 0 = go; more = not yet shown */; float late[DRIVE_CARS] /* s each starts after the first ones */, wait /* s until the player starts */, time /* s since then */, after /* s since the player's finish */; race_car car[DRIVE_CARS];
+    const race_gate *gate; int ngates, at /* the next one */, last /* it is the finish */, timed /* the clock must not run out */; float left /* s */, side;
 } race;
-void race_start(race *r, int cars, int laps, float lead);
+void race_start(race *r, int cars, int laps, const float *late /* NULL = all together */);
+void race_gates(race *r, const race_gate *g, int n, int last, float left /* s; < 0 = as long as it takes */);        /* after race_start; g stays the caller's */
+int  race_through(race *r, const float pos[3], float dt);/* after race_step: where the player's car is */
 /* one step later: where each car is and how fast, m/s. One of the above */
 int  race_step(race *r, const drive_spot *spot, const float *speed, float dt);
-int  race_others_go(const race *r);
+int  race_goes(const race *r, int car);                  /* may this one? */
 void race_order(const race *r, int *car);                /* the cars from the first place to the last */
 #endif

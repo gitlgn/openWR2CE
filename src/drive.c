@@ -9,14 +9,14 @@ static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b
 static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (k = 0; k < 3; k++) a[k] /= l; }
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
-static wr2_track g_track; static int g_go = 1;
-static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self; float safe; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; } g_all[DRIVE_CARS], *g_me = g_all;
+static wr2_track g_track;
+static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; } g_all[DRIVE_CARS], *g_me = g_all;
 
 void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_me->drive->who) g_me->drive->who(car); }
 void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
 int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
-    drive_leave(), memset(g_me, 0, sizeof *g_me), g_ground = g, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
+    drive_leave(), memset(g_me, 0, sizeof *g_me), g_ground = g, g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
     if (!g_me->drive->who && g_car) { snprintf(why, nwhy, "only cars of World Racing 2 can be the others"); g_me->drive = NULL; return 0; }
     drive_who(g_car);
     return g_me->drive->start(g, game, code + (code[0] == '@'), why, nwhy);
@@ -62,18 +62,18 @@ int drive_track(const wr2_node *node, int n)
     drive_who(was);
     return 1;
 }
-void drive_grid(int place)                               /* the first 48 m after the line at the earliest, each next one 4 m behind, 2.5 m to either side */
+void drive_grid(int place, float further)                               /* the first 48 m after the line at the earliest, each next one 4 m behind, 2.5 m to either side */
 {
     float p[3], f[3];
     if (!g_track.n) return;
-    wr2_track_put(&g_track, 480 - 40.f * place, place & 1 ? 25.f : -25.f, p, f), g_me->spot.at = -1, drive_place(p, f), g_me->spot.laps = g_me->spot.along > g_track.length / 2 ? -1 : 0;
+    further = 480 - 40.f * place + 10 * further, wr2_track_put(&g_track, further, place & 1 ? 25.f : -25.f, p, f), g_me->spot.at = -1, drive_place(p, f), g_me->spot.laps = (int)floorf(further / g_track.length);
 }
 void drive_self(float strength, int favoured)
 {
     if (!g_me->drive || !g_me->drive->think) return;
     g_me->self = strength > 0, wr2_rival_start(&g_me->rival, strength, favoured), g_me->drive->favour(g_me->self && favoured ? 1.2f : 1);
 }
-void drive_go(int go) { g_go = go; }
+void drive_go(int go) { g_me->go = go; }
 int drive_where(int car, drive_spot *s)
 {
     if (!g_track.n || car < 0 || car >= DRIVE_CARS || !g_all[car].drive) return 0;
@@ -88,7 +88,7 @@ static void think(void)
         wr2_rival_band(&g_me->rival, gap / 10, between, 1.f / DRIVE_RATE);
     }
     for (i = 0; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].seen.spot) { if (i == g_car) me = n; o[n++] = g_all[i].seen; }
-    g_me->drive->think(&g_me->rival, &g_track, o, n, me, g_go);
+    g_me->drive->think(&g_me->rival, &g_track, o, n, me, g_me->go);
 }
 void drive_loose(loose *l) { g_loose = l; }
 static void meet_things(void)

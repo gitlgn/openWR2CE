@@ -154,8 +154,8 @@ static int picture(const char *dir, const char *tex, const float *coat, car *c, 
     snprintf(key, sizeof key, "%s%s", coat ? "*" : "", base);
     for (i = 0; i < *nk; i++) if (!_stricmp(k[i].name, key)) return k[i].at;
     if (*nk == 32 || c->npictures == 32) return -1;
-    snprintf(path, sizeof path, "%s/textures_PC/%s.ptx", dir, base);
-    i = wr2_load_picture(path, &c->picture[c->npictures]) ? c->npictures : -1;
+    snprintf(path, sizeof path, "%s/textures_PC/%s.ptx", dir, base), i = wr2_load_picture(path, &c->picture[c->npictures]) ? c->npictures : -1;
+    if (i < 0) snprintf(path, sizeof path, "%s/Textures/%s.ptx", dir, base), i = wr2_load_picture(path, &c->picture[c->npictures]) ? c->npictures : -1;       /* of things that are no cars */
     if (i >= 0 && coat && !painted(&c->picture[i], coat)) wr2_free_picture(&c->picture[i]), i = -1;
     if (i >= 0) c->npictures++;
     snprintf(k[*nk].name, sizeof k->name, "%s", key), k[(*nk)++].at = i;
@@ -213,6 +213,21 @@ static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float 
     return 1;
 }
 
+int wr2_load_thing(const char *game, const char *name, car *c)
+{
+    static const float none[3]; char dir[400], path[600], *t; known k[32]; int nk = 0, j, n, ok = 0; wr2_mesh m; matter *a;
+    memset(c, 0, sizeof *c), snprintf(dir, sizeof dir, "%s/stdstuff", game);
+    snprintf(path, sizeof path, "%s/%s.MTL", dir, name), t = (char *)wr2_load_file(path, &n);
+    snprintf(path, sizeof path, "%s/%s.MOX", dir, name);
+    if (!t || !wr2_load_model(path, &m)) { free(t); return 0; }
+    if ((a = calloc(m.nparts + 1, sizeof *a))) {
+        for (j = 0; j < m.nparts; j++) matter_of(t, m.part[j].mat, 0, &a[j]);
+        ok = build(dir, &m, a, 0, none, c, k, &nk, &c->mesh[0]), c->nmeshes = 1;
+    }
+    free(a), free(t), wr2_free_mesh(&m);
+    if (!ok) car_free(c);
+    return ok;
+}
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
     static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; float coat[3] = {.5f, .5f, .5f}, lift;

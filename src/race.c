@@ -5,13 +5,28 @@
 #include "race.h"
 #define QUIET 1                                          /* s before the three; our own */
 
-void race_start(race *r, int cars, int laps, float lead)
+void race_start(race *r, int cars, int laps, const float *late)
 {
     int i;
-    memset(r, 0, sizeof *r), r->cars = cars, r->laps = laps, r->lead = lead, r->wait = 3 + QUIET + lead, r->on = 1, r->count = 99;
-    for (i = 0; i < cars; i++) r->car[i].place = i + 1;
+    memset(r, 0, sizeof *r), r->cars = cars, r->laps = laps, r->wait = 3 + QUIET + (late ? late[0] : 0), r->on = 1, r->count = 99;
+    for (i = 0; i < cars; i++) r->car[i].place = i + 1, r->late[i] = late ? late[i] : 0;
 }
-int race_others_go(const race *r) { return r->wait <= r->lead; }
+int race_goes(const race *r, int car) { return r->time - r->wait + r->late[0] >= r->late[car]; }
+void race_gates(race *r, const race_gate *g, int n, int last, float left) { r->gate = g, r->ngates = n, r->last = last, r->timed = left >= 0, r->left = left; }
+/* the original's rule: from one side of the gate to the other, whichever way, no further from its middle than it reaches. Who starts on the first one has it at once */
+int race_through(race *r, const float pos[3], float dt)
+{
+    const race_gate *g = &r->gate[r->at]; race_car *c = &r->car[0]; float d[3], s = 0, far = 0, was = r->side; int k;
+    if (!r->on || r->wait > 0 || c->there || r->at >= r->ngates) return RACE_NOTHING;
+    if (r->timed && r->left > 0 && (r->left -= dt) < 0) { r->left = 0, r->out = c->there = 1, c->time = r->time; return RACE_OUT; }      /* 0 = it does not run yet */
+    for (k = 0; k < 3; k++) d[k] = pos[k] - g->pos[k], s += d[k] * g->ahead[k], far += d[k] * d[k];
+    r->side = s;
+    if (was * s > 0 || far > g->reach * g->reach) return RACE_NOTHING;
+    r->at++, r->left += g->gives;
+    if (r->at < r->ngates || !r->last) return RACE_GATE;
+    c->there = 1, c->laps = r->laps, c->last = c->best = c->time = r->time;
+    return RACE_FINISH;
+}
 static int before(const race *r, int a, int b)           /* whoever is there first, then whoever has come further */
 {
     const race_car *x = &r->car[a], *y = &r->car[b];
@@ -31,7 +46,7 @@ int race_step(race *r, const drive_spot *spot, const float *speed, float dt)
         const int was = r->count; int now;
         r->wait -= dt; if (r->wait < dt * .5f) r->wait = 0;
         now = (int)ceilf(r->wait);
-        if (now < was && (now <= 3 || (r->lead > 0 && now < 9))) r->count = now, what = RACE_COUNT;
+        if (now < was && (now <= 3 || (r->late[0] > 0 && now < 9))) r->count = now, what = RACE_COUNT;
     } else r->time += dt;
     for (i = 0; i < r->cars; i++) {
         race_car *c = &r->car[i];
