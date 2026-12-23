@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - drives by itself, without a picture: does the physics hold on every track and with every car?
  *   drivetest <World Racing 2> <N.I.C.E. 2> <scenery> <seconds> <track, 0 = all> <car, @car = of World Racing 2> [car ..] [-v]
- * EASE=0..1 in the environment: World Racing 2's slider. One line for each drive: how far along the track, speeds, how often put back, and what does not look right. */
+ * FAST=1 in the environment: things to knock over are not there. EASE=0..1 in the environment: World Racing 2's slider. One line for each drive: how far along the track, speeds, how often put back, and what does not look right. */
 #define _CRT_SECURE_NO_WARNINGS
 #include <math.h>
 #include <stdio.h>
@@ -12,7 +12,7 @@
 
 int main(int argc, char **argv)
 {
-    static wr2_scenery s; char why[300] = ""; ground *g; int seconds, only, t, c, loud = 0, i, k, bad = 0; clock_t c0 = clock();
+    static wr2_scenery s; char why[300] = ""; ground *g; loose *l = NULL; loose_count q = {0}; int seconds, only, t, c, loud = 0, i, k, bad = 0; clock_t c0 = clock();
     if (argc < 7) return printf("see the head of drivetest.c\n"), 2;
     if (!strcmp(argv[argc - 1], "-v")) loud = 1, argc--;
     seconds = atoi(argv[4]), only = atoi(argv[5]);
@@ -20,6 +20,8 @@ int main(int argc, char **argv)
     printf("%s loaded %.0f ms", argv[3], (clock() - c0) * 1e3 / CLOCKS_PER_SEC), c0 = clock();
     if (!(g = ground_make(&s))) return printf("no ground\n"), 1;
     printf(", ground %.0f ms\n", (clock() - c0) * 1e3 / CLOCKS_PER_SEC);
+    if (!getenv("FAST") && !(l = loose_make(&s))) return printf("no memory\n"), 1;
+    drive_loose(l);
     if (getenv("EASE")) drive_ease((float)atof(getenv("EASE")));
     for (c = 6; c < argc; c++) for (t = only ? only : 1; t <= (only ? only : 32); t++) {
         int n, steps, back = 0, air = 0, scrape = 0, deep = 0, on[GROUND_KINDS + 1] = {0}, stand = 0, was, passed = 0; float far = 0, fast = 0, sum = 0; drive_pose p, o; drive_input in = {0}; drive_pilot d; float f[3]; double ms;
@@ -42,11 +44,12 @@ int main(int argc, char **argv)
             for (i = 0; i < 4; i++) on[p.kind[i] < 0 ? GROUND_KINDS : p.kind[i]]++;
             if (loud && steps % (5 * DRIVE_RATE) == 0) printf("   %3d s node %4d/%d at %.0f %.0f %.0f %5.1f m/s gear %d rpm %4.0f steer %.2f pedal %.1f wheels %x kinds %d %d %d %d%s\n", steps / DRIVE_RATE, d.at, n, p.pos[0], p.pos[1], p.pos[2], p.speed, p.gear, p.rpm, in.steer, in.pedal, p.touching, p.kind[0], p.kind[1], p.kind[2], p.kind[3], p.scraping ? " scraping" : "");
         }
+        if (l) loose_look(l, g, &q);
         ms = (clock() - c0) * 1e3 / CLOCKS_PER_SEC;
-        printf("%-10s track %2d: %4d of %4d points, %5.0f m, mean %3.0f max %3.0f km/h, stuck %d, put back %d, stands %3.0f s, air %4.1f s, scrapes %4.1f s, too deep %d, road %2.0f %% dirt %.0f sand %.0f grass %.0f thing %.0f, %.0f us a step\n", argv[c], t, passed, n, far / 10, sum / steps * 3.6, fast * 3.6, d.hits, p.resets - back, stand / 60., air / 60., scrape / 60., deep,
-               on[0] * 25. / steps, on[1] * 25. / steps, on[2] * 25. / steps, on[3] * 25. / steps, on[4] * 25. / steps, ms * 1000 / steps);
+        printf("%-10s track %2d: %4d of %4d points, %5.0f m, mean %3.0f max %3.0f km/h, stuck %d, put back %d, stands %3.0f s, air %4.1f s, scrapes %4.1f s, too deep %d, road %2.0f %% dirt %.0f sand %.0f grass %.0f thing %.0f, %.0f us a step, moved %d of %d, %d still, lowest %.1f\n", argv[c], t, passed, n, far / 10, sum / steps * 3.6, fast * 3.6, d.hits, p.resets - back, stand / 60., air / 60., scrape / 60., deep,
+               on[0] * 25. / steps, on[1] * 25. / steps, on[2] * 25. / steps, on[3] * 25. / steps, on[4] * 25. / steps, ms * 1000 / steps, q.moved, q.n, q.awake, q.lowest);
         fflush(stdout), free(node);
     }
-    ground_free(g);
+    loose_free(l), ground_free(g);
     return bad != 0;
 }

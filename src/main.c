@@ -104,7 +104,7 @@ static int park(const wr2_scenery *s, int weather, int track, int node, draw_vie
     return 1;
 }
 /* ---- driving: steps of the same length, the picture in between; the camera follows */
-static ground *g_ground; static drive_pose g_pose[2]; static float g_rest, g_wheel, g_cam_y, g_turned[2]; static int g_seen; static SDL_Gamepad *g_pad;
+static ground *g_ground; static loose *g_loose; static drive_pose g_pose[2]; static float g_rest, g_wheel, g_cam_y, g_turned[2]; static int g_seen; static SDL_Gamepad *g_pad;
 static void show_car(const drive_pose *p)
 {
     draw_thing g[5]; float at[5][3][4]; int i;
@@ -124,10 +124,11 @@ static void chase(const drive_pose *p, float dt /* < 0 = at once */, draw_view *
     if (ground_ray(g_ground, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) v->eye[1] = a[1] + (b[1] - a[1]) * h.t + 6;     /* not into a slope behind the car */
     *yaw = atan2f(a[0] - v->eye[0], a[2] - v->eye[2]), *pitch = atan2f(a[1] - 1 - v->eye[1], hypotf(a[0] - v->eye[0], a[2] - v->eye[2]));
 }
-static int sit(const wr2_scenery *s, const char *code, char *why, int nwhy)
+static int sit(wr2_scenery *s, const char *code, char *why, int nwhy)
 {
     static const drive_input none; int i;
     if (!g_ground && !(g_ground = ground_make(s))) { snprintf(why, nwhy, "no memory for the ground"); return 0; }
+    if (!g_loose && (g_loose = loose_make(s))) drive_loose(g_loose);
     if (!drive_start(g_ground, code[0] == '@' ? g_folder : g_nice2, code, why, nwhy)) return 0;
     for (drive_place(g_at, g_ahead), i = 0; i < DRIVE_RATE / 2; i++) drive_step(&none, &g_pose[1]);       /* until it stands on its springs */
      g_pose[0] = g_pose[1], g_rest = g_wheel = g_turned[0] = g_turned[1] = 0, g_cam_y = g_pose[1].pos[1];
@@ -219,7 +220,7 @@ int main(int argc, char **argv)
         for (drive_pilot_start(&d, way, n, &g_pose[1]), k = 0; k < pilot * DRIVE_RATE; k++) drive_pilot_think(&d, &g_pose[1], &in), drive_step(&in, &g_pose[1]), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch);
         free(way), printf("driven %d s: at %.0f %.0f %.0f, %.0f km/h, gear %d, put back %d times\n", pilot, g_pose[1].pos[0], g_pose[1].pos[1], g_pose[1].pos[2], g_pose[1].speed * 3.6f, g_pose[1].gear, g_pose[1].resets - 1);
     }
-    if (driving) { show_car(&g_pose[1]); if (!placed) { if (!pilot) chase(&g_pose[1], -1, &v, &yaw, &pitch); } }
+    if (driving) { if (g_loose) loose_show(g_loose, 1); show_car(&g_pose[1]); if (!placed) { if (!pilot) chase(&g_pose[1], -1, &v, &yaw, &pitch); } }
     if (shot) {
         view_from(&v, yaw, pitch);
         if (bench) {
@@ -294,7 +295,7 @@ int main(int argc, char **argv)
         if (driving) {
             drive_input in; drive_pose p;
             for (driver(&in, dt), g_rest += dt * DRIVE_RATE; g_rest >= 1; g_rest--) g_pose[0] = g_pose[1], drive_step(&in, &g_pose[1]);
-            drive_between(&g_pose[0], &g_pose[1], g_rest, &p), show_car(&p);
+            drive_between(&g_pose[0], &g_pose[1], g_rest, &p), show_car(&p); if (g_loose) loose_show(g_loose, g_rest);
             if (p.resets != g_seen) g_seen = p.resets, g_cam_y = p.pos[1], chase(&p, -1, &v, &yaw, &pitch); else chase(&p, dt, &v, &yaw, &pitch);
         }
         view_from(&v, yaw, pitch), key = SDL_GetKeyboardState(NULL), go = driving ? 0 : speed * dt * (key[SDL_SCANCODE_LSHIFT] || key[SDL_SCANCODE_RSHIFT] ? 5 : 1);

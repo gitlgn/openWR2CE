@@ -7,7 +7,7 @@
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (k = 0; k < 3; k++) a[k] /= l; }
 
-static const drive_physics *g_drive = &drive_nice2; static const ground *g_ground; static struct { float pos[3], forward[3]; } g_good[4]; static int g_since, g_resets; static float g_stuck;
+static const drive_physics *g_drive = &drive_nice2; static const ground *g_ground; static struct { float pos[3], forward[3]; } g_good[4]; static int g_since, g_resets; static float g_stuck; static loose *g_loose;
 
 int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
@@ -33,11 +33,21 @@ void drive_place(const float at[3], const float forward[3])
 }
 void drive_back(void) { float p[3], f[3]; memcpy(p, g_good[3].pos, 12), memcpy(f, g_good[3].forward, 12), drive_place(p, f); }
 void drive_look(drive_pose *p) { memset(p, 0, sizeof *p), g_drive->look(p), p->resets = g_resets; }
+void drive_loose(loose *l) { g_loose = l; }
+static void meet_things(void)
+{
+    loose_car a, b; float d[3][3]; int k;
+    if (!g_loose) return;
+    g_drive->body(&a), b = a;
+    if (!loose_step(g_loose, g_ground, &b, 1.f / DRIVE_RATE)) return;
+    for (k = 0; k < 3; k++) d[0][k] = b.pos[k] - a.pos[k], d[1][k] = b.vel[k] - a.vel[k], d[2][k] = b.spin[k] - a.spin[k];
+    g_drive->push(d[0], d[1], d[2]);
+}
 void drive_step(const drive_input *in, drive_pose *p)
 {
     int i, thing = 0; float up;
     if (!g_drive->step(in)) { drive_back(), drive_look(p); return; }
-    drive_look(p), up = p->axis[1][1];
+    meet_things(), drive_look(p), up = p->axis[1][1];
     if (p->pos[1] < -4000) { drive_back(), drive_look(p); return; }       /* out of the world */
     if (p->touching == 15 && !p->scraping && up > .85f) {
         for (g_stuck = 0, i = 0; i < 4; i++) thing |= p->kind[i] == GROUND_THING;

@@ -110,3 +110,4 @@ slip in the table, which gets smaller the faster it turns. Gears change where th
 The listed 0-100 times hold with the slider at simulation (median 0.99 of the list); in the middle the cars need 0.87 of it, at arcade 0.73. The top speed
 hardly depends on it. Some cars (33tt12c, golf1_twinjet, zonda ..) cannot reach their listed speed with their own engine and air drag.
 Left out: damage, water, slipstream, traction control as a choice (it is there, but off). Own, not the original's: how the body meets walls and things.
+Things that give way (`src/loose.c`): kinds with shape 2 (beacons), 3 (can be pushed) or 4 (fly away); the weight is taken as kg. In our own model each is a box; how the original moves them has not been looked at.

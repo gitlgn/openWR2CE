@@ -132,4 +132,17 @@ static void look(drive_pose *p)
     for (i = 0; i < 4; i++) p->spring[i] = c->mount[i / 2][1] + c->travel[i] + g_lift, p->turn[i] = c->turn[i], p->kind[i] = c->touching & 1 << i ? g_kind[i] : -1;
     p->speed = dot(c->vel, p->axis[2]), p->pace = sqrtf(dot(c->vel, c->vel)), p->steer = c->steer, p->rpm = c->revs, p->gear = c->gear, p->touching = c->touching & 15, p->scraping = g_scrapes, p->object = g_touch.object, p->mat = g_touch.mat;
 }
-const drive_physics drive_wr2 = {start, put, step, look};
+static void as_body(loose_car *b)
+{
+    const wr2_phys *c = &g_car; int i, k;
+    for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) b->axis[i][k] = c->m[k][i];
+    place(c, c->centre, b->pos), b->mass = c->mass, memcpy(b->inertia, c->inertia, 12), memcpy(b->vel, c->vel, 12);
+    for (k = 0; k < 3; k++) b->lo[k] = g_data.lo[k] - c->centre[k], b->hi[k] = g_data.hi[k] - c->centre[k], b->spin[k] = c->m[k][0] * c->spin[0] + c->m[k][1] * c->spin[1] - c->m[k][2] * c->spin[2];
+}
+static void push(const float move[3], const float vel[3], const float spin[3])
+{
+    wr2_phys *c = &g_car; int i, k;
+    for (k = 0; k < 3; k++) for (c->pos[k] += move[k], c->vel[k] += vel[k], i = 0; i < 4; i++) c->last[i][k] += move[k];
+    for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) c->spin[i] += (i == 2 ? -1 : 1) * c->m[k][i] * spin[k];
+}
+const drive_physics drive_wr2 = {start, put, step, look, as_body, push};

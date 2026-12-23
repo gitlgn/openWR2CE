@@ -7,6 +7,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <string.h>
 #include "physics.h"
 #include "../drive.h"
 #include "../nice2.h"
@@ -139,11 +140,13 @@ static int car_type(char *text)
     return (seen & 15) == 15 && n2_f32(TYPE + 0x9c) > 0 && n2_f32(TYPE + 0x134) > 0 && n2_f32(TYPE + 0x11c) > 0;
 }
 /* 0x424c50 and 0x4253c0, the car as it comes from the dealer */
+static float g_lo[3], g_hi[3];                           /* its box, for what it knocks over */
 static void set_up(const float lo[3], const float hi[3])
 {
     const uint32_t C = CAR, T = TYPE; uint32_t j; double k, most = 0;
 #define PUT(o, v) n2_put_f32(C + (o), v)
 #define GET(o)    n2_f32(T + (o))
+    memcpy(g_lo, lo, 12), memcpy(g_hi, hi, 12), g_lo[1] = lo[1] + 1.5f;      /* the box may reach down to the road */
     for (j = 0; j < 9; j++) PUT(0xf0 + 4 * j, j % 4 ? 0.0 : 1.0);
     PUT(0x4dc, 1.0), n2_put_u32(C + 0x24c, n2_u32(T + 0x134));
     PUT(0x188, GET(0x128) * n2_f32(0x4ab848)), PUT(0x264, GET(0x1d0)), PUT(0x254, GET(0x12c)), PUT(0x258, GET(0x130)), PUT(0x268, GET(0x1d4));
@@ -247,4 +250,18 @@ static int step(const drive_input *in)
     for (i = 0; i < 4; i++) if (fabsf(g_turn[i]) > 6e3f) g_turn[i] = fmodf(g_turn[i], 6.2831853f);
     return 1;
 }
-const drive_physics drive_nice2 = {start, place, step, look};
+/* the physics knows no mass; that of an ordinary car */
+static void as_body(loose_car *b)
+{
+    const uint32_t car = CAR; int i, k;
+    axes(car, b->axis[0], b->axis[1], b->axis[2]), b->mass = 1200, b->inertia[0] = 1800, b->inertia[1] = 2000, b->inertia[2] = 500;
+    memcpy(b->lo, g_lo, 12), memcpy(b->hi, g_hi, 12);
+    for (k = 0; k < 3; k++) for (b->pos[k] = (float)D(POS + k), b->vel[k] = (float)D(VEL + k), b->spin[k] = 0, i = 0; i < 3; i++) b->spin[k] += b->axis[i][k] * (float)D(0x48 + i) * (i == 2 ? -1 : 1);
+}
+static void push(const float move[3], const float vel[3], const float spin[3])
+{
+    const uint32_t car = CAR; float a[3][3]; int i, k; double x;
+    for (axes(car, a[0], a[1], a[2]), k = 0; k < 3; k++) SET(POS + k, D(POS + k) + move[k]), SET(VEL + k, D(VEL + k) + vel[k]);
+    for (i = 0; i < 3; i++) { for (x = 0, k = 0; k < 3; k++) x += a[i][k] * spin[k]; SET(0x48 + i, D(0x48 + i) + x * (i == 2 ? -1 : 1)); }
+}
+const drive_physics drive_nice2 = {start, place, step, look, as_body, push};

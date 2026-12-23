@@ -4,7 +4,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
-#include "ground.h"
+#include "loose.h"
 #ifndef _WIN32
 #include <strings.h>
 #define _strnicmp strncasecmp
@@ -80,11 +80,11 @@ static void box_of_object(const ground *g, int i, float *lo, float *hi)
 
 /* The solid part of a kind of object. Its first number says how it moves (3 turns to the eye, 6 palm, 16 tree), the second what happens
  * when a car hits it: 4 flies away (signs, boxes),
- * 2 are warning beacons of plastic, 3 can be pushed (containers, bins, parked cars), 0 stands fast. The light ones do not stop a car. */
+ * 2 are warning beacons of plastic, 3 can be pushed (containers, bins, parked cars), 0 stands fast. All but the last are in loose.c. */
 static void make_solid(const wr2_scenery *s, int kind, solid *b)
 {
     wr2_mesh m; int i, k, c, n = 0, move = s->prop[kind][0], tree = move == 6 || move == 16;
-    if (move == 3 || move == 5 || s->prop[kind][1] == 4 || s->prop[kind][1] == 2 || !wr2_load_object(s, kind, &m)) return;
+    if (move == 3 || move == 5 || loose_kind(s, kind) || !wr2_load_object(s, kind, &m)) return;
     if (tree) {                                          /* a post as thick as the foot of the trunk; what has many corners down there is a bush */
         float r = 0, mid[2] = {0, 0}; int count = 0, round;
         for (round = 0; round < 2; round++) {
