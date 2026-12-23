@@ -19,6 +19,8 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3c 5 | the car's body meets walls and things as in the original (`wr2_phys_collide`, `tools/railtest.c`) | done |
 | 4 | decide whether it becomes a game (races, opponents, LAN) | open |
 
+What players of the original dislike and what we want to do better: `docs/improvements.md`.
+
 ## Build and start
 
 Needs a graphics card with Vulkan 1.3.
