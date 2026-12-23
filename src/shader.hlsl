@@ -1,28 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * openWR2CE - pictures of the scenery. The mixing of the ground follows the original (docs/formats.md "Materials"). */
-[[vk::binding(0)]] cbuffer frame {
-    row_major float4x4 view_proj;
-    float4 eye;              /* w: 1 / distance at which the haze has taken 63 % */
-    float4 sun_dir, sun_col, ambient, fog_col;
-    float4 right, up, fwd;   /* right, up: half picture size at distance 1; w of right: seconds */
-};
-struct material {
-    float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */
-    int mode, leaves, cut; float gain;
-    float4 diffuse;
-    uint t1, t2, t3, pad;                                /* numbers of the pictures */
-};
-[[vk::binding(1)]] StructuredBuffer<material> materials;
-[[vk::binding(2)]] SamplerState smp;
-[[vk::binding(3)]] Texture2D pictures[];
-struct draw_call { uint material; };
-[[vk::push_constant]] draw_call draw;
-#define M materials[draw.material]
+ * openWR2CE - the original look. The mixing of the ground follows the original (docs/formats.md "Materials"). */
+#include "scene.hlsli"
 
 float3 haze(float3 c, float3 p) { float d = length(p - eye.xyz) * eye.w; return lerp(fog_col.rgb, c, exp(-d * d)); }
-float edge(float x) { return saturate((x - .4375) * 8); }                    /* borders between layers are sharp, whatever the vertices say */
 
-struct gin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float4 n : NORMAL; [[vk::location(2)]] float2 uv : TEXCOORD; [[vk::location(3)]] float4 blend : BLEND; [[vk::location(4)]] float4 light : COLOR; };
 struct gout { float4 pos : SV_Position; float3 p : P; float3 n : N; float2 uv : UV; float4 blend : BLEND; float3 light : L; };
 gout ground_vs(gin i)
 {
@@ -31,12 +12,10 @@ gout ground_vs(gin i)
 }
 float4 ground_ps(gout i) : SV_Target
 {
-    float4 w = float4(i.p, 1), q = float4(i.uv, 0, 1);
-    float2 a = float2(dot(w, M.u1), dot(w, M.v1)), c = float2(dot(w, M.u3), dot(w, M.v3)), b, bw = float2(dot(w, M.u2), dot(w, M.v2)), bq = float2(dot(q, M.u2), dot(q, M.v2));
-    float3 n = normalize(i.n), l; float shade = edge(i.blend.w), second = edge(i.blend.z), third = edge(i.blend.x), shine = 0; float4 x, y, z, r; float alpha = 1;
+    float3 n = normalize(i.n), l; float shade = edge(i.blend.w), second = edge(i.blend.z), alpha = 1; float4 x, r;
     float3 sight = normalize(i.p - eye.xyz);
     if (M.mode == 224) {                                   /* water: the picture is a normal map */
-        float t = right.w; float3 m = pictures[M.t1].Sample(smp, a + t * .02).xyz + pictures[M.t1].Sample(smp, a * 1.7 - t * .015).xyz - 1;
+        float2 a = float2(dot(float4(i.p, 1), M.u1), dot(float4(i.p, 1), M.v1)); float t = right.w; float3 m = pictures[M.t1].Sample(smp, a + t * .02).xyz + pictures[M.t1].Sample(smp, a * 1.7 - t * .015).xyz - 1;
         n = normalize(float3(m.x * .35, 1, m.y * .35));
         float3 e = reflect(sight, n); float f = .05 + .95 * pow(1 - saturate(-dot(sight, n)), 5);
         float3 sky = lerp(fog_col.rgb, float3(.32, .47, .66), saturate(e.y * 1.6));
@@ -44,17 +23,7 @@ float4 ground_ps(gout i) : SV_Target
         l = lerp(deep, sky, f) + sun_col.rgb * pow(saturate(dot(e, sun_dir.xyz)), 200) * (1 - shade);
         return float4(haze(l, i.p), saturate(.6 + f) * second);
     }
-    x = pictures[M.t1].Sample(smp, M.mode == 0 ? a : i.uv);
-    if (M.mode == 0) {
-        y = pictures[M.t2].Sample(smp, bw), z = pictures[M.t3].Sample(smp, c);
-        r.rgb = lerp(x.rgb, y.rgb, second * x.a * y.a), r.rgb = lerp(r.rgb, z.rgb, third * z.a);
-    } else if (M.mode == 16) {
-        y = pictures[M.t2].Sample(smp, bq), z = pictures[M.t3].Sample(smp, c);
-        r.rgb = lerp(x.rgb, y.rgb, second * y.a), r.rgb = lerp(r.rgb, z.rgb, third * x.a * z.a);
-    } else if (M.mode == 48 || M.mode == 64 || M.mode == 144) { y = pictures[M.t2].Sample(smp, bq), r.rgb = lerp(x.rgb, y.rgb, second); shine = M.mode == 144 ? x.a * .5 : 0; }
-    else if (M.mode == 96 || M.mode == 176) { y = pictures[M.t2].Sample(smp, bq), r.rgb = lerp(x.rgb, y.rgb, second * y.a); }
-    else if (M.mode == 80 || M.mode == 160) { y = pictures[M.t2].Sample(smp, bw), r.rgb = lerp(x.rgb, y.rgb, second * y.a); }
-    else r.rgb = x.rgb;
+    r = ground_mix(i.p, i.uv, i.blend), x.a = r.a;
     if (M.mode == 208) { alpha = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (alpha <= 0) discard; }
     if (M.mode == 240) alpha = x.a;
     l = sun_col.rgb * saturate(dot(n, sun_dir.xyz)) * (1 - shade) + i.light;
@@ -63,12 +32,10 @@ float4 ground_ps(gout i) : SV_Target
         float3 e = reflect(sight, n); float f = x.a * (.15 + .6 * pow(1 - saturate(abs(dot(sight, n))), 3));
         r.rgb = lerp(r.rgb, lerp(fog_col.rgb, float3(.35, .5, .7), saturate(e.y)) * (1 - .5 * shade), f);
     }
-    if (M.mode == 128 || M.mode == 192 || M.mode == 144) r.rgb += (M.mode == 144 ? shine : x.a * .5) * sun_col.rgb * (1 - shade) * pow(saturate(dot(n, normalize(sun_dir.xyz - sight))), 32);
+    if (M.mode == 128 || M.mode == 192 || M.mode == 144) r.rgb += x.a * .5 * sun_col.rgb * (1 - shade) * pow(saturate(dot(n, normalize(sun_dir.xyz - sight))), 32);
     return float4(haze(r.rgb, i.p), alpha);
 }
 
-struct oin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float3 n : NORMAL; [[vk::location(2)]] float2 uv : TEXCOORD; [[vk::location(3)]] float3 centre : CENTRE; [[vk::location(4)]] float4 col : COLOR;
-             [[vk::location(5)]] float4 m0 : M0; [[vk::location(6)]] float4 m1 : M1; [[vk::location(7)]] float4 m2 : M2; [[vk::location(8)]] float shade : SHADE; };         /* columns of local -> world; m0.. .w = place */
 struct oout { float4 pos : SV_Position; float3 p : P; float3 n : N; float2 uv : UV; float4 col : COLOR; };
 oout object_vs(oin i)
 {

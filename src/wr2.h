@@ -34,11 +34,17 @@ typedef struct { float pos[3], normal[3], uv[2], centre[3], colour[4]; } wr2_mes
 typedef struct { int first, count; char tex[64]; float diffuse[3]; int cut, leaves, lod; } wr2_mesh_part;    /* triangles of index; lod -1 = always */
 typedef struct { int nverts, nindex, nparts; wr2_mesh_vertex *vert; uint32_t *index; wr2_mesh_part *part; } wr2_mesh;
 
+/* small plants: the game has a place, a kind and a colour for each tuft, in cells of 25.6 m */
+typedef struct { float pos[3]; uint32_t look; /* bits 0-1 kind (2 has flowers), 2-5 turn, 6-17 b g r, 18-24 and 25-31 the ground's normal x, z as 63 + 63 n */ } wr2_tuft;
+typedef struct { int first, count; float centre[3], radius; } wr2_cell;
+typedef struct { int n, ncells; wr2_tuft *tuft; wr2_cell *cell; } wr2_grass;
+
 /* all paths UTF-8; upper and lower case do not matter, on Linux neither */
 int  wr2_is_game(const char *folder);
 int  wr2_load_picture(const char *path, wr2_picture *p); /* .ptx; 0 = failed */
 void wr2_free_picture(wr2_picture *p);
 int  wr2_load_scenery(const char *game, const char *name, int weather, wr2_scenery *s, char *why, int nwhy);
 int  wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m);
+int  wr2_load_grass(const wr2_scenery *s, int weather, int density /* 1..4 */, wr2_grass *g);         /* needs the vertices of s */
 wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n);       /* NULL = not there */
 #endif

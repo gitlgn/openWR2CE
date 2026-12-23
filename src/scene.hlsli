@@ -1,0 +1,50 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - what both looks share: the data, and how the ground is mixed from its layers. */
+[[vk::binding(0)]] cbuffer frame {
+    row_major float4x4 view_proj;
+    float4 eye;              /* w: 1 / distance at which the haze has taken 63 % */
+    float4 sun_dir, sun_col, ambient, fog_col;
+    float4 right, up, fwd;   /* right, up: half picture size at distance 1; w of right: seconds */
+    /* from here on only for the modern look */
+    row_major float4x4 cascade[4];                       /* place -> shadow map, nearest first */
+    float4 cascade_end;                                  /* distance at which each ends */
+    float4 cascade_texel;                                /* size of a texel in dm */
+    float4 screen;           /* width, height, 1 / them */
+    uint sky_picture, look, grass_picture, spare;
+};
+struct material {
+    float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */
+    int mode, leaves, cut; float gain;
+    float4 diffuse;
+    uint t1, t2, t3, damp;                               /* numbers of the pictures; damp: layer 1 is the dark sand of the shore */
+};
+[[vk::binding(1)]] StructuredBuffer<material> materials;
+[[vk::binding(2)]] SamplerState smp;
+[[vk::binding(3)]] Texture2D pictures[];
+struct draw_call { uint material, pass, a, b; };            /* the original look only uses the first */
+[[vk::push_constant]] draw_call draw;
+#define M materials[draw.material]
+
+float edge(float x) { return saturate((x - .4375) * 8); }                    /* borders between layers are sharp, whatever the vertices say */
+struct gin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float4 n : NORMAL; [[vk::location(2)]] float2 uv : TEXCOORD; [[vk::location(3)]] float4 blend : BLEND; [[vk::location(4)]] float4 light : COLOR; };
+struct oin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float3 n : NORMAL; [[vk::location(2)]] float2 uv : TEXCOORD; [[vk::location(3)]] float3 centre : CENTRE; [[vk::location(4)]] float4 col : COLOR;
+             [[vk::location(5)]] float4 m0 : M0; [[vk::location(6)]] float4 m1 : M1; [[vk::location(7)]] float4 m2 : M2; [[vk::location(8)]] float shade : SHADE; };         /* columns of local -> world; m0.. .w = place */
+
+/* rgb = mixed colour, a = alpha of the first layer */
+float4 ground_mix(float3 p, float2 uv, float4 blend)
+{
+    float4 w = float4(p, 1), q = float4(uv, 0, 1), x, y, z; float3 r; int mode = M.mode;
+    float2 a = float2(dot(w, M.u1), dot(w, M.v1)), c = float2(dot(w, M.u3), dot(w, M.v3)), bw = float2(dot(w, M.u2), dot(w, M.v2)), bq = float2(dot(q, M.u2), dot(q, M.v2));
+    float second = edge(blend.z), third = edge(blend.x);
+    x = pictures[M.t1].Sample(smp, mode == 0 ? a : uv), r = x.rgb;
+    if (mode == 0) {
+        y = pictures[M.t2].Sample(smp, bw), z = pictures[M.t3].Sample(smp, c);
+        r = lerp(x.rgb, y.rgb, second * x.a * y.a), r = lerp(r, z.rgb, third * z.a);
+    } else if (mode == 16) {
+        y = pictures[M.t2].Sample(smp, bq), z = pictures[M.t3].Sample(smp, c);
+        r = lerp(x.rgb, y.rgb, second * y.a), r = lerp(r, z.rgb, third * x.a * z.a);
+    } else if (mode == 48 || mode == 64 || mode == 144) r = lerp(x.rgb, pictures[M.t2].Sample(smp, bq).rgb, second);
+    else if (mode == 96 || mode == 176) y = pictures[M.t2].Sample(smp, bq), r = lerp(x.rgb, y.rgb, second * y.a);
+    else if (mode == 80 || mode == 160) y = pictures[M.t2].Sample(smp, bw), r = lerp(x.rgb, y.rgb, second * y.a);
+    return float4(r, x.a);
+}

@@ -9,7 +9,9 @@ First read `local/HANDOVER.md` if it exists, then `README.md` and `docs/formats.
 * No private data in the repository (names, local paths). Never publish, push or release without the owner's word.
 * `src/wr2.c` reads files and knows no graphics; `src/draw_vulkan.c` is the only file that knows the graphics API; window, input and
   dialogs only through SDL3. Nothing of Windows alone outside `#ifdef _WIN32`: the program must build and run on Linux as well.
-* `src/shader_spv.h` is made by `build.cmd` from `src/shader.hlsl` and committed with it.
+* The original look (`src/shader.hlsl`) is the yardstick and stays as it is; everything new goes into the modern look (`src/modern.hlsl`),
+  each effect with its own switch in `draw.h`. `src/scene.hlsli` serves both.
+* `src/shader_spv.h` is made by `build.cmd` from `src/*.hlsl` and committed with it.
 * After a change in the drawing: run once with the validation layer (`VK_INSTANCE_LAYERS=VK_LAYER_KHRONOS_validation`); it must stay silent.
 * Files come from outside: check every count and offset against the file's size. `python tools/scene.py <game folder>` must say
   "bytes left 0" for all 18 maps.

@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - viewer for the sceneries of World Racing 2.
  *   openwr2ce [game folder] [--scenery Italien] [--weather 1..3] [--sky 1..] [--track 1..32] [--node n]
- *             [--at x y z yaw pitch] [--size WxH] [--reach metres] [--shot file.bmp] [--bench frames, with --shot] */
+ *             [--at x y z yaw pitch] [--size WxH] [--reach metres] [--shot file.bmp] [--bench frames, with --shot]
+ *             [--look original|modern|sum of the numbers in draw.h] */
 #define _CRT_SECURE_NO_WARNINGS
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -56,7 +57,7 @@ static int by_size(const void *a, const void *b) { double x = *(const double *)a
 
 int main(int argc, char **argv)
 {
-    static wr2_scenery s; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; int quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, look = 0, quit = 0, picture = 0, frames = 0;
+    static wr2_scenery s; static wr2_grass grass; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; int quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, look = 0, quit = 0, picture = 0, frames = 0;
     float yaw = 0, pitch = 0, speed = 300, seconds = 0, told = 0; double gpu = 0; draw_view v = {0}; draw_count c; SDL_Window *win = NULL; Uint64 t0;
     v.tan_y = .52f, v.reach = 14000, remember(0);
     for (i = 1; i < argc; i++) quiet |= !strcmp(argv[i], "--shot");
@@ -70,6 +71,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--node") && left) node = atoi(argv[++i]);
         else if (!strcmp(a, "--reach") && left) v.reach = (float)atof(argv[++i]) * 10, v.reach = SDL_max(v.reach, 10);
         else if (!strcmp(a, "--shot") && left) shot = argv[++i];
+        else if (!strcmp(a, "--look") && left) a = argv[++i], v.look = !strcmp(a, "original") ? LOOK_ORIGINAL : !strcmp(a, "modern") ? LOOK_MODERN : atoi(a) & LOOK_MODERN;
         else if (!strcmp(a, "--bench") && left) bench = atoi(argv[++i]), bench = SDL_clamp(bench, 0, 10000);
         else if (!strcmp(a, "--size") && left) { if (sscanf(argv[++i], "%dx%d", &w, &h) != 2 || w < 16 || h < 16 || w > 8192 || h > 8192) return stop(quiet, "--size WxH"); }
         else if (!strcmp(a, "--at") && left >= 5) { int k; for (k = 0; k < 3; k++) v.eye[k] = (float)atof(argv[++i]); yaw = (float)atof(argv[++i]), pitch = (float)atof(argv[++i]), placed = 1; }
@@ -85,8 +87,9 @@ int main(int argc, char **argv)
     t0 = SDL_GetTicksNS();
     if (!wr2_load_scenery(g_folder, scen, weather, &s, why, sizeof why)) return stop(quiet, why);
     if (!draw_init(win, w, h, why, sizeof why)) return stop(quiet, why);
-    if (!draw_scenery(g_folder, &s, &missing)) return stop(quiet, "the scenery does not fit into the graphics card");
-    free(s.vert), free(s.index);
+    wr2_load_grass(&s, weather, 4, &grass);
+    if (!draw_scenery(g_folder, &s, &grass, &missing)) return stop(quiet, "the scenery does not fit into the graphics card");
+    free(s.vert), free(s.index), free(grass.tuft), free(grass.cell);
     if (!s.nskies) return stop(quiet, "the scenery has no sky");
     sky = SDL_clamp(sky, 1, s.nskies) - 1;
     printf("%s V%d: %d triangles, %d objects, %d files missing, loaded in %.0f ms on %s\n", s.name, weather, s.npolys, s.nobjs, missing, (SDL_GetTicksNS() - t0) / 1e6, draw_card());
@@ -118,19 +121,20 @@ int main(int argc, char **argv)
             else if (e.key.scancode >= SDL_SCANCODE_1 && e.key.scancode <= SDL_SCANCODE_6) next = e.key.scancode - SDL_SCANCODE_1;
             else if (e.key.key == SDLK_V) weather = weather % 3 + 1, next = 9;
             else if (e.key.key == SDLK_H) sky = (sky + 1) % s.nskies;
+            else if (e.key.key == SDLK_G) v.look = v.look ? LOOK_ORIGINAL : LOOK_MODERN;
             else if (e.key.key == SDLK_P) picture = 1;
             else if (e.key.key == SDLK_T) for (i = 0; i < 32; i++) { track = track % 32 + 1; if (stand(&s, weather, track, 0, &v, &yaw, &pitch)) break; }
             break;
         }
         if (next >= 0) {                                 /* another scenery: the program starts anew */
-            char at[5][32], size[32], wt[8]; const char *cmd[20]; SDL_Process *p; float f[5]; int n = 0;
+            char at[5][32], size[32], wt[8], lk[8]; const char *cmd[24]; SDL_Process *p; float f[5]; int n = 0;
 #ifdef _WIN32
             cmd[n++] = beside("openwr2ce.exe");
 #else
             cmd[n++] = beside("openwr2ce");
 #endif
-            snprintf(size, sizeof size, "%dx%d", w, h), snprintf(wt, sizeof wt, "%d", next == 9 ? weather : 1);
-            cmd[n++] = g_folder, cmd[n++] = "--scenery", cmd[n++] = next == 9 ? s.name : g_names[next], cmd[n++] = "--weather", cmd[n++] = wt, cmd[n++] = "--size", cmd[n++] = size;
+            snprintf(size, sizeof size, "%dx%d", w, h), snprintf(wt, sizeof wt, "%d", next == 9 ? weather : 1), snprintf(lk, sizeof lk, "%d", v.look);
+            cmd[n++] = g_folder, cmd[n++] = "--scenery", cmd[n++] = next == 9 ? s.name : g_names[next], cmd[n++] = "--weather", cmd[n++] = wt, cmd[n++] = "--size", cmd[n++] = size, cmd[n++] = "--look", cmd[n++] = lk;
             memcpy(f, v.eye, 12), f[3] = yaw, f[4] = pitch;
             if (next == 9) for (cmd[n++] = "--at", k = 0; k < 5; k++) snprintf(at[k], sizeof at[k], "%.4f", f[k]), cmd[n++] = at[k];
             cmd[n] = NULL, next = -1;
@@ -145,7 +149,7 @@ int main(int argc, char **argv)
         if (picture) { char p[64]; SDL_DateTime d; SDL_Time now; picture = 0, SDL_GetCurrentTime(&now), SDL_TimeToDateTime(now, &d, true), snprintf(p, sizeof p, "shot-%02d%02d%02d.bmp", d.hour, d.minute, d.second), draw_picture(p); }
         else if (!draw_show()) return stop(0, "the graphics card is lost");
         if (seconds - told > .5f) {
-            snprintf(title, sizeof title, "openWR2CE - %s V%d, sky %d - %.0f fps, card %.1f ms, %d objects - WASD QE fly, mouse button look, wheel speed (%.0f m/s), Shift fast, 1-6 scenery, V weather, H sky, T track, P picture",
+            snprintf(title, sizeof title, "openWR2CE - %s V%d, sky %d - %.0f fps, card %.1f ms, %d objects - WASD QE fly, mouse button look, wheel speed (%.0f m/s), Shift fast, 1-6 scenery, V weather, H sky, G graphics, T track, P picture",
                      s.name, weather, sky + 1, frames / (seconds - told), gpu, c.objects, speed / 10);
             SDL_SetWindowTitle(win, title), told = seconds, frames = 0;
         }

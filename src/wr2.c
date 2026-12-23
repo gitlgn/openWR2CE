@@ -2,6 +2,7 @@
  * openWR2CE - reads the files of World Racing 2. The formats are described in docs/formats.md. */
 #define _CRT_SECURE_NO_WARNINGS
 #include "wr2.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -280,6 +281,62 @@ int wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m)
     ok = tree ? load_tree(b, n, m) : load_mox(b, n, (char *)t, m);
     free(b), free(t);
     return ok;
+}
+
+/* The ground under every tuft is looked up, so that its blades can follow the slope. */
+#define FINE 64.f                                        /* dm; size of the squares in which triangles are looked up */
+int wr2_load_grass(const wr2_scenery *s, int weather, int density, wr2_grass *g)
+{
+    char path[400]; uint8_t *b; const uint8_t *q, *cells; int size, i, k, nx, nz, *first = NULL, *list = NULL, pass; float x0 = 1e9f, z0 = 1e9f, x1 = -1e9f, z1 = -1e9f;
+    memset(g, 0, sizeof *g), snprintf(path, sizeof path, "%s/V%d/%s.ro%d", s->folder, weather, s->name, density);
+    if (!(b = load(path, &size))) return 0;
+    k = size >= 64 ? i32(b + 8) : -1, g->ncells = size >= 64 ? i32(b + 20) : 0, g->n = size >= 64 ? i32(b + 24) : 0;
+    if (k < 0 || k > 64 || g->ncells < 0 || g->n < 0 || 64 + 32ll * k + 8ll * g->ncells + 16ll * g->n > size) goto bad;
+    cells = b + 64 + 32 * k, q = cells + 8 * g->ncells;
+    g->tuft = malloc((size_t)g->n * sizeof *g->tuft + 1), g->cell = calloc(g->ncells + 1, sizeof *g->cell);
+    if (!g->tuft || !g->cell) goto bad;
+    for (i = 0; i < s->nverts; i++) { const float *v = s->vert[i].pos; if (v[0] < x0) x0 = v[0]; if (v[0] > x1) x1 = v[0]; if (v[2] < z0) z0 = v[2]; if (v[2] > z1) z1 = v[2]; }
+    if (!(x1 > x0 && z1 > z0 && x1 - x0 < 1e5f && z1 - z0 < 1e5f)) goto bad;
+    nx = (int)((x1 - x0) / FINE) + 1, nz = (int)((z1 - z0) / FINE) + 1;
+    if (!(first = calloc((size_t)nx * nz + 2, sizeof *first))) goto bad;
+    for (pass = 0; pass < 2; pass++) {                   /* count, then fill; first[] ends up as the start of each square */
+        for (i = 0; i < s->npolys; i++) {
+            const float *a = s->vert[s->index[3 * i]].pos, *c = s->vert[s->index[3 * i + 1]].pos, *d = s->vert[s->index[3 * i + 2]].pos; int l, r, t, u, x, z;
+            float ux = c[0] - a[0], uy = c[1] - a[1], uz = c[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2], n1 = uz * vx - ux * vz, n0 = uy * vz - uz * vy, n2 = ux * vy - uy * vx;
+            if (fabsf(n1) < .3f * sqrtf(n0 * n0 + n1 * n1 + n2 * n2)) continue;                              /* walls */
+            l = (int)((fminf(a[0], fminf(c[0], d[0])) - x0) / FINE), r = (int)((fmaxf(a[0], fmaxf(c[0], d[0])) - x0) / FINE), t = (int)((fminf(a[2], fminf(c[2], d[2])) - z0) / FINE), u = (int)((fmaxf(a[2], fmaxf(c[2], d[2])) - z0) / FINE);
+            for (z = t; z <= u; z++) for (x = l; x <= r; x++) if (pass) list[--first[z * nx + x + 1]] = i; else first[z * nx + x + 1]++;
+        }
+        if (!pass) { for (i = 0; i <= nx * nz; i++) first[i + 1] += first[i]; if (!(list = malloc((size_t)first[nx * nz] * sizeof *list + 1))) goto bad; }
+    }
+    /* after filling from the back, first[k + 1] is the start of square k */
+    for (i = 0; i < g->n; i++) {
+        wr2_tuft *t = &g->tuft[i]; int x, z, e, end; float best = 3, nor[3] = {0, 1, 0}; uint32_t c = q[16 * i + 14] | q[16 * i + 15] << 8;
+        memcpy(t->pos, q + 16 * i, 12), x = (int)((t->pos[0] - x0) / FINE), z = (int)((t->pos[2] - z0) / FINE);
+        if (x >= 0 && z >= 0 && x < nx && z < nz) for (k = z * nx + x, e = first[k + 1], end = k + 2 <= nx * nz ? first[k + 2] : first[k + 1]; e < end; e++) {
+            const float *a = s->vert[s->index[3 * list[e]]].pos, *cc = s->vert[s->index[3 * list[e] + 1]].pos, *d = s->vert[s->index[3 * list[e] + 2]].pos;
+            float ux = cc[0] - a[0], uy = cc[1] - a[1], uz = cc[2] - a[2], vx = d[0] - a[0], vy = d[1] - a[1], vz = d[2] - a[2], px = t->pos[0] - a[0], pz = t->pos[2] - a[2], det = ux * vz - uz * vx, m, n, y;
+            if (fabsf(det) < 1e-6f) continue;
+            m = (px * vz - pz * vx) / det, n = (ux * pz - uz * px) / det;
+            if (m < -.001f || n < -.001f || m + n > 1.001f) continue;
+            y = fabsf(a[1] + m * uy + n * vy - t->pos[1]);
+            if (y < best) { float n0 = uy * vz - uz * vy, n1 = uz * vx - ux * vz, n2 = ux * vy - uy * vx, len = sqrtf(n0 * n0 + n1 * n1 + n2 * n2) * (n1 < 0 ? -1 : 1); best = y, nor[0] = n0 / len, nor[1] = n1 / len, nor[2] = n2 / len; }
+        }
+        t->look = (q[16 * i + 12] & 3) | (q[16 * i + 13] & 15) << 2 | (c & 0xfff) << 6 | (uint32_t)(63.5f + 63 * nor[0]) << 18 | (uint32_t)(63.5f + 63 * nor[2]) << 25;
+    }
+    for (i = 0; i < g->ncells; i++) {
+        wr2_cell *c = &g->cell[i]; float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}, r = 0;
+        c->first = i32(cells + 8 * i), c->count = i32(cells + 8 * i + 4);
+        if (c->first < 0 || c->count <= 0 || c->count > g->n - c->first) { c->count = 0; continue; }
+        for (k = c->first; k < c->first + c->count; k++) for (pass = 0; pass < 3; pass++) lo[pass] = fminf(lo[pass], g->tuft[k].pos[pass]), hi[pass] = fmaxf(hi[pass], g->tuft[k].pos[pass]);
+        for (k = 0; k < 3; k++) c->centre[k] = (lo[k] + hi[k]) / 2, r += (hi[k] - lo[k]) * (hi[k] - lo[k]) / 4;
+        c->radius = sqrtf(r) + 12;
+    }
+    free(b), free(first), free(list);
+    return 1;
+bad:
+    free(b), free(first), free(list), free(g->tuft), free(g->cell), memset(g, 0, sizeof *g);
+    return 0;
 }
 
 int wr2_is_game(const char *folder)
