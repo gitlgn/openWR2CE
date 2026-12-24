@@ -22,7 +22,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3d | the menu, after WR2's own: its pictures, letters and texts are read from the installed game | done: race or free drive, track, car, opponents, options, pause, the car in 3D with its colours, sounds. |
 | 3e | a race: countdown, laps, times, places, finish, result; rev counter | done |
 | 3f | the career: all 73 missions with the original's rules, ways of gates, championships, head starts | done, drift points included |
-| 3g | damage: wear, crashes, what they do to the driving, dents, scratches, symbols; can be switched off (`src/wr2drive/damage.c`, `src/dents.c`) | done; no loose doors or pit stops yet |
+| 3g | damage: wear, crashes, what they do to the driving, dents, scratches, symbols; can be switched off (`src/wr2drive/damage.c`, `src/dents.c`) | done, pits included; no loose doors yet |
 | 3h | sound while driving: engines, gears, tyres, wind, blows, things, the scenery's birds, bells and springs (`src/noise.c`, `src/sound.c`) | done; N.I.C.E. 2 cars borrow an engine |
 | 3i | smoke, dust, stones, sparks, marks of the tyres, flames from the exhaust (`src/effects.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |

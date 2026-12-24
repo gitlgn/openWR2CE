@@ -27,7 +27,7 @@ struct wr2_phys {
     float travel[4], mean_travel[4], load[4], load_now[4], wheel[4] /* rad/s */, turn[4], last[4][3] /* where they touched */, normal[4][3];
     float ahead[4] /* speed over the ground in the wheel's direction */, wheel_vel[4][3];
     float steer, lock_to[2] /* left, right */, revs, mean_revs, clutch, shift_wait, shift_cut, power;
-    float falls /* 1 = as fast as in the original */;
+    float falls /* times the gravity */; int doubled /* in the air it falls twice as fast */, banked /* made for steep bends: higher, on harder springs */;       /* zones of the scenery change them */
     int gear /* -1 .. */, touching /* a bit for each wheel */, slips[4] /* 1 spins, 2 locked */, reversing; float air[3] /* how the air around it moves, m/s: behind others */, tow /* how much of that goes its way */;
     float nitro /* left, 1 = 13 s of it */; int boost /* it burns now; the driver's, taken back when there is none left */;
     wr2_damage hurt;

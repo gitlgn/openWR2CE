@@ -5,6 +5,7 @@
 #define DRIVE_H
 #include "car.h"
 #include "loose.h"
+#include "wr2.h"
 #include "wr2drive/damage.h"
 #include "wr2drive/rival.h"
 #define DRIVE_CARS 8
@@ -25,6 +26,7 @@ void drive_back(void);                                                   /* to w
 void drive_step(const drive_input *in, drive_pose *p);                   /* 1 / DRIVE_RATE s; p: afterwards */
 void drive_look(drive_pose *p);                                          /* as it is now */
 
+void drive_zones(const wr2_zone *z, int n);                              /* the scenery's, they stay the caller's; NULL = none. Only cars of World Racing 2 feel them */
 void drive_loose(loose *l);                                              /* what the car can knock over; NULL = nothing. Moves on with each step */
 /* a race on a track. Only cars of World Racing 2 can drive themselves */
 int  drive_track(const wr2_node *node, int n);                           /* as from wr2_load_track, copied; NULL = none. 0 = failed */
@@ -55,6 +57,7 @@ int  drive_bangs(drive_bang *b, int most);                                /* sin
 void drive_banged(int what, int kind, const float at[3], float hard);    /* only for the physics */
 void drive_ease(float ease);                                             /* World Racing 2's slider: 0 simulation .. 1 arcade; only its cars know it, at once */
 
+typedef struct { int doubled /* falls twice as fast in the air */, banked, mends; float gravity; } drive_spell;       /* what the zones a car is in do to it */
 /* what a physics has to know; the rest is the same for all (drive.c) */
 typedef struct {
     int  (*start)(const ground *g, const char *game, const char *code, char *why, int nwhy);
@@ -72,6 +75,7 @@ typedef struct {
     void (*noise)(drive_noise *q);
     float *(*nitro)(void);                               /* its tank, 0 .. 1. NULL = has none */
     int  (*wheels)(drive_wheel w[4], drive_scrape s[4]); /* all but what the surface says */
+    void (*spell)(const drive_spell *s);                 /* after each step. NULL = feels none */
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 

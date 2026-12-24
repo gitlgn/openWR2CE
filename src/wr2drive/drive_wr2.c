@@ -111,7 +111,7 @@ static void look(drive_pose *p)
     const wr2_phys *c = &g_me->car; int i, k;
     for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) p->axis[i][k] = c->m[k][i];
     for (k = 0; k < 3; k++) p->pos[k] = c->pos[k] - p->axis[1][k] * g_me->lift;
-    for (i = 0; i < 4; i++) p->spring[i] = c->mount[i / 2][1] + c->travel[i] + g_me->lift, p->turn[i] = c->turn[i], p->kind[i] = c->touching & 1 << i ? g_me->kind[i] : -1;
+    for (i = 0; i < 4; i++) p->spring[i] = c->mount[i / 2][1] - (c->banked ? .5f : 0) + c->travel[i] + g_me->lift, p->turn[i] = c->turn[i], p->kind[i] = c->touching & 1 << i ? g_me->kind[i] : -1;
     p->speed = dot(c->vel, p->axis[2]), p->pace = sqrtf(dot(c->vel, c->vel)), p->steer = c->steer, p->brakes = c->brake > .05f, p->rpm = c->revs, p->gear = c->gear, p->touching = c->touching & 15, p->scraping = g_me->scrapes, p->object = g_me->touch.object, p->mat = g_me->touch.mat, p->met = g_me->met, p->nitro = c->nitro, p->boost = c->boost;
 }
 static void as_body(loose_car *b)
@@ -157,4 +157,10 @@ static int wheels(drive_wheel w[4], drive_scrape s[4])
     for (i = 0; i < c->nscrapes; i++) memcpy(s[i].at, c->scrape[i].at, 12), memcpy(s[i].hard, c->scrape[i].hard, 12), memcpy(s[i].normal, c->scrape[i].normal, 12), memcpy(s[i].along, c->scrape[i].along, 12);
     return c->nscrapes;
 }
-const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro, wheels};
+static void spell(const drive_spell *s)
+{
+    wr2_phys *c = &g_me->car;
+    c->doubled = s->doubled, c->banked = s->banked, c->falls = s->gravity;
+    if (s->mends) wr2_damage_mend(&c->hurt, 20.f / DRIVE_RATE);
+}
+const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro, wheels, spell};

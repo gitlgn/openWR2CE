@@ -10,7 +10,7 @@ static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track;
-static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; } g_all[DRIVE_CARS], *g_me = g_all;
+static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; } g_all[DRIVE_CARS], *g_me = g_all;
 
 void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_me->drive->who) g_me->drive->who(car); }
 void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
@@ -79,7 +79,7 @@ void drive_nitro(float full, int slowly)
 {
     float *tank = g_me->drive && g_me->drive->nitro ? g_me->drive->nitro() : NULL;
     if (!tank) return;
-    g_me->fill = slowly ? fmaxf(0, full - *tank) : 0, g_me->fill_for = 2, g_me->rival.boosts = 0;
+    g_me->full = full, g_me->fill = slowly ? fmaxf(0, full - *tank) : 0, g_me->fill_for = 2, g_me->rival.boosts = 0;
     if (!slowly) *tank = full;
 }
 static void refill(void)
@@ -87,6 +87,25 @@ static void refill(void)
     const float x = fminf(g_me->fill, .5f / DRIVE_RATE);
     if (g_me->fill <= 0 || g_me->fill_for <= 0) return;
     *g_me->drive->nitro() += x, g_me->fill -= x, g_me->fill_for -= 1.f / DRIVE_RATE;
+}
+/* the original's zones (0x506830), after each step. Not here: 0, 1 and 9 (the wrong way), 5 and 6 (points for jumps), 11 (puts the car elsewhere), 14 (washes it), 16 */
+static const wr2_zone *g_zone; static int g_nzones;
+void drive_zones(const wr2_zone *z, int n) { g_zone = z, g_nzones = z ? n : 0; }
+static void zones(void)
+{
+    drive_spell s = {1, 0, 0, 1}; loose_car b = {0}; float *tank; int i;
+    if (!g_me->drive->spell) return;
+    if (g_nzones) g_me->drive->body(&b);
+    for (tank = g_me->drive->nitro(), i = 0; i < g_nzones; i++) if (wr2_in_zone(&g_zone[i], b.from)) switch (g_zone[i].kind) {
+        case 2: s.doubled = 1; break;
+        case 3: s.doubled = 0; break;                    /* over a long jump */
+        case 4: s.gravity = g_zone[i].value[0]; break;
+        case 7: s.mends = 1; break;                      /* the pits */
+        case 8: if (g_me->full > 0) g_me->fill = fmaxf(0, g_zone[i].value[0] / 100 - *tank), g_me->fill_for = 2; break;        /* a bottle */
+        case 10: if (g_me->safe <= 0) s.banked = 1; break;
+        case 15: if (*tank < g_me->full) *tank = fminf(g_me->full, *tank + .2f / DRIVE_RATE); break;
+    }
+    g_me->drive->spell(&s);
 }
 void drive_go(int go) { g_me->go = go; }
 int drive_where(int car, drive_spot *s)
@@ -161,7 +180,7 @@ void drive_step(const drive_input *in, drive_pose *p)
     refill();
     if (self) think();
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
-    meet_things(), drive_look(p), find(), up = p->axis[1][1];
+    meet_things(), zones(), drive_look(p), find(), up = p->axis[1][1];
     if (self && (g_me->rival.reset || p->pos[1] < -4000)) {  /* back to the ideal line where it is */
         float at[3], f[3]; const wr2_rival keep = g_me->rival;
         wr2_track_put(&g_track, g_track.node[g_me->spot.at & ~1].along, 1e9f, at, f), drive_place(at, f), g_me->safe = SAFE, g_me->rival = keep, g_me->rival.reset = 0, drive_look(p);

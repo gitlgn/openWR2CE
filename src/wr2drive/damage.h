@@ -37,5 +37,6 @@ void  wr2_damage_new(wr2_damage *h, int on, int offroad, uint32_t chance);
 float wr2_damage_chance(wr2_damage *h);                                  /* 0 .. 1, the same on every computer */
 void  wr2_damage_hit(wr2_damage *h, const float at[3], const float dv[3] /* dm/s */, const float along[3] /* m/s */);        /* in the car's axes */
 float wr2_damage_felt(float part);
+void  wr2_damage_mend(wr2_damage *h, float much /* % */);                 /* in the pits: the two worst parts by so much; once all are whole it is as new */
 void  wr2_damage_sum(wr2_damage *h);                                     /* from the parts: how much each is felt, and the whole */
 #endif

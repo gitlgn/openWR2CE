@@ -365,7 +365,8 @@ static int place_of(int *lap)                            /* in the race; 0 = the
 static void mend(int all) { int i; for (drive_breaks(g_on || g_last.damage), i = all ? g_rivals : 0; i >= 0; i--) drive_who(i), drive_repair(), drive_nitro(full_tank(), 0); }
 static void turn_back(void) { drive_back(); if (!g_race.on) mend(0); }        /* in a race the damage stays; just driving about, this is also the garage */
 static wr2_object *g_as_it_was;                          /* the scenery's objects before anything was knocked over */
-static void tidy(wr2_scenery *s) { if (g_loose && g_as_it_was) drive_loose(NULL), loose_free(g_loose), g_loose = NULL, memcpy(s->obj, g_as_it_was, (size_t)s->nobjs * sizeof *s->obj); }
+static wr2_zone *g_zones;
+static void tidy(wr2_scenery *s) { drive_zones(NULL, 0), free(g_zones), g_zones = NULL; if (g_loose && g_as_it_was) drive_loose(NULL), loose_free(g_loose), g_loose = NULL, memcpy(s->obj, g_as_it_was, (size_t)s->nobjs * sizeof *s->obj); }
 /* a step's sound into a file, for tests; v NULL = that was all */
 static void tape(const char *name, draw_view *v, float yaw, float pitch)
 {
@@ -387,6 +388,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     if (!g_ground && !(g_ground = ground_make(s))) { snprintf(why, nwhy, "no memory for the ground"); return 0; }
     if (!g_as_it_was && (g_as_it_was = malloc((size_t)s->nobjs * sizeof *s->obj + 1))) memcpy(g_as_it_was, s->obj, (size_t)s->nobjs * sizeof *s->obj);
     if (!g_loose && (g_loose = loose_make(s))) drive_loose(g_loose);
+    if (!g_zones) { int k; g_zones = wr2_load_zones(s, &k), drive_zones(g_zones, k); }
     drive_breaks(g_on || g_last.damage), drive_who(0), g_race.on = 0, g_wr2 = code[0] == '@', g_max_revs = 7000;
     { wr2_car_data d; char w[200]; if (g_wr2 && wr2_car_facts(g_folder, code + 1, &d, w, sizeof w)) g_max_revs = d.max_revs; }
     if (!drive_start(g_ground, code[0] == '@' ? g_folder : g_nice2, code, why, nwhy)) return 0;

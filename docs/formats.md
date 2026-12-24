@@ -70,7 +70,27 @@ Modes 0 and 16 were read off the game's shaders; the rest follows the tool kit a
 Kinds of objects, first number: 3, 5, 8 flat pictures, 6 palm, 16 tree, 0 anything else; second: 4 flies away (signs, boxes), 2 plastic beacons,
 3 can be pushed (bins, containers, parked cars), 0 stands fast. The names of the classes are guesses from what belongs to them.
 
-Not read yet: `.tob` (objects of a track), `.sni` (moving things), `RaceDat/<S>.trl` (trigger zones, see "How a car drives").
+Not read yet: `.tob` (objects of a track), `.sni` (moving things).
+
+### Trigger zones: `RaceDat/<S>.trl`
+
+Records to the end of the file, all read, nothing left over: u16 kind, the kind once more as i16, f32 place of a corner[3] (dm), f32 size[3] (metres!), 6 bytes of -1, f32 axes[9] (columns), 70 bytes in all;
+kinds 4, 8 and 13 have one f32 more, 5 and 11 another 18 bytes (a place, a number, a u16). A car is inside if its middle lies between 0 and the size along each axis. Each step starts with everything back to normal, then all zones it is in take effect.
+
+| kind | what it does in the original | here |
+|---|---|---|
+| 2, 3 | the faster fall in the air on, off (3: over the long jumps on Hawaii and in Egypt) | yes |
+| 4 | gravity times the value (0 in Italy, -0.1 in Miami) | yes |
+| 7 | the pits: of the parts worse than 0.1 % the two worst get better by 20 % a second; once none is left, the car is as new (only then a burst tyre is whole) | yes |
+| 8 | a bottle of nitro: fills up to value %, half a tank a second; only in races with nitro | yes |
+| 10 | steep bends (Italy, Testcenter): wheels 5 cm lower, springs 2.5 times as hard; not while a car that was put back is protected | yes |
+| 15 | nitro: a fifth of a tank a second, up to what the race gives | yes |
+| 5, 6 | set and clear a place that the points for jumps look at | no |
+| 11 | puts a car that hardly moves elsewhere; hidden places off the tracks | no |
+| 14 | washes the car | no, ours has no dirt |
+| 0, 1, 9, 16 | flags whose use is not found; 12, 13 (breaks a part, sets the speed) are in none of the files | no |
+
+A race of the original can switch off 7 and 15; ours always has them.
 
 Traffic: the original loads its cars from `Traffic/<name>/` (`_Object.tpo`, `<name>.mox`, `<name>_r.mox`, `<name>_colli.mox`, `Textures`) and the net of streets from `Traffic/Streets`. In the installation this was made with that folder is empty, so nothing about these files is known and there is no traffic here.
 
@@ -110,7 +130,7 @@ At most 28 corners and 42 triangles, not always closed.
 Checked by running single functions of the original beside `src/wr2drive/physics.c`. One step for each picture up to 1/30 s, inside it 24 for the
 tyres. The numbers of `WR2.ds` do not go in as they are: the game's slider between simulation and arcade (here in the middle, 50 %)
 changes inertia, grip, slip and torque; see `wr2_phys_setup`. The grip of a ground type counts squared. A tyre pulls with slip^0.3 up to the
-slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast. The original switches that off inside trigger zones of kind 3 (`RaceDat/<S>.trl`), such as at the ramp of the long jump on Hawaii; not built yet, so cars fall short there.
+slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast. Trigger zones of kind 3 switch that off (see "Trigger zones"), such as over the 130 m jump on Hawaii: with 49 m/s at the ramp, the speed marked in the track, a car lands on the other side; slower ones fall short.
 The listed 0-100 times hold with the slider at simulation (median 0.99 of the list); in the middle the cars need 0.87 of it, at arcade 0.73. The top speed
 hardly depends on it. Some cars (33tt12c, golf1_twinjet, zonda ..) cannot reach their listed speed with their own engine and air drag.
 Left out: water, traction control as a choice (it is there, but off). 
@@ -145,7 +165,7 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
 * **Dents:** above 40, all corners nearer than d / 120 (4 .. 10 dm) move along the blow, with a ripple, at most 1.1 dm between the axles, 1.5 dm outside. **Scratches:** `Scratch.ptx` beside each car's pictures, laid out like its
   own; how much of it shows grows with d and the speed along the wall.
 * **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone.
-* **Ours:** damage from the start of a race on; R repairs when no race is on; no repair in the pits yet; loose doors and broken lamps are missing. The dice that shake the sheet's normals depend on the place, not on chance.
+* **Ours:** damage from the start of a race on; R repairs when no race is on; the pits repair as in the original; loose doors and broken lamps are missing. The dice that shake the sheet's normals depend on the place, not on chance.
   N.I.C.E. 2 cars do not break.
 
 ## Slipstream (`wr2_phys_wake`)

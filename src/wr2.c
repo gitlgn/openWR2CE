@@ -458,6 +458,32 @@ wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n)
     return r;
 }
 
+wr2_zone *wr2_load_zones(const wr2_scenery *s, int *n)
+{
+    static const uint8_t more[17] = {0, 0, 0, 0, 4, 18, 0, 0, 4, 0, 0, 18, 0, 4, 0, 0, 0};       /* bytes behind the 70 that all have */
+    char path[400]; int size, o, k; uint8_t *b; wr2_zone *z = NULL;
+    *n = 0, snprintf(path, sizeof path, "%s/../../RaceDat/%s.trl", s->folder, s->name);
+    if (!(b = load(path, &size))) return NULL;
+    if ((z = calloc((size_t)size / 70 + 1, sizeof *z))) for (o = 0; o + 70 <= size; o += 70 + more[k]) {
+        wr2_zone *q = &z[*n]; int i, ok = 1;
+        if ((k = b[o] | b[o + 1] << 8) > 16 || size - o < 70 + more[k]) break;
+        memset(q, 0, sizeof *q), q->kind = k, memcpy(q->at, b + o + 4, 24), memcpy(q->m, b + o + 34, 36), memcpy(q->value, b + o + 70, more[k] < 12 ? more[k] : 12);
+        for (i = 0; i < 3; i++) q->size[i] *= 10, ok &= fabsf(q->at[i]) < 1e6f && fabsf(q->size[i]) < 1e6f;     /* the places are in dm, the sizes in m */
+        for (i = 0; i < 9; i++) ok &= fabsf(q->m[i]) < 2;
+        for (i = 0; i < 3; i++) ok &= fabsf(q->value[i]) < 1e6f;
+        *n += ok;
+    }
+    free(b);
+    if (!*n) free(z), z = NULL;
+    return z;
+}
+int wr2_in_zone(const wr2_zone *z, const float pos[3])
+{
+    int i, k;
+    for (i = 0; i < 3; i++) { float x = 0; for (k = 0; k < 3; k++) x += (pos[k] - z->at[k]) * z->m[3 * k + i]; if (!(x >= 0 && x < z->size[i])) return 0; }
+    return 1;
+}
+
 /* Every triangle is tried: about a millisecond. Good for placing things, not for driving. */
 int wr2_ground(const wr2_scenery *s, const float *place, float *y, float normal[3])
 {

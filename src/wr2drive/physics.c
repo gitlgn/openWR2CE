@@ -49,7 +49,7 @@ void wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease)
     c->top_revs = i ? i * c->torque_step : d->max_revs;
     c->clutch_most = 2 * most, c->flywheel = most * .5f / 1000, c->engine_brake = most * .9f / 1500;
     for (i = 0; i < 16; i++) if (c->torque[i] > 0) c->torque[i] += i * c->torque_step * (c->engine_brake / RPM);     /* the table is meant without what the engine itself holds back */
-    c->by_itself = 1, c->falls = 1;
+    c->by_itself = 1, c->falls = 1, c->doubled = 1;
 }
 void wr2_phys_ease(wr2_phys *c, const wr2_car_data *d, float ease) { wr2_phys n; wr2_phys_setup(&n, d, ease), memcpy(c, &n, offsetof(wr2_phys, want_steer)); }      /* only what the car is, not how it moves */
 void wr2_phys_stand(wr2_phys *c, const float pos[3], const float right[3], const float up[3], const float forward[3])
@@ -319,11 +319,11 @@ static void steering(wr2_phys *c, float dt)
 }
 
 /* ---- wheels: where they touch, and the springs */
-static void mount_of(const wr2_phys *c, int i, float y, float *o) { const float *w = c->mount[i / 2]; float a[3]; a[0] = i & 1 ? w[0] : -w[0], a[1] = w[1] - c->radius[i / 2] + y, a[2] = w[2]; out(c->m, a, o); }
+static void mount_of(const wr2_phys *c, int i, float y, float *o) { const float *w = c->mount[i / 2]; float a[3]; a[0] = i & 1 ? w[0] : -w[0], a[1] = w[1] - (c->banked ? .5f : 0) - c->radius[i / 2] + y, a[2] = w[2]; out(c->m, a, o); }
 static void rattle(float *hit, const float *up) { float x = (sinf(hit[2] * .4f) + sinf(hit[0] * .5f)) * .5f * .2f - .5f; int k; for (k = 0; k < 3; k++) hit[k] += x * up[k]; }      /* a flat tyre: half a dm lower, and not round */
 static int springs(wr2_phys *c, float dt, wr2_ask ask, void *who, float grip[4], float roll[4], int marks[4])          /* below which wheels there is ground, even if it hangs just over it */
 {
-    int met = 0; float up[3], at[4][3], force[4][3], mean[4], over[4], lift = 0, range = c->high - c->low; int i, k;
+    int met = 0; float up[3], at[4][3], force[4][3], mean[4], over[4], lift = 0, range = c->high - c->low; const float spring = c->spring * (c->banked ? 2.5f : 1); int i, k;
     axis(c->m, 1, up);
     for (i = 0; i < 4; i++) {
         float from[3], to[3], was, now; wr2_touch t; float hit[3];
@@ -348,11 +348,11 @@ static int springs(wr2_phys *c, float dt, wr2_ask ask, void *who, float grip[4],
     for (k = 0; k < 3; k++) c->pos[k] += lift * up[k];       /* a spring at its end lifts the car */
     for (i = 0; i < 4; i++) {
         float share = 2 * (i < 2 ? c->front : 1 - c->front), v = (mean[i] - c->mean_travel[i]) / dt, x = (mean[i] - c->low + over[i]) / range, other = mean[i ^ 1], hold, bear, slope;
-        hold = (mean[i] - other) / range * c->spring * c->stabilizer * .25f + ((1 - c->hurt.bad_springs) * .9f + .1f) * (share * (c->damper / range * 4.5f * v));
+        hold = (mean[i] - other) / range * spring * c->stabilizer * .25f + ((1 - c->hurt.bad_springs) * .9f + .1f) * (share * (c->damper / range * 4.5f * v));
         hold += share * ((mean[i] - other - (c->mean_travel[i] - c->mean_travel[i ^ 1])) / dt * (c->stabilizer * c->damper * .25f));
         if (c->hurt.on && over[i] > 0) c->hurt.springs += (1.01f - c->hurt.springs * .01f) * (x / dt * .25f) * (c->hurt.offroad ? wr2_rules.offroad : 1) * wr2_rules.bottom * 1e-5f;
         if (x < 1) x *= x;
-        bear = share * (2 * x * c->spring), slope = fmaxf(.2f, dot(c->normal[i], up));
+        bear = share * (2 * x * spring), slope = fmaxf(.2f, dot(c->normal[i], up));
         for (k = 0; k < 3; k++) force[i][k] = (hold + bear) / slope * c->normal[i][k];
         c->load_now[i] = fmaxf(0, bear / slope), c->load[i] = fmaxf(0, c->load_now[i] * .5f + c->load[i] * .5f);
     }
@@ -505,7 +505,7 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
         wr2_phys_push(c, 4, (const float (*)[3])at, (const float (*)[3])push, h);
         c->spin[1] += c->back_force * .028f * back / c->inertia[1] * h;
         c->vel[1] -= h * G * c->falls;
-        if (!(c->touching & 15) && c->vel[1] > -14) c->vel[1] -= fminf(1, (c->vel[1] + 14) * .25f) * G * h * c->falls;       /* in the air it falls twice as fast */
+        if (c->doubled && !(c->touching & 15) && c->vel[1] > -14) c->vel[1] -= fminf(1, (c->vel[1] + 14) * .25f) * G * h * c->falls;       /* in the air it falls twice as fast */
         for (i = 0; i < 4; i++) {
             float a = (turn[i] - hold[i] * c->radius[i / 2] * .1f) * h * w[i].light + c->wheel[i], b = a - sign_of(a) * h * stop[i / 2] * w[i].light;
             c->wheel[i] = b * a > 0 ? b : 0;

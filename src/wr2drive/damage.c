@@ -40,6 +40,15 @@ void wr2_damage_hit(wr2_damage *h, const float at[3], const float dv[3], const f
     if (hard < 40) return;                               /* the body keeps its shape, and without a dent the original makes no scratch either */
     for (b = &h->blow[h->blows++ % WR2_BLOWS], b->hard = hard, k = 0; k < 3; k++) b->at[k] = at[k], b->dir[k] = dv[k] / hard, b->along[k] = along[k];
 }
+void wr2_damage_mend(wr2_damage *h, float much)
+{
+    float *part[9] = {&h->motor, &h->gearbox, &h->springs, &h->body, &h->brakes, &h->tyre[0], &h->tyre[1], &h->tyre[2], &h->tyre[3]}, most = .1f; int i, worst = -1, next = -1;
+    if (!h->on) return;
+    for (i = 8; i >= 0; i--) if (*part[i] > most) most = *part[i], next = worst, worst = i;       /* the second is the last that was the worst until then, as in the original */
+    if (worst >= 0) *part[worst] = fmaxf(0, *part[worst] - much);
+    if (next >= 0) *part[next] = fmaxf(0, *part[next] - much);
+    if (worst < 0) { const float time = h->time, high = h->high; const uint32_t chance = h->chance; wr2_damage_new(h, 1, h->offroad, 0), h->time = time, h->high = high, h->chance = chance; }
+}
 void wr2_damage_sum(wr2_damage *h)
 {
     double left; int i, all = 15;

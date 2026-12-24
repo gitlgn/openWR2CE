@@ -59,5 +59,9 @@ int  wr2_load_model(const char *path, wr2_mesh *m);      /* a .mox alone, withou
 void wr2_free_mesh(wr2_mesh *m);
 int  wr2_load_grass(const wr2_scenery *s, int weather, int density /* 1..4 */, wr2_grass *g);         /* needs the vertices of s */
 int  wr2_ground(const wr2_scenery *s, const float *place, float *y, float normal[3]);    /* the ground above or below a point, the one closest to it; needs the vertices */
+/* RaceDat/<scenery>.trl: boxes that do something to a car whose middle is in one. What the kinds do: drive.c */
+typedef struct { int kind /* 0 .. 16 */; float at[3] /* a corner, dm */, size[3] /* dm */, m[9] /* columns = its axes */, value[3] /* 4 gravity, 8 nitro %, 13 km/h, 5 and 11 a place */; } wr2_zone;
+wr2_zone *wr2_load_zones(const wr2_scenery *s, int *n);   /* NULL = none */
+int  wr2_in_zone(const wr2_zone *z, const float pos[3]);
 wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n);       /* NULL = not there */
 #endif
