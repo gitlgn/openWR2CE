@@ -29,6 +29,7 @@ struct wr2_phys {
     float steer, lock_to[2] /* left, right */, revs, mean_revs, clutch, shift_wait, shift_cut, power;
     float falls /* 1 = as fast as in the original */;
     int gear /* -1 .. */, touching /* a bit for each wheel */, slips[4] /* 1 spins, 2 locked */, reversing; float air[3] /* how the air around it moves, m/s: behind others */, tow /* how much of that goes its way */;
+    float nitro /* left, 1 = 13 s of it */; int boost /* it burns now; the driver's, taken back when there is none left */;
     wr2_damage hurt;
 };
 

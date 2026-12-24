@@ -223,7 +223,7 @@ static void pedals(const drive_input *in)
 static void look(drive_pose *p)
 {
     const uint32_t car = CAR; int i, k;
-    axes(car, p->axis[0], p->axis[1], p->axis[2]);
+    p->nitro = 0, p->boost = 0, axes(car, p->axis[0], p->axis[1], p->axis[2]);
     for (k = 0; k < 3; k++) p->pos[k] = (float)D(POS + k), p->speed += (float)D(VEL + k) * p->axis[2][k];
     for (i = 0; i < 4; i++) p->spring[i] = (float)(D(0x55 + i) + D(WHEEL_RADIUS)), p->turn[i] = g_turn[i], p->kind[i] = g_kind[i];
     p->steer = (float)D(0x5f), p->rpm = (float)D(RPM), p->gear = n2_i16(car + 0x220), p->touching = U(FLAGS) & 15, p->scraping = (U(FLAGS) & 0x800) != 0, p->pace = (float)D(0x8e), p->object = g_touch.object, p->mat = g_touch.mat;

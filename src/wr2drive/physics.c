@@ -244,10 +244,10 @@ float wr2_phys_crash(wr2_phys *a, const wr2_car_data *da, wr2_phys *b, const wr2
 /* ---- the engine */
 float wr2_phys_torque(const wr2_phys *c, float revs, float gas)
 {
-    const float v = sqrtf(dot(c->vel, c->vel)); float k = revs / (c->torque_step * (c->tow > 0 && v > 1 ? 1 + .15f * fminf(1, c->tow / v) : 1)), t = 0; int i = (int)k;      /* behind another car it pulls up to higher revs */
+    const float v = sqrtf(dot(c->vel, c->vel)); float k = revs / (c->torque_step * (c->boost ? 1.2f : 1) * (c->tow > 0 && v > 1 ? 1 + .15f * fminf(1, c->tow / v) : 1)), t = 0; int i = (int)k;      /* behind another car it pulls up to higher revs */
     if (revs < 0) return 0;
     if (k < 21) t = (k - i) * (c->torque[i + 1] - c->torque[i]) + c->torque[i];
-    return t * gas - revs / RPM * c->engine_brake;
+    return (c->boost ? 3 : 1) * t * gas - revs / RPM * c->engine_brake;
 }
 static int driven(const wr2_phys *c, int wheel) { return c->drive == 2 || (c->drive == 1) == (wheel < 2); }
 static float driven_revs(const wr2_phys *c)
@@ -283,14 +283,14 @@ static void gearbox(wr2_phys *c, float dt)
             c->clutch = want > c->clutch ? fminf(want, c->clutch + dt * 6) : fmaxf(want, c->clutch - dt * 6);
         }
     }
-    c->power = c->gas;
+    c->power = c->boost ? 1 : c->gas;
     if (c->shift_cut > 0) c->clutch = 0, c->shift_cut -= 2 * dt, c->power = 0;
 }
 /* less gas while the driven wheels spin; cars with all wheels driven have none */
 static void traction(wr2_phys *c, const float *slip)
 {
     float most[4], x; int i;
-    if (!c->traction || c->drive == 2) return;
+    if (!c->traction || c->boost || c->drive == 2) return;
     for (i = 0; i < 4; i++) {
         float v = c->ahead[i], w = c->radius[i / 2] * .1f * c->wheel[i];
         if (c->load[i] <= 1) { most[i] = .9f; continue; }
@@ -299,9 +299,9 @@ static void traction(wr2_phys *c, const float *slip)
     x = fmaxf(0, ((c->drive ? most[0] + most[1] : most[2] + most[3]) * .5f - .8f) / .2f), c->power *= limit(1 - x * x, 0, 1);
 }
 /* what goes through the clutch, and what is left for the engine to turn faster */
-static float through_clutch(const wr2_phys *c, float engine, float dt)
+static float through_clutch(const wr2_phys *c, float engine, float dt, float more)
 {
-    float at = driven_revs(c) * ratio(c, c->gear), can = c->clutch_most * c->clutch, all = (c->revs - at) / RPM / dt * c->flywheel + engine;
+    float at = driven_revs(c) * ratio(c, c->gear), can = c->clutch_most * c->clutch * more, all = (c->revs - at) / RPM / dt * (c->flywheel * more) + engine;
     if (!c->gear) can = 0;
     return fabsf(can) > fabsf(all) ? all : all < 0 ? -can : can;
 }
@@ -389,6 +389,7 @@ void wr2_phys_wear(wr2_phys *c, float dt)
         if (part > .9f && h->time > 10) h->heat += part * dt * r->heat * r->over_revs;
         h->gearbox += (1 - (float)(g / c->gears)) * (((a - b) / a + 1) * part) * r->shifting * dt;
     }
+    if (c->boost) h->heat += r->heat * r->nitro * dt;
     h->gearbox = fminf(100, h->gearbox);
     if (h->gearbox >= 100 - 5 * (c->gears - h->nlost) && c->gears > h->nlost + 1) for (i = 0; i < 64; i++) {
         const int k = 1 + (int)(wr2_damage_chance(h) * c->gears);
@@ -435,12 +436,16 @@ void wr2_phys_wake(wr2_phys *c, const wr2_phys *lead, float share)
 }
 void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
 {
-    float wind[3];
+    float wind[3], more = 1; const int own = c->drive;
     enum { PARTS = 24 };                                 /* the tyres need shorter steps */
     float grip[4], roll[4], v, h = dt / PARTS, engine, axle, turn[4] = {0}, stop[2], share[2], all, idle, push[4][3], slip[4], hold_side[4] = {1, 1, 1, 1}, hold_fore[4] = {1, 1, 1, 1}, was_side[4] = {0}, was_fore[4] = {0};
     contact w[4]; float at[4][3], sides[4] = {0}, fores[4] = {0}, angle[4] = {0}; int i, k, part, met, marks[4] = {0}; const wr2_damage *h_ = &c->hurt;
     for (i = 0; i < 4; i++) grip[i] = i < 2 ? c->grip : c->grip * c->grip_rear, slip[i] = c->slip[i / 2] * (h_->burst >> i & 1 ? wr2_rules.burst_slip : 1);
     for (i = 0; i < 4; i++) if (h_->tyre[i] > 50) grip[i] *= 1 - (h_->tyre[i] - 50) / 50 * wr2_rules.tyre_grip;
+    /* nitro: for that long all wheels are driven, but in the first gear */
+    if (c->nitro <= 0) c->boost = 0;
+    if (c->boost) c->nitro = fmaxf(0, c->nitro - .075f * dt), more = 3;
+    if (c->boost && c->gear > 1) c->drive = 2;
     /* air */
     if ((v = sqrtf(dot(c->vel, c->vel))) > .1f) c->tow = dot(c->vel, c->air) / v;
     for (k = 0; k < 3; k++) wind[k] = c->vel[k] - c->air[k];
@@ -452,9 +457,9 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
     /* engine, clutch, gears */
     idle = limit((750 - c->revs) / 800, 0, 1), c->gas = fmaxf(c->gas, idle);
     gearbox(c, dt), traction(c, slip);
-    if (h_->stutter > 0) c->power = fminf(.25f, c->power);
+    if (h_->stutter > 0) c->power = fminf(.25f, c->power), c->boost = 0;
     if (h_->dead) c->power = 0;
-    engine = wr2_phys_torque(c, c->mean_revs, c->power), axle = through_clutch(c, engine, dt) * ratio(c, c->gear);
+    engine = wr2_phys_torque(c, c->mean_revs, c->power), axle = through_clutch(c, engine, dt, more) * ratio(c, c->gear);
     steering(c, dt);
     /* the wheels on the ground */
     for (i = 0; i < 4; i++) {
@@ -468,7 +473,7 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
         if (i < 2) { float a = c->lock_to[i], s = sinf(a), o = cosf(a), t; for (k = 0; k < 3; k++) t = q->side[k] * o - f[k] * s, f[k] = q->side[k] * s + f[k] * o, q->side[k] = t; }
         memcpy(q->fore, f, 12), mount_of(c, i, c->travel[i], q->at), memcpy(at[i], q->at, 12), lever_of(c, q->at, q->lever);
         q->light = 2;
-        if (c->gear && driven(c, i) && c->clutch > .01f) q->light = 1 / (fabsf(c->flywheel * r * r * (c->drive == 2 ? .25f : .5f)) + .5f);
+        if (c->gear && driven(c, i) && c->clutch > .01f) q->light = 1 / (fabsf(c->flywheel * more * r * r * (c->drive == 2 ? .25f : .5f)) + .5f);
     }
     /* brakes: shared out by weight; a little always drags */
     all = c->grip * c->mass * G;
@@ -519,8 +524,9 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
         c->slips[i] = fabsf(x) > 1 ? fabsf(own / x) > 1.5f ? 1 : fabsf(own / x) < .5f ? 2 : 0 : fabsf(own) > 2;
         c->turn[i] += c->wheel[i] * dt;
       } }
-    v = c->revs, c->revs = fmaxf(100, c->revs + (engine - through_clutch(c, engine, dt)) * RPM * dt / c->flywheel), c->mean_revs = (v + c->revs) * .5f;
+    v = c->revs, c->revs = fmaxf(100, c->revs + (engine - through_clutch(c, engine, dt, more)) * RPM * dt / (c->flywheel * more)), c->mean_revs = (v + c->revs) * .5f;
     tyres(c, sides, fores, was_side, was_fore, angle, marks, dt);
+    c->drive = own;
 }
 
 /* ---- the driver: how far the wheel goes depends on the bend the tyres still hold; the car helps to catch it when it slides */

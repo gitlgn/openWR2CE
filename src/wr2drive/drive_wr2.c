@@ -40,7 +40,10 @@ static int ghost(int on)
 static void think(wr2_rival *r, const wr2_track *t, const wr2_other *other, int n, int me, int go)
 {
     r->tyre = g_me->car.grip * fminf(1, g_me->car.grip_rear) / 1.2f;     /* the original reckons with the car's own grip and gives it 1.2 times that; without this gift it must reckon with less */
+    int i, behind = 0;
     wr2_rival_think(r, &g_me->car, t, other, n, me, go, 1.f / DRIVE_RATE);
+    for (i = 0; i < n; i++) behind += i != me && other[i].spot->laps * t->length + other[i].spot->along < other[me].spot->laps * t->length + other[me].spot->along;
+    if (go) wr2_rival_boost(r, &g_me->car, behind, 1.f / DRIVE_RATE);
 }
 
 static int ask(void *who, int wheel, const float from[3], const float to[3], wr2_touch *t)
@@ -94,7 +97,7 @@ static int step(const drive_input *in)
 {
     const wr2_phys *c = &g_me->car; const one *o; int k, ok = 1;
     g_me->met = 0;
-    if (in) wr2_phys_driver(&g_me->car, in->steer, fmaxf(0, in->pedal), fmaxf(0, -in->pedal), in->handbrake);
+    if (in) g_me->car.boost = in->nitro && g_me->car.nitro > 0, wr2_phys_driver(&g_me->car, in->steer, fmaxf(0, in->pedal), fmaxf(0, -in->pedal), in->handbrake);
     memset(g_me->car.air, 0, sizeof g_me->car.air);
     for (o = g_all; o < g_all + DRIVE_CARS; o++) if (o->there && o != g_me && !o->ghost && !g_me->ghost) wr2_phys_wake(&g_me->car, &o->car, g_me->favour > 1 ? .5f : 1);       /* the original's cars with more grip have half of it */
     wr2_phys_step(&g_me->car, 1.f / DRIVE_RATE, ask, body, NULL), wr2_phys_wear(&g_me->car, 1.f / DRIVE_RATE);
@@ -109,7 +112,7 @@ static void look(drive_pose *p)
     for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) p->axis[i][k] = c->m[k][i];
     for (k = 0; k < 3; k++) p->pos[k] = c->pos[k] - p->axis[1][k] * g_me->lift;
     for (i = 0; i < 4; i++) p->spring[i] = c->mount[i / 2][1] + c->travel[i] + g_me->lift, p->turn[i] = c->turn[i], p->kind[i] = c->touching & 1 << i ? g_me->kind[i] : -1;
-    p->speed = dot(c->vel, p->axis[2]), p->pace = sqrtf(dot(c->vel, c->vel)), p->steer = c->steer, p->rpm = c->revs, p->gear = c->gear, p->touching = c->touching & 15, p->scraping = g_me->scrapes, p->object = g_me->touch.object, p->mat = g_me->touch.mat, p->met = g_me->met;
+    p->speed = dot(c->vel, p->axis[2]), p->pace = sqrtf(dot(c->vel, c->vel)), p->steer = c->steer, p->rpm = c->revs, p->gear = c->gear, p->touching = c->touching & 15, p->scraping = g_me->scrapes, p->object = g_me->touch.object, p->mat = g_me->touch.mat, p->met = g_me->met, p->nitro = c->nitro, p->boost = c->boost;
 }
 static void as_body(loose_car *b)
 {
@@ -127,6 +130,7 @@ static void push(const float move[3], const float vel[3], const float spin[3], c
     for (k = 0; k < 3; k++) for (c->pos[k] += move[k], c->vel[k] += vel[k], i = 0; i < 4; i++) c->last[i][k] += move[k];
     for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) c->spin[i] += (i == 2 ? -1 : 1) * c->m[k][i] * spin[k];
 }
+static float *nitro(void) { return &g_me->car.nitro; }
 static const wr2_damage *damage(int set) { if (set >= 0) wr2_damage_new(&g_me->car.hurt, set, g_me->data.offroad, 77 + 1000 * (uint32_t)(g_me - g_all)), g_me->car.hurt.high = g_me->lift; return &g_me->car.hurt; }
 static void noise(drive_noise *q)
 {
@@ -135,6 +139,6 @@ static void noise(drive_noise *q)
     for (i = 0; i < 22; i++) most = fmaxf(most, c->torque[i]);
     q->pace = sqrtf(dot(c->vel, c->vel)), q->revs = c->revs, q->top = c->top_revs, q->sample_revs = d->sound_revs, q->gas = c->power, q->load = wr2_phys_torque(c, c->revs, c->power) / most, q->loud = d->loud * .01f, q->gear = c->gear, q->runs = !c->hurt.dead, q->burst = c->hurt.burst != 0;
     for (i = 0; i < 4; i++) q->ground[i] = c->touching >> i & 1 ? g_me->sounds[i] : -1, q->slide[i] = c->touching >> i & 1 ? c->hurt.slide[i] : 0, q->weight[i] = c->load[i] / (c->mass * 9.81f), hold = c->touching >> i & 1 ? fminf(hold, g_me->hold[i]) : hold;
-    q->grip = c->grip * (hold < 9 ? hold : 1);
+    q->boost = c->boost, q->grip = c->grip * (hold < 9 ? hold : 1);
 }
-const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise};
+const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro};

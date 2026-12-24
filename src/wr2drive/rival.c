@@ -87,7 +87,7 @@ void wr2_rival_band(wr2_rival *r, float ahead, int between, float dt)
 static void look_ahead(wr2_rival *r, const wr2_phys *c, const wr2_track *t, const wr2_spot *s, float strength, float *island, float *side)
 {
     float v = sqrtf(dot(c->vel, c->vel)), u = v, vy = c->vel[1], last = s->along_ideal, gone = 0; int j, crest = 0;
-    r->limit = 1000, r->demand = 0, *island = *side = 0;
+    r->limit = 1000, r->demand = 0, *island = *side = 0, r->may_boost = 1;
     if (v <= 0) return;
     for (j = 1; j < t->n && u > 0; j++) {
         const int i = wrap(t, s->at + j); const wr2_node *a = &t->node[i]; const float radius = t->radius[i], slope = a->m[5], bank = a->m[3], A0 = r->tyre * G * strength; float seg, grip, stop, corner = 1000, turn = 0, spare;
@@ -107,6 +107,7 @@ static void look_ahead(wr2_rival *r, const wr2_phys *c, const wr2_track *t, cons
         if (gone < 10) r->limit = fminf(r->limit, corner);
         if (a->island > 0 && gone < 2 * v + 10 && a->island * .1f > *island) *island = a->island * .1f, *side = a->ideal;
         spare = fmaxf(0, stop - turn);
+        if (gone <= 50 && spare < .1f * c->grip * G) r->may_boost = 0;      /* a bend that needs all the grip */
         if (seg > 0) {
             u = sqrtf(fmaxf(0, u * u - 2 * G * slope * seg)), u = sqrtf(fmaxf(0, u * u - 2 * spare * seg));
             u = sqrtf(fmaxf(0, u * u - 2 * (.5f * 1.2f * c->drag * u * u / c->mass) * seg));
@@ -178,7 +179,7 @@ static float steering(wr2_rival *r, const wr2_phys *c, const wr2_track *t, const
 void wr2_rival_think(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_other *other, int n, int me, int go, float dt)
 {
     const wr2_spot *s = other[me].spot; const float v = sqrtf(dot(c->vel, c->vel)), power = r->blend > 0 && r->side_of >= 0 ? fminf(1, 1.15f * r->strength) : r->strength; float cap = 1000, island, side, need, over, lim = 1000, brake = 0, gas = 0, T, d;
-    c->reversing = 0, c->handbrake = 0, c->want_steer = 0;
+    c->reversing = 0, c->handbrake = 0, c->want_steer = 0, c->boost = 0;
     if (!go) { c->gas = 0, c->brake = 1; return; }
     /* no wheel on the ground for five seconds, or not ten metres further: it needs help */
     r->lost = c->touching & 15 ? 0 : r->lost + dt, d = r->marked ? loop(s->along - r->mark, t->length) : 1e9f;
@@ -199,4 +200,22 @@ void wr2_rival_think(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_ot
     r->tired = clamp(r->tired + (gas >= 1 ? -dt : 4 * dt), 0, T), gas *= 1 - r->tired / (T + .001f) * (1 - r->strength);
     if (!r->swerve) { if (r->slide > 0) gas = fminf(gas, 1 - r->slide * r->slide); r->slide = fmaxf(0, r->slide - dt); } else r->slide = 0;
     c->brake = fminf(1, fmaxf(need, r->brake)) * .95f, c->gas = gas;
+}
+
+/* nitro as in the original: 2 to 10 s at a time where the next 50 m leave grip to spare, 15 times with a filling; who is in front waits longer until the next time */
+static float roll(wr2_rival *r) { r->dice = r->dice * 1664525u + 1013904223u; return (r->dice >> 8) / 16777216.f; }
+void wr2_rival_boost(wr2_rival *r, wr2_phys *c, int behind, float dt)
+{
+    const int want = r->may_boost && c->gas >= 1 && fabsf(c->want_steer) <= .2f && c->touching & 15; int late = 0;
+    c->boost = 0;
+    if (c->nitro <= 0) { r->boost = r->boost_least = r->boost_wait = 0; return; }
+    if (r->boost == 0) {
+        if (want && c->gear > 1 && c->hurt.heat < .5f && r->boost_wait <= 0 && r->boosts < 15) {
+            if (r->boost_late > 0) r->boost_late -= dt, late = 1;
+            else c->boost = 1, r->boosts++, r->boost = 2 + 8 * roll(r), r->boost_least = 1.5f - .5f * r->strength, late = 1;
+        }
+    } else if ((want && c->hurt.heat < .9f) || r->boost_least > 0) c->boost = 1;
+    else r->boost_wait = 1 + 2 * roll(r) + behind, r->boost = 0;
+    if (!late) r->boost_late = .3f;
+    r->boost = fmaxf(0, r->boost - dt), r->boost_least = fmaxf(0, r->boost_least - dt), r->boost_wait = fmaxf(0, r->boost_wait - dt);
 }

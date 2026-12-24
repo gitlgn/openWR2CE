@@ -41,8 +41,8 @@ It asks once for the folder of the game, and with the first car once for that of
 
 It starts with the menu: arrows, Enter and Backspace, mouse or gamepad; L (gamepad: upper button) or a click on the car = its next colour. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The last choice is kept in `openwr2ce.ini`, the career in `openwr2ce-career.txt`.
 
-Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, R back on the road (and, when no race is on, a car as new), mouse button held = look around.
-Gamepad: left stick, triggers, A handbrake, Y back on the road.
+Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, left Ctrl nitro (World Racing 2's cars, if the race gives any: options or career), R back on the road (and, when no race is on, a car as new), mouse button held = look around.
+Gamepad: left stick, triggers, A handbrake, X nitro, Y back on the road.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V weather, H sky, G original / modern graphics, T next
 track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O with one of these: 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`

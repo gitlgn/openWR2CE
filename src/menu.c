@@ -192,7 +192,7 @@ static void stage(float x, float y, float w, float h)
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { O_EASE, O_STRENGTH, O_LOOK, O_SOUND, O_DIALS, O_DAMAGE, OPTION_ROWS };
+enum { O_EASE, O_STRENGTH, O_LOOK, O_SOUND, O_DIALS, O_DAMAGE, O_NITRO, OPTION_ROWS };
 static const int g_main[] = {9 /* career */, 57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
 enum { M_CAREER, M_RACE, M_JOYRIDE, M_OPTIONS, M_EXIT, MAIN_ROWS };
 static const float g_main_y[] = {108, 144, 180, 252, 324}, g_pause_y[] = {108, 144, 216, 288};
@@ -296,8 +296,9 @@ static void page_options(int scene)
 {
     char t[64];
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
-    value("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), 202, O_EASE), strength(t, sizeof t), value(T(214), t, 238, O_STRENGTH), value("Graphics", g_c->modern ? "Modern" : "Original", 274, O_LOOK);
-    snprintf(t, sizeof t, "%d %%", g_c->sound), value(T(372), t, 310, O_SOUND), choice(T(372), 216, O_SOUND), value("Dials", g_c->dials ? "On" : "Off", 346, O_DIALS), choice("Dials", 252, O_DIALS), value(T(784), g_c->damage ? "On" : "Off", 382, O_DAMAGE), choice(T(784), 288, O_DAMAGE);
+    value("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), 202, O_EASE), strength(t, sizeof t), value(T(214), t, 233, O_STRENGTH), value("Graphics", g_c->modern ? "Modern" : "Original", 264, O_LOOK);
+    snprintf(t, sizeof t, "%d %%", g_c->sound), value(T(372), t, 295, O_SOUND), choice(T(372), 216, O_SOUND), value("Dials", g_c->dials ? "On" : "Off", 326, O_DIALS), choice("Dials", 252, O_DIALS), value(T(784), g_c->damage ? "On" : "Off", 357, O_DAMAGE), choice(T(784), 288, O_DAMAGE);
+    snprintf(t, sizeof t, "%d %%", g_c->nitro), value(T(1060), g_c->nitro ? t : "Off", 388, O_NITRO), choice(T(1060), 324, O_NITRO);
     choice("Driving", 108, O_EASE), choice(T(214), 144, O_STRENGTH), choice("Graphics", 180, O_LOOK);
 }
 static const char *clock_of(float s, char *t, int size) { if (s > 0) snprintf(t, size, "%d:%05.2f", (int)(s / 60), fmodf(floorf(s * 100) / 100, 60)); else snprintf(t, size, "-:--.--"); return t; }
@@ -452,6 +453,7 @@ void menu_drive(int w, int h, const menu_show *s)
     if (!g_c) { draw_over(g_q, g_nq = 0); return; }
     view(w, h), edge = -g_left / g_scale;
     if (s->dials) dial(s, 848 - edge - 156 * 1.15f - 12, 480 - 128 * 1.15f - 10, 1.15f);
+    if (s->nitro >= 0) { const float x = 848 - edge - 156, y = s->dials ? 300.f : 452.f; box(x - 2, y - 2, 144, 12, 0, 0, 0, 130), box(x, y, 140 * SDL_min(s->nitro, 1), 8, s->boost ? 255.f : 60.f, s->boost ? 170.f : 140.f, s->boost ? 40.f : 255.f, 230); }
     if (s->hurts) hurts(s, edge + 16, 110);
     if (s->wreck && !s->cars) text2(T(537), 224, 110, 400, 50, MIDDLE, 1.6f, white, gold);
     if (s->drift > 4 || s->drifted > 0) {                /* points of the one under way, for a moment those of the one done */
@@ -503,7 +505,7 @@ void menu_loading(int w, int h) { menu_draw(w, h, 0), g_nq = 0, cover("BGround/T
 static int step(int v, const int *list, int n, int by) { int i = 0, k; for (k = 0; k < n; k++) if (list[k] == v) i = k; return list[(i + by + n) % n]; }
 static int turn(int by)                                  /* left, right */
 {
-    static const int rivals[] = {0, 3, 7}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
+    static const int rivals[] = {0, 3, 7}, tank[] = {0, 50, 100}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
     const int row = g_row[g_page];
     if (g_page == MENU_TRACK) { int i, s = scenery_now(); s = (s - 1 + by + 6) % 6 + 1; for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { set_track(i); break; } }
     else if (g_page == MENU_CAR && g_ncars) { int i = car_now(), k = i; do i = (i + by + g_ncars) % g_ncars; while (i != k && same_group(i, k)); while (i > 0 && same_group(i - 1, i)) i--; set_car(i); }
@@ -517,6 +519,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_OPTIONS && row == O_EASE) { g_c->ease = step(g_c->ease, ease, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_DIALS) { g_c->dials = !g_c->dials; return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_NITRO) { g_c->nitro = step(g_c->nitro, tank, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_DAMAGE) { g_c->damage = !g_c->damage; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_SOUND) { g_c->sound = step(g_c->sound, loud, 5, by), sound_volume(g_c->sound); return MENU_CHANGED; }
     return MENU_STAY;

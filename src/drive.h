@@ -9,8 +9,9 @@
 #include "wr2drive/rival.h"
 #define DRIVE_CARS 8
 #define DRIVE_RATE 60                                    /* steps a second */
-typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int handbrake; } drive_input;
+typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int handbrake, nitro; } drive_input;
 typedef struct {
+    float nitro /* left, 0 .. 1 */; int boost /* it burns */;
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;
     float steer /* of the front wheels, rad */, spring[4] /* a wheel's middle above the origin */, turn[4] /* rad, grows without end */;
     float speed /* m/s, backwards < 0 */, pace /* in any direction */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */; float safe /* s left in which it touches neither cars nor things, after it was put back */, met /* another car, so fast, m/s; since its last own step */;
@@ -29,6 +30,7 @@ void drive_loose(loose *l);                                              /* what
 int  drive_track(const wr2_node *node, int n);                           /* as from wr2_load_track, copied; NULL = none. 0 = failed */
 void drive_grid(int place, float further /* m */);                       /* onto the grid, 0 = in front */
 void drive_self(float strength /* .4 .. 1; 0 = no more */, int favoured /* as in the original: 1.2 times the grip and a rubber band to car 0 */);
+void drive_nitro(float full /* 0 .. 1 */, int slowly /* within two seconds */);         /* so much in the tank; only cars of World Racing 2 have one */
 void drive_go(int go);                                                   /* 0 = this one waits for the start */
 typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
@@ -38,7 +40,7 @@ const wr2_damage *drive_damage(int car);                                 /* NULL
 typedef struct {                                         /* for the ear */
     float pos[3] /* dm */, vel[3] /* m/s */, pace, revs, top, sample_revs /* half of those of the first samples */, gas /* 0 .. 1 */, load /* of the most the engine can */, loud, slide[4] /* 0 .. 1 */, weight[4] /* the wheel's share of the car's */;
     float grip /* of car and ground, 1 = 1 g */;
-    int gear, runs, burst, sound[4] /* numbers of engine, exhaust, intake, load */, ground[4] /* as wr2_surface.sounds, -1 = in the air */;
+    int gear, runs, burst, boost /* nitro burns */, sound[4] /* numbers of engine, exhaust, intake, load */, ground[4] /* as wr2_surface.sounds, -1 = in the air */;
 } drive_noise;
 int  drive_sounds(int car, drive_noise *q);                               /* 0 = there is no such car */
 float drive_calm(int car);                                                /* s since it hit a wall or a car */
@@ -63,6 +65,7 @@ typedef struct {
     void (*think)(wr2_rival *r, const wr2_track *t, const wr2_other *other, int n, int me, int go);        /* instead of a drive_input */
     const wr2_damage *(*damage)(int set);                /* -1 = just look, else as new and 0 = nothing breaks. NULL = knows none */
     void (*noise)(drive_noise *q);
+    float *(*nitro)(void);                               /* its tank, 0 .. 1. NULL = has none */
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 

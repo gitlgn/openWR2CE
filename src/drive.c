@@ -10,7 +10,7 @@ static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track;
-static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; } g_all[DRIVE_CARS], *g_me = g_all;
+static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; } g_all[DRIVE_CARS], *g_me = g_all;
 
 void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_me->drive->who) g_me->drive->who(car); }
 void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
@@ -73,7 +73,20 @@ void drive_grid(int place, float further)                               /* the f
 void drive_self(float strength, int favoured)
 {
     if (!g_me->drive || !g_me->drive->think) return;
-    g_me->self = strength > 0, wr2_rival_start(&g_me->rival, strength, favoured), g_me->drive->favour(g_me->self && favoured ? 1.2f : 1);
+    g_me->self = strength > 0, wr2_rival_start(&g_me->rival, strength, favoured), g_me->rival.dice = 77 + 1000u * (unsigned)g_car, g_me->drive->favour(g_me->self && favoured ? 1.2f : 1);
+}
+void drive_nitro(float full, int slowly)
+{
+    float *tank = g_me->drive && g_me->drive->nitro ? g_me->drive->nitro() : NULL;
+    if (!tank) return;
+    g_me->fill = slowly ? fmaxf(0, full - *tank) : 0, g_me->fill_for = 2, g_me->rival.boosts = 0;
+    if (!slowly) *tank = full;
+}
+static void refill(void)
+{
+    const float x = fminf(g_me->fill, .5f / DRIVE_RATE);
+    if (g_me->fill <= 0 || g_me->fill_for <= 0) return;
+    *g_me->drive->nitro() += x, g_me->fill -= x, g_me->fill_for -= 1.f / DRIVE_RATE;
 }
 void drive_go(int go) { g_me->go = go; }
 int drive_where(int car, drive_spot *s)
@@ -132,6 +145,7 @@ void drive_step(const drive_input *in, drive_pose *p)
     static const drive_input none; int i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
     if (g_me->drive->ghost) { const int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
     else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
+    refill();
     if (self) think();
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
     meet_things(), drive_look(p), find(), up = p->axis[1][1];

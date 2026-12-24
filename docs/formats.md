@@ -152,6 +152,13 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
 * `tow` = the part of the air that goes the car's own way. The engine's torque curve reaches up to 15 % higher (15 % * tow / speed); engine and brakes cool less: (1 - tow / speed), brakes (1 - half of it).
 * The original's computer cars have half of it. Checked: 1200 steps behind two cars, the same.
 
+## Nitro (`boost` in physics.c, `wr2_rival_boost`, `drive_nitro`)
+
+* A full tank burns for 13.3 s (0.075 a second). The race says how full it is: column `Nitro` of `MissionRacesDB` in %, 0 = none; single races take it from the options. Each new lap but the last fills it up again, half a tank a second, for two seconds.
+* While it burns: full throttle whatever the pedal says; the engine's torque times 3, reaching to 1.2 times the revs; the clutch holds and the flywheel weighs three times as much; no traction control; above the first gear all wheels are driven, in every car. The engine heats up (`DAM_TEMP_NITRO` times). A stuttering engine puts it out.
+* Computer drivers: 2 to 10 s at a time, above the first gear, with full throttle and little steering, when the next 50 m leave a tenth of the grip to spare and the engine is not hot; at most 15 times with a filling. Then they wait 1 to 3 s and one more for each car behind them.
+* Compared with the original: 4600 steps of cars with every kind of drive, the same. Ours: the bar over the dials, keys, no flame yet. Cars of N.I.C.E. 2 have none.
+
 ## Drift points (src/drift.c)
 
 * While the car slides it earns, each step: metres along the track * |angle between nose and way, rad| * sideways acceleration / (9.81 * grip of car and ground). The acceleration must point against the slide.
@@ -237,4 +244,4 @@ after the finish a car of World Racing 2 drives on by itself; the result comes f
 * **Series:** `InitCShip` cars, points 30 24 18 12 6 3; the next grid is the last result.
 * **Carried over** by `InitCode`: start place, seconds left as head start or as time limit, the lead at the finish as head start; opponents 10 % weaker.
 * **Head start:** with `LeadPositions` all from that place on start `LeadTime` later, else each place that much after the one before; `LeadMetre` puts the first car so far ahead.
-* **Ours, or not there yet:** nitro and traffic do not exist yet. "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
+* **Ours, or not there yet:** traffic does not exist yet. "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
