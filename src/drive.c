@@ -9,14 +9,14 @@ static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b
 static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (k = 0; k < 3; k++) a[k] /= l; }
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
-static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS];
+static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS], g_clear[DRIVE_CARS][2];
 static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; } g_all[DRIVE_CARS], *g_me = g_all;
 
 void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_me->drive->who) g_me->drive->who(car); }
 void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
 int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
-    drive_leave(), memset(g_me, 0, sizeof *g_me), g_quiet[g_car] = g_calm[g_car] = 0, g_ground = g, g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
+    drive_leave(), memset(g_me, 0, sizeof *g_me), g_quiet[g_car] = g_calm[g_car] = g_clear[g_car][0] = g_clear[g_car][1] = 0, g_ground = g, g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
     if (!g_me->drive->who && g_car) { snprintf(why, nwhy, "only cars of World Racing 2 can be the others"); g_me->drive = NULL; return 0; }
     drive_who(g_car);
     if (!g_me->drive->start(g, game, code + (code[0] == '@'), why, nwhy)) return 0;
@@ -196,10 +196,11 @@ int drive_wheels(int car, drive_wheel w[4], drive_scrape s[4])
 }
 static drive_bang g_bang[32]; static int g_nbangs, g_looked;
 float drive_calm(int car) { return g_calm[car]; }
+float drive_clear(int car, int what) { return g_clear[car][what == BANG_CAR]; }
 void drive_banged(int what, int kind, const float at[3], float hard)
 {
     drive_bang *b = &g_bang[g_nbangs];
-    if (what < BANG_KICK) g_calm[g_car] = 0;
+    if (what < BANG_KICK) g_calm[g_car] = g_clear[g_car][what == BANG_CAR] = 0;
     if (g_nbangs == 32 || (what < BANG_KICK && g_quiet[g_car] > 0)) return;
     if (what < BANG_KICK) g_quiet[g_car] = .15f;         /* a car that rubs along something is not to rattle */
     b->what = what, b->kind = kind, b->hard = hard, memcpy(b->at, at, 12), g_nbangs++;
@@ -246,7 +247,7 @@ static void swim(int touching)
 }
 void drive_step(const drive_input *in, drive_pose *p)
 {
-    static const drive_input none; drive_input wet; loose_car was = {0}; int blows = -1, i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
+    static const drive_input none; drive_input wet; loose_car was = {0}; int blows = -1, i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE), g_clear[g_car][0] = fminf(1e4f, g_clear[g_car][0] + 1.f / DRIVE_RATE), g_clear[g_car][1] = fminf(1e4f, g_clear[g_car][1] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
     if (g_me->drive->ghost) { int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0 && g_me->safe < 1) inside |= stranger_near(); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
     else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
     refill();

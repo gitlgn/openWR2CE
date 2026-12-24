@@ -246,6 +246,18 @@ Ours, with the option "damage" at strong (`crashes=2`, the start value; 1 = as i
 * Fewer than 10 points are none. A mission's `Drifts` asks for the sum of the race; there is no bonus for more. Checked against the original's routine: 41,000 random steps, 94 drifts, the same sums.
 * Not there yet: the original's other tricks (two wheels, jumps, combinations of them), which no mission asks for. Ours: where the points stand on the screen; no drifts where there is no track.
 
+## Tricks (src/tricks.c, `does_tricks` in src/main.c)
+Overtaking, two wheels, jumps and drifts each stand in a list of eight. One that has ended can still be lost for a moment, then it counts.
+* Overtaking: places gained within 3 s of each other belong together, 10 points each. It counts when the 3 s are over and no car was touched in the last 4 s.
+* Two wheels: one whole side off the ground, a tenth of a second = one point, at least 1 s. Void if a wall or car was touched meanwhile or in the second before, if the body touches something or it is slower than 2.5 m/s.
+* Jump: no wheel on the ground, measured level from where it left the ground, at least 5 m. Void more than 25 m beside the track, more than 60 degrees across it, or after more than 5 s. Touching a wall or car does not matter.
+* Several at once: as many as wait or have counted, at most five; it closes when nothing has run for 5 s. They multiply nothing, and neither money nor the career asks for them.
+* In the original one void trick takes everything that waits with it, and all combinations so far. Ours by default (`Tricks: Forgiving`): it loses only itself. `Original` = the original's rule, `Off` = none.
+* Ours too: tricks count while just driving about, not only in a race. The original's praise and its sounds are missing.
+
+## The driving mirror (`draw_mirror`, `look_back` in src/main.c)
+The original has none; ours, off by default. The scenery once more, looking back, always drawn in the simple way: no shadows, no rain, at night just darker.
+
 ## Sound (src/noise.c, src/sound.c)
 
 `Motoren2/` engines, `Sounds/` all else, plain .wav. `SampleVolumes.ini` holds the loudness of the groups in %. The numbers of a car's samples are in MotorenDB: MotorID, AuspuffID, SauggeraeuschID, LastgeraeuschID; Lautstaerke %,
@@ -435,6 +447,8 @@ Test: `--pilot 60 --again <file>` writes the drive down and reckons it again, `-
 Ours, the original has none. The best lap on a closed track is kept for each scenery, track, car, arcade slider and with or without nitro, 20 places a second, 28 bytes each: place, two axes, steering, turn of the wheels ("WR2G", version, time, number).
 It drives along as a pale see-through car that nothing touches, gone when it is close to the eye; the time beside the clock is how far one is behind it (red) or ahead (green). Options, Display: off, when alone (start value), always.
 Modern look only; in the original look there is only the time.
+
+The page Records (ours) reads the fastest lap on each track out of these files; Enter drives there again with the same car.
 
 ## Computer drivers
 

@@ -60,6 +60,7 @@ typedef struct {                                         /* a tyre, for the eye 
 } drive_wheel;
 typedef struct { float at[3], hard[3] /* how much it changed its speed, m/s */, normal[3], along[3] /* m/s */; } drive_scrape;
 int  drive_wheels(int car, drive_wheel w[4], drive_scrape s[4]);         /* of the last step; how many scrapes, -1 = there is no such car */
+float drive_clear(int car, int what /* BANG_WALL, BANG_CAR */);           /* s since it hit one of these */
 float drive_calm(int car);                                                /* s since it hit a wall or a car */
 enum { BANG_WALL, BANG_CAR, BANG_KICK /* a thing by a car */, BANG_FALL /* a thing onto something */, BANG_PART /* one of a car's parts onto the road */, BANG_GLASS, BANG_TREE /* it snaps or strikes the ground */, BANG_WATER };
 typedef struct { int what, kind /* wall: wr2_surface.made_of or 3 = wood; a thing: its kind of object */; float at[3], hard /* m/s */; } drive_bang;

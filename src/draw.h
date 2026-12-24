@@ -21,9 +21,10 @@ int  draw_texture(const wr2_picture *p);                                  /* 0 =
 typedef struct { int model; float at[3][4]; int only /* this joint of a car + 1, 0 = all */; uint64_t without /* a bit for each joint */; int id /* the same thing has the same one in every frame, 1 .. DRAW_IDS - 1; 0 = stands still */, sign /* 1 = not of this world: no shadow, no mirror image, for rays; 2 = also see-through, a ghost, in the modern look only */; float dirt /* 0 .. 1 */; } draw_thing;                 /* place -> world, one row each for x, y, z */
 typedef struct { float x0, y0, x1, y1 /* pixels of the window, from the top left */, u0, v0, u1, v1, top[4], bottom[4] /* colours; 1 = as the picture */; int picture; float turn, about[2]; /* rad, clockwise, around this pixel */ } draw_quad;
 int  draw_menu_picture(const wr2_picture *p);                             /* at any time, for quads only; 0 = white, also if it fails */
-enum { DRAW_STAGE = 1 };                                                 /* a quad's picture: the car on its own, as big as the largest quad that shows it */
+enum { DRAW_STAGE = 1, DRAW_MIRROR = 34 };                                                 /* a quad's picture: the car on its own, as big as the largest quad that shows it */
 int  draw_stage(const car *c);                                            /* this car now, at any time; copies what it needs. 0 = failed or c = NULL: none */
 void draw_stage_from(float turn, float down);                             /* degrees: from its nose to the right, from above */
+void draw_mirror(const draw_view *v, int w, int h);        /* one more view for the next frame, w x h pixels, for quads with DRAW_MIRROR; always drawn in the simple way. NULL = none */
 void draw_over(const draw_quad *q, int n);                                /* flat, over the next frame; must stay there until then */
 void draw_plain(void);                                                    /* a black frame with the quads alone, without any scenery; followed like draw_frame */
 void draw_effects(const effect_corner *v, const int first[EFFECT_KINDS + 1], const int picture[EFFECT_KINDS]);        /* over the next frame, from effects_show; pictures from draw_texture */

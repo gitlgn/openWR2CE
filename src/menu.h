@@ -7,19 +7,19 @@
 #include "career.h"
 #include "guide.h"
 #include "weather.h"
-enum { MENU_CLOSED = -1, MENU_MAIN, MENU_TRACK, MENU_CAR, MENU_RACE, MENU_OPTIONS, MENU_CAREER, MENU_MISSION, MENU_GRAPHICS /* these four of the options */, MENU_DISPLAY, MENU_CONTROLS, MENU_STEERING, MENU_FILMS /* replays that were kept */, MENU_PAUSE /* from here on something is behind it */, MENU_RESULT, MENU_VERDICT };
+enum { MENU_CLOSED = -1, MENU_MAIN, MENU_TRACK, MENU_CAR, MENU_RACE, MENU_OPTIONS, MENU_CAREER, MENU_MISSION, MENU_GRAPHICS /* these four of the options */, MENU_DISPLAY, MENU_CONTROLS, MENU_STEERING, MENU_FILMS /* replays that were kept */, MENU_RECORDS /* the best lap on each track */, MENU_PAUSE /* from here on something is behind it */, MENU_RESULT, MENU_VERDICT };
 enum { MENU_STAY, MENU_CHANGED /* one of the settings */, MENU_GO /* load and drive */, MENU_ON /* close, drive on */, MENU_AGAIN /* from the start */, MENU_RETIRE, MENU_SETTLE /* the career takes the result */, MENU_WATCH /* the replay */, MENU_KEEP /* it goes into a file */, MENU_QUIT };
 typedef struct {
     char scenery[32], car[32] /* @ before one of World Racing 2 */; int paint, track, weather /* 1..3 */, rivals, laps /* 0 = no race, just drive */;
     int full /* the whole screen */, ease, strength, modern, sound /* % */, dials, damage /* 0 off, 1 as in the original, 2 strong */, nitro /* % */, traffic /* % */, arrows /* GUIDE_ */, map, ideal, music /* % */, tunes /* MUSIC_ */, rain /* WEATHER_ */, glass /* drops on it */, rays /* ray tracing: 0 off, 1 shadows and light, 2 mirrors too, -1 = the card cannot */, blur /* what moves fast is drawn out: 0 off, 1 a little, 2 much */, inner /* %, of the width and height the modern look is reckoned in */, off /* LOOK_ bits that are switched off */, view /* VIEW_ of camera.h */, gears /* 0 by themselves, 1 by hand, 2 reverse too */;                         /* settings: 0 simulation .. 100 arcade; %, 0 = as in the original; the look */
-    int ghost /* the best lap drives along: 0 off, 1 when alone, 2 always */; char film[12][48]; int nfilms, watch /* the one chosen + 1 */, kept /* this drive's is */, films /* there is one of this drive */;
+    int mirror /* the driving mirror */, miles /* mph */, tricks /* 0 off, 1 forgiving, 2 as in the original */; int ghost /* the best lap drives along: 0 off, 1 when alone, 2 always */; char film[12][48]; struct { char scenery[32], car[32]; int track; float time; } record[96]; int nrecords; int nfilms, watch /* the one chosen + 1 */, kept /* this drive's is */, films /* there is one of this drive */;
     career *career; int task /* what is chosen is the next race of its mission under way */, changed /* it has to be written */;
 } menu_choice;
 typedef struct { const char *name; float time, best; /* s, 0 = none */ } menu_line;
 /* what the display shows while driving; lines = the result, first place first */
 typedef struct { int cars /* 0 = no race */, place, lap, laps, count /* > 0: the countdown's number, 0 = go, < 0 = neither */, there, dials, gear; float time, last, best, kmh, revs, max_revs; int nlines, mine, task /* of the career */, gate, gates /* 0 = none */; float nitro /* < 0 = has none */; int boost; float left /* s; 0 = no such clock */, limit /* s, 0 = none */, gold /* likewise */; menu_line line[8];
     int drift /* points */, drifted /* of the last one, 0 = long ago */, drifts /* altogether */, drifts_asked /* 0 = none */;
-    int hurts /* the car can break */, wreck, damage /* % */, most /* %, what the career allows; < 0 = no matter */; float part[6] /* %: engine, gearbox, springs, body, brakes, worst tyre */, felt[6] /* 0 .. 1 */, heat /* 0 .. 1 */, clock /* s, for what blinks */; guide_arrow turn; int gap /* to the ghost: 1 = there is one */; float behind /* s */; const char *film /* a replay runs: a line about it, else NULL */, *help; float done /* 0 .. 1 of it */; const guide_map *map /* NULL = none */; } menu_show;
+    int hurts /* the car can break */, wreck, damage /* % */, most /* %, what the career allows; < 0 = no matter */; float part[6] /* %: engine, gearbox, springs, body, brakes, worst tyre */, felt[6] /* 0 .. 1 */, heat /* 0 .. 1 */, clock /* s, for what blinks */; guide_arrow turn; float mirror /* how bright, 0 = none */; int miles; int ntricks, combo /* so many at once, < 0 = lost, 0 = none */; struct { int kind /* TRICK_ */; float value /* < 0 = lost */, solid /* 0 .. 1 */; } trick[8]; int gap /* to the ghost: 1 = there is one */; float behind /* s */; const char *film /* a replay runs: a line about it, else NULL */, *help; float done /* 0 .. 1 of it */; const guide_map *map /* NULL = none */; } menu_show;
 int  menu_load(const char *game, const char *nice2, menu_choice *c);      /* after draw_init; c stays the caller's; 0 = the game's tables are missing */
 int  menu_named(const char *name);                                        /* -1 = no such page */
 void menu_open(int page);
@@ -29,6 +29,7 @@ void menu_verdict(const career_verdict *v, const career_task *t, int mission);
 void menu_career(void);                                                   /* another one was read */
 const wr2_front *menu_front(void);                                        /* after menu_load */
 int  menu_draw(int w, int h, int scene /* one is behind it */);           /* hands its quads to draw_over */
+int  menu_mirror(int w, int h, int *mw, int *mh);         /* the driving mirror's size in a window of that size, pixels */
 void menu_drive(int w, int h, const menu_show *s);                        /* the display, instead of menu_draw; hands its quads to draw_over */
 void menu_result(const menu_show *s);                                     /* for MENU_RESULT; copied but for the names */
 void menu_loading(int w, int h);                                          /* likewise */

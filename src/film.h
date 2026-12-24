@@ -25,6 +25,7 @@ uint8_t film_check(uint8_t so_far, const drive_pose *p);
 
 /* the ghost: how the best lap went, twenty times a second */
 void ghost_open(const char *path);                       /* that of this track and car; it need not be there yet */
+float ghost_time(const char *path);                       /* the lap in that file, s; 0 = none */
 void ghost_lap(void);                                    /* a new lap begins */
 void ghost_add(const drive_pose *p, float time /* since then, s */);
 int  ghost_done(float time);                             /* the lap is over; 1 = it is the new best one, and is written */

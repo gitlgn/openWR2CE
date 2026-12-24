@@ -85,6 +85,14 @@ void ghost_open(const char *path)
     }
     fclose(f);
 }
+float ghost_time(const char *path)
+{
+    FILE *f = fopen(path, "rb"); int32_t head[2]; float t = 0;
+    if (!f) return 0;
+    if (fread(head, 8, 1, f) != 1 || head[0] != 0x47325257 || head[1] != 1 || fread(&t, 4, 1, f) != 1 || !(t > 1 && t < 3600)) t = 0;
+    fclose(f);
+    return t;
+}
 void ghost_lap(void) { h.nnow = h.at = h.lost = 0; }
 void ghost_add(const drive_pose *p, float time)
 {

@@ -39,6 +39,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3s | crashes, part two: smoke, fire and sparks that give light, dirt, cars that float and sink (`src/water.c`), trees that break (`src/fell.c`), traffic that gets dented | done |
 | 3t | the scenery's pictures made finer while loading, relief on rock and walls, natural green (`src/fine.hlsl`) | done |
 | 3u | smaller frames put together to a full picture, switches for the graphics in the menu | done |
+| 3v | tricks with points: overtaking, two wheels, jumps, several at once (`src/tricks.c`, `tools/tricks.c`); driving mirror; mph | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
