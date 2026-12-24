@@ -17,4 +17,5 @@ void  fell_show(fell *f, float t);                       /* writes matrices into
 int   fell_down(const fell *f, int obj);                 /* 1 = lies or falls */
 int   fell_bangs(fell *f, fell_bang *o, int most);       /* since the last call */
 int   fell_size(const fell *f, int obj, float *height, float *width);        /* dm, width of the solid part at bumper height; 0 = never moves */
+int   fell_leaves(const fell *f, const float a[3], const float b[3]);      /* 1 = leaves hide b from a, or a is among them */
 #endif

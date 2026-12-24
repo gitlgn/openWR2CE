@@ -12,5 +12,9 @@ int  camera_can(int view);                               /* does this car have i
 void camera_follow(const drive_pose *p, float dt, int view, int behind /* look back */, const float turned[2], const ground *g, const water *w, camera_look *o);
 /* beside the track: from there onto the car, as television does */
 void camera_watch(const float eye[3], const float at[3], float dt, camera_look *o);
+/* chooses such places itself, always one that sees the car. dt as above */
+extern int (*camera_leaves)(const float a[3], const float b[3]);            /* do leaves hide b from a? the ground does not know. NULL = never */
+void camera_tv(const drive_pose *p, const float vel[3], float dt, const ground *g, const water *w, camera_look *o);
+void camera_round(const drive_pose *p, float dt, const ground *g, camera_look *o);          /* goes round the car */
 void camera_axes(float yaw, float pitch, camera_look *o);
 #endif

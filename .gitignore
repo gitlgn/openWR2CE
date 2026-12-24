@@ -6,3 +6,5 @@ __pycache__/
 *.tga
 *.bmp
 *.log
+replays/
+ghosts/

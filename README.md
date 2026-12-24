@@ -27,6 +27,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3h | sound while driving: engines, gears, tyres, wind, blows, things, the scenery's birds, bells and springs (`src/noise.c`, `src/sound.c`) | done; N.I.C.E. 2 cars borrow an engine |
 | 3i | smoke, dust, stones, sparks, marks of the tyres, flames from the exhaust (`src/effects.c`) | done |
 | 3j | street traffic with right of way, overtaking and horns; its amount is set in the menu (`src/wr2drive/traffic.c`, `tools/traffic.c`) | done, with indicators and sirens |
+| 3j 2 | replays of whole drives with television cameras, slow motion and every view, to be kept; ghost car of the best lap (`src/film.c`) | done |
 | 3k | showing the way: arrows before bends or light arrows beside them, map, ideal line, each with its switch (`src/guide.c`, `tools/guide.c`) | done |
 | 3l | the start light over the line; the grid before it (`src/main.c`, `src/drive.c`) | done |
 | 3m | music: WR2's, the soundtracks of N.I.C.E. 2 and N.I.C.E. 1 (game folder or Steam) and one's own (`MyMusic`), chosen in the options (`src/music.c`, `tools/music.c`) | done |
@@ -61,6 +62,8 @@ Without the menu, by keys: Enter = get into the car and out again. Drive with th
 Tab = next view (far, near, driver, bonnet, bumper), F looks back while held, E and Q = gears up and down (Options, Gearbox: automatic, by hand, or by hand with reverse as a gear of its own).
 Gamepad: left stick, triggers, A handbrake, X nitro, Y back on the road, RB and LB gears, B looks back, Back = next view, right stick looks around; it shakes with blows, sliding tyres and rough ground.
 Steering wheel (tested without one so far): set up as Logitech's G920, it pulls with the front tyres. All of this can be changed under Options, Controls and Steering; if the wheel pulls the wrong way, take a negative force.
+
+Replays: from the pause and after a race, kept ones in the main menu. Space pauses, left and right wind by 10 s, up and down change the speed, Tab the view (television, round the car, or as when driving), C the car, Esc ends. They lie in `replays`, the best laps for the ghost car in `ghosts`, both beside the program.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V light, N rain (off, light, heavy; modern graphics only), B drops on the glass, H sky, G original / modern graphics, T next
 track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O with one of these: 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. `--music 0..100` sets the music's loudness, `--tunes` which soundtracks play (1 World Racing 2, 2 N.I.C.E. 2, 4 N.I.C.E. 1, 8 MyMusic, added up). `--damage 0..2`: off, as in the original, strong (the start value). Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`

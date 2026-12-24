@@ -24,7 +24,7 @@
 
 uint8_t *n2_base;                                        /* address a is n2_base + a */
 static uint8_t *g_memory; static const ground *g_ground;
-static int g_point, g_poly, g_kind[4]; static ground_hit g_touch; static float g_turn[4];
+static int g_point, g_poly, g_kind[4]; static ground_hit g_touch; static float g_turn[4]; static int g_by /* gears by hand in the step before */;
 
 /* ---- what the physics tells the rest of the original: nobody listens yet */
 uint32_t n2_fx(uint32_t fn, int n, const uint32_t *a) { (void)fn, (void)n, (void)a; return 0; }
@@ -177,7 +177,7 @@ static int start(const ground *g, const char *game, const char *code, char *why,
     static const float surface[GROUND_KINDS][6] = {{80, 0, .4f, 0, 1, 0}, {0, 8, 1.5f, .15f, .85f, .01f}, {0, 5, 2.5f, .1f, .75f, .05f}, {0, 3, 2, .1f, .7f, .3f}, {80, 0, .4f, 0, .9f, 0}};
     float lo[3], hi[3]; char *t; int i, ok; uint32_t k;
     free(g_memory), g_memory = calloc(HIGH - LOW, 1), g_ground = g;
-    memset(g_turn, 0, sizeof g_turn);
+    memset(g_turn, 0, sizeof g_turn), g_by = 0;
     if (!g_memory) { snprintf(why, nwhy, "no memory"); return 0; }
     n2_base = (uint8_t *)((uintptr_t)g_memory - LOW);
     if (!(t = nice2_drive_text(game, code, lo, hi))) { snprintf(why, nwhy, "no data of the car %s for driving", code); return 0; }
@@ -212,11 +212,11 @@ static void pedals(const drive_input *in)
     n2_put_f32(car + 0x174, fmax(-0.8, fmin(0.8, s)));
     n2_put_f32(car + 0x2b8, 0.5), n2_put_f32(car + 0x2c0, in->handbrake ? -0.5 : 0.5);
     {   /* gears by hand, that game's rule; not one that would tear the engine apart: ours */
-        static int was; const int by = in->by_hand, gear = n2_i16(car + 0x220), next = gear + in->shift;
+        const int by = in->by_hand, gear = n2_i16(car + 0x220), next = gear + in->shift;
         n2_put_u32(0x4d3e3c, by ? 0x10000 : 0x10100);
-        if (was && !by && gear < 1 && turn != 1) n2_put_i16(car + 0x220, 1);
+        if (g_by && !by && gear < 1 && turn != 1) n2_put_i16(car + 0x220, 1);
         if (by && in->shift && next >= -1 && next <= n2_i16(car + 0x222) && (!(D(0x14d) >= 0.9) || !gear) && !(next == -1 && D(VEL) * D(ROT + 2) + D(VEL + 1) * D(ROT + 5) + D(VEL + 2) * D(ROT + 8) > 5)) n2_put_i16(car + 0x220, (int16_t)next), n2_put_f32(car + 0x274, 0.5f), n2_put_u32(car + 0x244, 0), turn = 0;
-        if ((was = by) == 2) turn = 0;
+        if ((g_by = by) == 2) turn = 0;
     }
     if (in->by_hand == 2) ;
     else if (p < 0 && turn == -1 && n2_i16(car + 0x220) != -1) turn = 1, n2_put_i16(car + 0x220, -1);

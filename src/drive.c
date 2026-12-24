@@ -9,14 +9,14 @@ static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b
 static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (k = 0; k < 3; k++) a[k] /= l; }
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
-static wr2_track g_track;
+static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS];
 static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; } g_all[DRIVE_CARS], *g_me = g_all;
 
 void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_me->drive->who) g_me->drive->who(car); }
 void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
 int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
-    drive_leave(), memset(g_me, 0, sizeof *g_me), g_ground = g, g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
+    drive_leave(), memset(g_me, 0, sizeof *g_me), g_quiet[g_car] = g_calm[g_car] = 0, g_ground = g, g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
     if (!g_me->drive->who && g_car) { snprintf(why, nwhy, "only cars of World Racing 2 can be the others"); g_me->drive = NULL; return 0; }
     drive_who(g_car);
     if (!g_me->drive->start(g, game, code + (code[0] == '@'), why, nwhy)) return 0;
@@ -56,7 +56,7 @@ static void find(void)                                   /* where on the track, 
 int drive_track(const wr2_node *node, int n)
 {
     int i, was = g_car;
-    wr2_track_free(&g_track);
+    wr2_track_free(&g_track), g_new_track = 1;
     for (i = 0; i < DRIVE_CARS; i++) g_all[i].spot.at = -1, g_all[i].spot.laps = 0;
     if (!node) return 1;
     if (!wr2_track_make(&g_track, node, n)) return 0;
@@ -121,10 +121,11 @@ void drive_with(const drive_strangers *s) { drive_others = s; }
 enum { STRANGERS = 16 };
 static int strangers(wr2_other *o)                       /* where they are along the track, reckoned once for all in a step */
 {
-    static wr2_spot spot[STRANGERS]; static int resets[STRANGERS], last = -1, n; static drive_stranger s[STRANGERS]; static const wr2_node *of; int i;
+    static wr2_spot spot[STRANGERS]; static int resets[STRANGERS], last, n; static drive_stranger s[STRANGERS]; int i;
     if (!drive_others || g_me->safe > 0) return 0;       /* just put back it goes through them */
-    if (g_car <= last || of != g_track.node) for (n = drive_others->list(s, STRANGERS), i = 0; i < n; i++) { if (of != g_track.node || resets[i] != s[i].resets) memset(&spot[i], 0, sizeof *spot), spot[i].at = -1; wr2_track_find(&g_track, s[i].pos, &spot[i]), resets[i] = s[i].resets; }
-    for (last = g_car, of = g_track.node, i = 0; i < n; i++) memset(&o[i], 0, sizeof *o), o[i].spot = &spot[i], o[i].speed = s[i].vel[0] * spot[i].m[2][0] + s[i].vel[1] * spot[i].m[2][1] + s[i].vel[2] * spot[i].m[2][2], memcpy(o[i].half, s[i].half, 8), o[i].stranger = 1;
+    if (g_new_track) memset(spot, 0, sizeof spot), last = DRIVE_CARS;
+    if (g_car <= last) for (n = drive_others->list(s, STRANGERS), i = 0; i < n; i++) { if (g_new_track || resets[i] != s[i].resets) memset(&spot[i], 0, sizeof *spot), spot[i].at = -1; wr2_track_find(&g_track, s[i].pos, &spot[i]), resets[i] = s[i].resets; }
+    for (last = g_car, g_new_track = 0, i = 0; i < n; i++) memset(&o[i], 0, sizeof *o), o[i].spot = &spot[i], o[i].speed = s[i].vel[0] * spot[i].m[2][0] + s[i].vel[1] * spot[i].m[2][1] + s[i].vel[2] * spot[i].m[2][2], memcpy(o[i].half, s[i].half, 8), o[i].stranger = 1;
     return n;
 }
 static int stranger_near(void)                           /* could it be in one of them? */
@@ -193,7 +194,7 @@ int drive_wheels(int car, drive_wheel w[4], drive_scrape s[4])
     }
     return n;
 }
-static drive_bang g_bang[32]; static int g_nbangs, g_looked; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS];
+static drive_bang g_bang[32]; static int g_nbangs, g_looked;
 float drive_calm(int car) { return g_calm[car]; }
 void drive_banged(int what, int kind, const float at[3], float hard)
 {

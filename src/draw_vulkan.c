@@ -1027,14 +1027,14 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_c
 {
     int i, k;
     for (i = 0; i < g_nthings; i++) {
-        const model *m; if (g_thing[i].model < 0 || g_thing[i].model >= g_nmodels) continue;
+        const model *m; if (g_thing[i].model < 0 || g_thing[i].model >= g_nmodels || (g_thing[i].sign == 2 && !(clear && modern))) continue;
         {   /* like their game: an inner side may lie exactly on the outer one. A mirrored wheel is turned inside out */
             float (*t)[4] = g_thing[i].at, d = t[0][0] * (t[1][1] * t[2][2] - t[1][2] * t[2][1]) - t[0][1] * (t[1][0] * t[2][2] - t[1][2] * t[2][0]) + t[0][2] * (t[1][0] * t[2][1] - t[1][1] * t[2][0]);
             vkCmdSetCullMode(c, pass ? VK_CULL_MODE_NONE : d > 0 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT);
         }
         for (m = &g_model[g_thing[i].model], k = 0; k < m->nparts; k++) {
-            uint32_t p[4] = {0}; p[0] = m->mat + k, p[1] = pass, p[2] = (uint32_t)(SDL_clamp(g_thing[i].dirt, 0, 1) * 65535);
-            if ((m->part[k].clear > 0) != clear || (g_thing[i].only && m->part[k].joint != g_thing[i].only) || (m->part[k].joint && g_thing[i].without >> (m->part[k].joint - 1) & 1)) continue;
+            uint32_t p[4] = {0}; p[0] = m->mat + k, p[1] = pass, p[2] = (uint32_t)(SDL_clamp(g_thing[i].dirt, 0, 1) * 65535), p[3] = g_thing[i].sign == 2;
+            if (((m->part[k].clear > 0) != clear && !p[3]) || (g_thing[i].only && m->part[k].joint != g_thing[i].only) || (m->part[k].joint && g_thing[i].without >> (m->part[k].joint - 1) & 1)) continue;
             vkCmdPushConstants(c, modern ? g_mlayout : g_layout, STAGES, 0, modern ? 16 : 4, p), vkCmdDraw(c, m->part[k].count, 1, m->first + m->part[k].first, g_s.nobjs * VIEWS + i), n->calls++, n->triangles += m->part[k].count / 3;
         }
     }

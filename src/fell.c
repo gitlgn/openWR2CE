@@ -11,10 +11,11 @@
 #define G 98.1f                                          /* dm/s2 */
 enum { HOME, SHAKING, FALLING, LIES };
 
-typedef struct { int n /* corners of the solid part */; float (*pos)[3], top, tip[2] /* middle of the crown, x z */, crown; } model;
+typedef struct { int n /* corners of the solid part */; float (*pos)[3], top, tip[2] /* middle of the crown, x z */, crown, leafy /* how far leaves reach from its axis */, low /* the lowest of them */; } model;
 typedef struct {
     uint8_t state, thin, tree, hits /* times it has struck the ground */;
     float wide, high;                                    /* dm; wide 0 = never moves */
+    float leaf[3], round, tall;                          /* the leaves: their middle, half their width and height, dm; round 0 = none */
     float home[3], first[9] /* pos and m as the scenery had them */;
     float arm[3] /* foot to crown, in the world */, len;
     float x[2], v[2];                                    /* shaking: tilt towards x, z (rad), and its speed */
@@ -56,6 +57,10 @@ static void read_model(const wr2_scenery *s, int kind, model *o)
         const wr2_mesh_vertex *v = &m.vert[m.index[k]]; const float *p = m.part[i].leaves ? v->centre : v->pos;
         if (p[1] > .75f * o->top) { sum[0] += p[0], sum[1] += p[2], count++; for (c = 0; c < 3; c += 2) if (fabsf(p[c]) > o->crown) o->crown = fabsf(p[c]); }
     }
+    for (o->low = o->top, i = 0; i < m.nparts; i++) if (m.part[i].leaves || m.part[i].cut) for (k = m.part[i].first; k < m.part[i].first + m.part[i].count; k++) {
+        const wr2_mesh_vertex *v = &m.vert[m.index[k]]; const float *p = m.part[i].leaves ? v->centre : v->pos;
+        o->leafy = fmaxf(o->leafy, hypotf(p[0], p[2])), o->low = fminf(o->low, p[1]);
+    }
     if (count) o->tip[0] = sum[0] / count, o->tip[1] = sum[1] / count;
     wr2_free_mesh(&m);
 }
@@ -95,9 +100,10 @@ fell *fell_make(wr2_scenery *s)
         const wr2_object *q = &s->obj[i]; thing *t = &f->t[i]; int move; model *m;
         if (q->kind < 0 || q->kind >= s->nkinds || !(q->size > 1e-3f) || !(q->size < 1e3f)) continue;
         move = s->prop[q->kind][0];
-        if (move == 3 || move == 5 || loose_kind(s, q->kind) || never(s->kind[q->kind])) continue;
         m = &o[q->kind];
         if (!known[q->kind]) known[q->kind] = 1, read_model(s, q->kind, m);
+        if (m->leafy > 0 && m->leafy * q->size < 200) t->round = m->leafy * q->size + 3, t->tall = (m->top - m->low) / 2 * q->size + 3, t->leaf[0] = q->pos[0], t->leaf[1] = q->pos[1] + (m->top + m->low) / 2 * q->size, t->leaf[2] = q->pos[2];
+        if (move == 3 || move == 5 || loose_kind(s, q->kind) || never(s->kind[q->kind])) continue;
         if (!m->n) continue;
         t->tree = move == 16 || move == 6, judge(t, m, q->size);
         if (!(t->wide > 0)) continue;
@@ -303,4 +309,19 @@ void fell_show(fell *f, float x)
         for (k = 0; k < 5; k++) v[k] = t->old[k] + (t->now[k] - t->old[k]) * x;
         write(f, obj, v);
     }
+}
+/* leaves between a and b, or a in the midst of them: nothing solid, but nobody sees through. Falling trees count as they stood */
+int fell_leaves(const fell *f, const float a[3], const float b[3])
+{
+    int i, k;
+    for (i = 0; i < f->s->nobjs; i++) {
+        const thing *t = &f->t[i]; float d[3], w[3], q = 0, l = 0, r = 0;
+        if (!(t->round > 0) || fabsf(t->leaf[0] - a[0]) > 1500 || fabsf(t->leaf[2] - a[2]) > 1500) continue;
+        for (k = 0; k < 3; k++) { const float size = k == 1 ? t->tall : t->round; d[k] = (b[k] - a[k]) / size, w[k] = (t->leaf[k] - a[k]) / size, l += d[k] * d[k], q += w[k] * d[k], r += w[k] * w[k]; }
+        if (r < 1.4f) return 1;
+        q = q < 0 ? 0 : q > l ? 1 : q / fmaxf(l, 1e-6f), r = 0;
+        for (k = 0; k < 3; k++) r += (w[k] - d[k] * q) * (w[k] - d[k] * q);
+        if (r < .6f) return 1;
+    }
+    return 0;
 }

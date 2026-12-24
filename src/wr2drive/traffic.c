@@ -22,7 +22,7 @@ typedef struct { float pos[3], t; int street; } sample;
 
 static wr2_streets g_net; static wr2_traffic_data g_data[24]; static mover g_car[TRAFFIC_MOST]; static int g_cars, g_track, g_nfree; static float g_since;
 static const ground *g_ground; static int *g_first /* of each street: who is on it */; static uint8_t *g_shut; static sample *g_sample, *g_free; static int g_nsamples;
-static seen g_seen[SEEN]; static struct { int street; float t; } g_racer[RACERS]; static unsigned g_dice = 1;
+static seen g_seen[SEEN]; static struct { int street; float t; } g_racer[RACERS]; static unsigned g_dice = 1, g_seed = 1; static int g_count;
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static float limit(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -65,6 +65,7 @@ int traffic_open(const char *game, const char *scenery, int percent, char *why, 
     if (!g_first || !g_shut || !g_sample || !g_free) { traffic_close(), snprintf(why, nwhy, "no memory for the streets"); return 0; }
     for (samples(1, 0), samples(1, 1), i = 0; i < g_net.nstreets; i++) g_first[i] = -1;
     for (i = 0; i < n; i++) memset(&g_car[i], 0, sizeof g_car[i]), g_car[i].model = use[i % k], g_car[i].d = &g_data[use[i % k]];
+    g_seed = g_dice;
     return g_cars = n;
 }
 static int g_breaks; void traffic_breaks(int on) { g_breaks = on; }
@@ -146,13 +147,14 @@ void traffic_start(const ground *g, int track, const traffic_racer *r, int n)
 {
     int i, k;
     if (!g_cars) return;
-    g_ground = g, g_track = track & 31, g_since = 0;
-    for (i = 0; i < RACERS; i++) g_racer[i].street = -1;
+    g_ground = g, g_track = track & 31, g_since = 0, g_dice = g_seed, g_count = 0;        /* the same start each time: replays reckon it again */
+    memset(g_seen, 0, sizeof g_seen);
+    for (i = 0; i < RACERS; i++) g_racer[i].street = -1, g_racer[i].t = 0;
     for (memset(g_shut, 0, g_net.nstreets), i = 0; i < g_nsamples; i++) if (nearest(g_sample[i].pos, r, n) < 1000) {        /* for the first 10 s nobody drives into the starting grid */
         const wr2_street *s = &g_net.street[g_sample[i].street]; g_shut[g_sample[i].street] = 1;
         if (s->other >= 0) g_shut[s->other] = 1;
     }
-    for (i = 0; i < g_cars; i++) g_car[i].there = 0, g_car[i].resets = 0;
+    for (i = 0; i < g_cars; i++) { const mover m = g_car[i]; memset(&g_car[i], 0, sizeof g_car[i]), g_car[i].model = m.model, g_car[i].d = m.d; }
     for (i = 0; i < g_cars; i++) for (k = 0; k < 3 && !put(&g_car[i], r, n, 1000, g_net.beam); k++) {}
 }
 
@@ -434,10 +436,10 @@ void traffic_step(const traffic_racer *r, int n)
     }
     for (i = 0; i < g_cars; i++) if (g_car[i].there) { const mover *m = &g_car[i]; float p[3], d[3], v; wr2_street_at(&g_net, m->way[0], m->t, p, d, NULL), v = dot(m->c.vel, d) / fmaxf(1e-3f, sqrtf(dot(d, d))); enter(i, m->way[0], m->t, m->side, v, m->d->body.hi[2], -m->d->body.lo[2]), used[nused++] = m->way[0]; }
     for (i = 0; i < n; i++) {                            /* the players, wherever they drive */
-        float p[3], d[3], side = 0, off = 0, t = g_racer[i].t; static int count; int s = g_racer[i].street;
+        float p[3], d[3], side = 0, off = 0, t = g_racer[i].t; int s = g_racer[i].street;
         if (s >= 0) { t = project(s, t, r[i].pos, &side, &off); if (t >= 1 || t <= 0) s = -1; }
-        if (s < 0 || (count + i) % 8 == 0) { s = street_of(r[i].pos, NULL, &t); if (s >= 0) t = project(s, t, r[i].pos, &side, &off); }
-        if (!i) count++;
+        if (s < 0 || (g_count + i) % 8 == 0) { s = street_of(r[i].pos, NULL, &t); if (s >= 0) t = project(s, t, r[i].pos, &side, &off); }
+        if (!i) g_count++;
         g_racer[i].street = s, g_racer[i].t = t;
         if (s < 0) continue;
         wr2_street_at(&g_net, s, limit(t, 0, 1), p, d, NULL), enter(TRAFFIC_MOST + i, s, limit(t, 0, 1), side, dot(r[i].vel, d) / fmaxf(1e-3f, sqrtf(dot(d, d))), r[i].front, r[i].rear), used[nused++] = s;

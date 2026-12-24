@@ -599,6 +599,10 @@ float4 around_sky_ps(aout i) : SV_Target { float3 d = normalize(i.d); float4 clo
 #define TYRE 5
 float4 car_ps(oout i) : SV_Target
 {
+    if (draw.b) {                                        /* the ghost: only its outline is dense, and close to the eye it is gone */
+        float3 w = i.p - eye.xyz; float r = length(w), k = pow(1 - abs(dot(normalize(i.n), w / r)), 2);
+        return float4((ambient.rgb * .6 + sun_col.rgb * .12 + .01) * lerp(float3(.5, .8, 1), 1.6, k), (.10 + .55 * k) * saturate((r - 25) / 50));
+    }
     float4 x = pictures[M.t1].Sample(smp, i.uv); float a = 1, bare = 0;
     if (M.t2) { float4 q = pictures[M.t2].Sample(smp, i.uv); bare = q.a * saturate(i.col.r), x.rgb = lerp(x.rgb, q.rgb, bare); }       /* scratches: there is less coat to mirror anything */
     float3 v = normalize(i.p - eye.xyz), n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb), m, l; float2 e = effect(i.pos, dot(i.p - eye.xyz, fwd.xyz)); int s = M.mode;

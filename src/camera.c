@@ -81,3 +81,36 @@ void camera_watch(const float eye[3], const float at[3], float dt, camera_look *
     yaw += remainderf(a - yaw, 6.2831853f) * k, pitch += (b - pitch) * k, zoom = dt < 0 ? t : zoom + (t - zoom) * (1 - expf(-dt * 3));       /* whoever holds it follows a little late */
     memcpy(o->eye, eye, 12), o->tan_y = zoom, camera_axes(yaw, pitch, o);
 }
+int (*camera_leaves)(const float a[3], const float b[3]);
+static int sees(const ground *g, const float *a, const float *p) { ground_hit h; float b[3]; memcpy(b, p, 12), b[1] += 9; return !g || !ground_ray(g, a, b, &h); }
+/* the original's cameras stand at the nodes of the track, left, right or on its middle, 16 dm up. These look for a place ahead of the car, whatever way it takes */
+void camera_tv(const drive_pose *p, const float vel[3], float dt, const ground *ground_, const water *water_, camera_look *o)
+{
+    static float eye[3], hidden, stood; static int there, turn; static const float aside[8] = {55, -55, 80, -80, 35, -35, 110, -110}, up[4] = {16, 28, 55, 12}; float d[3], far_ = 0, level; int k, i;
+    for (k = 0; k < 3; k++) d[k] = p->pos[k] - eye[k], far_ += d[k] * d[k];
+    far_ = sqrtf(far_), stood += fmaxf(dt, 0), hidden = sees(ground_, eye, p->pos) ? 0 : hidden + fmaxf(dt, 0);
+    if (dt < 0 || !there || far_ > 1300 || hidden > .4f || (stood > 2.5f && far_ > 500 && d[0] * vel[0] + d[2] * vel[2] > 0) || stood > 12) {
+        const float v = sqrtf(vel[0] * vel[0] + vel[2] * vel[2]), ahead = limit(v * 10 * 2.2f, 150, 900), x = v > 2 ? vel[0] / v : p->axis[2][0], z = v > 2 ? vel[2] / v : p->axis[2][2]; float best = -1, to[3];
+        for (turn++, i = 0; i < 24; i++) {
+            const float a = aside[(i + turn) & 7], far2 = ahead * (i < 8 ? 1 : i < 16 ? .55f : .2f); float at[3], down[3], score; ground_hit h;
+            at[0] = p->pos[0] + x * far2 + z * a, at[2] = p->pos[2] + z * far2 - x * a, at[1] = p->pos[1] + 120, memcpy(down, at, 12), down[1] -= 500;
+            if (ground_) { if (!ground_ray(ground_, at, down, &h) || h.normal[1] < .6f) continue; at[1] += (down[1] - at[1]) * h.t; } else at[1] = p->pos[1];
+            if (water_ && water_over(water_, ground_, at, &level)) at[1] = level;
+            at[1] += up[(i + turn) & 3];
+            if (!sees(ground_, at, p->pos) || (camera_leaves && camera_leaves(at, p->pos))) continue;
+            for (score = 1 - .03f * i, k = 1; k < 4; k++) to[0] = p->pos[0] + x * ahead * k * .4f, to[1] = p->pos[1], to[2] = p->pos[2] + z * ahead * k * .4f, score += sees(ground_, at, to) && !(camera_leaves && camera_leaves(at, to));
+            if (score > best) best = score, memcpy(eye, at, 12);
+        }
+        if (best < 0) for (eye[0] = p->pos[0] - x * 70, eye[1] = p->pos[1] + 45, eye[2] = p->pos[2] - z * 70, k = 0; k < 1; k++) ;          /* a tunnel, say */
+        there = 1, hidden = 0, stood = best < 0 ? 10.5f : 0, dt = -1;
+    }
+    camera_watch(eye, p->pos, dt, o);
+}
+void camera_round(const drive_pose *p, float dt, const ground *ground_, camera_look *o)
+{
+    static float turn; float a[3], b[3]; ground_hit h; int i;
+    turn = fmodf(turn + fmaxf(dt, 0) * .35f, 6.2831853f), memcpy(a, p->pos, 12), a[1] += 9;
+    b[0] = a[0] + sinf(turn) * 62, b[2] = a[2] + cosf(turn) * 62, b[1] = a[1] + 12 + 8 * sinf(turn * 2);
+    if (ground_ && ground_ray(ground_, a, b, &h)) for (i = 0; i < 3; i++) b[i] = a[i] + (b[i] - a[i]) * h.t * .92f;
+    memcpy(o->eye, b, 12), o->tan_y = .45f, camera_axes(atan2f(a[0] - b[0], a[2] - b[2]), atan2f(a[1] - 3 - b[1], hypotf(a[0] - b[0], a[2] - b[2])), o);
+}

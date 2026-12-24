@@ -18,7 +18,7 @@ static int start(const ground *g, const char *game, const char *code, char *why,
 {
     wr2_car_data d;
     static int read; char path[400], *t = NULL; int n;
-    g_me->there = 0;
+    memset(g_me, 0, sizeof *g_me);
     if (!read) { read = 1, snprintf(path, sizeof path, "%s/damage.txt", game); t = (char *)wr2_load_file(path, &n), wr2_damage_read(t), free(t); }
     if (!wr2_car_facts(game, code, &d, why, nwhy)) return 0;
     wr2_phys_setup(&g_me->car, &d, g_ease), g_me->data = d, g_ground = g, g_me->lift = (d.radius[0] + d.radius[1]) / 2 - d.wheel_y, g_me->scrapes = 0;

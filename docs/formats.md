@@ -420,6 +420,22 @@ the glass, and no place may be higher than .68 of the windows. Zoom .9, for the 
 Ours: far and near follow a little behind and look into a drift; the driver's head holds half against nodding and rolling and looks slightly into the bend; right stick or mouse look around.
 The picture widens with speed only in the modern look. The near plane is 1.2 dm there, 2 dm in the original look.
 
+## Replays (src/film.c, `film_play` in src/main.c)
+The original writes down where everything was, ten times a second, half an hour at most (`ReplayRec`, `Replays/Replay<n>.rpy`), and shows it with cameras at the nodes of the track, 16 dm up, left, right or on
+the middle, one of three by the node's number. Its files are not read.
+Ours: what the driver did in each of the 60 steps a second (8 bytes: steering, pedal, buttons, arcade slider, strength, damage, one byte to check where all cars were), and what the drive began with. A replay reckons the whole
+drive again, so every view, every car and slow motion have the full precision, dents, smoke and traffic included; a minute takes .1 to 1.1 s to reckon, winding back begins at the start.
+This asks that a drive gives the same result each time: the traffic throws its dice anew from the scenery's name at each start, and nothing may depend on time, on an address or on what an earlier drive has left behind.
+If a saved replay goes another way (another version of the program, a changed car file), the line at the foot says so. Changing nitro in the middle of a drive ends the recording, as no step can say that.
+File: "WR2F", version, size of the start, the start (`film_start`), number of steps, the steps.
+Television (`camera_tv`): looks for a place ahead of the car, whatever way it takes, from which ground, objects and leaves (`fell_leaves`) leave the car in sight; a new one when the car is hidden for .4 s or far past.
+Test: `--pilot 60 --again <file>` writes the drive down and reckons it again, `--replay <file> --film <s>` plays a file; both print "as recorded" or "NOT as recorded".
+
+## The ghost car (src/film.c, `ghosts` in src/main.c)
+Ours, the original has none. The best lap on a closed track is kept for each scenery, track, car, arcade slider and with or without nitro, 20 places a second, 28 bytes each: place, two axes, steering, turn of the wheels ("WR2G", version, time, number).
+It drives along as a pale see-through car that nothing touches, gone when it is close to the eye; the time beside the clock is how far one is behind it (red) or ahead (green). Options, Display: off, when alone (start value), always.
+Modern look only; in the original look there is only the time.
+
 ## Computer drivers
 
 `src/wr2drive/rival.c`, after the original's rules and numbers, read in its code; not compared number by number. A car finds its place on the track; looks ahead point by point for as long as it
