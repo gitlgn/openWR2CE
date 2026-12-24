@@ -24,10 +24,10 @@ int main(int argc, char **argv)
         if (fabsf(p.pos[1] - o->pos[1]) > 4 || p.touching != 15 || p.axis[1][1] < .97f) continue;
         k = 1;
         for (int q = 0; q < 3; q++) dv[q] = p.axis[2][q] * want;
-        for (d->push(none, dv, none), steps = 0; steps < 60; steps++) drive_step(&in, &p), alone[steps][0] = p.speed, alone[steps][1] = p.axis[1][1];     /* the same without the thing */
+        for (d->push(none, dv, none, p.pos, none), steps = 0; steps < 60; steps++) drive_step(&in, &p), alone[steps][0] = p.speed, alone[steps][1] = p.axis[1][1];     /* the same without the thing */
         for (drive_place(at, f), steps = 0; steps < 20; steps++) drive_step(&in, &p);
         l = loose_make(&s), drive_loose(l);
-        d->push(none, dv, none), memcpy(&keep, o, sizeof keep);
+        d->push(none, dv, none, p.pos, none), memcpy(&keep, o, sizeof keep);
         for (steps = 0; steps < 60 * 15; steps++) {
             drive_step(&in, &p), loose_look(l, g, &c), high = fmaxf(high, c.fastest);
             if (c.moved && first < 0) first = steps;

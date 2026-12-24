@@ -97,18 +97,37 @@ static int g_breaks;
 void drive_breaks(int on) { g_breaks = on; }
 void drive_repair(void) { if (g_me->drive && g_me->drive->damage) g_me->drive->damage(g_breaks); }
 const wr2_damage *drive_damage(int car) { const wr2_damage *d = NULL; const int was = g_car; if (g_all[car].drive && g_all[car].drive->damage) drive_who(car), d = g_me->drive->damage(-1), drive_who(was); return d; }
+int drive_sounds(int car, drive_noise *q)
+{
+    const int was = g_car;
+    memset(q, 0, sizeof *q);
+    if (!g_all[car].drive) return 0;
+    drive_who(car), g_me->drive->noise(q), drive_who(was);
+    return 1;
+}
+static drive_bang g_bang[32]; static int g_nbangs; static float g_quiet[DRIVE_CARS];
+void drive_banged(int what, int kind, const float at[3], float hard)
+{
+    drive_bang *b = &g_bang[g_nbangs];
+    if (g_nbangs == 32 || (what < BANG_KICK && g_quiet[g_car] > 0)) return;
+    if (what < BANG_KICK) g_quiet[g_car] = .15f;         /* a car that rubs along something is not to rattle */
+    b->what = what, b->kind = kind, b->hard = hard, memcpy(b->at, at, 12), g_nbangs++;
+}
+int drive_bangs(drive_bang *b, int most) { const int n = g_nbangs < most ? g_nbangs : most; memcpy(b, g_bang, (size_t)n * sizeof *b), g_nbangs = 0; return n; }
 static void meet_things(void)
 {
-    loose_car a = {0}, b; float d[3][3]; int k;
+    loose_car a = {0}, b; float d[3][3]; int k; loose_bang q[16];
     if (!g_loose) return;
     g_me->drive->body(&a), b = a;
-    if (!loose_step(g_loose, g_ground, g_me->safe > 0 ? NULL : &b, g_car ? 0 : 1.f / DRIVE_RATE)) return;
+    if (!loose_step(g_loose, g_ground, g_me->safe > 0 ? NULL : &b, g_car ? 0 : 1.f / DRIVE_RATE)) k = 0; else k = 1;
+    for (int i = 0, n = loose_bangs(g_loose, q, 16); i < n; i++) drive_banged(q[i].bounced ? BANG_FALL : BANG_KICK, q[i].kind, q[i].at, q[i].hard);
+    if (!k) return;
     for (k = 0; k < 3; k++) d[0][k] = b.pos[k] - a.pos[k], d[1][k] = b.vel[k] - a.vel[k], d[2][k] = b.spin[k] - a.spin[k];
     g_me->drive->push(d[0], d[1], d[2], b.struck, b.by);
 }
 void drive_step(const drive_input *in, drive_pose *p)
 {
-    static const drive_input none; int i, thing = 0; float up; const int self = g_me->self && g_track.n;
+    static const drive_input none; int i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
     if (g_me->drive->ghost) { const int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
     else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
     if (self) think();

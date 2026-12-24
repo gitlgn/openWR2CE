@@ -35,6 +35,15 @@ int  drive_where(int car, drive_spot *s);                                /* 0 = 
 void drive_breaks(int on);                                               /* from the next drive_start or drive_repair on; only cars of World Racing 2 can break */
 void drive_repair(void);                                                 /* as new */
 const wr2_damage *drive_damage(int car);                                 /* NULL = it has none */
+typedef struct {                                         /* for the ear */
+    float pos[3] /* dm */, vel[3] /* m/s */, pace, revs, top, sample_revs /* half of those of the first samples */, gas /* 0 .. 1 */, load /* of the most the engine can */, loud, slide[4] /* 0 .. 1 */, weight[4] /* the wheel's share of the car's */;
+    int gear, runs, burst, sound[4] /* numbers of engine, exhaust, intake, load */, ground[4] /* as wr2_surface.sounds, -1 = in the air */;
+} drive_noise;
+int  drive_sounds(int car, drive_noise *q);                               /* 0 = there is no such car */
+enum { BANG_WALL, BANG_CAR, BANG_KICK /* a thing by a car */, BANG_FALL /* a thing onto something */ };
+typedef struct { int what, kind /* wall: wr2_surface.made_of or 3 = wood; a thing: its kind of object */; float at[3], hard /* m/s */; } drive_bang;
+int  drive_bangs(drive_bang *b, int most);                                /* since the last call */
+void drive_banged(int what, int kind, const float at[3], float hard);    /* only for the physics */
 void drive_ease(float ease);                                             /* World Racing 2's slider: 0 simulation .. 1 arcade; only its cars know it, at once */
 
 /* what a physics has to know; the rest is the same for all (drive.c) */
@@ -51,6 +60,7 @@ typedef struct {
     void (*favour)(float grip);                          /* so many times the grip */
     void (*think)(wr2_rival *r, const wr2_track *t, const wr2_other *other, int n, int me, int go);        /* instead of a drive_input */
     const wr2_damage *(*damage)(int set);                /* -1 = just look, else as new and 0 = nothing breaks. NULL = knows none */
+    void (*noise)(drive_noise *q);
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 

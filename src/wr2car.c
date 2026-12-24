@@ -53,6 +53,8 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     id = number(cars, "MotorID", row, &lacks), motor = row_of(motors, "Index", id);
     d->max_revs = number(motors, "MAXDREHZAHL", motor, &lacks), d->torque_step = number(motors, "NMStep", motor, &lacks);
     for (i = 0; i < 21; i++) { snprintf(path, sizeof path, "DRM%dRevs", i * 500); if (cell(motors, path, motor, &f, NULL)) d->torque[i] = f; else if (!lacks) lacks = "DRM..Revs"; }
+    { static const char *const own[4] = {"MotorID", "AuspuffID", "SauggeraeuschID", "LastgeraeuschID"}; for (i = 0; i < 4; i++) d->sound[i] = (int)number(motors, own[i], motor, &lacks); }
+    d->loud = (int)number(motors, "Lautstaerke", motor, &lacks), d->sound_revs = number(motors, "SampleRate", motor, &lacks);
     for (i = 0; i < 2 && !lacks; i++) if (!(d->radius[i] > 1 && d->radius[i] < 10 && d->width[i] > .3f && d->width[i] < 10 && d->rim[i] > .5f && d->rim[i] < d->radius[i] && fabsf(d->half[i]) < 30 && fabsf(d->z[i]) < 60)) lacks = "a wheel that fits";
     /* the simple body: numbers of corners and triangles, three pointers, the box as low, high for x, y, z; corners, triangles, their normals */
     free(b), snprintf(path, sizeof path, "%s/Autos/%s/%s_colli.cob", game, code, code), k = 0;

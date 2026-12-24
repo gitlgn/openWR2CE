@@ -13,9 +13,9 @@ typedef struct { int known, n, nf; float p[64][3], lo[3], hi[3], mid[3] /* centr
 typedef struct {
     int obj, state /* 0 where the game put it, 1 moves, 2 lies somewhere else */, fresh /* its last place differs from the one before */; unsigned since;
     const shape *body; float size, com[3] /* from the object's origin */, mass, inertia[3], drag, bounce, reach /* from the origin */;
-    float pos[3] /* centre of mass */, m[3][3] /* right, up, forward */, vel[3], spin[3], old_pos[3], old_m[3][3], last[3] /* where it was after the last step */, rest /* s */, gone[3], turned[3] /* since rest began */;
+    float pos[3] /* centre of mass */, m[3][3] /* right, up, forward */, vel[3], spin[3], old_pos[3], old_m[3][3], last[3] /* where it was after the last step */, rest /* s */, gone[3], turned[3] /* since rest began */, quiet /* s until it may be heard again */;
 } thing;
-struct loose { wr2_scenery *s; int n, awake[AWAKE], nawake; unsigned clock; thing *t; shape *body; };
+struct loose { wr2_scenery *s; int n, awake[AWAKE], nawake; unsigned clock; thing *t; shape *body; loose_bang bang[16]; int nbangs; };
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2] - a[2] * b[1], o[1] = a[2] * b[0] - a[0] * b[2], o[2] = a[0] * b[1] - a[1] * b[0]; }
@@ -146,6 +146,14 @@ static void wake(loose *l, const ground *g, int i)
     }
 }
 
+static void heard(loose *l, thing *t, int bounced, const float *at, float hard)
+{
+    loose_bang *b = &l->bang[l->nbangs];
+    if (hard < 5 || t->quiet > 0 || l->nbangs == 16) return;
+    l->nbangs++, t->quiet = .2f, b->kind = l->s->obj[t->obj].kind, b->bounced = bounced, b->hard = hard, memcpy(b->at, at, 12);
+}
+int loose_bangs(loose *l, loose_bang *o, int most) { int n = l->nbangs < most ? l->nbangs : most; memcpy(o, l->bang, (size_t)n * sizeof *o), l->nbangs = 0; return n; }
+
 /* moved out along the line from the car, by halves; then the speeds */
 static int hit(loose *l, const ground *g, int i, loose_car *c, float reach)
 {
@@ -158,6 +166,7 @@ static int hit(loose *l, const ground *g, int i, loose_car *c, float reach)
     for (memcpy(t->pos, out, 12), k = 0; k < 3; k++) r[k] = at[k] - c->pos[k], q[k] = at[k] - t->pos[k];
     for (speed_at(c->vel, c->spin, r, v), speed_at(t->vel, t->spin, q, w), k = 0; k < 3; k++) dv[k] = 1.4f * (v[k] - w[k]) * c->mass / (c->mass + t->mass);
     push_for((const float (*)[3])t->m, t->inertia, t->mass, q, dv, p), push(t->vel, t->spin, (const float (*)[3])t->m, t->inertia, t->mass, q, p);
+    heard(l, t, 0, at, sqrtf(dot(t->vel, t->vel)));
     for (k = 0; k < 3; k++) dv[k] *= -t->mass / c->mass;
     if (dot(dv, dv) > dot(c->by, c->by)) memcpy(c->by, dv, 12), memcpy(c->struck, at, 12);
     push_for((const float (*)[3])c->axis, c->inertia, c->mass, r, dv, p), push(c->vel, c->spin, (const float (*)[3])c->axis, c->inertia, c->mass, r, p);
@@ -188,10 +197,10 @@ static void bounce(thing *t, corner_hit *h, int n)
     }
 }
 /* one step; 1 = it has lain still for four seconds */
-static int move(thing *t, const ground *g, float dt)
+static int move(loose *l, thing *t, const ground *g, float dt)
 {
     float was[3], len, x, a[3], out[3] = {0}, at[6][3]; ground_hit h; corner_hit c[6]; int i, k, n = 0;
-    memcpy(was, t->last, 12);
+    memcpy(was, t->last, 12), t->quiet = fmaxf(0, t->quiet - dt);
     for (k = 0; k < 3; k++) t->pos[k] += t->vel[k] * dt * 10;
     if ((len = sqrtf(dot(t->spin, t->spin))) > 1e-6f) for (i = 0; i < 3; i++) {
         const float s = sinf(len * dt) / len, q = (1 - cosf(len * dt)) / len / len; float d[3], e[3];
@@ -211,7 +220,8 @@ static int move(thing *t, const ground *g, float dt)
     if (n) {
         for (k = 0; k < 3; k++) a[k] = t->pos[k], t->pos[k] += out[k] / n;
         if (ground_ray(g, a, t->pos, &h)) memcpy(t->pos, a, 12);         /* out of one thing, but not into the next */
-        bounce(t, c, n);
+        for (memcpy(a, t->vel, 12), bounce(t, c, n), k = 0; k < 3; k++) a[k] -= t->vel[k];
+        heard(l, t, 1, t->pos, sqrtf(dot(a, a)));
     }
     for (x = 0, k = 0; k < 3; k++) a[k] = t->pos[k] - t->last[k], x += a[k] * a[k], t->gone[k] += a[k], t->turned[k] += t->spin[k] * dt;
     if (n && x < dt * dt && dot(t->spin, t->spin) < .25f) t->rest += dt;               /* it only creeps. Not so in the game */
@@ -236,7 +246,7 @@ int loose_step(loose *l, const ground *g, loose_car *c, float dt)
         for (reach = sqrtf(reach), i = 0; i < l->n; i++) hits += hit(l, g, i, &b, reach);
         memcpy(c->vel, b.vel, 12), memcpy(c->spin, b.spin, 12), memcpy(c->struck, b.struck, 12), memcpy(c->by, b.by, 12);
     }
-    for (i = l->nawake - 1; dt > 0 && i >= 0; i--) if (move(&l->t[l->awake[i]], g, dt)) still(l, i);
+    for (i = l->nawake - 1; dt > 0 && i >= 0; i--) if (move(l, &l->t[l->awake[i]], g, dt)) still(l, i);
     return hits;
 }
 void loose_show(loose *l, float x)

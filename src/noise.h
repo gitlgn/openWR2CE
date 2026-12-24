@@ -1,0 +1,9 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - what driving sounds like: engines, tyres, wind, gears, blows, and what is to be heard in the scenery. The rules and numbers are the original's
+ * (docs/formats.md, "Sound"). Asks drive.h how the cars are and tells sound.h what to play. */
+#ifndef NOISE_H
+#define NOISE_H
+#include "wr2.h"
+void noise_ready(const char *game, const wr2_scenery *s);       /* s must stay */
+void noise_follow(float dt, int cars, const float eye[3] /* dm */, const float right[3]);        /* after the steps of this picture; cars 0 = nobody drives */
+#endif

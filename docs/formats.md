@@ -13,7 +13,7 @@ materials, objects, ground types, size of the collision data; u16 lights, 3 unkn
 | | bytes each | |
 |---|---|---|
 | texture names, kinds of objects | 32 | text |
-| properties of the kinds | 116 | u16 behaviour (3, 8 turns to the eye, 4 floats, 7 turns, 16 tree), shape, weight; at 20 and 68 sounds |
+| properties of the kinds | 116 | u16 behaviour (3, 8 turns to the eye, 4 floats, 7 turns, 16 tree), shape, weight; at 20 the name of the sound when a car hits it, at 68 when it falls |
 | blocks (102.4 m square) | 48 | u16 x, z; i32 first triangle, count, first part, count; f32 centre, radius; i16 first object, count, first light, count, page of vertices, 0 |
 | collision data | | 16 i32 offsets for each block, counted from the table's start, then u16. **The size in the head includes the table** |
 | parts | 12 | i32 first triangle, count, material |
@@ -22,7 +22,7 @@ materials, objects, ground types, size of the collision data; u16 lights, 3 unkn
 | lights | 88 | not used yet |
 | ground types | 156 | name, 64 bytes; i16 dust %, grip in front %, at the rear %, rolling resistance %, kind of particles, sound; at 140 i16 1 = cannot be hit, class of sound |
 | texture -> ground type | 2 | 256 of them |
-| sounds | 68 | not used yet |
+| sounds | 68 | f32 place; name of a file in `Sounds/`, 32 bytes; i16 loudness %, pitch %, radius m, flags (1 = again and again with a pause, 2 = pitch varies by 5 %), shortest and longest pause in 0.1 s |
 
 `.vtx`: 64 i32 vertices in each page, then 32 bytes each: f32 place; u8 normal **z, y, x**, 0; f32 u, v; u8 blend 3, -, 2; u8 shade
 (high = the sun does not get there); u8 baked light b, g, r, 0. `.idx`: i32 number of indices, then u16 within the block's page.
@@ -145,6 +145,20 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
 * **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone.
 * **Ours:** damage from the start of a race on; R repairs when no race is on; no repair in the pits yet; loose doors, broken lamps and smoke are missing. The dice that shake the sheet's normals depend on the place, not on chance.
   N.I.C.E. 2 cars do not break.
+
+## Sound (src/noise.c, src/sound.c)
+
+`Motoren2/` engines, `Sounds/` all else, plain .wav. `SampleVolumes.ini` holds the loudness of the groups in %. The numbers of a car's samples are in MotorenDB: MotorID, AuspuffID, SauggeraeuschID, LastgeraeuschID; Lautstaerke %,
+SampleRate = half of the revs at which the first sample was taken.
+
+* **Engine** (`m_ms_N_2000/4000/6000`) and **exhaust** (`m_ap_N_..`, 1.5 times as loud): up to 2000 revs the first, then over to the second until 4000, from there the third alone. Loudness 0.5 + 0.5 throttle. Computer cars play only the third sample.
+* **Intake** (`m_saug_N`): ((1 - throttle) * revs - 0.5) / 0.5, squared. **Load** (`m_last_N`): (revs - 0.3) / 0.7 times the torque, both as shares of the most, to the power of 0.3.
+* **Gears:** `ge_ausf` at once, half a second later `ge_scht` upwards, `ge_schd` downwards, `ge_schr` reverse.
+* **Tyres**, only of one's own car: `rb_` = how much each slides (see Damage), `ru_` = its share of the weight times speed / 32 m/s (off the asphalt 12), by the ground's kind of sound; `rd_eier` with a burst one. `fa_wind`: (speed / 80)^2, at most 0.5.
+* **Blows** against walls from 4 m/s: (v - 3.5) / 30, from 16 m/s the harder sample, by the ground's class (stone, metal, earth), trees wood. Cars from 0.6 m/s: v / 30, at most 0.5, from 12 m/s the harder one, two of each by chance.
+  Things from 6 m/s: root of (v - 5) / 50, falling ones from 9 m/s: root of (v - 6) / 100.
+* **Distance:** (n / (d + n))^2, n = 75 m for cars, 15 radii for sounds of the scenery. Left and right: roots of 1/2 -+ angle / 180 degrees.
+* **Ours:** the pitch of what comes or goes is reckoned from the speeds; blows of one car at least 0.15 s apart; N.I.C.E. 2 cars borrow an engine of World Racing 2. Horns, traffic and damaged engines are not to be heard yet.
 
 ## Computer drivers
 

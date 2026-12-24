@@ -199,9 +199,16 @@ int wr2_load_scenery(const char *game, const char *name, int weather, wr2_scener
     for (o += lights, i = 0; i < s->nsurfaces; i++, o += 156) {
         wr2_surface *q = &s->surface[i];
         snprintf(q->name, sizeof q->name, "%.63s", (const char *)b + o);
-        q->grip = (int16_t)u16(b + o + 66) * .01f, q->grip_rear = (int16_t)u16(b + o + 68) * .01f, q->roll = (int16_t)u16(b + o + 70) * .01f, q->air = u16(b + o + 140) != 0, q->marks = u16(b + o + 74) >> 1 & 1;
+        q->grip = (int16_t)u16(b + o + 66) * .01f, q->grip_rear = (int16_t)u16(b + o + 68) * .01f, q->roll = (int16_t)u16(b + o + 70) * .01f, q->air = u16(b + o + 140) != 0, q->marks = u16(b + o + 74) >> 1 & 1, q->sounds = (int16_t)u16(b + o + 72), q->made_of = (int16_t)u16(b + o + 142);
     }
     for (i = 0; i < 256; i++) s->surface_of[i] = u16(b + o + 2 * i);
+    o += 512, s->nsounds = i32(b + 60);
+    if (s->nsounds < 0 || s->nsounds > (n - o) / 68 || !(s->sound = calloc((size_t)s->nsounds + 1, sizeof *s->sound))) { snprintf(why, nwhy, "%s.qad is damaged or of another kind", name); goto bad; }
+    for (i = 0; i < s->nsounds; i++, o += 68) {
+        wr2_sound *q = &s->sound[i];
+        for (k = 0; k < 3; k++) q->pos[k] = f32(b + o + 4 * k);
+        snprintf(q->name, sizeof q->name, "%.31s", (const char *)b + o + 12), q->loud = u16(b + o + 44) * .01f, q->pitch = u16(b + o + 46) * .01f, q->radius = (float)u16(b + o + 48), q->how = u16(b + o + 50), q->pause[0] = u16(b + o + 52) * .1f, q->pause[1] = u16(b + o + 54) * .1f;
+    }
     /* vertices lie in pages of up to 65536, so that 16 bits can name them */
     for (i = 0; i < 63; i++) page[i + 1] = page[i] + i32(v + 4 * i);
     s->nverts = page[63];

@@ -371,6 +371,7 @@ static void tyres(wr2_phys *c, const float *side, const float *fore, const float
         x = fminf(1, fabsf(side[i]) / share * 4) * (limit((fabsf(side_speed[i]) - .25f) / 15, 0, 1) * limit((asinf(fminf(1, angle[i])) * 90 / 1.57079637f - 8) / 14, 0, 1));
         x += fminf(1, fabsf(fore[i]) / share * 4) * (limit((fabsf(fore_speed[i]) - .25f) / 3, 0, 1) * part);
         h->slide[i] = x = fminf(1, x);
+        if (!h->on) continue;                            /* only to be heard */
         if (h->tyre[i] < 100 && c->touching >> i & 1 && x > .5f) h->tyre[i] += x * dt * wr2_rules.drift;
         h->skid[i] = fmaxf(0, h->skid[i] - dt);
         if (!(c->touching >> i & 1) || !marks[i] || x <= .5f || (x - .4f) * 1.6666f <= .65f || c->slips[i] != 1) continue;
@@ -505,7 +506,7 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
         c->turn[i] += c->wheel[i] * dt;
       } }
     v = c->revs, c->revs = fmaxf(100, c->revs + (engine - through_clutch(c, engine, dt)) * RPM * dt / c->flywheel), c->mean_revs = (v + c->revs) * .5f;
-    if (c->hurt.on) tyres(c, sides, fores, was_side, was_fore, angle, marks, dt);
+    tyres(c, sides, fores, was_side, was_fore, angle, marks, dt);
 }
 
 /* ---- the driver: how far the wheel goes depends on the bend the tyres still hold; the car helps to catch it when it slides */

@@ -1,25 +1,125 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * openWR2CE - see sound.h */
+ * openWR2CE - see sound.h. Distance and direction as in the original's own mixer; the pitch of what comes or goes is ours, simpler. */
 #define _CRT_SECURE_NO_WARNINGS
 #include <SDL3/SDL.h>
+#include <math.h>
 #include <stdio.h>
+#include <string.h>
 #include "sound.h"
-static struct { Uint8 *data; Uint32 size; SDL_AudioStream *stream; } g_s[SOUNDS]; static float g_gain = 1;
+#define SAMPLES 256
+#define VOICES (SOUND_KEPT + 48)
+#define BIT 256                                          /* frames in which loudness and pitch go over to new ones */
+typedef struct { char file[80]; float *data /* one channel, a frame more than n */; int n, rate; } sample;
+typedef struct { int sample /* 1 more, 0 = silent */, placed, plain /* of the menu */; double at; float loud, pitch, near, pos[3], vel[3], now[2], step; } voice;
+static sample g_s[SAMPLES]; static int g_ns, g_own[SOUNDS]; static voice g_v[VOICES]; static int g_next;
+static SDL_Mutex *g_lock; static float g_gain = 1, g_ear[3], g_right[3] = {1}, g_vel[3]; static int g_hold, g_open; static char g_game[320];
 
-void sound_open(const char *game)
+static void SDLCALL more(void *who, SDL_AudioStream *s, int need, int all)
 {
-    static const char *const file[SOUNDS] = {"FrontEnd/Daten/Sfx/Click", "FrontEnd/Daten/Sfx/SelectMain", "FrontEnd/Daten/Sfx/StartRace", "Sounds/cd_go", "Sounds/cd_one", "Sounds/cd_two", "Sounds/cd_three", "Sounds/waypoint"}; char path[420]; int i; SDL_AudioSpec f; SDL_AudioDeviceID d;
-    if (g_s[0].stream || !SDL_InitSubSystem(SDL_INIT_AUDIO) || !(d = SDL_OpenAudioDevice(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, NULL))) return;
-    for (i = 0; i < SOUNDS; i++) {
-        snprintf(path, sizeof path, "%s/%s.wav", game, file[i]);
-        if (!SDL_LoadWAV(path, &f, &g_s[i].data, &g_s[i].size)) { fprintf(stderr, "%s is missing or damaged\n", path); continue; }
-        if ((g_s[i].stream = SDL_CreateAudioStream(&f, NULL)) && !SDL_BindAudioStream(d, g_s[i].stream)) SDL_DestroyAudioStream(g_s[i].stream), g_s[i].stream = NULL;
-    }
+    float b[2 * BIT]; int n; (void)who, (void)all;
+    for (need /= (int)(2 * sizeof(float)); need > 0; need -= n) n = SDL_min(need, BIT), sound_mix(b, n), SDL_PutAudioStreamData(s, b, n * 2 * (int)sizeof(float));
+}
+void sound_open(const char *game, int card)
+{
+    static const char *const file[SOUNDS] = {"FrontEnd/Daten/Sfx/Click", "FrontEnd/Daten/Sfx/SelectMain", "FrontEnd/Daten/Sfx/StartRace", "Sounds/cd_go", "Sounds/cd_one", "Sounds/cd_two", "Sounds/cd_three", "Sounds/waypoint"};
+    const SDL_AudioSpec out = {SDL_AUDIO_F32, 2, SOUND_RATE}; SDL_AudioStream *s; int i;
+    if (g_open) return;
+    if (!(g_lock = SDL_CreateMutex())) return;
+    snprintf(g_game, sizeof g_game, "%s", game), g_open = 1;
+    for (i = 0; i < SOUNDS; i++) g_own[i] = sound_load(file[i]);
+    if (card && SDL_InitSubSystem(SDL_INIT_AUDIO) && (s = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &out, more, NULL))) SDL_ResumeAudioStreamDevice(s);
 }
 void sound_volume(int percent) { const float v = SDL_clamp(percent, 0, 100) / 100.f; g_gain = v * v; }
+
+int sound_load(const char *file)
+{
+    SDL_AudioSpec in, to = {SDL_AUDIO_F32, 1, 0}; Uint8 *b = NULL, *o = NULL; Uint32 n; int i, on; char path[420];
+    if (!g_open) return -1;
+    for (i = 0; i < g_ns; i++) if (!SDL_strcasecmp(g_s[i].file, file)) return g_s[i].n > 1 ? i : -1;
+    if (g_ns == SAMPLES || strlen(file) >= sizeof g_s->file) return -1;
+    strcpy(g_s[g_ns].file, file), g_s[g_ns].n = 0, snprintf(path, sizeof path, "%s/%s.wav", g_game, file);
+    if (SDL_LoadWAV(path, &in, &b, &n) && in.freq > 0 && (to.freq = in.freq) && SDL_ConvertAudioSamples(&in, b, (int)n, &to, &o, &on) && on / 4 > 1) {
+        float *d = SDL_malloc((size_t)on + 4);
+        if (d) memcpy(d, o, (size_t)on), d[on / 4] = d[0], g_s[g_ns].data = d, g_s[g_ns].rate = in.freq, g_s[g_ns].n = on / 4;
+    } else fprintf(stderr, "%s is missing or damaged\n", path);
+    SDL_free(b), SDL_free(o);
+    return g_ns++, g_s[g_ns - 1].n > 1 ? g_ns - 1 : -1;
+}
+
+static void set(voice *v, int s, float loud, float pitch, const float *at, const float *vel, float near)
+{
+    int k;
+    v->sample = s + 1, v->loud = loud, v->pitch = SDL_clamp(pitch, .02f, 8), v->placed = at != NULL, v->near = near;
+    for (k = 0; at && k < 3; k++) v->pos[k] = at[k], v->vel[k] = vel ? vel[k] : 0;
+}
+void sound_keep(int n, int s, float loud, float pitch, const float *at, const float *vel, float near)
+{
+    voice *v = &g_v[n];
+    if (!g_open || n < 0 || n >= SOUND_KEPT) return;
+    if (!(loud > 0) || s < 0) { if (v->sample) v->loud = 0; return; }        /* the mixer lets it fade and forgets it then */
+    SDL_LockMutex(g_lock);
+    if (v->sample != s + 1) memset(v, 0, sizeof *v);
+    set(v, s, loud, pitch, at, vel, near), SDL_UnlockMutex(g_lock);
+}
+static void once(int s, float loud, float pitch, const float *at, float near, int plain)
+{
+    voice *v = NULL; int i;
+    if (!g_open || s < 0 || !(loud > 0)) return;
+    SDL_LockMutex(g_lock);
+    for (i = SOUND_KEPT; i < VOICES && !v; i++) if (!g_v[i].sample) v = &g_v[i];
+    if (!v) v = &g_v[SOUND_KEPT + g_next++ % (VOICES - SOUND_KEPT)];
+    memset(v, 0, sizeof *v), v->plain = plain, v->now[0] = v->now[1] = -1, set(v, s, loud, pitch, at, NULL, near), SDL_UnlockMutex(g_lock);
+}
+void sound_once(int s, float loud, float pitch, const float *at, float near) { if (!g_hold) once(s, loud, pitch, at, near, 0); }
 void sound_play(int which)
 {
-    SDL_AudioStream *s = which >= 0 && which < SOUNDS ? g_s[which].stream : NULL;
-    if (!s || g_gain <= 0) return;
-    SDL_SetAudioStreamGain(s, g_gain), SDL_ClearAudioStream(s), SDL_PutAudioStreamData(s, g_s[which].data, (int)g_s[which].size), SDL_FlushAudioStream(s);
+    int i;
+    if (!g_open || which < 0 || which >= SOUNDS || g_own[which] < 0) return;
+    SDL_LockMutex(g_lock);
+    for (i = SOUND_KEPT; i < VOICES; i++) if (g_v[i].plain && g_v[i].sample == g_own[which] + 1) g_v[i].sample = 0;        /* from its start again */
+    SDL_UnlockMutex(g_lock), once(g_own[which], 1, 1, NULL, 0, 1);
+}
+void sound_ear(const float at[3], const float right[3], const float vel[3])
+{
+    if (!g_open) return;
+    SDL_LockMutex(g_lock), memcpy(g_ear, at, 12), memcpy(g_right, right, 12), memcpy(g_vel, vel, 12), SDL_UnlockMutex(g_lock);
+}
+void sound_hold(int on) { g_hold = on; }
+
+static void hear(const voice *v, float *to, float *pitch)         /* how loud on either side */
+{
+    float d[3], l = 0, side = 0, away = 0, x; int k;
+    *pitch = v->pitch, to[0] = to[1] = !v->plain && g_hold ? 0 : v->loud * g_gain * .8f;
+    if (!v->placed) return;
+    for (k = 0; k < 3; k++) d[k] = v->pos[k] - g_ear[k], l += d[k] * d[k];
+    for (l = sqrtf(l), k = 0; k < 3; k++) if (l > 1e-3f) side += d[k] / l * g_right[k], away += d[k] / l * (v->vel[k] - g_vel[k]);
+    x = v->near / (l + v->near), x *= x, side = SDL_clamp(side, -1, 1), side = asinf(side) / 3.14159265f;      /* half on either side ahead and behind, all on one side beside the ear */
+    to[0] *= x * sqrtf(.5f - side), to[1] *= x * sqrtf(.5f + side), *pitch *= SDL_clamp(343 / SDL_max(343 + away, 100), .5f, 2.f);
+}
+static void mix(float *out, int n)
+{
+    int i, j;
+    memset(out, 0, sizeof *out * 2 * n);
+    for (i = 0; i < VOICES; i++) {
+        voice *v = &g_v[i]; const sample *s; float to[2], add[2], pitch, step, more;
+        if (!v->sample) continue;
+        s = &g_s[v->sample - 1], hear(v, to, &pitch), step = pitch * s->rate / SOUND_RATE;
+        if (v->now[0] < 0) v->now[0] = to[0], v->now[1] = to[1];         /* a blow is loud at once */
+        if (!(v->step > 0)) v->step = step;
+        if (to[0] + to[1] + v->now[0] + v->now[1] < 1e-4f) { if (i >= SOUND_KEPT) v->at += (double)step * n; else if (!(v->loud > 0)) v->sample = 0; else v->at = fmod(v->at + (double)step * n, s->n); if (v->at >= s->n) v->sample = 0; continue; }
+        for (add[0] = (to[0] - v->now[0]) / n, add[1] = (to[1] - v->now[1]) / n, more = (step - v->step) / n, j = 0; j < n; j++) {
+            int k = (int)v->at; float x;
+            if (k >= s->n) { if (i >= SOUND_KEPT) { v->sample = 0; break; } v->at = fmod(v->at, s->n), k = (int)v->at; }
+            x = s->data[k] + (s->data[k + 1] - s->data[k]) * (float)(v->at - k);
+            out[2 * j] += x * v->now[0], out[2 * j + 1] += x * v->now[1], v->now[0] += add[0], v->now[1] += add[1], v->at += v->step, v->step += more;
+        }
+    }
+    for (i = 0; i < 2 * n; i++) { const float x = fabsf(out[i]); if (x > .7f) out[i] = (out[i] < 0 ? -1 : 1) * (.7f + .3f * tanhf((x - .7f) / .3f)); }        /* never beyond 1, without a crack */
+}
+void sound_mix(float *stereo, int frames)
+{
+    if (!g_open) { memset(stereo, 0, sizeof *stereo * 2 * frames); return; }
+    SDL_LockMutex(g_lock);
+    for (; frames > 0; frames -= BIT, stereo += 2 * BIT) mix(stereo, SDL_min(frames, BIT));
+    SDL_UnlockMutex(g_lock);
 }
