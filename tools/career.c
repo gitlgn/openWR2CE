@@ -17,7 +17,7 @@ static void drive(const career_task *t, int well, career_drive *d)           /* 
     for (i = 1; i < n; i++) if (!well) d->place[i] = 1 + rand() % n;
     d->time = well ? .5f * (want[GOAL_GOLD] > 0 ? want[GOAL_GOLD] : want[GOAL_TIME] > 0 ? want[GOAL_TIME] : 1000) / 10 : rand() % 3000 / 10.f, d->best = well ? .9f * (want[GOAL_LAP] > 0 ? want[GOAL_LAP] : 600) / 10 : rand() % 1000 / 10.f;
     for (i = 1; i <= n; i++) d->time_at[i] = i < d->place[0] ? d->time * .9f : i == d->place[0] ? d->time : well ? d->time + 30 * i : rand() % 2 ? d->time + rand() % 60 : 0;
-    d->after = 5, d->fast = well ? 20 : rand() % 6, d->average = well ? 500.f : (float)(rand() % 300);
+    d->after = 5, d->fast = well ? 20 : rand() % 6, d->drifts = well ? 99999 : rand() % 900, d->average = well ? 500.f : (float)(rand() % 300);
 }
 int main(int argc, char **argv)
 {

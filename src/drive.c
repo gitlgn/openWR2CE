@@ -79,7 +79,7 @@ void drive_go(int go) { g_me->go = go; }
 int drive_where(int car, drive_spot *s)
 {
     if (!g_track.n || car < 0 || car >= DRIVE_CARS || !g_all[car].drive) return 0;
-    s->laps = g_all[car].spot.laps, s->along = g_all[car].spot.along / 10, s->offset = g_all[car].spot.offset / 10, s->lap = g_track.length / 10, s->strength = g_all[car].self ? g_all[car].rival.strength : 0;
+    memcpy(s->ahead, g_all[car].spot.m[2], 12), s->laps = g_all[car].spot.laps, s->along = g_all[car].spot.along / 10, s->offset = g_all[car].spot.offset / 10, s->lap = g_track.length / 10, s->strength = g_all[car].self ? g_all[car].rival.strength : 0;
     return 1;
 }
 static void think(void)
@@ -105,10 +105,12 @@ int drive_sounds(int car, drive_noise *q)
     drive_who(car), g_me->drive->noise(q), drive_who(was);
     return 1;
 }
-static drive_bang g_bang[32]; static int g_nbangs; static float g_quiet[DRIVE_CARS];
+static drive_bang g_bang[32]; static int g_nbangs; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS];
+float drive_calm(int car) { return g_calm[car]; }
 void drive_banged(int what, int kind, const float at[3], float hard)
 {
     drive_bang *b = &g_bang[g_nbangs];
+    if (what < BANG_KICK) g_calm[g_car] = 0;
     if (g_nbangs == 32 || (what < BANG_KICK && g_quiet[g_car] > 0)) return;
     if (what < BANG_KICK) g_quiet[g_car] = .15f;         /* a car that rubs along something is not to rattle */
     b->what = what, b->kind = kind, b->hard = hard, memcpy(b->at, at, 12), g_nbangs++;
@@ -127,7 +129,7 @@ static void meet_things(void)
 }
 void drive_step(const drive_input *in, drive_pose *p)
 {
-    static const drive_input none; int i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
+    static const drive_input none; int i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
     if (g_me->drive->ghost) { const int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
     else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
     if (self) think();

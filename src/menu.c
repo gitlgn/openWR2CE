@@ -393,8 +393,7 @@ static void page_mission(int scene)
     if (r->lead) { ROW(T(1068), "%.1f %s", r->lead / 10.f, T(1074)); }
     if (r->lead_metres) { ROW(T(1068), "%d m", r->lead_metres); }
     box(190, y + 1, 246, 1, 168, 130, 0, 200), y += 4;
-    for (career_limits(&g_task, gold_of(), want), i = 0; i < GOALS; i++) if (want[i] >= 0 && y < 402) { char v[40]; goal(i, want[i], v, sizeof v); ROW(T(g_goal_text[i]), "%s%s", v, i == GOAL_DRIFTS ? " (*)" : ""); }
-    if (want[GOAL_DRIFTS] >= 0 && y < 408) text("(*) not measured yet", 190, y, 246, 16, LEFT, .6f, 110);
+    for (career_limits(&g_task, gold_of(), want), i = 0; i < GOALS; i++) if (want[i] >= 0 && y < 402) { char v[40]; goal(i, want[i], v, sizeof v); ROW(T(g_goal_text[i]), "%s", v); }
     h = lines(T(r->headline), 474, 92, 184, .95f, 255, 150), lines(T(r->text), 474, 100 + h, 184, .72f, 176, 404);
 }
 void menu_verdict(const career_verdict *v, const career_task *t, int mission) { g_said = *v, g_task = *t, g_told = g_mission = mission; }
@@ -405,9 +404,9 @@ static void page_verdict(int scene)
     text2(T(g_said.over ? g_said.medal ? special(m) ? 129 : g_medal_text[g_said.medal] : 130 : g_said.passed ? 129 : 130), 300, 88, 140, 32, RIGHT, 1.1f, c, c);
     for (i = 0; i < GOALS; i++) if (g_said.goal[i].set) {
         const float grey = g_said.goal[i].met ? 208.f : 128.f;
-        image(g_said.goal[i].met ? "Buttons/MarkOK.tga" : "Buttons/MarkFailed.tga", 188, y + 60, 16, 16, 255, 255, 255, g_said.goal[i].counted ? 255.f : 60.f);
+        image(g_said.goal[i].met ? "Buttons/MarkOK.tga" : "Buttons/MarkFailed.tga", 188, y + 60, 16, 16, 255, 255, 255, 255);
         text(T(g_goal_text[i]), 208, y + 57, 92, 22, LEFT, .7f, grey), goal(i, g_said.goal[i].want, t, sizeof t), text(t, 296, y + 57, 56, 22, RIGHT, .7f, grey);
-        if (g_said.goal[i].counted) goal(i, g_said.goal[i].got, t, sizeof t); else snprintf(t, sizeof t, "-");
+        goal(i, g_said.goal[i].got, t, sizeof t);
         text(t, 354, y + 57, 56, 22, RIGHT, .7f, 255); if (g_said.goal[i].bonus) snprintf(t, sizeof t, "+%d", g_said.goal[i].bonus), text(t, 410, y + 57, 32, 22, RIGHT, .7f, 200);
         y += 20;
     }
@@ -455,6 +454,11 @@ void menu_drive(int w, int h, const menu_show *s)
     if (s->dials) dial(s, 848 - edge - 156 * 1.15f - 12, 480 - 128 * 1.15f - 10, 1.15f);
     if (s->hurts) hurts(s, edge + 16, 110);
     if (s->wreck && !s->cars) text2(T(537), 224, 110, 400, 50, MIDDLE, 1.6f, white, gold);
+    if (s->drift > 4 || s->drifted > 0) {                /* points of the one under way, for a moment those of the one done */
+        const int over = s->drift <= 4, n = over ? s->drifted : s->drift; const float good[4] = {.4f, 1, .4f, 1}, poor[4] = {1, .8f, .25f, 1}, *c = n >= 10 ? good : poor;
+        snprintf(t, sizeof t, over ? "+%d" : "%d", n), text(T(127), 324, 64, 200, 22, MIDDLE, .8f, 128), text2(t, 324, 80, 200, 40, MIDDLE, 1.4f, c, c);
+    }
+    if (s->drifts_asked > 0) { const float *c = s->drifts >= s->drifts_asked ? gold : white; const float x = edge + 16; snprintf(t, sizeof t, "%d / %d", s->drifts, s->drifts_asked), text(T(126), x, 382, 160, 22, LEFT, .7f, 128), text2(t, x, 400, 160, 30, LEFT, 1, c, c); }
     if (s->cars) {
         const float r = 848 - edge - 16, l = edge + 16;
         if (s->cars > 1) snprintf(t, sizeof t, "%d/%d", s->place, s->cars), text2(t, l, 10, 120, 44, LEFT, 1.7f, white, white);

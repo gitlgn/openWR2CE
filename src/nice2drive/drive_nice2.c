@@ -269,7 +269,7 @@ static void noise(drive_noise *q)
 {
     static const int as[5] = {0, 2, 2, 1, 0} /* GROUND_ -> as a surface sounds */, like[4] = {10, 10, 2, 2}; const uint32_t car = CAR; float r[3], u[3], f[3], side = 0, along; int i, k;
     for (axes(car, r, u, f), k = 0; k < 3; k++) q->pos[k] = (float)D(POS + k), q->vel[k] = (float)D(VEL + k), side += q->vel[k] * r[k];
-    q->pace = (float)D(0x8e), q->revs = (float)D(RPM), q->top = (float)n2_f32(TYPE + 0x11c), q->sample_revs = 1000, q->gas = (float)n2_f32(car + 0x228), q->load = q->gas, q->loud = 1, q->gear = n2_i16(car + 0x220), q->runs = 1, memcpy(q->sound, like, sizeof like);
+    q->pace = (float)D(0x8e), q->revs = (float)D(RPM), q->top = (float)n2_f32(TYPE + 0x11c), q->sample_revs = 1000, q->gas = (float)n2_f32(car + 0x228), q->load = q->gas, q->loud = 1, q->gear = n2_i16(car + 0x220), q->runs = 1, q->grip = 1, memcpy(q->sound, like, sizeof like);
     along = q->pace > 3 ? asinf(fminf(1, fabsf(side) / q->pace)) * 57.3f : 0, along = fmaxf(0, fminf(1, (along - 8) / 14));
     for (i = 0; i < 4; i++) q->ground[i] = g_kind[i] < 0 || g_kind[i] > 4 ? -1 : as[g_kind[i]], q->slide[i] = q->ground[i] < 0 ? 0 : along, q->weight[i] = q->ground[i] < 0 ? 0 : .25f;
 }

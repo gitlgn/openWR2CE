@@ -30,16 +30,18 @@ int  drive_track(const wr2_node *node, int n);                           /* as f
 void drive_grid(int place, float further /* m */);                       /* onto the grid, 0 = in front */
 void drive_self(float strength /* .4 .. 1; 0 = no more */, int favoured /* as in the original: 1.2 times the grip and a rubber band to car 0 */);
 void drive_go(int go);                                                   /* 0 = this one waits for the start */
-typedef struct { int laps; float along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
+typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
 void drive_breaks(int on);                                               /* from the next drive_start or drive_repair on; only cars of World Racing 2 can break */
 void drive_repair(void);                                                 /* as new */
 const wr2_damage *drive_damage(int car);                                 /* NULL = it has none */
 typedef struct {                                         /* for the ear */
     float pos[3] /* dm */, vel[3] /* m/s */, pace, revs, top, sample_revs /* half of those of the first samples */, gas /* 0 .. 1 */, load /* of the most the engine can */, loud, slide[4] /* 0 .. 1 */, weight[4] /* the wheel's share of the car's */;
+    float grip /* of car and ground, 1 = 1 g */;
     int gear, runs, burst, sound[4] /* numbers of engine, exhaust, intake, load */, ground[4] /* as wr2_surface.sounds, -1 = in the air */;
 } drive_noise;
 int  drive_sounds(int car, drive_noise *q);                               /* 0 = there is no such car */
+float drive_calm(int car);                                                /* s since it hit a wall or a car */
 enum { BANG_WALL, BANG_CAR, BANG_KICK /* a thing by a car */, BANG_FALL /* a thing onto something */ };
 typedef struct { int what, kind /* wall: wr2_surface.made_of or 3 = wood; a thing: its kind of object */; float at[3], hard /* m/s */; } drive_bang;
 int  drive_bangs(drive_bang *b, int most);                                /* since the last call */

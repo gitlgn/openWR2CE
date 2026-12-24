@@ -8,7 +8,7 @@
 #include "../drive.h"
 #include "../wr2.h"
 
-typedef struct { wr2_phys car; wr2_car_data data; float lift /* the body's origin over the road */, met, favour /* times the grip */; int kind[4], sounds[4], scrapes, there, ghost; ground_hit touch; } one;
+typedef struct { wr2_phys car; wr2_car_data data; float hold[4] /* the ground's grip */, lift /* the body's origin over the road */, met, favour /* times the grip */; int kind[4], sounds[4], scrapes, there, ghost; ground_hit touch; } one;
 static one g_all[DRIVE_CARS], *g_me = g_all; static float g_ease = .5f; static const ground *g_ground;
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -54,7 +54,7 @@ static int ask(void *who, int wheel, const float from[3], const float to[3], wr2
         gone += h.t * l;
         if (h.object < 0 && x > .25f && gone > 6) {      /* neither a wall beside the wheel nor a ceiling over it; and only the ground itself carries, as in the original */
             const wr2_surface *s = h.surface >= 0 ? &ground_scenery(g_ground)->surface[h.surface] : NULL;
-            memcpy(t->normal, h.normal, 12), t->grip = s ? wheel < 2 ? s->grip : s->grip_rear : 1, t->roll = s ? s->roll : 0, t->marks = s && s->marks, g_me->kind[wheel] = h.kind, g_me->sounds[wheel] = s ? s->sounds : 0;
+            memcpy(t->normal, h.normal, 12), t->grip = s ? wheel < 2 ? s->grip : s->grip_rear : 1, t->roll = s ? s->roll : 0, t->marks = s && s->marks, g_me->kind[wheel] = h.kind, g_me->sounds[wheel] = s ? s->sounds : 0, g_me->hold[wheel] = t->grip;
             return 1;
         }
         for (k = 0; k < 3; k++) a[k] = t->point[k] + (to[k] - from[k]) / all * .05f;
@@ -128,10 +128,11 @@ static void push(const float move[3], const float vel[3], const float spin[3], c
 static const wr2_damage *damage(int set) { if (set >= 0) wr2_damage_new(&g_me->car.hurt, set, g_me->data.offroad, 77 + 1000 * (uint32_t)(g_me - g_all)), g_me->car.hurt.high = g_me->lift; return &g_me->car.hurt; }
 static void noise(drive_noise *q)
 {
-    const wr2_phys *c = &g_me->car; const wr2_car_data *d = &g_me->data; float most = 1; int i;
+    const wr2_phys *c = &g_me->car; const wr2_car_data *d = &g_me->data; float most = 1, hold = 9; int i;
     memcpy(q->pos, c->pos, 12), memcpy(q->vel, c->vel, 12), memcpy(q->sound, d->sound, sizeof q->sound);
     for (i = 0; i < 22; i++) most = fmaxf(most, c->torque[i]);
     q->pace = sqrtf(dot(c->vel, c->vel)), q->revs = c->revs, q->top = c->top_revs, q->sample_revs = d->sound_revs, q->gas = c->power, q->load = wr2_phys_torque(c, c->revs, c->power) / most, q->loud = d->loud * .01f, q->gear = c->gear, q->runs = !c->hurt.dead, q->burst = c->hurt.burst != 0;
-    for (i = 0; i < 4; i++) q->ground[i] = c->touching >> i & 1 ? g_me->sounds[i] : -1, q->slide[i] = c->touching >> i & 1 ? c->hurt.slide[i] : 0, q->weight[i] = c->load[i] / (c->mass * 9.81f);
+    for (i = 0; i < 4; i++) q->ground[i] = c->touching >> i & 1 ? g_me->sounds[i] : -1, q->slide[i] = c->touching >> i & 1 ? c->hurt.slide[i] : 0, q->weight[i] = c->load[i] / (c->mass * 9.81f), hold = c->touching >> i & 1 ? fminf(hold, g_me->hold[i]) : hold;
+    q->grip = c->grip * (hold < 9 ? hold : 1);
 }
 const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise};

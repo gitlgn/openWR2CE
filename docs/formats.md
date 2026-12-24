@@ -146,6 +146,14 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
 * **Ours:** damage from the start of a race on; R repairs when no race is on; no repair in the pits yet; loose doors, broken lamps and smoke are missing. The dice that shake the sheet's normals depend on the place, not on chance.
   N.I.C.E. 2 cars do not break.
 
+## Drift points (src/drift.c)
+
+* While the car slides it earns, each step: metres along the track * |angle between nose and way, rad| * sideways acceleration / (9.81 * grip of car and ground). The acceleration must point against the slide.
+* A drift begins when angle * acceleration share is over 0.25, faster than 7 m/s, at most 12 m from the track's middle. Below 0.25 it pauses: within half a second it can go on, after one second it is counted.
+* It is lost by touching a wall or a car (also up to one second before it began), below 7 m/s, further than 12 m from the middle, going back along the track, or with the nose against the track's direction during the pause.
+* Fewer than 10 points are none. A mission's `Drifts` asks for the sum of the race; there is no bonus for more. Checked against the original's routine: 41,000 random steps, 94 drifts, the same sums.
+* Not there yet: the original's other tricks (two wheels, jumps, combinations of them), which no mission asks for. Ours: where the points stand on the screen; no drifts where there is no track.
+
 ## Sound (src/noise.c, src/sound.c)
 
 `Motoren2/` engines, `Sounds/` all else, plain .wav. `SampleVolumes.ini` holds the loudness of the groups in %. The numbers of a car's samples are in MotorenDB: MotorID, AuspuffID, SauggeraeuschID, LastgeraeuschID; Lautstaerke %,
@@ -223,4 +231,4 @@ after the finish a car of World Racing 2 drives on by itself; the result comes f
 * **Series:** `InitCShip` cars, points 30 24 18 12 6 3; the next grid is the last result.
 * **Carried over** by `InitCode`: start place, seconds left as head start or as time limit, the lead at the finish as head start; opponents 10 % weaker.
 * **Head start:** with `LeadPositions` all from that place on start `LeadTime` later, else each place that much after the one before; `LeadMetre` puts the first car so far ahead.
-* **Ours, or not there yet:** drift points, nitro and traffic do not exist yet: such goals are shown, marked, taken as met and give no bonus. "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
+* **Ours, or not there yet:** nitro and traffic do not exist yet. "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
