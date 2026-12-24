@@ -14,6 +14,7 @@
 #define WAVES 4096
 #define WIND 8192
 #define LAMPLIGHT 16384
+#define STEADY 32768
 #define ON(x) ((look & (x)) != 0)
 
 [[vk::binding(0, 1)]] Texture2DArray<float> shadow_map;          /* the fifth: seen from above, for the rain */
@@ -644,13 +645,125 @@ float4 beams_ps(sout i) : SV_Target
     return float4(float3(1, .90, .76) * s.x / s.y, 0);
 }
 
-/* ---- bloom: draw.a = step */
+/* ---- motion: how far a pixel has come since the last frame, in parts of the picture; z, w: how far away it is and was */
+[[vk::binding(16, 1)]] Texture2D<float4> moves_map;
+[[vk::binding(26, 1)]] Texture2D<float4> was_moves;
+[[vk::binding(17, 1)]] Texture2D<float4> now;            /* this frame alone */
+[[vk::binding(18, 1)]] Texture2D<float4> steady;         /* with those before it; a: how many */
+[[vk::binding(19, 1)]] Texture2D<float4> past;
+[[vk::binding(20, 1)]] Texture2D<float4> tiles;
+[[vk::binding(21, 1)]] Texture2D<float4> blurred;
+[[vk::binding(22, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> now_out;
+[[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> steady_out;
+[[vk::binding(24, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> tiles_out;
+[[vk::binding(25, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> blurred_out;
+float3 tame(float3 c) { return c / (1 + luma(c)); }      /* bright spots count less */
+float3 untame(float3 c) { return c / max(1 - luma(c), 1e-3); }
+float2 onto(float3 q, float3 r, float3 u, float3 f) { float z = max(dot(q, f), .1); return float2(.5 + .5 * dot(q, r) / z, .5 - .5 * dot(q, u) / z); }
+/* the steady picture is a little soft while the camera moves: half of what it lost comes back, but nothing beyond the neighbours */
+float3 crisp(int2 p)
+{
+    int2 top = int2(screen.xy) - 1; float3 c = tame(steady[p].rgb), a = tame(steady[clamp(p + int2(1, 0), 0, top)].rgb), b = tame(steady[clamp(p - int2(1, 0), 0, top)].rgb), d = tame(steady[clamp(p + int2(0, 1), 0, top)].rgb), e = tame(steady[clamp(p - int2(0, 1), 0, top)].rgb);
+    if (!ON(STEADY)) return steady[p].rgb;
+    return untame(clamp(c + (c - (a + b + d + e) * .25) * .6, min(c, min(min(a, b), min(d, e))), max(c, max(max(a, b), max(d, e)))));
+}
+float4 moves_ps(sout i) : SV_Target
+{
+    float2 uv = i.pos.xy * screen.zw - jitter.xy; float d = depth_map[int2(i.pos.xy)], z = 2 / max(d, 1e-7); float3 q = (fwd.xyz + right.xyz * (uv.x * 2 - 1) + up.xyz * (1 - uv.y * 2)) * z + was_at.xyz * (d > 0);
+    return float4(was_at.w > 0 && dot(q, was_fwd.xyz) > .1 ? uv - onto(q, was_right.xyz, was_up.xyz, was_fwd.xyz) : 0, min(z, 6e4), clamp(dot(q, was_fwd.xyz), 0, 6e4));
+}
+struct win { oin i; [[vk::location(9)]] float4 w0 : W0; [[vk::location(10)]] float4 w1 : W1; [[vk::location(11)]] float4 w2 : W2; };
+struct wout { float4 pos : SV_Position; float3 p : P; float3 q : Q; float2 uv : UV; };        /* from the eye: now, and then */
+wout moved_vs(win w)
+{
+    wout o; oout a = object_placed(w.i, eye.xyz, false); float4 l = float4(w.i.p, 1);
+    o.pos = seen(a.p), o.p = a.p - eye.xyz, o.q = float3(dot(l, w.w0), dot(l, w.w1), dot(l, w.w2)) - eye.xyz + was_at.xyz, o.uv = w.i.uv;
+    return o;
+}
+float4 moved_ps(wout i) : SV_Target
+{
+    float z = dot(i.p, fwd.xyz);
+    clip(2 / max(depth_map[int2(i.pos.xy)], 1e-7) * 1.004 + .1 - z);
+    if (M.cut) clip(pictures[M.t1].Sample(smp, i.uv).a - .5);
+    return float4(dot(i.q, was_fwd.xyz) > .1 ? onto(i.p, right.xyz / dot(right.xyz, right.xyz), up.xyz / dot(up.xyz, up.xyz), fwd.xyz) - onto(i.q, was_right.xyz, was_up.xyz, was_fwd.xyz) : 0, z, max(dot(i.q, was_fwd.xyz), 0));
+}
+/* ---- the samples of a pixel, then the frames */
+[numthreads(8, 8, 1)] void merge_cs(uint3 id : SV_DispatchThreadID)
+{
+    float3 c = 0; float w = 0, k; int s;
+    if (any(id.xy >= uint2(screen.xy))) return;
+    for (s = 0; s < 4; s++) { float3 x = hdr.Load(id.xy, s).rgb; k = 1 / (1 + luma(x)), c += x * k, w += k; }
+    now_out[id.xy] = float4(c / w, 1);
+}
+float3 past_at(float2 uv, out float n)                   /* a bicubic look in five: a plain one would blur the picture a little more each frame */
+{
+    float2 p = uv * screen.xy, m = floor(p - .5) + .5, f = p - m, a = f * (-.5 + f * (1 - .5 * f)), b = 1 + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2 - 1.5 * f)), d = f * f * (-.5 + .5 * f), k = b + c;
+    float2 t0 = (m - 1) * screen.zw, t1 = (m + c / k) * screen.zw, t2 = (m + 2) * screen.zw; float4 mid = past.SampleLevel(clamp_smp, t1, 0); float3 s = tame(mid.rgb) * k.x * k.y; float w = k.x * k.y;
+    n = past.SampleLevel(clamp_smp, uv, 0).a;
+    s += tame(past.SampleLevel(clamp_smp, float2(t0.x, t1.y), 0).rgb) * a.x * k.y + tame(past.SampleLevel(clamp_smp, float2(t2.x, t1.y), 0).rgb) * d.x * k.y, w += (a.x + d.x) * k.y;
+    s += tame(past.SampleLevel(clamp_smp, float2(t1.x, t0.y), 0).rgb) * a.y * k.x + tame(past.SampleLevel(clamp_smp, float2(t1.x, t2.y), 0).rgb) * d.y * k.x, w += (a.y + d.y) * k.x;
+    return max(s / w, 0);
+}
+float3 ycc(float3 c) { return float3(dot(c, float3(.25, .5, .25)), .5 * (c.r - c.b), dot(c, float3(-.25, .5, -.25))); }
+float3 rgb(float3 c) { return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
+[numthreads(8, 8, 1)] void steady_cs(uint3 id : SV_DispatchThreadID)
+{
+    int2 px = id.xy, top = int2(screen.xy) - 1; float3 c, m = 0, q = 0, h, dev; float4 near_ = float4(0, 0, 1e9, 0); float2 uv; float n, w, new_, k; int x, y;
+    if (any(px > top)) return;
+    c = now[px].rgb;
+    if (!ON(STEADY) || was_at.w == 0) { steady_out[px] = float4(c, 1); return; }
+    for (y = -1; y <= 1; y++) for (x = -1; x <= 1; x++) {
+        int2 o = clamp(px + int2(x, y), 0, top); float3 s = ycc(tame(now[o].rgb)); float4 v = moves_map[o];
+        m += s, q += s * s; if (v.z < near_.z) near_ = v;                                       /* the edge of a car moves with the car */
+    }
+    { float4 v = moves_map[px]; if (near_.z > v.z * .97 - 1) near_ = v; }                                    /* but a road is no edge: its nearer pixels move faster */
+    uv = (px + .5) * screen.zw - near_.xy;
+    if (any(uv < 0) || any(uv > 1)) { steady_out[px] = float4(c, 1); return; }
+    {   /* something stood before it: what is there now was not seen yet */
+        int2 a = int2(floor(uv * screen.xy - .5)); float off = 1e9; for (x = 0; x < 4; x++) off = min(off, abs(was_moves[clamp(a + int2(x & 1, x >> 1), 0, top)].z - near_.w));
+        if (off > min(.6 + near_.w * (.01 + near_.w * length(up.xyz) * screen.w * .1), near_.w * .1 + 4)) {          /* along a flat road the distance grows with its square from pixel to pixel */ steady_out[px] = float4(c, 1); return; }
+    }
+    m /= 9, dev = sqrt(max(q / 9 - m * m, 0)) * 1.25 + 1e-4, h = ycc(past_at(uv, n));
+    h -= m, k = max(max(abs(h.x) / dev.x, abs(h.y) / dev.y), abs(h.z) / dev.z), h = m + h / max(k, 1);              /* what no neighbour looks like is no longer there */
+    new_ = saturate(abs(luma(tame(picture[px].rgb)) - luma(tame(behind[px].rgb))) * 6 - .1) * .35;          /* smoke, rain, water: they have no motion of their own here */
+    n = min(n + 1, 16), w = max(max(1 / n, new_), .06 + .14 * saturate(length(near_.xy * screen.xy) / 16)), n = k > 3 ? min(n, 6) : n;
+    steady_out[px] = float4(untame(rgb(lerp(h, ycc(tame(c)), w))), n);
+}
+/* ---- what moves fast is drawn out, as a camera's shutter does; draw.a = size of a tile. The longest way within a tile tells how far to look */
+float2 way(int2 px) { float2 v = moves_map[px].xy * screen.xy * jitter.z; return v * min(1, 2 * draw.a / max(length(v), 1e-3)); }
+[numthreads(8, 8, 1)] void tiles_cs(uint3 id : SV_DispatchThreadID)
+{
+    int2 from = id.xy * draw.a, px; float2 most = 0; float len = 0; uint x, y;
+    if (any(from >= int2(screen.xy))) return;
+    for (y = 0; y < draw.a; y++) for (x = 0; x < draw.a; x++) { px = from + int2(x, y); if (all(px < int2(screen.xy))) { float2 v = way(px); float l = dot(v, v); if (l > len) len = l, most = v; } }
+    tiles_out[id.xy] = float4(most, 0, 0);
+}
+[numthreads(8, 8, 1)] void blur_cs(uint3 id : SV_DispatchThreadID)
+{
+    int2 px = id.xy, size = int2(screen.xy), t = px / int(draw.a), last = (size - 1) / int(draw.a); float2 far_ = 0, own; float len = 0, z, mine, w, all_, noise; float3 c, sum; int x, y, k;
+    if (any(px >= size)) return;
+    c = crisp(px);
+    for (y = -1; y <= 1; y++) for (x = -1; x <= 1; x++) { float2 v = tiles[clamp(t + int2(x, y), 0, last)].xy; float l = dot(v, v); if (l > len) len = l, far_ = v; }
+    len = sqrt(len);
+    if (len < 1) { blurred_out[px] = float4(c, 1); return; }
+    own = way(px), mine = length(own), z = moves_map[px].z, noise = frac(52.9829 * frac(dot(float2(px), float2(.06711056, .00583715)))) - .5;
+    all_ = 1 / max(mine, 1), sum = c * all_;
+    for (k = 0; k < 14; k++) {
+        float2 off = far_ * ((k + .5 + noise * .95) / 14 - .5); int2 q = clamp(px + int2(round(off)), 0, size - 1); float d = length(off), zq = moves_map[q].z, vq = length(way(q)) * .5, soft = .06 * min(z, zq) + .5;
+        float front = saturate(1 - (zq - z) / soft), back = saturate(1 - (z - zq) / soft), half_ = mine * .5;
+        w = front * saturate(1 - d / max(vq, .5)) + back * saturate(1 - d / max(half_, .5)) + (1 - smoothstep(.95 * vq, 1.05 * vq + .01, d)) * (1 - smoothstep(.95 * half_, 1.05 * half_ + .01, d)) * 2;
+        sum += min(steady[q].rgb, 30) * w, all_ += w;
+    }
+    blurred_out[px] = float4(sum / all_, 1);
+}
+
+/* ---- bloom: draw.a = step, + 256: out of the steady picture */
 [numthreads(8, 8, 1)] void down_cs(uint3 id : SV_DispatchThreadID)
 {
-    uint w, h; bloom_out[draw.a].GetDimensions(w, h); if (id.x >= w || id.y >= h) return;
+    uint w, h, step = draw.a & 255; bloom_out[step].GetDimensions(w, h); if (id.x >= w || id.y >= h) return;
     float2 t = 1 / float2(w, h), uv = (id.xy + .5) * t; float4 c = 0; int k;
-    for (k = 0; k < 4; k++) { float2 q = uv + (float2(k & 1, k >> 1) - .5) * t; float4 x = draw.a ? bloom.SampleLevel(clamp_smp, q, draw.a - 1) : min(picture.SampleLevel(clamp_smp, q, 0), 12); c += x; }
-    bloom_out[draw.a][id.xy] = c / 4;
+    for (k = 0; k < 4; k++) { float2 q = uv + (float2(k & 1, k >> 1) - .5) * t; float4 x = step ? bloom.SampleLevel(clamp_smp, q, step - 1) : min(draw.a > 255 ? steady.SampleLevel(clamp_smp, q, 0) : picture.SampleLevel(clamp_smp, q, 0), 12); c += x; }
+    bloom_out[step][id.xy] = c / 4;
 }
 [numthreads(8, 8, 1)] void up_cs(uint3 id : SV_DispatchThreadID)
 {
@@ -667,6 +780,7 @@ float4 final_ps(sout i) : SV_Target
     int2 px = int2(i.pos.xy); float3 c = 0, b; float w = 0, k; int s;
     for (s = 0; s < 4; s++) { float3 x = hdr.Load(px, s).rgb; k = 1 / (1 + luma(x)), c += x * k, w += k; }        /* bright samples must not outweigh an edge */
     c /= w, b = bloom.SampleLevel(clamp_smp, i.pos.xy * screen.zw, 0).rgb;
+    if (draw.a) c = draw.a == 2 ? blurred[px].rgb : crisp(px);
     if (ON(GLASS_DROPS) && rain.w > 0) {                 /* a drop is a small lens: the world stands on its head in it */
         float4 d = drops[px]; float2 g; float r;
         if (d.x > .02) {

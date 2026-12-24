@@ -22,6 +22,8 @@ struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so
     lamp lamps[96];
     uint4 lamp_tiles[576];                               /* 32 x 18 parts of the picture: a bit for each lamp that may shine there */
     row_major float4x4 lamp_views[6];
+    float4 was_at, was_right, was_up, was_fwd;           /* the frame before: from its eye to this one (w: 1 = there was one), its axes, right and up divided by half the picture's size */
+    float4 jitter;           /* x, y: the picture is moved by this part of itself, z: share of a frame's motion that is blurred */
 };
 struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */

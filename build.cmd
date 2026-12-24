@@ -10,7 +10,7 @@ if not defined EXE set EXE=build\openwr2ce.exe
 if not exist build mkdir build
 rem the shaders end up in src\shader_spv.h, which is kept in the repository so that Linux needs no shader compiler
 for %%e in (ground_vs ground_ps object_vs object_ps glass_ps fx_vs fx_ps sky_vs sky_ps) do call :shader shader %%e || exit /b 1
-for %%e in (ground2_vs hole_ps ground2_ps object2_vs object_hole_ps object2_ps grass_vs grass_ps around_ground_vs around_ground_ps around_object_vs around_object_ps around_sky_vs around_sky_ps car_ps fx2_vs fx2_ps sky2_vs sky2_ps water_ps wet_ps fx_behind_ps rain_vs rain_ps drops_vs drops_ps beams_ps effects_cs smooth_cs down_cs up_cs final_ps) do call :shader modern %%e || exit /b 1
+for %%e in (ground2_vs hole_ps ground2_ps object2_vs object_hole_ps object2_ps grass_vs grass_ps around_ground_vs around_ground_ps around_object_vs around_object_ps around_sky_vs around_sky_ps car_ps fx2_vs fx2_ps sky2_vs sky2_ps water_ps wet_ps fx_behind_ps rain_vs rain_ps drops_vs drops_ps beams_ps moves_ps moved_vs moved_ps effects_cs smooth_cs down_cs up_cs merge_cs steady_cs tiles_cs blur_cs final_ps) do call :shader modern %%e || exit /b 1
 for %%e in (menu_vs menu_ps) do call :shader menu %%e || exit /b 1
 for %%e in (stage_vs stage_ps) do call :shader stage %%e || exit /b 1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\spv.ps1 || exit /b 1

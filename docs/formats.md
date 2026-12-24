@@ -309,6 +309,15 @@ Ours, in the modern look only; the original look stays as it was, without rain:
 * **Drops on the glass** (switch "Lens drops", key B): they stick until the pull is stronger than what holds them, then run, swallow others and leave small ones behind. Weight pulls down, the air stream up and outwards, braking, throttle and bends to where they would push. Spray that reaches the eye lands there too; under a roof none come.
 * The sounds of rain, wet tyres and splashes are made by the program (`make_water` in noise.c).
 
+## The steady picture and motion blur (src/modern.hlsl, `draw_moves`, `remember_frame`)
+
+Ours, in the modern look only; the original has neither. `LOOK_STEADY` and `LOOK_BLUR` in `draw.h`.
+
+* **Motion of each pixel** since the last frame, with its distance now and then: everything that stands still from its depth and the two views, things that drive from where they were (`draw_thing.id`: the same number in every frame; 0 = stands still). Grass and trees in the wind and what is knocked over have no motion of their own.
+* **Steady picture**: every frame is moved by another part of a pixel (64 places) and added to up to 16 before it. What no neighbour looks like, and what was hidden a frame ago (told by the distance), is left out. A fast pixel takes more of the new frame. Then a little sharpness comes back. A jump of more than 10 m, a sharp turn or another size begins anew.
+* **Motion blur** (menu "Motion blur", `--blur 0|1|2`): the shutter is open for 0, 5 or 10 ms, whatever the frame rate. Smoke, rain and glass move with what is behind them. Dials and menu stay sharp.
+* A picture without a window draws up to 24 frames before it, so that it looks like one while driving.
+
 ## Computer drivers
 
 `src/wr2drive/rival.c`, after the original's rules and numbers, read in its code; not compared number by number. A car finds its place on the track; looks ahead point by point for as long as it

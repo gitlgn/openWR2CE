@@ -31,6 +31,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3l | the start light over the line; the grid before it (`src/main.c`, `src/drive.c`) | done |
 | 3m | music: WR2's, the soundtracks of N.I.C.E. 2 and N.I.C.E. 1 (game folder or Steam) and one's own (`MyMusic`), chosen in the options (`src/music.c`, `tools/music.c`) | done |
 | 3n | car lamps in the modern look: glowing glass, beams, shadows, mirrored on wet ground (`src/lamps.c`) | done |
+| 3o | the modern look adds up its frames: quiet edges, less glitter in fences and grass; motion blur, off, light or strong | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
@@ -58,6 +59,6 @@ track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in 
 with it measures the graphics card.
 
 The program starts with the original look, later with the one used last. `--look modern`, the options or G: light in HDR, real shadows, ambient occlusion, haze with beams of
-light, mirroring water and windows, blades of grass where the game has its tufts, relief, bloom, damp instead of black sand on Hawaii's beaches. Cars mirror their surroundings. Wind moves trees, grass and waves; it can rain, with puddles that mirror and splash and drops on the glass. Car lamps light the road and throw shadows. Each can be had alone, see `src/draw.h`.
+light, mirroring water and windows, blades of grass where the game has its tufts, relief, bloom, damp instead of black sand on Hawaii's beaches. Cars mirror their surroundings. Wind moves trees, grass and waves; it can rain, with puddles that mirror and splash and drops on the glass. Car lamps light the road and throw shadows. The frames add up to a steady picture, and what moves fast is blurred (options). Each can be had alone, see `src/draw.h`.
 
 GPL-3.0-or-later. World Racing 2 is a trademark of its owners; this project has nothing to do with them.
