@@ -17,6 +17,7 @@ struct ground {
     const wr2_scenery *s; int w, h, *tri, *thing; float x0, z0;
     span *at, *at_thing;                                 /* of each cell, into tri and thing */
     uint8_t *flags;                                      /* of each triangle: 128 = solid */
+    uint8_t *gone;                                       /* a bit per object: felled, nothing meets it */
     int *mat, *tex;                                      /* material of each triangle, GROUND_ of each texture */
     solid *solid;                                        /* of each kind of object */
 };
@@ -98,8 +99,8 @@ ground *ground_make(const wr2_scenery *s)
 {
     ground *g = calloc(1, sizeof *g); int i, k; float hi[2] = {0, 0}; char *used;
     if (!g) return NULL;
-    g->s = s, g->flags = calloc((size_t)s->npolys + 1, 1), g->mat = calloc((size_t)s->npolys + 1, sizeof *g->mat), g->tex = calloc((size_t)s->ntex + 1, sizeof *g->tex), g->solid = calloc((size_t)s->nkinds + 1, sizeof *g->solid), used = calloc((size_t)s->nkinds + 1, 1);
-    if (!g->flags || !g->mat || !g->tex || !g->solid || !used || !s->nverts) { free(used), ground_free(g); return NULL; }
+    g->s = s, g->flags = calloc((size_t)s->npolys + 1, 1), g->mat = calloc((size_t)s->npolys + 1, sizeof *g->mat), g->tex = calloc((size_t)s->ntex + 1, sizeof *g->tex), g->solid = calloc((size_t)s->nkinds + 1, sizeof *g->solid), g->gone = calloc((size_t)s->nobjs / 8 + 1, 1), used = calloc((size_t)s->nkinds + 1, 1);
+    if (!g->flags || !g->mat || !g->tex || !g->solid || !g->gone || !used || !s->nverts) { free(used), ground_free(g); return NULL; }
     for (i = 0; i < s->nverts; i++) for (k = 0; k < 2; k++) { float v = s->vert[i].pos[2 * k], *lo = k ? &g->z0 : &g->x0; if (!i || v < *lo) *lo = v; if (!i || v > hi[k]) hi[k] = v; }
     g->w = cell(hi[0] - g->x0) + 1, g->h = cell(hi[1] - g->z0) + 1;
     if (g->w < 1 || g->h < 1 || g->w > 8192 || g->h > 8192) { free(used), ground_free(g); return NULL; }
@@ -118,12 +119,18 @@ ground *ground_make(const wr2_scenery *s)
 }
 const wr2_scenery *ground_scenery(const ground *g) { return g->s; }
 int ground_mat(const ground *g, int tri) { return g->mat[tri]; }
+void ground_drop(ground *g, int object)
+{
+    if (object < 0) memset(g->gone, 0, (size_t)g->s->nobjs / 8 + 1);
+    else if (object < g->s->nobjs) g->gone[object / 8] |= (uint8_t)(1 << object % 8);
+}
+static int gone(const ground *g, int object) { return g->gone[object / 8] >> object % 8 & 1; }
 void ground_free(ground *g)
 {
     int i;
     if (!g) return;
     if (g->solid) for (i = 0; i < g->s->nkinds; i++) free(g->solid[i].pos);
-    free(g->flags), free(g->mat), free(g->tex), free(g->solid), free(g->at), free(g->tri), free(g->at_thing), free(g->thing), free(g);
+    free(g->flags), free(g->gone), free(g->mat), free(g->tex), free(g->solid), free(g->at), free(g->tri), free(g->at_thing), free(g->thing), free(g);
 }
 
 /* a + t d meets the triangle before *t: new *t, n (not of length 1), u and v of corners q and r */
@@ -180,6 +187,7 @@ int ground_ray(const ground *g, const float a[3], const float b[3], ground_hit *
         c = &g->at_thing[z * g->w + x];
         for (i = c->first; i < c->first + c->count; i++) {
             const wr2_object *o = &g->s->obj[g->thing[i]]; const solid *s = &g->solid[o->kind]; float la[3], ld[3], q; int r, out = 0;
+            if (gone(g, g->thing[i])) continue;
             for (r = 0; r < 3; r++) for (la[r] = ld[r] = 0, k = 0; k < 3; k++) q = o->m[3 * r + k] / o->size, la[r] += (a[k] - o->pos[k]) * q, ld[r] += d[k] * q;
             for (r = 0; r < 3; r++) out |= fmaxf(la[r], la[r] + ld[r]) < s->lo[r] || fminf(la[r], la[r] + ld[r]) > s->hi[r];
             if (out) continue;
@@ -215,6 +223,7 @@ int ground_near(const ground *g, const float lo[3], const float hi[3], ground_pi
         s = &g->at_thing[z * g->w + x];
         for (i = s->first; i < s->first + s->count; i++) {
             const wr2_object *o = &g->s->obj[g->thing[i]]; const solid *b = &g->solid[o->kind]; float l[3], h[3];
+            if (gone(g, g->thing[i])) continue;
             box_of_object(g, g->thing[i], from, to);
             if (x != x0 && inside(cell(from[0] - g->x0), g->w) < x) continue;
             if (z != z0 && inside(cell(from[1] - g->z0), g->h) < z) continue;

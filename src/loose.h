@@ -15,6 +15,8 @@ loose *loose_make(wr2_scenery *s);                       /* s must stay; NULL = 
 void   loose_free(loose *l);
 /* c: the car, already moved; only its speeds change if it hits something. NULL = none. How many things it touches. dt 0 = one more car in the same step, no time passes for the things */
 int    loose_step(loose *l, const ground *g, loose_car *c, float dt);
+extern int (*loose_level)(const ground *g, const float at[3], float *level);       /* is there water over a place, and its surface; NULL = never. Ours: they float */
+extern int loose_strong;                                 /* 1 = they knock over each other: our own */
 void   loose_show(loose *l, float t);                    /* writes their places into the scenery's objects: 0 = before the last step .. 1 = after it */
 typedef struct { int kind /* of object */, bounced /* 0 = a car kicked it, 1 = it fell onto something */; float at[3], hard /* m/s */; } loose_bang;
 int    loose_bangs(loose *l, loose_bang *o, int most);    /* what there was to hear since the last call */

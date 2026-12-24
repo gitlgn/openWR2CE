@@ -17,7 +17,7 @@
 
 typedef struct { float pos[3], vel[3] /* dm/s */, size, grow, life, age, turn, turning; uint8_t colour[3]; } puff;
 typedef struct { float pos[3], vel[3] /* dm/s */, size, life; uint8_t colour[3], stone; } spark;
-typedef struct { float pos[3], vel[3], corner[3][3], life; uint8_t colour[3]; } bit;
+typedef struct { float pos[3], vel[3], corner[3][3], life; uint8_t colour[3], leaf; } bit;
 typedef struct { float at[4][3] /* left, right at its start; left, right at its end */; uint8_t colour[4][4]; } mark;
 typedef struct { int on /* 1 = has begun, 2 = has a direction */, last /* its newest piece, counted without end */; float at[3], ahead[3], normal[3], edge[2][3], now[2][3]; uint8_t colour[4], end[4]; } track;
 typedef struct { track track[4]; float hot[4] /* s, 0 .. 4 */, dust[4], stone[4] /* pieces still to come */, was[4][3], spark, bit, smoke /* s until the engine's next */; int touched; } wheels;
@@ -28,13 +28,18 @@ static wheels g_wheels[DRIVE_CARS]; static effect_corner g_out[EFFECT_CORNERS], 
 typedef struct { float pos[3], vel[3] /* dm/s */, size, grow /* dm/s */, life, age, strong; int drop; } spray;
 static spray g_spray[SPRAYS]; static int g_nsprays, g_wait; static struct { float mist[4], drops[4], ring[4]; } g_wet[DRIVE_CARS];
 
+#define BURNERS EFFECT_BURNERS
+typedef struct { float pos[3], vel[3] /* dm/s */, size, grow /* dm/s */, life, age, strong, heat, rise /* dm/s */; uint8_t colour[3], shape; } billow;
+#define BILLOWS 1100
+static billow g_billow[BILLOWS]; static int g_nbillows, g_rich; static struct { float burnt /* s, 0 = not on fire */, flame, smoke, at[3]; int dead; } g_burn[BURNERS]; static float g_dirt[DRIVE_CARS], g_bubble, g_flash /* a ball of fire just now */, g_flash_at[3];
+
 static float chance(void) { g_chance = g_chance * 1664525u + 1013904223u; return (float)(g_chance >> 16) / 65536; }
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2] - a[2] * b[1], o[1] = a[2] * b[0] - a[0] * b[2], o[2] = a[0] * b[1] - a[1] * b[0]; }
 static float limit(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static uint8_t byte(float x) { return (uint8_t)(limit(x, 0, 1) * 255 + .5f); }
 
-void effects_clear(void) { memset(g_exhaust, 0, sizeof g_exhaust), memset(g_wheels, 0, sizeof g_wheels), g_nsprays = g_npuffs = g_nsparks = g_nbits = g_nmarks = g_nflame = 0; }
+void effects_clear(void) { memset(g_exhaust, 0, sizeof g_exhaust), memset(g_wheels, 0, sizeof g_wheels), g_nbillows = g_nsprays = g_npuffs = g_nsparks = g_nbits = g_nmarks = g_nflame = 0, memset(g_burn, 0, sizeof g_burn), memset(g_dirt, 0, sizeof g_dirt), g_flash = 0; }
 
 static void add_puff(const float *at, const float *vel /* m/s */, float size, float grow, float life, float r, float g, float b)
 {
@@ -49,7 +54,7 @@ static void add_bit(const float *at, const float *vel, const float *colour)
     bit *b; int i, k;
     if (g_nbits == BITS) return;
     for (b = &g_bit[g_nbits++], k = 0; k < 3; k++) for (b->pos[k] = at[k], b->vel[k] = vel[k] * 10, b->colour[k] = byte(colour[k]), i = 0; i < 3; i++) b->corner[i][k] = chance() - .5f;
-    b->life = .5f;
+    b->life = .5f, b->leaf = 0;
 }
 static void add_spark(const float *at, const float *vel, float size, float life, const float *colour, int stone)
 {
@@ -88,6 +93,128 @@ static void throw_water(int car, int i, const float *was, const drive_wheel *o, 
     }
     if (pool > .1f && (g_wet[car].ring[i] -= dt) <= 0) weather_ring(o->at[0], o->at[2], pool * limit(fast / 12, .25f, 1)), g_wet[car].ring[i] = .10f;
 }
+
+/* ---- dense smoke, dust, steam and fire: our own, in the original there are only the light puffs above */
+void effects_rich(int on) { g_rich = on; if (!on) g_nbillows = 0, g_flash = 0; }
+static void add_billow(const float *at, const float *vel /* m/s */, float size, float grow, float life, float strong, float heat, float rise, const float *colour)
+{
+    billow *b; int k;
+    if (!g_rich || g_nbillows == BILLOWS) return;
+    for (b = &g_billow[g_nbillows++], k = 0; k < 3; k++) b->pos[k] = at[k], b->vel[k] = vel ? vel[k] * 10 : 0, b->colour[k] = byte(colour[k]);
+    b->size = size, b->grow = grow, b->life = life, b->age = 0, b->strong = strong, b->heat = heat, b->rise = rise, b->shape = (uint8_t)(chance() * 32);
+}
+static void around(const float *at, float r, float *p) { int k; for (k = 0; k < 3; k++) p[k] = at[k] + (chance() + chance() - 1) * r; }
+static const float g_soot[3] = {.13f, .12f, .115f}, g_steam[3] = {.86f, .87f, .88f};
+void effects_crash(int car, const float at[3], const float vel[3], float hard, const float dust[3])
+{
+    static const float glow[3] = {1, .627f, .251f}; float p[3], v[3]; int i, k; const float much = limit((hard - 3) / 14, 0, 1.4f), far_ = car ? .6f : 1;
+    if (!g_rich || much <= 0) return;
+    for (i = (int)(12 + 90 * much * far_); i > 0; i--) {     /* a shower of sparks, most of them forward */
+        for (around(at, 3, p), k = 0; k < 3; k++) v[k] = vel[k] * (.2f + .7f * chance()) + (chance() + chance() - 1) * (4 + 9 * much) + (k == 1) * 4 * chance();
+        add_spark(p, v, .5f + .3f * chance(), .4f + .7f * chance(), glow, 0);
+    }
+    for (i = (int)(3 + 9 * much * far_); i > 0; i--) {       /* what was on the car and on the road */
+        for (around(at, 7, p), k = 0; k < 3; k++) v[k] = vel[k] * .35f * chance() + (chance() - .5f) * 5 + (k == 1) * 1.2f;
+        add_billow(p, v, 3 + 3 * chance(), 9 + 12 * much * chance(), 1.1f + 1.4f * chance(), .20f + .22f * much, 0, 3, dust);
+    }
+}
+static void blast(const float *at, const float *vel)
+{
+    float p[3], v[3]; int i, k; static const float glow[3] = {1, .55f, .2f};
+    for (i = 0; i < 34; i++) {
+        for (around(at, 6, p), k = 0; k < 3; k++) v[k] = vel[k] * .7f + (chance() + chance() - 1) * 9 + (k == 1) * (2 + 5 * chance());
+        add_billow(p, v, 4 + 4 * chance(), 16 + 14 * chance(), .8f + 1.5f * chance(), .75f, 1, 26, g_soot);
+    }
+    for (i = 0; i < 120; i++) { for (k = 0; k < 3; k++) v[k] = vel[k] * .6f + (chance() + chance() - 1) * 17 + (k == 1) * 9 * chance(); add_spark(at, v, .8f, .6f + 1.1f * chance(), glow, 0); }
+    g_flash = 1, memcpy(g_flash_at, at, 12);
+}
+void effects_burn(int car, const float at[3], const float vel[3], const wr2_damage *h, int wet, float dt)
+{
+    const float bad = h ? limit((h->motor - 72) / 28, 0, 1) : 0, fast = sqrtf(dot(vel, vel)); const int dead = h && h->dead; float p[3], v[3], fire; int k;
+    memcpy(g_burn[car].at, at, 12);
+    if (!dead) g_burn[car].burnt = 0; else if (!g_burn[car].dead && !wet) blast(at, vel), g_burn[car].burnt = .01f;
+    g_burn[car].dead = dead;
+    if (!g_rich || (bad <= 0 && !dead)) return;
+    if (g_burn[car].burnt > 0) g_burn[car].burnt = wet ? 0 : g_burn[car].burnt + dt;
+    fire = g_burn[car].burnt > 0 ? limit(g_burn[car].burnt * .8f, .35f, 1) * limit((45 - g_burn[car].burnt) / 12, 0, 1) : 0;       /* it burns itself out */
+    for (g_burn[car].flame += dt * 42 * fire * (car ? .7f : 1); g_burn[car].flame >= 1; g_burn[car].flame--) {
+        for (around(at, 5.5f, p), p[1] = at[1] - 1 + 2 * chance(), k = 0; k < 3; k++) v[k] = vel[k] * .8f + (chance() - .5f) * 1.5f;
+        add_billow(p, v, 1.8f + 1.8f * chance(), 3, .35f + .45f * chance(), .85f, .55f + .4f * chance(), 34 + 20 * chance(), g_soot);
+    }
+    for (g_burn[car].smoke += dt * (dead ? 6 + 9 * fire : bad * 20) * (1 + fast * .09f) * (car ? .7f : 1); g_burn[car].smoke >= 1; g_burn[car].smoke--) {        /* first steam, then soot */
+        const float s = dead ? 1 : bad * bad; float tone[3];
+        for (around(at, 3.5f, p), p[1] = at[1] + (fire > 0 ? 6 : 1), k = 0; k < 3; k++) v[k] = vel[k] * (.35f + .5f * chance()) + (chance() - .5f) * 1.2f, tone[k] = g_steam[k] + (g_soot[k] - g_steam[k]) * s;
+        add_billow(p, v, 2.2f + 2 * chance(), 6 + 7 * chance() + fast * .1f, 1.8f + (dead ? 3.2f : 1.4f) * chance(), (dead ? .50f : .12f + .35f * bad) * (.7f + .5f * chance()), 0, wet ? 14 : 22 + 12 * fire, tone);
+    }
+}
+void effects_splash(const float at[3], const float vel[3], float hard, float size)
+{
+    const float much = limit(hard / 14, .1f, 1.8f); float v[3], p[3]; int i, k;
+    if (!g_rich) return;
+    for (i = (int)(70 + 420 * much * limit(size / 20, .1f, 1)); i > 0; i--) {     /* a crown that leans the way it went */
+        const float a = 6.2831853f * chance(), out = (.35f + .65f * chance()), r = size * (.35f + .35f * chance()), up = hard * (.25f + .75f * chance() * chance()); const float d[2] = {sinf(a), cosf(a)}, big = chance();
+        p[0] = at[0] + d[0] * r, p[1] = at[1] + .3f, p[2] = at[2] + d[1] * r, v[0] = d[0] * out * (1.5f + hard * .32f) + vel[0] * .30f, v[1] = 1 + up * .8f, v[2] = d[1] * out * (1.5f + hard * .32f) + vel[2] * .30f;
+        add_spray(p, v, .06f + .16f * big * big, 0, .5f + v[1] * .16f, .45f + .35f * chance(), 1);
+        if (i % 12 == 0) { for (k = 0; k < 3; k++) v[k] *= .7f; add_spray(p, v, 1.5f + 2 * chance(), 10 + 8 * much, .4f + .6f * chance(), .10f + .10f * chance(), 0); }
+    }
+    for (i = (int)(9 + 14 * much); i > 0; i--) {         /* white water: torn columns that go up and fall back */
+        static const float foam[3] = {.80f, .86f, .88f}; const float a = 6.2831853f * chance(), r = size * (.2f + .45f * chance());
+        p[0] = at[0] + sinf(a) * r, p[1] = at[1] + .5f, p[2] = at[2] + cosf(a) * r, v[0] = sinf(a) * (1 + hard * .16f) + vel[0] * .25f, v[1] = 1 + hard * .45f * (.3f + chance()), v[2] = cosf(a) * (1 + hard * .16f) + vel[2] * .25f;
+        add_billow(p, v, 2.5f + 3 * chance(), 7 + 7 * much, .5f + .55f * chance(), .42f, 0, -14, foam);
+    }
+}
+void effects_hull(const float (*line)[2], int n, float level, const float middle[3], const float vel[3], float hard, float dt)
+{
+    static float left; float p[3], v[3], round = 0; int i;
+    if (!g_rich || n < 2 || hard < .3f) return;
+    for (i = 0; i < n; i++) round += hypotf(line[(i + 1) % n][0] - line[i][0], line[(i + 1) % n][1] - line[i][1]);
+    for (left += fminf(round * hard / 16 * dt * 6, 60); left >= 1; left--) {          /* six times as many as there, but smaller */
+        const int a = (int)(chance() * n) % n, b = (a + 1) % n; const float t = chance(), high = (.25f + chance()) * (1 + .25f * sqrtf(hard)), big = chance();
+        p[0] = line[a][0] + (line[b][0] - line[a][0]) * t, p[1] = level + .1f, p[2] = line[a][1] + (line[b][1] - line[a][1]) * t;
+        v[0] = (p[0] - middle[0]) * .1f * (.75f + .5f * chance()) + vel[0] * .5f, v[1] = high * 1.5f, v[2] = (p[2] - middle[2]) * .1f * (.75f + .5f * chance()) + vel[2] * .5f;
+        add_spray(p, v, .05f + .1f * big * big, 0, .3f + .3f * chance(), .55f, 1);
+        if (chance() < .22f) add_spray(p, v, 1 + chance(), 9, .4f + .4f * chance(), .22f, 0);
+    }
+}
+void effects_bubbles(const float at[3], float much, float dt)
+{
+    float p[3], v[3];
+    if (!g_rich) return;
+    for (g_bubble += dt * 26 * much; g_bubble >= 1; g_bubble--) {
+        p[0] = at[0] + (chance() + chance() - 1) * 11, p[1] = at[1] + .2f, p[2] = at[2] + (chance() + chance() - 1) * 11, v[0] = chance() - .5f, v[1] = .8f + 1.2f * chance(), v[2] = chance() - .5f;
+        add_spray(p, v, .08f + .1f * chance(), 0, .25f + .2f * chance(), .6f, 1), add_spray(p, v, .8f + chance(), 5, .5f, .22f, 0);
+    }
+}
+void effects_leaves(const float at[3], float size, int n, int bare)
+{
+    float p[3], v[3], tone[3]; int i, k;
+    while (n-- > 0 && g_nbits < BITS) {
+        const float l = .6f + .7f * chance(), dry = chance();
+        around(at, size, p), v[0] = (chance() - .5f) * 3, v[1] = bare ? 1 + 4 * chance() : (chance() - .6f) * 2, v[2] = (chance() - .5f) * 3;
+        tone[0] = (bare ? .50f : .20f + .22f * dry) * l, tone[1] = (bare ? .38f : .30f + .06f * dry) * l, tone[2] = (bare ? .24f : .10f) * l;
+        add_bit(p, v, tone), g_bit[g_nbits - 1].life = bare ? .7f + .5f * chance() : 1.2f + 1.6f * chance();
+        for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) g_bit[g_nbits - 1].corner[i][k] *= bare ? .7f : .9f;
+        g_bit[g_nbits - 1].leaf = !bare;
+    }
+}
+int effects_lights(effect_light *o, int most)
+{
+    static uint32_t t; int i, k, n = 0, j; struct { float at[3]; int n; } c[4] = {{{0}, 0}}; const float now = (float)(t++ % 100000) * .13f;
+    if (!g_rich) return 0;
+    if (g_flash > .02f && n < most) { const float f = g_flash * g_flash * 900; o[n].reach = 700, o[n].colour[0] = f, o[n].colour[1] = f * .5f, o[n].colour[2] = f * .16f, memcpy(o[n].at, g_flash_at, 12), o[n++].at[1] += 8; }
+    for (i = 0; i < BURNERS && n < most; i++) if (g_burn[i].burnt > 0 && g_burn[i].burnt < 45) {
+        const float f = limit((45 - g_burn[i].burnt) / 12, 0, 1) * 60 * (.75f + .16f * sinf(now * 1.9f + i) + .13f * sinf(now * 4.3f + i * 2)); o[n].reach = 330, o[n].colour[0] = f, o[n].colour[1] = f * .42f, o[n].colour[2] = f * .11f, memcpy(o[n].at, g_burn[i].at, 12), o[n++].at[1] += 9;
+    }
+    for (i = 0; i < g_nsparks; i++) if (!g_spark[i].stone) {         /* up to four swarms of sparks */
+        for (j = 0; j < 4 && c[j].n; j++) { const float d[3] = {g_spark[i].pos[0] - c[j].at[0] / c[j].n, g_spark[i].pos[1] - c[j].at[1] / c[j].n, g_spark[i].pos[2] - c[j].at[2] / c[j].n}; if (dot(d, d) < 900) break; }
+        if (j < 4) for (c[j].n++, k = 0; k < 3; k++) c[j].at[k] += g_spark[i].pos[k];
+    }
+    for (j = 0; j < 4 && n < most; j++) if (c[j].n > 5) { const float f = fminf(c[j].n * .35f, 22); for (k = 0; k < 3; k++) o[n].at[k] = c[j].at[k] / c[j].n; o[n].at[1] += 2, o[n].reach = 170, o[n].colour[0] = f, o[n].colour[1] = f * .55f, o[n++].colour[2] = f * .2f; }
+    return n;
+}
+void effects_soil(int car, float much) { g_dirt[car] = limit(much, 0, 1); }
+float effects_dirt(int car) { return g_dirt[car]; }
+void effects_wash(int car, float much) { g_dirt[car] = limit(g_dirt[car] - much, 0, 1); }
 
 int effects_spray(const float at[3])
 {
@@ -141,6 +268,11 @@ void effects_wheels(int car, const drive_wheel w[4], float dt)
         { float half_[3]; if (!o->hard && o->soft) for (strength = .25f, colour = half_, k = 0; k < 3; k++) half_[k] = o->colour[k] / 2; draw_mark(&q->track[i], o, strength, colour); }
         throw_water(car, i, q->was[i], o, dt);
         fast = hypotf(o->slip[0], o->slip[1]);
+        {   /* dirt: the more there is, the slower it grows. The original's rule; it grows 25 times as fast here, there one would have to drive for hours, and rolling through soft ground is our own */
+            const float d[3] = {o->at[0] - q->was[i][0], o->at[1] - q->was[i][1], o->at[2] - q->was[i][2]}, roll = fminf(60, sqrtf(dot(d, d)) * .1f / dt), clean = 1 - sqrtf(g_dirt[car]);
+            if (o->dust > 0 || !o->hard) g_dirt[car] = limit(g_dirt[car] + ((fminf(fast, 30) + (o->hard ? 0 : roll * .06f)) * (o->dust + .01f) + (o->hard ? 0 : roll * .012f)) * clean * .0025f * dt, 0, 1);
+            if (o->hard && weather_now()->rain > 0) effects_wash(car, .0015f * weather_now()->rain * dt);
+        }
         if (o->dust > 0 && fast > 0 && weather_now()->wet < .5f) {                   /* the more it slides over the ground, the more of it flies; rolling raises none */
             for (q->dust[i] += fminf(8, fast * o->dust * 3 * dt); q->dust[i] >= 1; q->dust[i]--) {
                 const float part = chance(), s = (o->slip[0] + (chance() * 2 - 1) * .4f * fast) * .5f, u = chance() * fast * .025f, f = (o->slip[1] - chance() * .1f * fast) * .5f; float at[3], v[3];
@@ -177,7 +309,7 @@ void effects_scrape(int car, const drive_scrape *s, const float paint[3], float 
 void effects_engine(int car, const float at[3], const wr2_damage *h, float dt)
 {
     wheels *q = &g_wheels[car]; const float bad = h->motor * .005f + .2f;
-    if (h->motor <= 90 || (q->smoke -= dt) > 0) return;
+    if (g_rich || h->motor <= 90 || (q->smoke -= dt) > 0) return;
     q->smoke = fmaxf(.02f, 2 * (1 - h->motor * .01f) + chance() * .4f - .2f);
     add_puff(at, NULL, bad * .5f * (.8f + 2.5f * (1.5f + 3 * chance())), 3 * h->bad_motor, bad * (.5f + 2 * chance()), .847f, .847f, .847f);
 }
@@ -207,6 +339,12 @@ void effects_step(float dt)
         else { const float a = 1 - expf(-dt * 3.2f); s->vel[0] += (wind[0] * blow - s->vel[0]) * a, s->vel[1] += (-6 - s->vel[1]) * a, s->vel[2] += (wind[1] * blow - s->vel[2]) * a; }
         for (k = 0; k < 3; k++) s->pos[k] += s->vel[k] * dt;
     }
+    for (g_flash = fmaxf(0, g_flash - dt * 2.2f), i = 0; i < g_nbillows; i++) {
+        billow *b = &g_billow[i]; const float a = 1 - expf(-dt * 2.6f);
+        if ((b->age += dt) >= b->life) { *b = g_billow[--g_nbillows], i--; continue; }
+        b->vel[0] += (wind[0] * blow - b->vel[0]) * a, b->vel[1] += (b->rise - b->vel[1]) * a, b->vel[2] += (wind[1] * blow - b->vel[2]) * a;
+        for (k = 0; k < 3; k++) b->pos[k] += b->vel[k] * dt;
+    }
     for (i = 0; i < g_npuffs; i++) if ((g_puff[i].age += dt) >= g_puff[i].life) g_puff[i--] = g_puff[--g_npuffs];
     for (i = 0; i < g_nsparks; i++) {
         spark *s = &g_spark[i];
@@ -217,8 +355,9 @@ void effects_step(float dt)
     for (i = 0; i < g_nbits; i++) {
         bit *b = &g_bit[i];
         if ((b->life -= dt) <= 0) { *b = g_bit[--g_nbits], i--; continue; }
-        b->vel[1] -= (b->vel[1] > 0 ? 98.1f : 49.05f) * dt;
-        for (k = 0; k < 3; k++) b->vel[k] *= slow, b->pos[k] += b->vel[k] * dt;
+        if (b->leaf) b->vel[0] += (wind[0] * blow * .5f + sinf(b->life * 9 + b->corner[0][0] * 40) * 9 - b->vel[0]) * 3 * dt, b->vel[1] += (-14 - b->vel[1]) * 3 * dt, b->vel[2] += (wind[1] * blow * .5f + cosf(b->life * 8 + b->corner[0][0] * 40) * 9 - b->vel[2]) * 3 * dt;
+        else b->vel[1] -= (b->vel[1] > 0 ? 98.1f : 49.05f) * dt;
+        for (k = 0; k < 3; k++) b->vel[k] *= b->leaf ? 1 : slow, b->pos[k] += b->vel[k] * dt;
     }
 }
 
@@ -341,8 +480,19 @@ const effect_corner *effects_show(const float eye[3], const float right[3], cons
         n += quad(g_out + n, (const float (*)[3])p, (const uint8_t (*)[4])c);
         if (s->drop) for (j = 1; j <= 6; j++) g_out[n - j].uv[1] -= 1;
     }
+    for (first[EFFECT_BILLOW] = n, j = i = 0; i < g_nbillows; i++) {
+        const billow *b = &g_billow[i];
+        for (k = 0; k < 3; k++) d[k] = b->pos[k] + b->vel[k] * rest - eye[k];
+        if (b->age + rest >= 0) g_order[j].i = i, g_order[j++].far = dot(d, ahead);
+    }
+    for (qsort(g_order, (size_t)j, sizeof *g_order, by_far), m = 0; m < j && g_order[m].far > 4; m++) {
+        const billow *b = &g_billow[g_order[m].i]; const float age = b->age + rest, f = limit(age / b->life, 0, 1), big = b->size + b->grow * age, turn = b->shape * .7f + age * (b->shape & 1 ? .25f : -.25f), x = cosf(turn) * big, y = sinf(turn) * big, cover = b->strong * fminf(1, f * 9) * (1 - f) * (b->heat > 0 ? 1 : 1 + .6f * f); const int heat = (int)(31 * limit(b->heat * (1 - f * (b->life > .8f ? 2.4f : 1.1f)), 0, 1) + .5f);
+        for (i = 0; i < 4; i++) { const float s = i & 1 ? 1.f : -1.f, u = i & 2 ? -1.f : 1.f; for (k = 0; k < 3; k++) p[i][k] = b->pos[k] + b->vel[k] * rest + (s * x - u * y) * right[k] + (s * y + u * x) * up[k]; memcpy(c[i], b->colour, 3), c[i][3] = byte(cover); }
+        n += quad(g_out + n, (const float (*)[3])p, (const uint8_t (*)[4])c);
+        for (i = 1; i <= 6; i++) g_out[n - i].uv[0] += 2.f * b->shape, g_out[n - i].uv[1] += 2.f * heat;
+    }
     first[EFFECT_KINDS] = n, g_nflame = g_nglow = g_nboard = 0;
     return g_out;
 }
 /* the most there can be: */
-typedef char enough[(MARKS + 32 + SPARKS + PUFFS + SPRAYS) * 6 + BITS * 3 + FLAMES + GLOWS + BOARDS <= EFFECT_CORNERS ? 1 : -1];
+typedef char enough[(MARKS + 32 + SPARKS + PUFFS + SPRAYS + BILLOWS) * 6 + BITS * 3 + FLAMES + GLOWS + BOARDS <= EFFECT_CORNERS ? 1 : -1];

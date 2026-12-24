@@ -69,15 +69,26 @@ static int ask(void *who, int wheel, const float from[3], const float to[3], wr2
 /* everything near the body in this step, for wr2_phys_collide; then the cars with a smaller number, as in the original: the one with the larger is put aside, the push is for both */
 static void body(void *who, wr2_phys *c, float dt)
 {
-    static ground_piece near[4000]; static float tri[4000][3][3]; one *o; float lo[3], hi[3], a[3], b[3], hard; int i, k, n;
+    static ground_piece near[4000]; static float tri[4000][3][3]; one *o; float lo[3], hi[3], a[3], b[3], hard; int i, k, n, things = 0, tries = 0;
     for (i = 0; i < 8; i++) {
         for (k = 0; k < 3; k++) a[k] = i >> k & 1 ? g_me->data.hi[k] : g_me->data.lo[k];
         for (place(c, a, b), k = 0; k < 3; k++) { if (!i || b[k] < lo[k]) lo[k] = b[k]; if (!i || b[k] > hi[k]) hi[k] = b[k]; }
     }
     for (k = 0; k < 3; k++) { float w = c->pos[k] - c->old_pos[k]; lo[k] -= fmaxf(0, w) + 2, hi[k] -= fminf(0, w) - 2; }        /* where it came from, and a little for turning */
     if ((n = ground_near(g_ground, lo, hi, near, sizeof near / sizeof *near)) < 0) n = sizeof near / sizeof *near;
-    for (i = 0; i < n; i++) memcpy(tri[i], near[i].p, sizeof *tri);
-    (void)who, hard = wr2_phys_collide(c, &g_me->data, (const float (*)[3][3])tri, n, dt, &i), g_me->scrapes = hard >= 0;
+    for (i = 0; i < n; i++) memcpy(tri[i], near[i].p, sizeof *tri), things |= near[i].thing >= 0;
+    for (;;) {                                           /* ours: a thin tree gives way, then the rest is tried without it */
+        static wr2_phys was; float slows[3], hit[3], dv[3]; int thing, j;
+        if (things) was = *c;
+        (void)who, hard = wr2_phys_collide(c, &g_me->data, (const float (*)[3][3])tri, n, dt, &i), g_me->scrapes = hard >= 0;
+        if (hard < 0 || !things || (thing = near[i].thing) < 0 || tries++ == 4 || !drive_trunk(thing, was.pos, was.vel, was.mass, slows)) break;
+        *c = was;
+        for (k = 0; k < 3; k++) for (dv[k] = hit[k] = 0, j = 0; j < 3; j++) hit[k] += c->m[j][k] * (ground_scenery(g_ground)->obj[thing].pos[j] - c->pos[j]), dv[k] += c->m[j][k] * slows[j] * 20;
+        for (hit[1] = 0, k = 0; k < 3; k += 2) hit[k] = fmaxf(g_me->data.lo[k], fminf(g_me->data.hi[k], hit[k]));
+        for (wr2_damage_hit(&c->hurt, hit, dv, c->vel), k = 0; k < 3; k++) c->vel[k] += slows[k];
+        for (j = i = 0; i < n; i++) if (near[i].thing != thing) near[j] = near[i], memcpy(tri[j++], near[i].p, sizeof *tri);
+        n = j;
+    }
     if (g_me->scrapes) g_me->touch.object = near[i].thing, g_me->touch.mat = near[i].tri < 0 ? -1 : ground_mat(g_ground, near[i].tri);
     if (hard > 4) {
         const wr2_scenery *s = ground_scenery(g_ground); int is = near[i].tri < 0 ? 3 : 0;

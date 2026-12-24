@@ -211,6 +211,7 @@ static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float 
         else if (!paint && t->mirror > .24f && (!t->tex[0] || t->mirror > .35f)) { d->surface = SURFACE_LAMP, d->picture = -1; for (j = 0; j < 3; j++) d->colour[j] = .45f + .4f * d->colour[j]; }      /* chrome, mirrors */
         else d->surface = paint ? SURFACE_PAINT : t->shine & 5 ? t->tex[0] ? SURFACE_LAMP : SURFACE_PAINT : t->shine ? SURFACE_PAINT : body ? SURFACE_DULL : SURFACE_GLOSS;
         if (paint && d->surface == SURFACE_PAINT) d->scratch = picture(dir, "scratch", NULL, c, k, nk) + 1;
+        if (body && t->textured >= 3) d->dirt = picture(dir, "dirt", NULL, c, k, nk) + 1;
         d->first = o->nverts;
         for (j = 0; j < p->count; j++) {
             wr2_mesh_vertex *v = &o->vert[o->nverts++]; float x, y, l;

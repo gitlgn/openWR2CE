@@ -28,6 +28,35 @@ static void panes(dents *d, const car *c)                /* glass that hangs tog
     for (i = 0; i < d->nglass; i++) for (j = 0; j < 3; j++) { const float lo = d->glass[i].at[j], hi = d->glass[i].half[j]; d->glass[i].at[j] = (lo + hi) / 2, d->glass[i].half[j] = (hi - lo) / 2; }
     free(up);
 }
+/* every edge that is too long is halved, whatever triangle it belongs to: so neighbours still fit */
+static void halve(const wr2_mesh_vertex *a, const wr2_mesh_vertex *b, wr2_mesh_vertex *o)
+{
+    const float *p = (const float *)a, *q = (const float *)b; float *r = (float *)o, l; int k;
+    for (k = 0; k < (int)(sizeof *a / sizeof *p); k++) r[k] = (p[k] + q[k]) * .5f;
+    if ((l = sqrtf(o->normal[0] * o->normal[0] + o->normal[1] * o->normal[1] + o->normal[2] * o->normal[2])) > 1e-6f) for (k = 0; k < 3; k++) o->normal[k] /= l;
+}
+void dents_split(car *c, float most)
+{
+    static const signed char way[8][13] = {{0, 1, 2, -1}, {0, 3, 2, 3, 1, 2, -1}, {0, 1, 4, 0, 4, 2, -1}, {0, 3, 2, 3, 4, 2, 3, 1, 4, -1}, {0, 1, 5, 1, 2, 5, -1}, {0, 3, 5, 3, 1, 2, 3, 2, 5, -1}, {0, 1, 4, 0, 4, 5, 4, 2, 5, -1}, {0, 3, 5, 3, 1, 4, 5, 4, 2, 3, 4, 5, -1}};
+    car_mesh *m = &c->mesh[0]; int pass, i, j, k, n, cut = 1;
+    for (pass = 0; pass < 6 && cut && m->nverts < 40000; pass++) {
+        wr2_mesh_vertex *o = malloc((size_t)m->nverts * 4 * sizeof *o + 1);
+        if (!o) return;
+        for (cut = n = k = 0; k < m->nparts; k++) {
+            car_part *p = &m->part[k]; const int first = n;
+            for (i = p->first; i + 2 < p->first + p->count; i += 3) {
+                wr2_mesh_vertex v[6]; int long_ = 0;
+                for (memcpy(v, &m->vert[i], 3 * sizeof *v), j = 0; j < 3; j++) {
+                    const float *a = v[j].pos, *b = v[(j + 1) % 3].pos, x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2];
+                    if (p->clear <= 0 && x * x + y * y + z * z > most * most) long_ |= 1 << j, cut = 1, halve(&v[j], &v[(j + 1) % 3], &v[3 + j]);
+                }
+                for (j = 0; way[long_][j] >= 0; j++) o[n++] = v[way[long_][j]];
+            }
+            p->first = first, p->count = n - first;
+        }
+        free(m->vert), m->vert = o, m->nverts = n;
+    }
+}
 int dents_make(dents *d, const car *c)
 {
     const car_mesh *body = &c->mesh[0]; const size_t size = (size_t)body->nverts * sizeof *d->was; int i, k;
@@ -59,10 +88,13 @@ static void dent(dents *d, const wr2_blow *b, float high, float front, float rea
         x = (strong ? (reach - far) * 5 / reach : reach - far) * over / 50, x = ((cosf(3.5f * far) + cosf(far)) * .25f + 1) * x * .1f;
         for (l = 0, k = 0; k < 3; k++) to[k] = r[k] / (fmaxf(far, .01f) * 5) + b->dir[k], l += to[k] * to[k];
         if (!(l > 1e-6f)) continue;
+        if (strong) for (x *= 1 + .55f * dice(o->pos, 91), k = 0; k < 3; k++) to[k] += .28f * dice(o->pos, 92 + k) * sqrtf(l);       /* ours: creased, not pushed in evenly */
+        for (l = 0, k = 0; k < 3; k++) l += to[k] * to[k];
         if (j) for (l = sqrtf(l), moved = 0, k = 0; k < 3; k++) { const float p = v->pos[k] + to[k] / l * x - o->pos[k]; moved += p * p; if (k == 2) d->moved[j - 1] = fmaxf(d->moved[j - 1], sqrtf(moved)), l *= l; }
         if (stiff) continue;
         for (l = sqrtf(l), moved = 0, k = 0; k < 3; k++) v->pos[k] += to[k] / l * x, moved += (v->pos[k] - o->pos[k]) * (v->pos[k] - o->pos[k]);
         moved = sqrtf(moved), most = o->pos[2] >= rear && o->pos[2] <= front ? strong ? 1.6f : 1.1f : strong ? 2.6f : 1.5f;
+        if (strong) most *= 1 + .45f * dice(o->pos, 95);
         if (moved > most) for (k = 0; k < 3; k++) v->pos[k] = o->pos[k] + (v->pos[k] - o->pos[k]) * most / moved;
         /* crumpled sheet: the normals lean against the blow and are shaken */
         x = (reach - far) / reach * over / 20, y = fminf(10, (cosf(3.5f * far) + cosf(far) + 2) * x * .3f + x) * .05f;

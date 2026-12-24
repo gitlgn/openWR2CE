@@ -101,7 +101,7 @@ static void tyres(const drive_noise *q)                  /* only of the car one 
     sound_keep(FLAP, g_flap, q->burst ? 3 * most * g_loud.tyres : 0, pitch, NULL, NULL, 0);
     x = q->pace / 80, sound_keep(WIND, g_wind, fminf(.5f, x * x) * g_loud.ground * g_loud.own, 1, NULL, NULL, 0);
 }
-static void water(int cars, const float *eye, float dt)
+static void wet(int cars, const float *eye, float dt)
 {
     static float in[DRIVE_CARS], under; const weather *w = weather_now(); drive_wheel o[4]; drive_scrape s[4]; drive_noise q; int i, k; float hiss = 0, at[3];
     (void)eye, under += ((g_dry ? .25f : 1) - under) * fminf(1, dt * 3);
@@ -124,6 +124,8 @@ static void blows(void)
         if (b[i].what == BANG_WALL) { if (v > 4) k = b[i].kind < 0 || b[i].kind > 3 ? 0 : b[i].kind, sound_once(k == 3 ? g_wood : g_wall[k][v >= 16], fminf(1, (v - 3.5f) / 30) * g_loud.walls, 1, at, NEAR); }
         else if (b[i].what == BANG_CAR) { if (v > .6f) sound_once(g_hit[v >= 12][chance() < .5f], fminf(.5f, v / 30) * g_loud.cars, 1, at, NEAR); }
         else if (b[i].what == BANG_PART) sound_once(g_hit[v >= 8][chance() < .5f], fminf(.35f, v / 40) * g_loud.cars, 1.25f + .5f * chance(), at, NEAR);
+        else if (b[i].what == BANG_TREE) sound_once(g_wood, fminf(1, v / 22) * g_loud.walls, .55f + .25f * chance(), at, NEAR);
+        else if (b[i].what == BANG_WATER) sound_once(g_splash, fminf(1.2f, .25f + v / 22) * g_loud.tyres, .75f - fminf(.3f, v / 90), at, 2 * NEAR);
         else if (b[i].what == BANG_GLASS) sound_once(g_glass, fminf(.8f, .2f + v / 40) * g_loud.walls, .9f + .3f * chance(), at, NEAR);
         else if (b[i].kind >= 0 && b[i].kind < g_s->nkinds && (b[i].what == BANG_KICK ? v > 6 : v > 9)) {
             const char *own = (const char *)&g_s->prop[b[i].kind][b[i].what == BANG_KICK ? 10 : 34]; const int give = g_s->prop[b[i].kind][1];
@@ -175,5 +177,5 @@ void noise_follow(float dt, int cars, const float eye[3], const float right[3])
         g_car[i].boost = q.boost;
         if (!i) tyres(&q);
     }
-    street(), blows(), around(dt, ear), water(cars, eye, dt);
+    street(), blows(), around(dt, ear), wet(cars, eye, dt);
 }

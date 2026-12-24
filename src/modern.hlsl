@@ -547,6 +547,12 @@ float4 car_ps(oout i) : SV_Target
     if (M.t2) { float4 q = pictures[M.t2].Sample(smp, i.uv); bare = q.a * saturate(i.col.r), x.rgb = lerp(x.rgb, q.rgb, bare); }       /* scratches: there is less coat to mirror anything */
     float3 v = normalize(i.p - eye.xyz), n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb), m, l; float2 e = effect(i.pos, dot(i.p - eye.xyz, fwd.xyz)); int s = M.mode;
     if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
+    if (!M.t2 && s == PAINT && i.col.r > 0) bare = saturate(vnoise(i.uv * 60) * .6 + vnoise(i.uv * 190) * .6 + i.col.r * 1.3 - 1.05), c = lerp(c, float3(.16, .155, .15), bare);          /* the traffic's cars have no picture of their scratches */
+    float grime = draw.a / 65535.;
+    if (grime > 0 && s != LAMP) {                        /* dirt: the game's own picture of it, laid out like the car's; where that is thick it shows first. Wheels have none */
+        float4 q = M.t3 ? pictures[M.t3].Sample(smp, i.uv) : float4(.60, .50, .38, .45 + .5 * vnoise(i.uv * 9) * vnoise(i.uv * 31 + 7) + .2 * vnoise(i.uv * 70)); float w = saturate((q.a + grime * 1.05 - 1) * (M.t3 ? 3 : 1.6)) * (M.t3 ? .92 : .8);
+        c = lerp(c, lin(q.rgb) * .8, w), bare = max(bare, w), grime = w;
+    }
     { float back = dot(n, v); if (back > .25) n = -n; else if (back > 0) n = normalize(n - v * back * 1.02); }          /* seen from behind; or only just turned away by the smooth normals */
     float far_ = dot(i.p - eye.xyz, fwd.xyz), sun = s == GLASS ? sunlit(i.p, n, 0) : sun_at(i.pos, far_, i.p, n, 0), nl = saturate(dot(n, S)), bend = pow(1 - saturate(-dot(n, v)), 5), low = saturate(n.y * .5 + .75), open = min(e.x, low), f, lod;
     l = around.SampleLevel(clamp_smp, n, 7).rgb * .5 + around.SampleLevel(clamp_smp, normalize(n + float3(0, .4, 0)), 5).rgb * .5;
@@ -554,10 +560,10 @@ float4 car_ps(oout i) : SV_Target
     m = reflect(v, n);
     /* a picture grows coarser where the surface bends quickly, or the mirror image would glitter */
     lod = clamp(log2(length(fwidth(m)) * 300 + 1e-3), .6, 5);
-    if (s == GLASS) c = float3(.004, .007, .008), a = saturate(M.diffuse.a + bend);
+    if (s == GLASS) c = lerp(float3(.004, .007, .008), c, grime), a = max(saturate(M.diffuse.a + bend), grime * .85);
     if (s == LAMP) c *= 1.3;
     if (s == TYRE) c *= .8;
-    float3 lit = lamplight(i.pos, i.p, n, n, v, s == GLASS ? 0 : c, s == PAINT || s == GLASS ? .16 : .45, .045);
+    float3 lit = lamplight(i.pos, i.p, n, n, v, s == GLASS ? c * grime : c, s == PAINT || s == GLASS ? lerp(.16, .6, bare) : .45, .045);
     if (s != PAINT && s != TYRE) {                       /* the lens before a lamp that is alight, with what its picture shows */
         uint4 m = lamps_near(i.pos.xy * screen.zw); int k;
         while ((k = next_lamp(m)) >= 0) {
@@ -568,7 +574,7 @@ float4 car_ps(oout i) : SV_Target
         }
     }
     c = c * (SUN * nl * sun + l * open);
-    if (s == PAINT) c += (SUN * sun * min(ggx(n, v, .42, .05), 1) * .35) * (.4 + .6 * lin(x.rgb));                       /* flakes under the coat */
+    if (s == PAINT) c += (SUN * sun * min(ggx(n, v, .42, .05), 1) * .35 * (1 - bare)) * (.4 + .6 * lin(x.rgb));                       /* flakes under the coat */
     if (s == LAMP && !M.t1) c = c * .3 + around.SampleLevel(clamp_smp, normalize(n * .7 - v), 3).rgb * .35 + around.SampleLevel(clamp_smp, normalize(m + n * .6), 1).rgb * .15;      /* a headlight: clear glass before a bright bowl */
     if (s >= PAINT && s <= LAMP) {
         float3 seen_ = around.SampleLevel(clamp_smp, m, lod).rgb * saturate(open * 1.4 - .1);
@@ -576,7 +582,7 @@ float4 car_ps(oout i) : SV_Target
         float wide = length(fwidth(m)) * .7;             /* a bent sheet mirrors a wide view in one pixel */
         if (ON(RAY_MIRROR) && lod < 4 && far_ < 1200) seen_ = lerp(seen_along(i.p + n * (.25 + far_ * .001), m, 6000, SOLID | SEEN_THROUGH, max(.0012 * exp2(lod), wide), true), seen_, saturate(max(lod - 3, far_ / 400 - 2)));
 #endif
-        f = (s == GLASS ? .07 + .93 * bend : .045 + .75 * bend) * (1 - .8 * bare);
+        f = (s == GLASS ? .07 + .93 * bend : .045 + .75 * bend) * (1 - .9 * bare);
         c = c * (1 - f) + seen_ * f + SUN * sun * min(ggx(n, v, .13, .045), 25) * (1 - .9 * bare);
     } else {
         f = s == 1 ? .04 + .3 * bend : .01 + .08 * bend;
@@ -1004,6 +1010,17 @@ float4 fx2_ps(xout i) : SV_Target
         k *= i.col.a * saturate((reach_of(i.pos.xy * screen.zw) - far_) / (mist ? 5 : 1)) * saturate((far_ - 6) / (mist ? 12 : 60));
         w = (SUN * sunlit(i.p, float3(0, 1, 0), 1) * (.3 + .9 * pow(saturate(dot(normalize(w), S)), 6)) + sky_light(float3(0, 1, 0)) * 1.25 + AIR * .25) * (mist ? .8 : 1.1) + min(lamplit_air(i.pos.xy * screen.zw, i.p, normalize(w), .6), 3) * (mist ? .45 : .8);
         return float4(haze(w, i.p, h.y) * k, k);
+    }
+    if (draw.a == 9) {                                   /* billows: a ball of noise, lit from the side the sun stands on; the hot ones glow, from white to a dark red */
+        float2 kind = floor(i.uv * .5), q = (i.uv - kind * 2) * 2 - 1, s = q * 1.3 + kind.x * 7.31; float3 w = i.p - eye.xyz, d = normalize(w), n, c; float far_ = dot(w, fwd.xyz), r = length(q), heat = kind.y / 31, k, f, t = right.w; float2 h = effect(i.pos, far_);
+        f = vnoise(s * 1.7 - float2(0, t * (.25 + 2 * heat))) * .52 + vnoise(s * 4.1 + float2(9, -t * (.4 + 4 * heat))) * .3 + vnoise(s * 9.3 + float2(t * .3, 31)) * .18;
+        k = smoothstep(.05, .75, (1 - r) * (.45 + 1.75 * f)) * i.col.a * saturate((reach_of(i.pos.xy * screen.zw) - far_) / 9) * saturate((far_ - 5) / 18);
+        if (k <= .002) discard;
+        n = normalize(normalize(right.xyz) * (ddx(f) * 0 + q.x) + normalize(up.xyz) * -q.y - d * (.35 + sqrt(saturate(1 - r * r))) + (f - .5) * 1.4);
+        c = lin(i.col.rgb) * (SUN * sunlit(i.p, float3(0, 1, 0), 1) * (.22 + .6 * saturate(dot(n, S)) + .35 * pow(saturate(dot(d, S)), 5)) + sky_light(n) + min(lamplit_air(i.pos.xy * screen.zw, i.p, d, .5), 4) * .8) * (.55 + .75 * f);
+        heat = saturate(heat * 1.5 * (.35 + 1.1 * f) * (1.25 - r * .7) - .12);
+        c = c * (1 - heat) + lerp(float3(1, .13, .015), float3(1, .55, .20), smoothstep(.15, .85, heat)) * heat * heat * 26;
+        return float4(haze(c, i.p, h.y) * k, k * (1 - .75 * heat));
     }
     float4 x = i.col; float3 v = i.p - eye.xyz, c, up = float3(0, 1, 0); float z = dot(v, fwd.xyz), sun; float2 e;
     if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);

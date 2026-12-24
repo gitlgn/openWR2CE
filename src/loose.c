@@ -228,9 +228,32 @@ static int move(loose *l, thing *t, const ground *g, float dt)
     else if (dot(t->turned, t->turned) > .01f || dot(t->gone, t->gone) > 1.5f * 1.5f) t->rest = 0, memset(t->gone, 0, 12), memset(t->turned, 0, 12); else t->rest += dt;
     for (len = sqrtf(dot(t->vel, t->vel)), k = 0; k < 3; k++) t->vel[k] *= fmaxf(0, 1 - dt / t->mass * .6f * t->drag * len), t->spin[k] *= 1 - .1f * dt;
     memcpy(t->last, t->pos, 12), t->vel[1] -= 9.81f * dt, t->fresh = 1;
+    if (loose_level && loose_level(g, t->pos, &x)) {     /* half out of the water, or if it is heavy for its size only just */
+        const float high = fmaxf(1, (t->body->hi[1] - t->body->lo[1]) * t->size * .5f), up = fminf(1.6f, (x - t->pos[1]) / high * (t->mass > 150 ? .8f : 1.4f));
+        for (t->vel[1] += 9.81f * up * dt, k = 0; k < 3; k++) t->vel[k] *= 1 - 1.5f * dt, t->spin[k] *= 1 - 1.2f * dt;
+    }
     return t->rest > 4 || t->pos[1] < -4000 || !(fabsf(t->pos[0]) + fabsf(t->pos[2]) < 1e6f);
 }
 
+int loose_strong; int (*loose_level)(const ground *g, const float at[3], float *level);
+/* our own, in the game they go through each other: one that flies takes others with it. As if both were balls, for the push alone */
+static void knock(loose *l, const ground *g, thing *a)
+{
+    int i, k; float d[3], v[3], len, fast, by, turn[3];
+    if (dot(a->vel, a->vel) < 9) return;
+    for (i = 0; i < l->n && l->nawake < AWAKE; i++) {
+        thing *b = &l->t[i]; const float near_ = .5f * (a->reach + b->reach);
+        if (b == a || fabsf(b->pos[0] - a->pos[0]) > near_ || fabsf(b->pos[2] - a->pos[2]) > near_) continue;
+        for (k = 0; k < 3; k++) d[k] = b->pos[k] - a->pos[k];
+        if ((len = sqrtf(dot(d, d))) > near_ || len < .01f) continue;
+        for (k = 0; k < 3; k++) d[k] /= len, v[k] = a->vel[k] - (b->state == 1 ? b->vel[k] : 0);
+        if ((fast = dot(v, d)) < 1.5f) continue;
+        for (wake(l, g, i), by = 1.3f * fast / (1 / a->mass + 1 / b->mass), k = 0; k < 3; k++) a->vel[k] -= d[k] * by / a->mass, b->vel[k] += (d[k] + (k == 1) * .15f) * by / b->mass;
+        turn[0] = d[2], turn[1] = .3f, turn[2] = -d[0], fast = fminf(9, by / b->mass * 5 / fmaxf(b->reach, 3));
+        for (k = 0; k < 3; k++) b->spin[k] += turn[k] * fast;
+        heard(l, b, 0, b->pos, by / b->mass);
+    }
+}
 int loose_step(loose *l, const ground *g, loose_car *c, float dt)
 {
     int i, k, hits = 0; float reach = 0, p[8][3], side[6][3] = {{0}}; uint16_t face[6][3] = {{0}};
@@ -246,6 +269,7 @@ int loose_step(loose *l, const ground *g, loose_car *c, float dt)
         for (reach = sqrtf(reach), i = 0; i < l->n; i++) hits += hit(l, g, i, &b, reach);
         memcpy(c->vel, b.vel, 12), memcpy(c->spin, b.spin, 12), memcpy(c->struck, b.struck, 12), memcpy(c->by, b.by, 12);
     }
+    if (loose_strong && dt > 0) for (i = l->nawake - 1; i >= 0; i--) knock(l, g, &l->t[l->awake[i]]);
     for (i = l->nawake - 1; dt > 0 && i >= 0; i--) if (move(l, &l->t[l->awake[i]], g, dt)) still(l, i);
     return hits;
 }

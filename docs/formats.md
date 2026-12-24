@@ -90,7 +90,7 @@ kinds 4, 8 and 13 have one f32 more, 5 and 11 another 18 bytes (a place, a numbe
 | 15 | nitro: a fifth of a tank a second, up to what the race gives | yes |
 | 5, 6 | set and clear a place that the points for jumps look at | no |
 | 11 | puts a car that hardly moves elsewhere; hidden places off the tracks | no |
-| 14 | washes the car | no, ours has no dirt |
+| 14 | washes the car | yes |
 | 0, 1, 9, 16 | flags whose use is not found; 12, 13 (breaks a part, sets the speed) are in none of the files | no |
 
 A race of the original can switch off 7 and 15; ours always has them.
@@ -134,7 +134,7 @@ Keys `"#XXXX"` in one line, their values in the next. `REIF` half track front an
 * Opponents drive around the traffic, past oncoming cars always on the right, and go through it for the seconds after they were put back.
 * N.I.C.E. 2 cars meet the traffic as a box.
 * The original reads bits 16 (right) and 32 (left) of a street's flags for indicators in bends; no map has them set. We take the shape of the way across a junction instead. Cars without indicators in the model get some beside their lamps.
-* No flashing with the headlights (the original's do so when a car is in the way within 100 m), no damage to be seen on these cars; they do not knock things over.
+* No flashing with the headlights (the original's do so when a car is in the way within 100 m), they do not knock things over. What breaks on them: see "Traffic gets hurt".
 * `tools/traffic.c` lets the traffic drive without a window and counts what goes wrong.
 
 ## Cars
@@ -176,7 +176,7 @@ changes inertia, grip, slip and torque; see `wr2_phys_setup`. The grip of a grou
 slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast. Trigger zones of kind 3 switch that off (see "Trigger zones"), such as over the 130 m jump on Hawaii: with 49 m/s at the ramp, the speed marked in the track, a car lands on the other side; slower ones fall short.
 The listed 0-100 times hold with the slider at simulation (median 0.99 of the list); in the middle the cars need 0.87 of it, at arcade 0.73. The top speed
 hardly depends on it. Some cars (33tt12c, golf1_twinjet, zonda ..) cannot reach their listed speed with their own engine and air drag.
-Left out: water, traction control as a choice (it is there, but off). 
+Water: see "Water: floating and sinking". Left out: traction control as a choice (it is there, but off). 
 How the body meets walls and things (`wr2_phys_inside`, `wr2_phys_collide`; checked the same way, equal to the last digits): every triangle near the car is
 cut off at all faces of the simple body. What is left inside, weighted by its area, gives one point, one direction (triangles that face the car
 count up to double) and the way out. If anything is inside after the car has moved, the step is halved five times to find when it touched; there it bounces
@@ -289,6 +289,48 @@ Ours:
 * **Ours**: soft edges, light and shadow on smoke in the modern look; a spark is one drawn-out dot instead of eight; the wheels of N.I.C.E. 2 cars leave the same traces, their places taken from the body's box.
 * **Lamps** (`lensflare.ptx`, added light, turned to the eye, in the lamp's colour): they show by the cosine between the lamp's forward axis and the way to the eye, stand 1 m nearer to the eye than the lamp, and far away grow with the square root of the distance, paling as much. Tail lights: from the first size to the second with the brake; is the first 0, they glow only while braking. Headlights: always the first size (0 = off by day), the second while flashing. Reversing lights in reverse. Ours: the brake's glow rises in an eighth of a second; the zoom in the growth is assumed to be the picture's; no flashing. A lost car shows all indicators.
 * **Lamps in the modern look** (`src/lamps.c`, `LOOK_LAMPS`), all ours; place, direction, colour and size come from the models, the original has only the glow. The glass lights up, headlights throw a beam with a cut upper edge on road, walls, cars, rain, spray and haze, tail lights, indicators and sirens colour what is near; wet ground mirrors them. The two headlights of a car count as one beam. The six nearest cars throw shadows by their headlights. At most 96 lamps at once, the nearest.
+
+## Water: floating and sinking (src/water.c, `swim` in src/drive.c)
+
+As in the original:
+
+* A triangle of the ground with material mode 224 that touches the car's box tells it the level. The highest one counts, until all eight corners of the box are above it. So a tunnel below a lake stays dry.
+* While the car's middle is h below the level (dm; the level swells by 2.5 sin(t / 2)), it is pulled with -9.81 (1 - h / 2) m/s² up to 2 dm, with (h - 2) / 4 up to 10 dm, with 2 below that.
+* It has 30 s of reserve; under water they run down, outside they come back at a quarter of the speed. Below 10 s the lift fades to -2 m/s²: the car floats for about 20 s and then goes down. Nothing fetches it out, the engine goes on.
+* Each of the six sides whose middle is under water brakes with 0.25 of its speed (full from 1 m of depth on).
+* Drops spring from the line where the surface cuts the hull: one per 16 / (speed along / 8 + 2 x speed up or down) dm and second. The camera stays 3 dm above the water. Dirt comes off from 2 dm of depth on.
+
+Ours: on a slope (rivers) the new level replaces the old one. With crashes set to "strong" the car bobs up at once instead of diving for metres, rights itself, goes down after 6 to 12 s, sooner if it is battered, nose first;
+the engine is dead meanwhile, and 2.5 s after it has gone under it is put back on the road, opponents too. At the bottom of a ford (Testcenter 15 and 31 have one, 1.2 m deep) it can crawl out. A splash with white water,
+bubbles, rings, steam and a sound; loose things float (`loose_level`), heavy ones barely. Check: `tools/water.c`.
+
+## Trees and posts that give way (src/fell.c)
+
+In the original they stand fast forever, whatever hits them. Ours, only while crashes are "strong":
+
+* A trunk up to 8 dm thick (posts, masts: 4 dm) and at least four times as high as that breaks if a car comes at 4.7 m/s per dm of thickness (1300 kg; heavier ones less). It costs the car speed as its wood is worth, and leaves a dent.
+  The trunk falls the way it was hit, bounces, lies where the ground lets it, and is no obstacle any more. A new start puts all back.
+* Thicker ones hold, but shake; leaves come down. Boats, buildings, scaffolds, fences never move. Lamp posts and railings belong to the mesh of the ground and stand fast.
+* Loose things knock over others (`knock` in src/loose.c); in the original they go through each other.
+
+Check: `tools/fell.c`.
+
+## Dirt (src/effects.c, `car_ps` in src/modern.hlsl)
+
+`Autos/<car>/textures_PC/dirt.ptx`, in 86 of the 90 cars, is laid out like the car's own picture. Its alpha says in which order it gets dirty, the arcs of the wipers stay clean. One number for each car, 0 .. 1.
+
+As in the original: it grows with each wheel that throws up dust, by its slip x (dust + .01) x (1 - sqrt(dirt)) x 1e-4 a second; water and zones of kind 14 wash it off. Ours: 25 times as fast, else one would drive for hours to see it; rolling on soft ground is enough;
+rain washes slowly on hard ground; the glass and, without a picture of their own, the wheels get dirty too. Seen in the modern look only. Switch: `LOOK_DIRT`.
+
+## Smoke, fire, sparks with light (src/effects.c, switch `LOOK_CRASH`)
+
+Ours, the modern look only. Blows throw sparks, glass, and dust in the colour of the ground there. From 72 % of damage the engine steams, then smokes ever darker; when it is broken there is a flash and it burns for 45 s, unless it is under water. The smoke is drawn as balls of noise
+that the sun lights from its side. Fires, flashes and showers of sparks are lamps too: up to eight of them light up road, cars and walls.
+
+## Traffic gets hurt (src/wr2drive/traffic.c, src/main.c)
+
+In the original traffic cars never change. Ours, only while crashes are "strong": each has a damage of its own after the rules for the players' cars, dents, broken windows and lamps. As their models have few corners, long edges are halved when they are read (`dents_split`).
+A blow above 220 and the car stays where it is, with hazard lights; two such and it burns. Dents are creased at random for all cars.
 
 ## Wind, water, rain (src/weather.c, src/modern.hlsl, src/effects.c)
 

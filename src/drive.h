@@ -4,7 +4,9 @@
 #ifndef DRIVE_H
 #define DRIVE_H
 #include "car.h"
+#include "fell.h"
 #include "loose.h"
+#include "water.h"
 #include "wr2.h"
 #include "wr2drive/damage.h"
 #include "wr2drive/rival.h"
@@ -27,6 +29,12 @@ void drive_step(const drive_input *in, drive_pose *p);                   /* 1 / 
 void drive_look(drive_pose *p);                                          /* as it is now */
 
 void drive_zones(const wr2_zone *z, int n);                              /* the scenery's, they stay the caller's; NULL = none. Only cars of World Racing 2 feel them */
+void drive_trees(fell *f, ground *g);                                    /* trees that can break, while drive_lively is on; only cars of World Racing 2 fell them. NULL = none */
+int  drive_trunk(int object, const float at[3], const float vel[3], float mass, float slows[3]);       /* only for the physics: a car has run into it. 1 = it gives way */
+void drive_water(const water *w);                                        /* NULL = none. As in the original a car floats and sinks; while drive_lively is on it sinks sooner and is fetched out */
+const water_swim *drive_swims(int car, water_splash *s, int *touches /* 0 no, 1 the surface cuts it, 2 it has just struck */);
+void drive_hurt(float motor);                                           /* for pictures: the engine of the car of drive_who is that broken, percent */
+int  drive_washed(int car);                                              /* a zone washes it just now */
 void drive_loose(loose *l);                                              /* what the car can knock over; NULL = nothing. Moves on with each step */
 /* a race on a track. Only cars of World Racing 2 can drive themselves */
 int  drive_track(const wr2_node *node, int n);                           /* as from wr2_load_track, copied; NULL = none. 0 = failed */
@@ -53,9 +61,10 @@ typedef struct {                                         /* a tyre, for the eye 
 typedef struct { float at[3], hard[3] /* how much it changed its speed, m/s */, normal[3], along[3] /* m/s */; } drive_scrape;
 int  drive_wheels(int car, drive_wheel w[4], drive_scrape s[4]);         /* of the last step; how many scrapes, -1 = there is no such car */
 float drive_calm(int car);                                                /* s since it hit a wall or a car */
-enum { BANG_WALL, BANG_CAR, BANG_KICK /* a thing by a car */, BANG_FALL /* a thing onto something */, BANG_PART /* one of a car's parts onto the road */, BANG_GLASS };
+enum { BANG_WALL, BANG_CAR, BANG_KICK /* a thing by a car */, BANG_FALL /* a thing onto something */, BANG_PART /* one of a car's parts onto the road */, BANG_GLASS, BANG_TREE /* it snaps or strikes the ground */, BANG_WATER };
 typedef struct { int what, kind /* wall: wr2_surface.made_of or 3 = wood; a thing: its kind of object */; float at[3], hard /* m/s */; } drive_bang;
 int  drive_bangs(drive_bang *b, int most);                                /* since the last call */
+int  drive_fresh(drive_bang *b, int most);                                /* the same, but they stay there for drive_bangs: for the eye */
 void drive_banged(int what, int kind, const float at[3], float hard);    /* only for the physics */
 void drive_ease(float ease);                                             /* World Racing 2's slider: 0 simulation .. 1 arcade; only its cars know it, at once */
 

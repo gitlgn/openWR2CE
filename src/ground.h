@@ -10,6 +10,7 @@ typedef struct { float t /* 0 at a, 1 at b */, normal[3] /* length 1, against th
 
 ground *ground_make(const wr2_scenery *s);               /* s must stay, with its vertices */
 void    ground_free(ground *g);
+void    ground_drop(ground *g, int object);             /* nothing meets this object any more; -1 = all are there again */
 const wr2_scenery *ground_scenery(const ground *g);
 int     ground_mat(const ground *g, int tri);           /* material of a triangle */
 int     ground_ray(const ground *g, const float a[3], const float b[3], ground_hit *h);      /* the first thing from a to b; 0 = nothing */

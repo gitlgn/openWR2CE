@@ -14,7 +14,7 @@ typedef struct {
     int there, model; wr2_phys c; const wr2_traffic_data *d;
     int way[WAYS] /* the streets it takes, the first is where it is */, lane, wishes /* the lane it changes to */; float t /* 0 .. 1 of that street */, aim, side /* how far beside the line it wants to be now, and is */;
     float allowed, stop /* dm to where it must wait, < 0 = nowhere */, gas, brake, steer, far, busy /* s it was put there ago, backwards */, shock, waits /* s */;
-    float still, still_at[3]; int solid, asleep, held /* it must stop at once */, follows, resets, horn, signs /* 1 left, 2 right */; float horn_for, sign_for, stood /* s */, siren;
+    float still, still_at[3]; int solid, asleep, counted /* blows */, held /* it must stop at once */, follows, resets, horn, signs /* 1 left, 2 right */; float horn_for, sign_for, stood /* s */, siren;
     float slip[4], sinks[4], load[4];
 } mover;
 typedef struct { int next; float t, side, speed, front, rear; } seen;
@@ -67,6 +67,8 @@ int traffic_open(const char *game, const char *scenery, int percent, char *why, 
     for (i = 0; i < n; i++) memset(&g_car[i], 0, sizeof g_car[i]), g_car[i].model = use[i % k], g_car[i].d = &g_data[use[i % k]];
     return g_cars = n;
 }
+static int g_breaks; void traffic_breaks(int on) { g_breaks = on; }
+const wr2_damage *traffic_damage(int car) { return &g_car[car].c.hurt; }
 int traffic_cars(void) { return g_cars; }
 const wr2_traffic_data *traffic_facts(int car, const wr2_street_car **model) { if (model) *model = &g_net.model[g_car[car].model]; return g_car[car].d; }
 
@@ -132,6 +134,7 @@ static int put(mover *m, const traffic_racer *r, int n, float from, float to)
       for (i = 0; i < 2; i++) c->mount[i][0] = q->body.half[i], c->mount[i][2] = q->body.z[i], c->radius[i] = up;
       for (k = 0; k < 3; k++) p[k] += ax[1][k] * up;
       wr2_phys_stand(c, p, ax[0], ax[1], ax[2]);
+      m->counted = 0, wr2_damage_new(&c->hurt, g_breaks, 0, 7 + (uint32_t)(m - g_car)), c->hurt.high = up;
       for (k = 0; k < 3; k++) c->vel[k] = ax[2][k] * 5;
       for (i = 0; i < 4; i++) c->wheel[i] = 5 / (up * .1f); }
     for (i = 0; i < WAYS; i++) m->way[i] = -1;
@@ -399,6 +402,12 @@ static void drive(int me)
     for (k = 0; k < 3; k++) sum += fabsf(c->pos[k]) + fabsf(c->vel[k]) * 100 + fabsf(c->spin[k]) * 100;
     if (!(sum < 1e6f) || c->pos[1] < -4000) m->there = 0, m->busy = 0;
     c->steer = m->steer, c->power = sqrtf(dot(c->vel, c->vel));                           /* power: here its speed */
+    if (c->hurt.on && c->hurt.blows) { 
+        if (m->counted < c->hurt.blows - WR2_BLOWS) m->counted = c->hurt.blows - WR2_BLOWS;
+        for (; m->counted < c->hurt.blows; m->counted++) { const float hard = c->hurt.blow[m->counted % WR2_BLOWS].hard; if (hard > 120) c->hurt.motor += (hard - 120) * .22f; if (hard > 220) m->asleep = 1; }      /* a hard one and it stays where it is, two and it burns */
+        wr2_damage_sum(&c->hurt);
+        if (c->hurt.dead) m->asleep = 1;
+    }
 }
 
 /* ---- each step */

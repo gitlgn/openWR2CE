@@ -93,7 +93,7 @@ static VkPipeline g_mod[P_COUNT]; static VkPipelineLayout g_mlayout; static VkDe
 #define THINGS 768
 #define MIPS 9
 typedef struct { int first, count, mat, nparts; car_part *part; const wr2_mesh_vertex *next /* its corners from now on */; } model;      /* first: its first corner in g_cvert */
-static model g_model[96]; static int g_nmodels, g_nthings, g_ncorners; static wr2_mesh_vertex *g_corner; static draw_thing g_thing[THINGS]; static buffer g_cvert;
+static model g_model[128]; static int g_nmodels, g_nthings, g_ncorners; static wr2_mesh_vertex *g_corner; static draw_thing g_thing[THINGS]; static buffer g_cvert;
 static target g_around, g_around_z; static VkImageView g_cube, g_sides;
 /* the menu */
 #define FLAT 256
@@ -114,7 +114,7 @@ typedef struct { uint32_t kind /* 0 ground, 1 object, 2 car */, first, base, mat
 typedef struct { VkAccelerationStructureKHR a; VkDeviceAddress at; buffer store; int first, nparts /* in g_rpart */, joint, mask; VkDeviceSize again; } ray_tree;
 static int g_rays, g_ray_history; static uint32_t g_scratch_step; static ray_part *g_rpart; static int g_nrparts, g_rroom, g_ntrees, g_troom; static ray_tree *g_tree; static int *g_kind_tree, g_model_tree[96][2] /* first, how many */;
 static buffer g_rparts, g_rscratch, g_top_store; static VkAccelerationStructureKHR g_top; static int g_rmost;
-static int g_ground_trees; static uint8_t g_dented[96];     /* its trees are to be made anew */
+static int g_ground_trees; static uint8_t g_dented[128];     /* its trees are to be made anew */
 static target g_sun_raw, g_sun_acc, g_sun_past, g_sun_map, g_light_raw, g_light_acc, g_light_past, g_light_pong, g_light_map;
 
 static int fail(char *why, int n, const char *text) { snprintf(why, n, "%s", text); return 0; }
@@ -846,7 +846,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         d->mat = nmat, mat = grow(mat, &rmat, nmat + d->nparts, sizeof *mat);
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat++]; const car_part *p = &d->part[k];
-            memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture, q->tex[1] = p->scratch;
+            memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture, q->tex[1] = p->scratch, q->tex[2] = p->dirt;
         }
     }
     for (i = 0; i < g_ncorners; i++) memset(g_corner[i].colour, 0, sizeof g_corner->colour);        /* here: how scratched */
@@ -876,7 +876,7 @@ int draw_model(const car_mesh *m, const int *pictures)
     g_corner = v;
     if (!(d->part = malloc((size_t)m->nparts * sizeof *d->part + 1))) return -1;
     memcpy(v + g_ncorners, m->vert, (size_t)m->nverts * sizeof *v), memcpy(d->part, m->part, (size_t)m->nparts * sizeof *d->part);
-    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0;
+    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0, d->part[i].dirt = m->part[i].dirt ? pictures[m->part[i].dirt - 1] : 0;
     d->next = NULL, d->first = g_ncorners, d->count = m->nverts, d->nparts = m->nparts, g_ncorners += m->nverts;
     return g_nmodels++;
 }
@@ -955,7 +955,7 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_c
             vkCmdSetCullMode(c, pass ? VK_CULL_MODE_NONE : d > 0 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT);
         }
         for (m = &g_model[g_thing[i].model], k = 0; k < m->nparts; k++) {
-            uint32_t p[4] = {0}; p[0] = m->mat + k, p[1] = pass;
+            uint32_t p[4] = {0}; p[0] = m->mat + k, p[1] = pass, p[2] = (uint32_t)(SDL_clamp(g_thing[i].dirt, 0, 1) * 65535);
             if ((m->part[k].clear > 0) != clear || (g_thing[i].only && m->part[k].joint != g_thing[i].only) || (m->part[k].joint && g_thing[i].without >> (m->part[k].joint - 1) & 1)) continue;
             vkCmdPushConstants(c, modern ? g_mlayout : g_layout, STAGES, 0, modern ? 16 : 4, p), vkCmdDraw(c, m->part[k].count, 1, m->first + m->part[k].first, g_s.nobjs * VIEWS + i), n->calls++, n->triangles += m->part[k].count / 3;
         }
@@ -1279,7 +1279,7 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     if (rains(v) && g_fx && g_fxfirst[EFFECT_KINDS] > g_fxfirst[EFFECT_SPARK]) {      /* lamps and sparks shall be mirrored too */
         NEW(VkRenderingAttachmentInfo, b, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
         turn(c, g_behind.i, ca, co, co), b.imageView = g_behind.v, b.imageLayout = co, b.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, b.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
-        draw_into(c, g_w, g_h, &b, NULL), draw_fx(c, g_mlayout, g_mod[P_FX_BEHIND], EFFECT_SPARK, EFFECT_WATER, n), vkCmdEndRendering(c);
+        draw_into(c, g_w, g_h, &b, NULL), draw_fx(c, g_mlayout, g_mod[P_FX_BEHIND], EFFECT_SPARK, EFFECT_WATER, n), draw_fx(c, g_mlayout, g_mod[P_FX_BEHIND], EFFECT_BILLOW, EFFECT_KINDS, n), vkCmdEndRendering(c);
     }
     /* 5. water, which sees what is behind it and mirrors it */
     turn(c, g_behind.i, ca, co, ro), turn(c, g_light.i, ca, co, co), turn(c, g_picture.i, ca, none, co), a.resolveImageView = g_picture.v, a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, turn(c, g_depth.i, da, de, de), z.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
