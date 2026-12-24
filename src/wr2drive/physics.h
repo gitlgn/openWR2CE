@@ -28,7 +28,7 @@ struct wr2_phys {
     float ahead[4] /* speed over the ground in the wheel's direction */, wheel_vel[4][3];
     float steer, lock_to[2] /* left, right */, revs, mean_revs, clutch, shift_wait, shift_cut, power;
     float falls /* 1 = as fast as in the original */;
-    int gear /* -1 .. */, touching /* a bit for each wheel */, slips[4] /* 1 spins, 2 locked */, reversing;
+    int gear /* -1 .. */, touching /* a bit for each wheel */, slips[4] /* 1 spins, 2 locked */, reversing; float air[3] /* how the air around it moves, m/s: behind others */, tow /* how much of that goes its way */;
     wr2_damage hurt;
 };
 
@@ -36,6 +36,7 @@ void  wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease /* 0 .. 1, t
 void  wr2_phys_ease(wr2_phys *c, const wr2_car_data *d, float ease);                           /* another place of the slider while it drives */
 void  wr2_phys_stand(wr2_phys *c, const float pos[3], const float right[3], const float up[3], const float forward[3]);
 void  wr2_phys_driver(wr2_phys *c, float steer, float gas, float brake, int handbrake);        /* -1 .. 1, 0 .. 1 */
+void  wr2_phys_wake(wr2_phys *c, const wr2_phys *lead, float share);                            /* before a step, after air = 0: what another car drags along; for each of them */
 void  wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who);
 void  wr2_phys_wear(wr2_phys *c, float dt);                                                    /* after each step: what wears down, heats up and breaks. Nothing while hurt.on is 0 */
 /* pieces of it, for the body and for comparing */

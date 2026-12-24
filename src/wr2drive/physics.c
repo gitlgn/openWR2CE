@@ -244,7 +244,7 @@ float wr2_phys_crash(wr2_phys *a, const wr2_car_data *da, wr2_phys *b, const wr2
 /* ---- the engine */
 float wr2_phys_torque(const wr2_phys *c, float revs, float gas)
 {
-    float k = revs / c->torque_step, t = 0; int i = (int)k;
+    const float v = sqrtf(dot(c->vel, c->vel)); float k = revs / (c->torque_step * (c->tow > 0 && v > 1 ? 1 + .15f * fminf(1, c->tow / v) : 1)), t = 0; int i = (int)k;      /* behind another car it pulls up to higher revs */
     if (revs < 0) return 0;
     if (k < 21) t = (k - i) * (c->torque[i + 1] - c->torque[i]) + c->torque[i];
     return t * gas - revs / RPM * c->engine_brake;
@@ -396,14 +396,14 @@ void wr2_phys_wear(wr2_phys *c, float dt)
         h->lost |= 1 << k, h->nlost++; break;
     }
     if (c->power > .1f && h->time > 10) h->heat += r->heat * dt * part;
-    h->heat = limit(h->heat - r->cool * dt, 0, 1);
+    h->heat = limit(h->heat - r->cool * dt * (1 - c->tow / fmaxf(3, sqrtf(dot(c->vel, c->vel)))), 0, 1);      /* behind another car there is less air to cool it */
     if ((r->water_high - r->water_low) * h->heat >= 10) h->motor += r->hot_motor * dt * h->heat;
     x = apart(c->pos, c->old_pos) * .1f;
     if (x > 0 && x < 20) for (i = 0; i < 4; i++) if (c->touching >> i & 1) h->tyre[i] += x * r->wear;
     if ((c->touching & 15) == 5 || (c->touching & 15) == 10) for (i = 0; i < 4; i++) if (c->touching >> i & 1) h->tyre[i] += r->two_wheels * dt;
     v = sqrtf(dot(c->vel, c->vel)), x = v / 27.8f;
     h->brake_heat += fminf(1, sqrtf((1 - h->fade) * (1 - h->bad_brakes))) * ((c->load[0] + c->load[1] + c->load[2] + c->load[3]) / (c->mass * G) * (x * c->brake)) * r->brake_heat * dt;
-    if (v > 1 && h->brake_heat > 0) h->brake_heat -= r->brake_cool * dt * x * x * .75f;
+    if (v > 1 && h->brake_heat > 0) h->brake_heat -= (1 - .5f * c->tow / v) * r->brake_cool * dt * x * x * .75f;
     h->brake_heat = limit(h->brake_heat, 0, 100), h->fade = limit((h->brake_heat - 90) / 20, 0, 1);
     h->brakes += h->fade * r->hot_brake * dt;
     wr2_damage_sum(h);
@@ -422,15 +422,29 @@ static void differential(const wr2_phys *c, int first, float torque, float *t)
     float a = fmaxf(0, c->load[first]) + 1, b = fmaxf(0, c->load[first + 1]) + 1;
     t[first] = (a / (a + b) * c->lock + (1 - c->lock) * .5f) * torque, t[first + 1] = (b / (a + b) * c->lock + (1 - c->lock) * .5f) * torque;
 }
+void wr2_phys_wake(wr2_phys *c, const wr2_phys *lead, float share)
+{
+    float back[3], d[3], v = sqrtf(dot(lead->vel, lead->vel)), behind = 0, beside, wide; int k;
+    if (v < 1 || !(c->touching & 15)) return;
+    for (k = 0; k < 3; k++) back[k] = -lead->vel[k] / v, d[k] = c->pos[k] - lead->pos[k], behind += d[k] * back[k];
+    if (behind < 1 || behind > v * 20) return;           /* two seconds long */
+    for (k = 0; k < 3; k++) d[k] -= behind * back[k];
+    beside = sqrtf(dot(d, d)), wide = fmaxf(0, beside - 10) / behind * 8;
+    if (wide > 1) return;
+    for (share *= (1 - behind / (v * 20)) * (1 - wide) * .5f, k = 0; k < 3; k++) c->air[k] += (lead->vel[k] - c->air[k]) * share;
+}
 void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
 {
+    float wind[3];
     enum { PARTS = 24 };                                 /* the tyres need shorter steps */
     float grip[4], roll[4], v, h = dt / PARTS, engine, axle, turn[4] = {0}, stop[2], share[2], all, idle, push[4][3], slip[4], hold_side[4] = {1, 1, 1, 1}, hold_fore[4] = {1, 1, 1, 1}, was_side[4] = {0}, was_fore[4] = {0};
     contact w[4]; float at[4][3], sides[4] = {0}, fores[4] = {0}, angle[4] = {0}; int i, k, part, met, marks[4] = {0}; const wr2_damage *h_ = &c->hurt;
     for (i = 0; i < 4; i++) grip[i] = i < 2 ? c->grip : c->grip * c->grip_rear, slip[i] = c->slip[i / 2] * (h_->burst >> i & 1 ? wr2_rules.burst_slip : 1);
     for (i = 0; i < 4; i++) if (h_->tyre[i] > 50) grip[i] *= 1 - (h_->tyre[i] - 50) / 50 * wr2_rules.tyre_grip;
     /* air */
-    if ((v = sqrtf(dot(c->vel, c->vel))) > .001f) { float a = v * c->drag * v * .5f * 1.2f * (h_->bad_body + h_->bad_body + 1) * (dt / c->mass); for (k = 0; k < 3; k++) c->vel[k] -= c->vel[k] / v * a; }
+    if ((v = sqrtf(dot(c->vel, c->vel))) > .1f) c->tow = dot(c->vel, c->air) / v;
+    for (k = 0; k < 3; k++) wind[k] = c->vel[k] - c->air[k];
+    if ((v = sqrtf(dot(wind, wind))) > .001f) { float a = v * c->drag * v * .5f * 1.2f * (h_->bad_body + h_->bad_body + 1) * (dt / c->mass); for (k = 0; k < 3; k++) c->vel[k] -= wind[k] / v * a; }
     memcpy(c->old_pos, c->pos, 12), memcpy(c->old_m, c->m, sizeof c->m);
     wr2_phys_move(c, dt);
     if (body) body(who, c, dt);

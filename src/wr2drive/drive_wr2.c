@@ -92,9 +92,11 @@ static void put(const float at[3], float m[3][3])
 }
 static int step(const drive_input *in)
 {
-    const wr2_phys *c = &g_me->car; int k, ok = 1;
+    const wr2_phys *c = &g_me->car; const one *o; int k, ok = 1;
     g_me->met = 0;
     if (in) wr2_phys_driver(&g_me->car, in->steer, fmaxf(0, in->pedal), fmaxf(0, -in->pedal), in->handbrake);
+    memset(g_me->car.air, 0, sizeof g_me->car.air);
+    for (o = g_all; o < g_all + DRIVE_CARS; o++) if (o->there && o != g_me && !o->ghost && !g_me->ghost) wr2_phys_wake(&g_me->car, &o->car, g_me->favour > 1 ? .5f : 1);       /* the original's cars with more grip have half of it */
     wr2_phys_step(&g_me->car, 1.f / DRIVE_RATE, ask, body, NULL), wr2_phys_wear(&g_me->car, 1.f / DRIVE_RATE);
     for (k = 0; k < 3; k++) ok &= fabsf(c->pos[k]) < 1e5f && fabsf(c->vel[k]) < 1e3f && fabsf(c->spin[k]) < 1e3f;
     for (k = 0; k < 9; k++) ok &= fabsf(c->m[k / 3][k % 3]) < 1.1f;

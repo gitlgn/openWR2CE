@@ -111,7 +111,7 @@ changes inertia, grip, slip and torque; see `wr2_phys_setup`. The grip of a grou
 slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast.
 The listed 0-100 times hold with the slider at simulation (median 0.99 of the list); in the middle the cars need 0.87 of it, at arcade 0.73. The top speed
 hardly depends on it. Some cars (33tt12c, golf1_twinjet, zonda ..) cannot reach their listed speed with their own engine and air drag.
-Left out: damage, water, slipstream, traction control as a choice (it is there, but off). 
+Left out: water, traction control as a choice (it is there, but off). 
 How the body meets walls and things (`wr2_phys_inside`, `wr2_phys_collide`; checked the same way, equal to the last digits): every triangle near the car is
 cut off at all faces of the simple body. What is left inside, weighted by its area, gives one point, one direction (triangles that face the car
 count up to double) and the way out. If anything is inside after the car has moved, the step is halved five times to find when it touched; there it bounces
@@ -146,6 +146,12 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
 * **Ours:** damage from the start of a race on; R repairs when no race is on; no repair in the pits yet; loose doors, broken lamps and smoke are missing. The dice that shake the sheet's normals depend on the place, not on chance.
   N.I.C.E. 2 cars do not break.
 
+## Slipstream (`wr2_phys_wake`)
+
+* Behind every other car that goes at least 1 m/s the air goes along: right behind it half as fast as the car, less with the distance, nothing after the way it goes in two seconds. The wake is 1 m wide to each side and grows by an eighth of the distance, thinner towards its edge. It works only with a wheel on the ground; air drag is reckoned against this air.
+* `tow` = the part of the air that goes the car's own way. The engine's torque curve reaches up to 15 % higher (15 % * tow / speed); engine and brakes cool less: (1 - tow / speed), brakes (1 - half of it).
+* The original's computer cars have half of it. Checked: 1200 steps behind two cars, the same.
+
 ## Drift points (src/drift.c)
 
 * While the car slides it earns, each step: metres along the track * |angle between nose and way, rad| * sideways acceleration / (9.81 * grip of car and ground). The acceleration must point against the slide.
@@ -177,7 +183,7 @@ The start: the first car 48 m after the line, each next one 4 m behind, 2.5 m to
 
 Our own:
 
-* Opponents have the player's grip, not 1.2 times it, and reckon with that. The rubber band is off. Both only with the strength "as in the original" (its slipstream for them is missing: we have none).
+* Opponents have the player's grip, not 1.2 times it, and reckon with that. They have the full slipstream, not half of it. The rubber band is off. The original's grip, half slipstream and rubber band come with the strength "as in the original".
 * Getting past others is simpler: each car ahead takes a strip of the road, the driver keeps to the nearest free place, else behind.
 * The opponents are the cars closest to the player's in 0-100 time and top speed. They start when the player does.
 
