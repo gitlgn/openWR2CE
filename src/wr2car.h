@@ -18,6 +18,7 @@ typedef struct {                                         /* front, rear where th
     float top_speed, to_100;                             /* what the game's list says: km/h, s */
     float lo[3], hi[3];                                  /* box round the simple body for collisions (.cob), then this itself */
     int nhull, nfaces; float hull[64][3]; uint16_t face[128][3]; float side[128][3] /* outwards, length 1 */;
+    int offroad;                                         /* made for rough ground: its springs bear more */
 } wr2_car_data;
 
 int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy);       /* code = the name of the folder in Autos */

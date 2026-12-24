@@ -5,8 +5,9 @@
 #ifndef WR2_PHYSICS_H
 #define WR2_PHYSICS_H
 #include "../wr2car.h"
+#include "damage.h"
 
-typedef struct { float point[3], normal[3], grip /* 1 = asphalt */, roll /* what the ground holds back */; } wr2_touch;
+typedef struct { float point[3], normal[3], grip /* 1 = asphalt */, roll /* what the ground holds back */; int marks /* tyres can get hot on it */; } wr2_touch;
 typedef struct wr2_phys wr2_phys;
 typedef int (*wr2_ask)(void *who, int wheel, const float from[3], const float to[3], wr2_touch *t);     /* 0 = nothing there */
 typedef void (*wr2_body)(void *who, wr2_phys *c, float dt);                                             /* after the car has moved: does its body hit something? */
@@ -28,6 +29,7 @@ struct wr2_phys {
     float steer, lock_to[2] /* left, right */, revs, mean_revs, clutch, shift_wait, shift_cut, power;
     float falls /* 1 = as fast as in the original */;
     int gear /* -1 .. */, touching /* a bit for each wheel */, slips[4] /* 1 spins, 2 locked */, reversing;
+    wr2_damage hurt;
 };
 
 void  wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease /* 0 .. 1, the game's slider between simulation and arcade */);
@@ -35,6 +37,7 @@ void  wr2_phys_ease(wr2_phys *c, const wr2_car_data *d, float ease);            
 void  wr2_phys_stand(wr2_phys *c, const float pos[3], const float right[3], const float up[3], const float forward[3]);
 void  wr2_phys_driver(wr2_phys *c, float steer, float gas, float brake, int handbrake);        /* -1 .. 1, 0 .. 1 */
 void  wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who);
+void  wr2_phys_wear(wr2_phys *c, float dt);                                                    /* after each step: what wears down, heats up and breaks. Nothing while hurt.on is 0 */
 /* pieces of it, for the body and for comparing */
 void  wr2_phys_move(wr2_phys *c, float dt);                                                    /* from the old place to the new one */
 void  wr2_phys_push(wr2_phys *c, int n, const float (*at)[3], const float (*force)[3], float dt);       /* at: in the world, from pos */

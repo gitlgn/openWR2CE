@@ -79,6 +79,12 @@ static void round_axis(const wr2_phys *c, float *w) { int k; for (k = 0; k < 3; 
 static void speed_at(const wr2_phys *c, const float *w, const float *lever, float *v) { int k; cross(w, lever, v); for (k = 0; k < 3; k++) v[k] += c->vel[k]; }
 static void lever_of(const wr2_phys *c, const float *at, float *r) { int k; out(c->m, c->centre, r); for (k = 0; k < 3; k++) r[k] = (at[k] - r[k]) * .1f; }
 
+/* a blow for the damage: how much the car's speed changes, m/s; the original counts it ten times, a mere scrape fifty times */
+static void blow(wr2_phys *c, const float *at, const float *change, float times_, const float *along)
+{
+    float a[3], v[3], s[3], x[3]; int k;
+    if (c->hurt.on) { for (k = 0; k < 3; k++) axis(c->m, k, x), a[k] = dot(at, x), v[k] = dot(change, x) * times_, s[k] = dot(along, x); wr2_damage_hit(&c->hurt, a, v, s); }
+}
 /* Searches two forces of 0.1 s: along the normal, until the point no longer goes into the thing, and to the side, until it no longer
  * slides, but half as strong as the first at most. Each step guesses from the last two how much a force does. */
 static float apart(const float *a, const float *b) { float x = a[0] - b[0], y = a[1] - b[1], z = a[2] - b[2]; return sqrtf(x * x + y * y + z * z); }
@@ -101,7 +107,11 @@ float wr2_phys_bounce(wr2_phys *c, const float at[3], const float normal[3])
     }
     wr2_phys_push(c, 2, (const float (*)[3])two, (const float (*)[3])force, .1f);
     for (x = 0, k = 0; k < 3; k++) n = force[0][k] + force[1][k], x += n * n;
-    return sqrtf(x) > .1f ? apart(v, before) : 0;
+    if (!(sqrtf(x) > .1f)) return 0;
+    x = apart(v, before);
+    for (n = dot(before, normal), k = 0; k < 3; k++) w[k] = v[k] - before[k], spin[k] = before[k] - n * normal[k];
+    blow(c, at, w, x > .2f * sqrtf(dot(before, before)) ? 10.f : 50.f, spin);
+    return x;
 }
 
 /* ---- moving: turns about the centre of mass */
@@ -196,6 +206,7 @@ int wr2_phys_overlap(const wr2_phys *a, const wr2_car_data *da, const wr2_phys *
  * as they met. The mass of each decides, nobody is favoured. */
 float wr2_phys_crash(wr2_phys *a, const wr2_car_data *da, wr2_phys *b, const wr2_car_data *db)
 {
+    static const float none[3];
     float at[3], last[3], in[3], free_[3], ra = 0, rb = 0, l = 0, lever[2][3], w[3], va[3], vb[3], dir[3], met, one[2][3], force[2][3], x; wr2_phys *c[2]; int i, k, pass;
     for (i = 0; i < da->nhull; i++) ra = fmaxf(ra, dot(da->hull[i], da->hull[i]));
     for (i = 0; i < db->nhull; i++) rb = fmaxf(rb, dot(db->hull[i], db->hull[i]));
@@ -226,6 +237,7 @@ float wr2_phys_crash(wr2_phys *a, const wr2_car_data *da, wr2_phys *b, const wr2
         for (i = 0; i < 2; i++) for (k = 0; k < 3; k++) force[i][k] = (float)(force[i][k] * much);
     }
     for (i = 0; i < 2; i++) wr2_phys_push(c[i], 1, (const float (*)[3])one[i], (const float (*)[3])force[i], .1f);
+    for (i = 0; i < 2; i++) { for (k = 0; k < 3; k++) va[k] = force[i][k] / c[i]->mass; blow(c[i], one[i], va, 1, none); }       /* N x 0.1 s / kg x 10 */
     return met;
 }
 
@@ -245,15 +257,22 @@ static float driven_revs(const wr2_phys *c)
 }
 static float ratio(const wr2_phys *c, int gear) { return c->ratio[gear + 1]; }
 static float pull(const wr2_phys *c, int gear, float revs) { return ratio(c, gear) * wr2_phys_torque(c, revs * ratio(c, gear), 1); }
+static int other_gear(const wr2_phys *c, int by)         /* the next one that still works; 0 = none */
+{
+    int g = c->gear + by;
+    while (g > 0 && g <= c->gears && c->hurt.lost >> g & 1) g += by;
+    return g > 0 && g <= c->gears ? g : 0;
+}
+static void change(wr2_phys *c, int gear, float wait) { c->gear = gear, c->shift_wait = wait, c->clutch = 0, c->shift_cut = .5f; if (c->hurt.bad_gearbox > 0) c->shift_cut += wr2_damage_chance(&c->hurt) * c->hurt.bad_gearbox * 3; }
 static void gearbox(wr2_phys *c, float dt)
 {
-    float revs = driven_revs(c), lim = fmaxf(1500, c->top_revs * .33f), at = revs * ratio(c, c->gear), want; int i, any = 0;
+    float revs = driven_revs(c), lim = fmaxf(1500, c->top_revs * .33f), at = revs * ratio(c, c->gear), want; int i, any = 0, next;
     if (c->shift_wait > 0) c->shift_wait = fmaxf(0, c->shift_wait - dt); else if (c->shift_wait < 0) c->shift_wait = fminf(0, c->shift_wait + dt);
     for (i = 0; i < 4; i++) if (driven(c, i)) { any |= c->slips[i]; if (c->slips[i] == 2) c->clutch = 0; }
     /* it changes where the neighbour pulls 5 % better, not while a wheel slips, and not back and forth */
     if (!any && c->by_itself && c->gear > 0) {
-        if (c->shift_wait >= 0) while (c->gear > 1 && .95f * pull(c, c->gear - 1, revs) > pull(c, c->gear, revs)) c->gear--, c->shift_wait = .5f, c->clutch = 0, c->shift_cut = .5f;
-        if (c->shift_wait <= 0) while (c->gear < c->gears && .95f * pull(c, c->gear + 1, revs) > pull(c, c->gear, revs)) c->gear++, c->shift_wait = -1.5f, c->clutch = 0, c->shift_cut = .5f;
+        if (c->shift_wait >= 0) while (c->gear > 1 && .95f * pull(c, c->gear - 1, revs) > pull(c, c->gear, revs) && (next = other_gear(c, -1))) change(c, next, .5f);
+        if (c->shift_wait <= 0) while (c->gear < c->gears && .95f * pull(c, c->gear + 1, revs) > pull(c, c->gear, revs) && (next = other_gear(c, 1))) change(c, next, -1.5f);
     }
     if (c->gear == 0 || (c->revs < 1200 && at < 1200)) c->clutch = 0;
     else if (c->clutch < 1) {
@@ -290,7 +309,7 @@ static float through_clutch(const wr2_phys *c, float engine, float dt)
 /* ---- steering: the wheel turns with 4 rad/s, back to the middle twice as fast; the inner front wheel turns further */
 static void steering(wr2_phys *c, float dt)
 {
-    float s = c->steer, want = c->want_steer, l, x;
+    float s = c->steer, want = c->want_steer + c->hurt.bad_springs * c->hurt.pull * .1f, l, x;
     if (s > want) s = fmaxf(want, s - dt * (s > 0 ? 8 : 4)); else s = fminf(want, s + dt * (s < 0 ? 8 : 4));
     c->steer = s = limit(s, -.8f, .8f), c->lock_to[0] = c->lock_to[1] = s;
     if (fabsf(s) <= 1e-4f) return;
@@ -300,7 +319,8 @@ static void steering(wr2_phys *c, float dt)
 
 /* ---- wheels: where they touch, and the springs */
 static void mount_of(const wr2_phys *c, int i, float y, float *o) { const float *w = c->mount[i / 2]; float a[3]; a[0] = i & 1 ? w[0] : -w[0], a[1] = w[1] - c->radius[i / 2] + y, a[2] = w[2]; out(c->m, a, o); }
-static int springs(wr2_phys *c, float dt, wr2_ask ask, void *who, float grip[4], float roll[4])          /* below which wheels there is ground, even if it hangs just over it */
+static void rattle(float *hit, const float *up) { float x = (sinf(hit[2] * .4f) + sinf(hit[0] * .5f)) * .5f * .2f - .5f; int k; for (k = 0; k < 3; k++) hit[k] += x * up[k]; }      /* a flat tyre: half a dm lower, and not round */
+static int springs(wr2_phys *c, float dt, wr2_ask ask, void *who, float grip[4], float roll[4], int marks[4])          /* below which wheels there is ground, even if it hangs just over it */
 {
     int met = 0; float up[3], at[4][3], force[4][3], mean[4], over[4], lift = 0, range = c->high - c->low; int i, k;
     axis(c->m, 1, up);
@@ -309,14 +329,16 @@ static int springs(wr2_phys *c, float dt, wr2_ask ask, void *who, float grip[4],
         mount_of(c, i, 0, at[i]);
         for (was = 0, k = 0; k < 3; k++) was += (c->last[i][k] - c->pos[k] - at[i][k]) * up[k];
         for (k = 0; k < 3; k++) from[k] = c->pos[k] + at[i][k] + up[k] * (fmaxf(0, was) + 15), to[k] = c->pos[k] + at[i][k] + up[k] * (c->low - .5f);
+        t.marks = 0;
         if (ask(who, i, from, to, &t)) {
-            met |= 1 << i, c->touching |= 1 << i, memcpy(hit, t.point, 12), memcpy(c->normal[i], t.normal, 12), grip[i] *= t.grip * t.grip, roll[i] = t.roll;
+            marks[i] = t.marks, met |= 1 << i, c->touching |= 1 << i, memcpy(hit, t.point, 12), memcpy(c->normal[i], t.normal, 12), grip[i] *= t.grip * t.grip, roll[i] = t.roll, memcpy(c->last[i], hit, 12);
+            if (c->hurt.burst >> i & 1) rattle(hit, up);
             for (now = 0, k = 0; k < 3; k++) now += (hit[k] - c->pos[k] - at[i][k]) * up[k];
         } else {
             c->touching &= ~(1 << i), now = c->travel[i] = c->mean_travel[i] = c->low, roll[i] = 0;
             for (k = 0; k < 3; k++) hit[k] = c->pos[k] + at[i][k] + up[k] * c->low, c->normal[i][k] = up[k];
+            memcpy(c->last[i], hit, 12);
         }
-        memcpy(c->last[i], hit, 12);
         if (now < c->low) c->touching &= ~(1 << i), now = c->low;
         over[i] = 0;
         if (now > c->high) over[i] = now - c->high, lift = fmaxf(lift, over[i]), now = c->high;
@@ -325,8 +347,9 @@ static int springs(wr2_phys *c, float dt, wr2_ask ask, void *who, float grip[4],
     for (k = 0; k < 3; k++) c->pos[k] += lift * up[k];       /* a spring at its end lifts the car */
     for (i = 0; i < 4; i++) {
         float share = 2 * (i < 2 ? c->front : 1 - c->front), v = (mean[i] - c->mean_travel[i]) / dt, x = (mean[i] - c->low + over[i]) / range, other = mean[i ^ 1], hold, bear, slope;
-        hold = (mean[i] - other) / range * c->spring * c->stabilizer * .25f + share * (c->damper / range * 4.5f * v);
+        hold = (mean[i] - other) / range * c->spring * c->stabilizer * .25f + ((1 - c->hurt.bad_springs) * .9f + .1f) * (share * (c->damper / range * 4.5f * v));
         hold += share * ((mean[i] - other - (c->mean_travel[i] - c->mean_travel[i ^ 1])) / dt * (c->stabilizer * c->damper * .25f));
+        if (c->hurt.on && over[i] > 0) c->hurt.springs += (1.01f - c->hurt.springs * .01f) * (x / dt * .25f) * (c->hurt.offroad ? wr2_rules.offroad : 1) * wr2_rules.bottom * 1e-5f;
         if (x < 1) x *= x;
         bear = share * (2 * x * c->spring), slope = fmaxf(.2f, dot(c->normal[i], up));
         for (k = 0; k < 3; k++) force[i][k] = (hold + bear) / slope * c->normal[i][k];
@@ -335,6 +358,60 @@ static int springs(wr2_phys *c, float dt, wr2_ask ask, void *who, float grip[4],
     memcpy(c->mean_travel, mean, sizeof mean);
     wr2_phys_push(c, 4, (const float (*)[3])at, (const float (*)[3])force, dt);
     return met;
+}
+
+/* ---- what wears down */
+/* how much each tyre slides, 0 .. 1: to the side from 8 degrees on, along if it spins or is locked, and only if it also has to hold something */
+static void tyres(wr2_phys *c, const float *side, const float *fore, const float *side_speed, const float *fore_speed, const float *angle, const int *marks, float dt)
+{
+    wr2_damage *h = &c->hurt; int i;
+    for (i = 0; i < 4; i++) {
+        float share = (i < 2 ? c->front : 1 - c->front) * (c->grip * c->mass * G) * .5f, own = c->radius[i / 2] * .1f * c->wheel[i], v = c->ahead[i], part, x;
+        part = fabsf(v) > 1e-4f ? fminf(1, fabsf((own - v) / v)) : 1;
+        x = fminf(1, fabsf(side[i]) / share * 4) * (limit((fabsf(side_speed[i]) - .25f) / 15, 0, 1) * limit((asinf(fminf(1, angle[i])) * 90 / 1.57079637f - 8) / 14, 0, 1));
+        x += fminf(1, fabsf(fore[i]) / share * 4) * (limit((fabsf(fore_speed[i]) - .25f) / 3, 0, 1) * part);
+        h->slide[i] = x = fminf(1, x);
+        if (h->tyre[i] < 100 && c->touching >> i & 1 && x > .5f) h->tyre[i] += x * dt * wr2_rules.drift;
+        h->skid[i] = fmaxf(0, h->skid[i] - dt);
+        if (!(c->touching >> i & 1) || !marks[i] || x <= .5f || (x - .4f) * 1.6666f <= .65f || c->slips[i] != 1) continue;
+        if ((h->skid[i] += 2 * dt) > 1) h->skid[i] = fminf(4, h->skid[i]), h->tyre[i] += wr2_rules.hot_tyre * h->skid[i] * dt;     /* it smokes */
+    }
+}
+void wr2_phys_wear(wr2_phys *c, float dt)
+{
+    wr2_damage *h = &c->hurt; const wr2_damage_rules *r = &wr2_rules; const int g = c->gear; float a = 1.1f, b = 1, part = c->revs / c->top_revs, v, x; int i;
+    if (!h->on) return;
+    if (h->time > 0 || dot(c->vel, c->vel) > 4) h->time += dt;
+    /* over the revs where the next gear would pull better: engine and gearbox suffer */
+    if (g > 0) x = ratio(c, g), a = g < 7 ? ratio(c, g + 1) * wr2_phys_torque(c, x > 0 ? c->revs * (ratio(c, g + 1) / x) : c->revs, 1) : 0, b = x * wr2_phys_torque(c, c->revs, 1);
+    if (a > b && a > 1) {
+        if (part > .9f && h->time > 10) h->heat += part * dt * r->heat * r->over_revs;
+        h->gearbox += (1 - (float)(g / c->gears)) * (((a - b) / a + 1) * part) * r->shifting * dt;
+    }
+    h->gearbox = fminf(100, h->gearbox);
+    if (h->gearbox >= 100 - 5 * (c->gears - h->nlost) && c->gears > h->nlost + 1) for (i = 0; i < 64; i++) {
+        const int k = 1 + (int)(wr2_damage_chance(h) * c->gears);
+        if (k > c->gears || h->lost >> k & 1 || k == g) continue;
+        h->lost |= 1 << k, h->nlost++; break;
+    }
+    if (c->power > .1f && h->time > 10) h->heat += r->heat * dt * part;
+    h->heat = limit(h->heat - r->cool * dt, 0, 1);
+    if ((r->water_high - r->water_low) * h->heat >= 10) h->motor += r->hot_motor * dt * h->heat;
+    x = apart(c->pos, c->old_pos) * .1f;
+    if (x > 0 && x < 20) for (i = 0; i < 4; i++) if (c->touching >> i & 1) h->tyre[i] += x * r->wear;
+    if ((c->touching & 15) == 5 || (c->touching & 15) == 10) for (i = 0; i < 4; i++) if (c->touching >> i & 1) h->tyre[i] += r->two_wheels * dt;
+    v = sqrtf(dot(c->vel, c->vel)), x = v / 27.8f;
+    h->brake_heat += fminf(1, sqrtf((1 - h->fade) * (1 - h->bad_brakes))) * ((c->load[0] + c->load[1] + c->load[2] + c->load[3]) / (c->mass * G) * (x * c->brake)) * r->brake_heat * dt;
+    if (v > 1 && h->brake_heat > 0) h->brake_heat -= r->brake_cool * dt * x * x * .75f;
+    h->brake_heat = limit(h->brake_heat, 0, 100), h->fade = limit((h->brake_heat - 90) / 20, 0, 1);
+    h->brakes += h->fade * r->hot_brake * dt;
+    wr2_damage_sum(h);
+    if (c->want_steer > .2f) h->pull = -1; else if (c->want_steer < -.2f) h->pull = 1;
+    if (h->bad_motor <= 0) h->stutter = 0, h->runs = 1;
+    else {
+        if (h->stutter > 0 && (h->stutter -= dt) <= 0) h->stutter = 0, h->runs = 2 * (1 - h->bad_motor * .9f) * wr2_damage_chance(h) + .1f;
+        if (h->runs > 0 && (h->runs -= dt) <= 0) h->runs = 0, h->stutter = wr2_damage_chance(h) * h->bad_motor + .1f;
+    }
 }
 
 /* ---- the step */
@@ -348,17 +425,20 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
 {
     enum { PARTS = 24 };                                 /* the tyres need shorter steps */
     float grip[4], roll[4], v, h = dt / PARTS, engine, axle, turn[4] = {0}, stop[2], share[2], all, idle, push[4][3], slip[4], hold_side[4] = {1, 1, 1, 1}, hold_fore[4] = {1, 1, 1, 1}, was_side[4] = {0}, was_fore[4] = {0};
-    contact w[4]; float at[4][3]; int i, k, part, met;
-    for (i = 0; i < 4; i++) grip[i] = i < 2 ? c->grip : c->grip * c->grip_rear, slip[i] = c->slip[i / 2];
+    contact w[4]; float at[4][3], sides[4] = {0}, fores[4] = {0}, angle[4] = {0}; int i, k, part, met, marks[4] = {0}; const wr2_damage *h_ = &c->hurt;
+    for (i = 0; i < 4; i++) grip[i] = i < 2 ? c->grip : c->grip * c->grip_rear, slip[i] = c->slip[i / 2] * (h_->burst >> i & 1 ? wr2_rules.burst_slip : 1);
+    for (i = 0; i < 4; i++) if (h_->tyre[i] > 50) grip[i] *= 1 - (h_->tyre[i] - 50) / 50 * wr2_rules.tyre_grip;
     /* air */
-    if ((v = sqrtf(dot(c->vel, c->vel))) > .001f) { float a = v * c->drag * v * .5f * 1.2f * (dt / c->mass); for (k = 0; k < 3; k++) c->vel[k] -= c->vel[k] / v * a; }
+    if ((v = sqrtf(dot(c->vel, c->vel))) > .001f) { float a = v * c->drag * v * .5f * 1.2f * (h_->bad_body + h_->bad_body + 1) * (dt / c->mass); for (k = 0; k < 3; k++) c->vel[k] -= c->vel[k] / v * a; }
     memcpy(c->old_pos, c->pos, 12), memcpy(c->old_m, c->m, sizeof c->m);
     wr2_phys_move(c, dt);
     if (body) body(who, c, dt);
-    met = springs(c, dt, ask, who, grip, roll);
+    met = springs(c, dt, ask, who, grip, roll, marks);
     /* engine, clutch, gears */
     idle = limit((750 - c->revs) / 800, 0, 1), c->gas = fmaxf(c->gas, idle);
     gearbox(c, dt), traction(c, slip);
+    if (h_->stutter > 0) c->power = fminf(.25f, c->power);
+    if (h_->dead) c->power = 0;
     engine = wr2_phys_torque(c, c->mean_revs, c->power), axle = through_clutch(c, engine, dt) * ratio(c, c->gear);
     steering(c, dt);
     /* the wheels on the ground */
@@ -378,7 +458,7 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
     /* brakes: shared out by weight; a little always drags */
     all = c->grip * c->mass * G;
     for (i = 0; i < 2; i++) share[i] = fmaxf(.1f, grip[2 * i] * c->load[2 * i] + grip[2 * i + 1] * c->load[2 * i + 1] + all * .1f);
-    for (v = share[0] + share[1], i = 0; i < 2; i++) stop[i] = c->radius[i] * .1f * .5f * fmaxf(.01f, fminf(1, c->brake)) * (share[i] / v * all * 1.05f);
+    for (v = share[0] + share[1], i = 0; i < 2; i++) stop[i] = c->radius[i] * .1f * .5f * fmaxf(.01f, fminf(1, 1 - fmaxf(h_->fade, h_->bad_brakes)) * c->brake) * (share[i] / v * all * 1.05f);
     stop[1] = fmaxf(stop[1], all * .5f * c->handbrake * (c->radius[1] * .1f));
     if (c->drive != 1) differential(c, 2, axle * (c->drive ? .6f : 1), turn);
     if (c->drive) differential(c, 0, axle * (c->drive == 2 ? .4f : 1), turn);
@@ -389,6 +469,7 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
             float p[3], fore, side, own, less, rim, x, y, s, l, n, q, load = grip[i] * c->load[i];
             speed_at(c, round, w[i].lever, p), fore = dot(p, w[i].fore), side = dot(p, w[i].side), own = c->radius[i / 2] * .1f * c->wheel[i], rim = fabsf(own);
             less = (fmaxf(0, rim - 10) / c->slip_less[i / 2] + 1) / slip[i];                    /* the faster, the less slip it stands */
+            if (!part) angle[i] = fabsf(side) / (sqrtf(side * side + own * own) + 1e-4f);
             x = bite(fminf(1, fabsf(side) / (sqrtf(side * side + own * own) + 1e-4f) * less));
             q = x * 1.8f <= 1 ? sqrtf(x * 1.8f) : 1 / fmaxf(0, little_exp((x * 1.8f - 1) * .05f));
             q *= fminf(1, fabsf(fore)), back += load * (own * side < 0 ? -q : q);               /* turns the car back into its direction */
@@ -396,7 +477,7 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
             s = -sign_of(side) * load * x * hold_side[i], fore -= own, l = -sign_of(fore) * hold_fore[i] * load * y;
             n = sqrtf(fore * fore + side * side) + 1e-4f, l *= (fabsf(fore) + 1e-4f) / n, s *= (fabsf(side) + 1e-4f) / n;    /* both together have the grip of one */
             for (k = 0; k < 3; k++) push[i][k] = l * w[i].fore[k] + s * w[i].side[k];
-            hold[i] = l;
+            hold[i] = l, sides[i] = s, fores[i] = l;
             if (part) { if (side * was_side[i] < 0) hold_side[i] *= .7071f; if (fore * was_fore[i] < 0) hold_fore[i] *= .7071f; }       /* not to and fro */
             was_side[i] = side, was_fore[i] = fore;
         }
@@ -424,6 +505,7 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
         c->turn[i] += c->wheel[i] * dt;
       } }
     v = c->revs, c->revs = fmaxf(100, c->revs + (engine - through_clutch(c, engine, dt)) * RPM * dt / c->flywheel), c->mean_revs = (v + c->revs) * .5f;
+    if (c->hurt.on) tyres(c, sides, fores, was_side, was_fore, angle, marks, dt);
 }
 
 /* ---- the driver: how far the wheel goes depends on the bend the tyres still hold; the car helps to catch it when it slides */

@@ -45,7 +45,7 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     d->grip = number(cars, "Grip", row, &lacks), d->grip_rear = number(cars, "GripHintenzuVorneinProzent", row, &lacks), d->slip[0] = number(cars, "Reifenschlupfvorne", row, &lacks), d->slip[1] = number(cars, "Reifenschlupfhinten", row, &lacks);
     d->slip_less[0] = number(cars, "SchlupfredVorne", row, &lacks), d->slip_less[1] = number(cars, "SchlupfredHinten", row, &lacks), d->back_force = number(cars, "R\xfc" "ckstellkr\xe4" "fte_der_Reifen", row, &lacks);
     d->drive = (int)number(cars, "Antrieb", row, &lacks), d->lock = (int)number(cars, "Sperrdiff", row, &lacks), d->torque_percent = (int)number(cars, "Drehmomentfalkor", row, &lacks), d->ratio = number(cars, "Gesamt\xfc" "bersetzungSchaltung", row, &lacks);
-    d->top_speed = number(cars, "kmhTopSpeed", row, &lacks), d->to_100 = number(cars, "Beschleunigung0100", row, &lacks);
+    d->top_speed = number(cars, "kmhTopSpeed", row, &lacks), d->to_100 = number(cars, "Beschleunigung0100", row, &lacks), d->offroad = number(cars, "RaceClass", row, &lacks) > 2;
     id = number(cars, "GetriebeTypSchaltungID", row, &lacks), gears = row_of(boxes, "Index", id);
     d->gears = (int)number(boxes, "AnzahlGaenge", gears, &lacks), d->reverse = number(boxes, "RWGang", gears, &lacks);
     for (i = 0; i < 7; i++) { snprintf(path, sizeof path, "%cang%d", i == 2 ? 'g' : 'G', i + 1); if (cell(boxes, path, gears, &f, NULL)) d->gear[i] = f; else if (!lacks) lacks = "Gang"; }
@@ -200,6 +200,7 @@ static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float 
         else if (t->holes && !t->shine) d->cut = 1, d->surface = SURFACE_GLOSS;
         else if (!paint && t->mirror > .24f && (!t->tex[0] || t->mirror > .35f)) { d->surface = SURFACE_LAMP, d->picture = -1; for (j = 0; j < 3; j++) d->colour[j] = .45f + .4f * d->colour[j]; }      /* chrome, mirrors */
         else d->surface = paint ? SURFACE_PAINT : t->shine & 5 ? t->tex[0] ? SURFACE_LAMP : SURFACE_PAINT : t->shine ? SURFACE_PAINT : body ? SURFACE_DULL : SURFACE_GLOSS;
+        if (paint && d->surface == SURFACE_PAINT) d->scratch = picture(dir, "scratch", NULL, c, k, nk) + 1;
         d->first = o->nverts;
         for (j = 0; j < p->count; j++) {
             wr2_mesh_vertex *v = &o->vert[o->nverts++]; float x, y, l;

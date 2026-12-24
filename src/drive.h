@@ -5,6 +5,7 @@
 #define DRIVE_H
 #include "car.h"
 #include "loose.h"
+#include "wr2drive/damage.h"
 #include "wr2drive/rival.h"
 #define DRIVE_CARS 8
 #define DRIVE_RATE 60                                    /* steps a second */
@@ -31,6 +32,9 @@ void drive_self(float strength /* .4 .. 1; 0 = no more */, int favoured /* as in
 void drive_go(int go);                                                   /* 0 = this one waits for the start */
 typedef struct { int laps; float along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
+void drive_breaks(int on);                                               /* from the next drive_start or drive_repair on; only cars of World Racing 2 can break */
+void drive_repair(void);                                                 /* as new */
+const wr2_damage *drive_damage(int car);                                 /* NULL = it has none */
 void drive_ease(float ease);                                             /* World Racing 2's slider: 0 simulation .. 1 arcade; only its cars know it, at once */
 
 /* what a physics has to know; the rest is the same for all (drive.c) */
@@ -40,12 +44,13 @@ typedef struct {
     int  (*step)(const drive_input *in);                 /* 0 = its numbers have run away */
     void (*look)(drive_pose *p);                         /* all but resets */
     void (*body)(loose_car *c);                          /* as something that others hit */
-    void (*push)(const float move[3] /* dm */, const float vel[3], const float spin[3]);        /* so much more of each, axes as in loose_car */
+    void (*push)(const float move[3] /* dm */, const float vel[3], const float spin[3], const float at[3], const float hard[3]);       /* so much more of each, axes as in loose_car; where it was struck and how hard, as there */
     void (*who)(int car);                                /* NULL = knows only one car, 0 */
     void (*leave)(void);
     int  (*ghost)(int on);                               /* touches no other cars; is it inside one just now? */
     void (*favour)(float grip);                          /* so many times the grip */
     void (*think)(wr2_rival *r, const wr2_track *t, const wr2_other *other, int n, int me, int go);        /* instead of a drive_input */
+    const wr2_damage *(*damage)(int set);                /* -1 = just look, else as new and 0 = nothing breaks. NULL = knows none */
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 

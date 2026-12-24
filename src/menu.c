@@ -36,9 +36,9 @@ static int picture(const char *path)                     /* below FrontEnd/Daten
     if (!path[0]) return 0;
     for (i = 0; i < g_npics; i++) if (!strcmp(g_pic[i].path, path)) return g_pic[i].number;
     if (g_npics == (int)SDL_arraysize(g_pic)) return 0;
-    const int dial = !strncmp(path, "tacho", 5);
-    snprintf(g_pic[g_npics].path, sizeof g_pic->path, "%s", path), snprintf(full, sizeof full, dial ? "%s/stdstuff/tachos/%s.ptx" : "%s/FrontEnd/Daten/%s", g_game, path), i = 0;
-    if (dial ? wr2_load_picture(full, &p) : wr2_load_tga(full, &p)) i = draw_menu_picture(&p), wr2_free_picture(&p); else fprintf(stderr, "%s is missing or damaged\n", full);
+    const int dial = !strncmp(path, "tacho", 5), sign = !strcmp(path, "d_symbol");
+    snprintf(g_pic[g_npics].path, sizeof g_pic->path, "%s", path), snprintf(full, sizeof full, dial ? "%s/stdstuff/tachos/%s.ptx" : sign ? "%s/stdstuff/%s.ptx" : "%s/FrontEnd/Daten/%s", g_game, path), i = 0;
+    if (dial || sign ? wr2_load_picture(full, &p) : wr2_load_tga(full, &p)) i = draw_menu_picture(&p), wr2_free_picture(&p); else fprintf(stderr, "%s is missing or damaged\n", full);
     return g_pic[g_npics++].number = i;
 }
 static int letters(void)                                 /* 224 of 32 x 28, one below the other, from the space on; how wide each is shows in the picture */
@@ -192,7 +192,7 @@ static void stage(float x, float y, float w, float h)
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { O_EASE, O_STRENGTH, O_LOOK, O_SOUND, O_DIALS, OPTION_ROWS };
+enum { O_EASE, O_STRENGTH, O_LOOK, O_SOUND, O_DIALS, O_DAMAGE, OPTION_ROWS };
 static const int g_main[] = {9 /* career */, 57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
 enum { M_CAREER, M_RACE, M_JOYRIDE, M_OPTIONS, M_EXIT, MAIN_ROWS };
 static const float g_main_y[] = {108, 144, 180, 252, 324}, g_pause_y[] = {108, 144, 216, 288};
@@ -297,7 +297,7 @@ static void page_options(int scene)
     char t[64];
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
     value("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), 202, O_EASE), strength(t, sizeof t), value(T(214), t, 238, O_STRENGTH), value("Graphics", g_c->modern ? "Modern" : "Original", 274, O_LOOK);
-    snprintf(t, sizeof t, "%d %%", g_c->sound), value(T(372), t, 310, O_SOUND), choice(T(372), 216, O_SOUND), value("Dials", g_c->dials ? "On" : "Off", 346, O_DIALS), choice("Dials", 252, O_DIALS);
+    snprintf(t, sizeof t, "%d %%", g_c->sound), value(T(372), t, 310, O_SOUND), choice(T(372), 216, O_SOUND), value("Dials", g_c->dials ? "On" : "Off", 346, O_DIALS), choice("Dials", 252, O_DIALS), value(T(784), g_c->damage ? "On" : "Off", 382, O_DAMAGE), choice(T(784), 288, O_DAMAGE);
     choice("Driving", 108, O_EASE), choice(T(214), 144, O_STRENGTH), choice("Graphics", 180, O_LOOK);
 }
 static const char *clock_of(float s, char *t, int size) { if (s > 0) snprintf(t, size, "%d:%05.2f", (int)(s / 60), fmodf(floorf(s * 100) / 100, 60)); else snprintf(t, size, "-:--.--"); return t; }
@@ -393,8 +393,8 @@ static void page_mission(int scene)
     if (r->lead) { ROW(T(1068), "%.1f %s", r->lead / 10.f, T(1074)); }
     if (r->lead_metres) { ROW(T(1068), "%d m", r->lead_metres); }
     box(190, y + 1, 246, 1, 168, 130, 0, 200), y += 4;
-    for (career_limits(&g_task, gold_of(), want), i = 0; i < GOALS; i++) if (want[i] >= 0 && y < 402) { char v[40]; goal(i, want[i], v, sizeof v); ROW(T(g_goal_text[i]), "%s%s", v, i == GOAL_DAMAGE || i == GOAL_DRIFTS ? " (*)" : ""); }
-    if ((want[GOAL_DAMAGE] >= 0 || want[GOAL_DRIFTS] >= 0) && y < 408) text("(*) not measured yet", 190, y, 246, 16, LEFT, .6f, 110);
+    for (career_limits(&g_task, gold_of(), want), i = 0; i < GOALS; i++) if (want[i] >= 0 && y < 402) { char v[40]; goal(i, want[i], v, sizeof v); ROW(T(g_goal_text[i]), "%s%s", v, i == GOAL_DRIFTS ? " (*)" : ""); }
+    if (want[GOAL_DRIFTS] >= 0 && y < 408) text("(*) not measured yet", 190, y, 246, 16, LEFT, .6f, 110);
     h = lines(T(r->headline), 474, 92, 184, .95f, 255, 150), lines(T(r->text), 474, 100 + h, 184, .72f, 176, 404);
 }
 void menu_verdict(const career_verdict *v, const career_task *t, int mission) { g_said = *v, g_task = *t, g_told = g_mission = mission; }
@@ -435,12 +435,26 @@ static void dial(const menu_show *s, float x, float y, float k)
     i = g_nq, quad(n, x + (71.5f - 6.5f) * k, y + (72.5f - 58.5f) * k, 13 * k, 79 * k, 22 / 256.f, 49 / 128.f, 35 / 256.f, 1, c, c);
     if (g_nq > i) g_q[i].turn = (SDL_clamp(s->revs / 1000 / upto[best], 0, 1) * 2 - 1) * 2.541f, g_q[i].about[0] = g_left + (x + 71.5f * k) * g_scale, g_q[i].about[1] = (y + 72.5f * k) * g_scale;
 }
+/* what is broken, down the left side as in the original: grey = not felt yet, then yellow to red, blinking from 90 % on, black = gone. The last one is the engine's heat */
+static void hurts(const menu_show *s, float x, float y)
+{
+    static const int sign[7] = {6, 7, 1, 2, 0, 4, 3}; const int n = picture("d_symbol"), on = fmodf(s->clock, .5f) < .25f; int i; char t[32];
+    for (i = 0; i < 7 && n; i++, y += 35) {
+        const int cold = i < 6 ? s->felt[i] <= 0 : s->heat < .2f, dead = i < 6 && s->part[i] >= 100, off = cold || (!dead && !on && (i < 6 ? s->part[i] > 90 : s->heat > .5f));
+        const float c[4] = {off ? 48 / 255.f : dead ? 0 : 1, off ? 48 / 255.f : dead || i == 6 ? 0 : 1 - s->felt[i], off ? 48 / 255.f : 0, off ? 192 / 255.f : 1};
+        quad(n, x, y, 24, 24, sign[i] * 24 / 256.f, 0, (sign[i] + 1) * 24 / 256.f, .75f, c, c);
+    }
+    if (s->most < 0) return;
+    { const float good[4] = {.4f, 1, .4f, 1}, bad[4] = {1, .3f, .2f, 1}, *c = s->damage <= s->most ? good : bad; snprintf(t, sizeof t, "%d %%", s->damage), text2(t, x, y, 60, 22, LEFT, .8f, c, c), snprintf(t, sizeof t, "/ %d %%", s->most), text(t, x + 50, y, 60, 22, LEFT, .8f, 100); }
+}
 void menu_drive(int w, int h, const menu_show *s)
 {
     char t[64]; float edge; const float white[4] = {1, 1, 1, 1}, gold[4] = {1, .8f, .25f, 1}, low[4] = {1, .3f, .2f, 1};
     if (!g_c) { draw_over(g_q, g_nq = 0); return; }
     view(w, h), edge = -g_left / g_scale;
     if (s->dials) dial(s, 848 - edge - 156 * 1.15f - 12, 480 - 128 * 1.15f - 10, 1.15f);
+    if (s->hurts) hurts(s, edge + 16, 110);
+    if (s->wreck && !s->cars) text2(T(537), 224, 110, 400, 50, MIDDLE, 1.6f, white, gold);
     if (s->cars) {
         const float r = 848 - edge - 16, l = edge + 16;
         if (s->cars > 1) snprintf(t, sizeof t, "%d/%d", s->place, s->cars), text2(t, l, 10, 120, 44, LEFT, 1.7f, white, white);
@@ -453,7 +467,7 @@ void menu_drive(int w, int h, const menu_show *s)
         else text(T(176), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->best, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, 128);
         if (s->last > 0) text(T(103), r - 190, 62, 100, 22, RIGHT, .7f, 100), text(clock_of(s->last, t, sizeof t), r - 80, 62, 80, 22, RIGHT, .8f, 128);
         if (s->count > 0) snprintf(t, sizeof t, "%d", s->count), text2(t, 324, 120, 200, 110, MIDDLE, 3.6f, white, gold);
-        if (s->there) text2(T(s->there == 2 ? 534 : 535), 224, 110, 400, 60, MIDDLE, 2, white, gold), snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
+        if (s->there) text2(T(s->wreck ? 537 : s->there == 2 ? 534 : 535), 224, 110, 400, 60, MIDDLE, 2, white, gold), snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
     }
     draw_over(g_q, g_nq);
 }
@@ -499,6 +513,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_OPTIONS && row == O_EASE) { g_c->ease = step(g_c->ease, ease, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_DIALS) { g_c->dials = !g_c->dials; return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_DAMAGE) { g_c->damage = !g_c->damage; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_SOUND) { g_c->sound = step(g_c->sound, loud, 5, by), sound_volume(g_c->sound); return MENU_CHANGED; }
     return MENU_STAY;
 }

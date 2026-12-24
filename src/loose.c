@@ -159,6 +159,7 @@ static int hit(loose *l, const ground *g, int i, loose_car *c, float reach)
     for (speed_at(c->vel, c->spin, r, v), speed_at(t->vel, t->spin, q, w), k = 0; k < 3; k++) dv[k] = 1.4f * (v[k] - w[k]) * c->mass / (c->mass + t->mass);
     push_for((const float (*)[3])t->m, t->inertia, t->mass, q, dv, p), push(t->vel, t->spin, (const float (*)[3])t->m, t->inertia, t->mass, q, p);
     for (k = 0; k < 3; k++) dv[k] *= -t->mass / c->mass;
+    if (dot(dv, dv) > dot(c->by, c->by)) memcpy(c->by, dv, 12), memcpy(c->struck, at, 12);
     push_for((const float (*)[3])c->axis, c->inertia, c->mass, r, dv, p), push(c->vel, c->spin, (const float (*)[3])c->axis, c->inertia, c->mass, r, p);
     return 1;
 }
@@ -225,7 +226,7 @@ int loose_step(loose *l, const ground *g, loose_car *c, float dt)
     int i, k, hits = 0; float reach = 0, p[8][3], side[6][3] = {{0}}; uint16_t face[6][3] = {{0}};
     for (i = 0; dt > 0 && i < l->n; i++) if (l->t[i].fresh) memcpy(l->t[i].old_pos, l->t[i].pos, 12), memcpy(l->t[i].old_m, l->t[i].m, sizeof l->t[i].m), l->t[i].fresh = l->t[i].state == 1;
     if (c) {
-        loose_car b = *c;
+        loose_car b = *c; memset(b.by, 0, 12);
         if (!b.nfaces) {
             for (i = 0; i < 8; i++) for (k = 0; k < 3; k++) p[i][k] = i >> k & 1 ? c->hi[k] : c->lo[k];
             for (i = 0; i < 6; i++) side[i][i / 2] = i & 1 ? 1.f : -1.f, face[i][0] = i & 1 ? 7 : 0;
@@ -233,7 +234,7 @@ int loose_step(loose *l, const ground *g, loose_car *c, float dt)
         }
         for (i = 0; i < b.nhull; i++) reach = fmaxf(reach, dot(b.hull[i], b.hull[i]));
         for (reach = sqrtf(reach), i = 0; i < l->n; i++) hits += hit(l, g, i, &b, reach);
-        memcpy(c->vel, b.vel, 12), memcpy(c->spin, b.spin, 12);
+        memcpy(c->vel, b.vel, 12), memcpy(c->spin, b.spin, 12), memcpy(c->struck, b.struck, 12), memcpy(c->by, b.by, 12);
     }
     for (i = l->nawake - 1; dt > 0 && i >= 0; i--) if (move(&l->t[l->awake[i]], g, dt)) still(l, i);
     return hits;

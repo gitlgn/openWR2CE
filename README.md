@@ -13,7 +13,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3a | a N.I.C.E. 2 car on the road, with light, shadow and mirroring paint | done, all 47 cars |
 | 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | done, usable for now. No sound or dust yet |
 | 3c 1 | WR2's own cars on the road, with their paints and all their driving values | done, all 90 cars |
-| 3c 2 | WR2's own physics for its cars, compared with the original piece by piece | done; N.I.C.E. 2 cars keep opennice's. No damage, water or slipstream |
+| 3c 2 | WR2's own physics for its cars, compared with the original piece by piece | done; N.I.C.E. 2 cars keep opennice's. No water or slipstream |
 | 3c 3 | automatic drives of all WR2 cars against their listed top speed and acceleration (`tools/wr2speed.c`) | done: the list holds for the game's slider at simulation; 67 of 89 cars within 4 % and 8 %, the others miss it in the original too |
 | 3c 4 | things to knock over or push away: signs, beacons, crates, parked cars (`src/loose.c`, `tools/loosetest.c`) | done |
 | 3c 5 | the car's body meets walls and things as in the original (`wr2_phys_collide`, `tools/railtest.c`) | done |
@@ -21,7 +21,8 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3c 7 | up to 7 opponents that drive the tracks after the original's rules, without rubber band and extra grip (`src/wr2drive/rival.c`) | done: laps, place and strength; no start lights, finish or results yet |
 | 3d | the menu, after WR2's own: its pictures, letters and texts are read from the installed game | done: race or free drive, track, car, opponents, options, pause, the car in 3D with its colours, sounds. |
 | 3e | a race: countdown, laps, times, places, finish, result; rev counter | done |
-| 3f | the career: all 73 missions with the original's rules, ways of gates, championships, head starts | done; damage and drift goals are not measured yet |
+| 3f | the career: all 73 missions with the original's rules, ways of gates, championships, head starts | done; drift goals are not measured yet |
+| 3g | damage: wear, crashes, what they do to the driving, dents, scratches, symbols; can be switched off (`src/wr2drive/damage.c`, `src/dents.c`) | done; no smoke, loose doors or pit stops yet |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
@@ -39,7 +40,7 @@ It asks once for the folder of the game, and with the first car once for that of
 
 It starts with the menu: arrows, Enter and Backspace, mouse or gamepad; L (gamepad: upper button) or a click on the car = its next colour. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The last choice is kept in `openwr2ce.ini`, the career in `openwr2ce-career.txt`.
 
-Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, R back on the road, mouse button held = look around.
+Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, R back on the road (and, when no race is on, a car as new), mouse button held = look around.
 Gamepad: left stick, triggers, A handbrake, Y back on the road.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V weather, H sky, G original / modern graphics, T next

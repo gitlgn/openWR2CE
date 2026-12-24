@@ -46,7 +46,7 @@ typedef struct { VkDeviceMemory m; VkDeviceSize size, used; uint32_t type; int i
 typedef struct { int nparts, base, first, mat; wr2_mesh_part *part; float radius; } mesh;    /* base: its first vertex, first: its first index */
 typedef struct { int first, count, mat; } run;
 typedef struct { float n[3], d; } plane;                  /* inside: n . p + d > 0 */
-typedef struct { VkCommandPool pool; VkCommandBuffer c; VkFence done; VkSemaphore got; buffer data, inst; VkDescriptorSet set; int timed; } frame;
+typedef struct { VkCommandPool pool; VkCommandBuffer c; VkFence done; VkSemaphore got; buffer data, inst, shape; VkDescriptorSet set; int timed; } frame;
 
 static VkInstance g_vk;
 static VkPhysicalDevice g_gpu;
@@ -87,7 +87,7 @@ static VkPipeline g_mod[P_COUNT]; static VkPipelineLayout g_mlayout; static VkDe
 #define AROUND 512
 #define THINGS 256
 #define MIPS 9
-typedef struct { int first, count, mat, nparts; car_part *part; } model;      /* first: its first corner in g_cvert */
+typedef struct { int first, count, mat, nparts; car_part *part; const wr2_mesh_vertex *next /* its corners from now on */; } model;      /* first: its first corner in g_cvert */
 static model g_model[64]; static int g_nmodels, g_nthings, g_ncorners; static wr2_mesh_vertex *g_corner; static draw_thing g_thing[THINGS]; static buffer g_cvert;
 static target g_around, g_around_z; static VkImageView g_cube, g_sides;
 /* the menu */
@@ -590,9 +590,10 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         d->mat = nmat, mat = grow(mat, &rmat, nmat + d->nparts, sizeof *mat);
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat++]; const car_part *p = &d->part[k];
-            memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture;
+            memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture, q->tex[1] = p->scratch;
         }
     }
+    for (i = 0; i < g_ncorners; i++) memset(g_corner[i].colour, 0, sizeof g_corner->colour);        /* here: how scratched */
     g_cvert = upload(g_corner, (size_t)g_ncorners * sizeof *g_corner, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT), free(g_corner), g_corner = NULL;
     g_mvert = upload(mv, nv * sizeof *mv, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT), g_mindex = upload(mx, nx * sizeof *mx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT), g_mats = upload(mat, nmat * sizeof *mat, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     free(mv), free(mx), free(mat), free(tex);
@@ -619,9 +620,25 @@ int draw_model(const car_mesh *m, const int *pictures)
     g_corner = v;
     if (!(d->part = malloc((size_t)m->nparts * sizeof *d->part + 1))) return -1;
     memcpy(v + g_ncorners, m->vert, (size_t)m->nverts * sizeof *v), memcpy(d->part, m->part, (size_t)m->nparts * sizeof *d->part);
-    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture];
-    d->first = g_ncorners, d->count = m->nverts, d->nparts = m->nparts, g_ncorners += m->nverts;
+    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0;
+    d->next = NULL, d->first = g_ncorners, d->count = m->nverts, d->nparts = m->nparts, g_ncorners += m->nverts;
     return g_nmodels++;
+}
+void draw_shape(int model, const wr2_mesh_vertex *v) { if (model >= 0 && model < g_nmodels) g_model[model].next = v; }
+/* what has changed goes over at the start of a frame; what does not fit waits for the next one */
+static void new_shapes(VkCommandBuffer c)
+{
+    NEW(VkBufferMemoryBarrier2, b, VK_STRUCTURE_TYPE_BUFFER_MEMORY_BARRIER_2); NEW(VkDependencyInfo, d, VK_STRUCTURE_TYPE_DEPENDENCY_INFO); VkDeviceSize used = 0, most = 8 << 20, size; int i, any = 0;
+    for (i = 0; i < g_nmodels; i++) any |= g_model[i].next != NULL, most = SDL_max(most, (VkDeviceSize)g_model[i].count * sizeof *g_corner);
+    if (!any || (!g_f->shape.b && !(g_f->shape = make_buffer(most, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, 1)).b)) return;
+    b.srcQueueFamilyIndex = b.dstQueueFamilyIndex = VK_QUEUE_FAMILY_IGNORED, b.buffer = g_cvert.b, b.size = VK_WHOLE_SIZE, d.bufferMemoryBarrierCount = 1, d.pBufferMemoryBarriers = &b;
+    b.srcStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT, b.dstStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, b.dstAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT, vkCmdPipelineBarrier2(c, &d);
+    for (i = 0; i < g_nmodels; i++) if (g_model[i].next && used + (size = (VkDeviceSize)g_model[i].count * sizeof *g_corner) <= most) {
+        VkBufferCopy r; r.srcOffset = used, r.dstOffset = (VkDeviceSize)g_model[i].first * sizeof *g_corner, r.size = size;
+        if (size) memcpy(g_f->shape.map + used, g_model[i].next, size), vkCmdCopyBuffer(c, g_f->shape.b, g_cvert.b, 1, &r);
+        used += size, g_model[i].next = NULL;
+    }
+    b.srcStageMask = VK_PIPELINE_STAGE_2_COPY_BIT, b.srcAccessMask = VK_ACCESS_2_TRANSFER_WRITE_BIT, b.dstStageMask = VK_PIPELINE_STAGE_2_VERTEX_INPUT_BIT, b.dstAccessMask = VK_ACCESS_2_VERTEX_ATTRIBUTE_READ_BIT, vkCmdPipelineBarrier2(c, &d);
 }
 void draw_things(const draw_thing *t, int n) { g_nthings = SDL_clamp(n, 0, THINGS), memcpy(g_thing, t, (size_t)g_nthings * sizeof *t); }
 
@@ -999,6 +1016,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
 
     if (!begin(g_f->pool, c)) { g_lost = 1; return; }
     if (g_query) vkCmdResetQueryPool(c, g_query, q, 2), vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_TOP_OF_PIPE_BIT, g_query, q);
+    new_shapes(c);
     if (v->look) draw_modern(c, v, &f, see, n);
     else draw_original(c, &f, sky, count, n);
     if (g_query) vkCmdWriteTimestamp2(c, VK_PIPELINE_STAGE_2_BOTTOM_OF_PIPE_BIT, g_query, q + 1), g_f->timed = 1;

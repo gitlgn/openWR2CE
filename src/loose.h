@@ -6,7 +6,7 @@
 #include "ground.h"
 typedef struct {
     float pos[3] /* centre of mass, dm */, axis[3][3] /* right, up, forward */, lo[3], hi[3] /* its box, from pos along the axes */, vel[3] /* m/s */, spin[3] /* rad/s, in the world: a point r from pos moves with spin x r */, mass, inertia[3] /* about the axes, kg m2 */;
-    int nhull, nfaces; const float (*hull)[3]; const uint16_t (*face)[3]; const float (*side)[3]; float from[3];     /* its body, if it has one: corners from there along the axes, triangles, outwards; nfaces 0 = the box */
+    int nhull, nfaces; const float (*hull)[3]; const uint16_t (*face)[3]; const float (*side)[3]; float struck[3], by[3] /* m/s: the hardest change of its speed by a thing in this step, and where */, from[3];     /* its body, if it has one: corners from there along the axes, triangles, outwards; nfaces 0 = the box */
 } loose_car;
 typedef struct loose loose;
 

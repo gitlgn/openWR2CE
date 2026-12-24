@@ -199,7 +199,7 @@ int wr2_load_scenery(const char *game, const char *name, int weather, wr2_scener
     for (o += lights, i = 0; i < s->nsurfaces; i++, o += 156) {
         wr2_surface *q = &s->surface[i];
         snprintf(q->name, sizeof q->name, "%.63s", (const char *)b + o);
-        q->grip = (int16_t)u16(b + o + 66) * .01f, q->grip_rear = (int16_t)u16(b + o + 68) * .01f, q->roll = (int16_t)u16(b + o + 70) * .01f, q->air = u16(b + o + 140) != 0;
+        q->grip = (int16_t)u16(b + o + 66) * .01f, q->grip_rear = (int16_t)u16(b + o + 68) * .01f, q->roll = (int16_t)u16(b + o + 70) * .01f, q->air = u16(b + o + 140) != 0, q->marks = u16(b + o + 74) >> 1 & 1;
     }
     for (i = 0; i < 256; i++) s->surface_of[i] = u16(b + o + 2 * i);
     /* vertices lie in pages of up to 65536, so that 16 bits can name them */

@@ -129,6 +129,23 @@ Things that give way (`src/loose.c`), after the rules and numbers of the origina
 Things do not touch each other. Our own: they lie on their real foot (the original's box reaches half a dm lower), what stood on a pushed thing falls too, creeping things
 fall asleep, and they stay where they lie (the original puts the oldest back). Not compared number by number.
 
+## Damage (`damage.txt`; src/wr2drive/damage.c, `wr2_phys_wear`, src/dents.c)
+
+Compared with the original: wear, damaged driving and 3000 blows, all equal but for rounding.
+
+* **Parts**, each 0 .. 100 %: engine, gearbox, springs, body, brakes, four tyres. Felt from 50 % on: ((x - 50) / 50) squared.
+* **The whole** = 1 - (product of what is left of the six) ^ (1/6), rounded down, the tyres by the worst one; all but engine and tyres count 0.98 times. Engine 100 % = car lost.
+* **A blow** counts by the change of speed in dm/s, d: against walls 10 times, or 50 times if the change is at most 0.2 of the speed; cars force by mass; things 4 times. Above 40: x = (d - 40) / 80, times the factors
+  of the file: body and brakes in full, engine and gearbox by the share along the car, springs by the share upwards.
+* **Wear:** tyres by the metre, in drifts and on two wheels, more when hot; brakes and engine by heat (engine only after 10 s of driving); springs when they bottom, less for cars of RaceClass > 2; the gearbox when shifting.
+* **What it does:** less power and stutter, lost gears and long shifting, a pull to one side, softer dampers, weaker brakes, less grip, burst tyres that rattle, more drag.
+* `damage.txt` names the factors; the original mixes up two: `CRASH_ANIM` is used for the gearbox, `CRASH_GEAR` for the flaps. Kept. Some lines of the file are never used.
+* **Dents:** above 40, all corners nearer than d / 120 (4 .. 10 dm) move along the blow, with a ripple, at most 1.1 dm between the axles, 1.5 dm outside. **Scratches:** `Scratch.ptx` beside each car's pictures, laid out like its
+  own; how much of it shows grows with d and the speed along the wall.
+* **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone.
+* **Ours:** damage from the start of a race on; R repairs when no race is on; no repair in the pits yet; loose doors, broken lamps and smoke are missing. The dice that shake the sheet's normals depend on the place, not on chance.
+  N.I.C.E. 2 cars do not break.
+
 ## Computer drivers
 
 `src/wr2drive/rival.c`, after the original's rules and numbers, read in its code; not compared number by number. A car finds its place on the track; looks ahead point by point for as long as it
@@ -187,9 +204,9 @@ after the finish a car of World Racing 2 drives on by itself; the result comes f
 ## The career (MissionsDB, MissionRacesDB; src/career.c)
 
 * **Open:** points = prizes + all bonuses ever got. A mission opens at `Score` points, or, with `ReleaseMission`, when that mission is won with gold. The points are meant to need repeating some missions.
-* **Goals of a race**, all must be met: place, lead over the next car, total time, best lap, times at top speed (all wheels down for half a second, then five seconds pause), average speed, damage, drift points. Times in 1/10 s, rounded up. Bonus: place 10 each, lead 1 per 1/10 s, times 1 per s, top speed 10 each, average 1 per km/h.
+* **Goals of a race**, all must be met: place, lead over the next car, total time, best lap, times at top speed (all wheels down for half a second, then five seconds pause), average speed, damage, drift points. Times in 1/10 s, rounded up. Bonus: place 10 each, lead 1 per 1/10 s, times 1 per s, top speed 10 each, average 1 per km/h, damage 1 per % below the limit.
 * **Prize:** gold all of `DefCash`, silver half, bronze a quarter, only if better than before; "as many as you can" missions pay `DefCash` for each. How a mission is judged is `EventCode` (see `finish` in career.c); above 20 in a race = this race again and again.
 * **Series:** `InitCShip` cars, points 30 24 18 12 6 3; the next grid is the last result.
 * **Carried over** by `InitCode`: start place, seconds left as head start or as time limit, the lead at the finish as head start; opponents 10 % weaker.
 * **Head start:** with `LeadPositions` all from that place on start `LeadTime` later, else each place that much after the one before; `LeadMetre` puts the first car so far ahead.
-* **Ours, or not there yet:** damage, drift points, nitro and traffic do not exist yet: such goals are shown, marked, taken as met and give no bonus. "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
+* **Ours, or not there yet:** drift points, nitro and traffic do not exist yet: such goals are shown, marked, taken as met and give no bonus. "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.

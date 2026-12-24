@@ -258,7 +258,7 @@ static void as_body(loose_car *b)
     memcpy(b->lo, g_lo, 12), memcpy(b->hi, g_hi, 12);
     for (k = 0; k < 3; k++) for (b->pos[k] = (float)D(POS + k), b->vel[k] = (float)D(VEL + k), b->spin[k] = 0, i = 0; i < 3; i++) b->spin[k] += b->axis[i][k] * (float)D(0x48 + i) * (i == 2 ? -1 : 1);
 }
-static void push(const float move[3], const float vel[3], const float spin[3])
+static void push(const float move[3], const float vel[3], const float spin[3], const float at[3], const float hard[3])
 {
     const uint32_t car = CAR; float a[3][3]; int i, k; double x;
     for (axes(car, a[0], a[1], a[2]), k = 0; k < 3; k++) SET(POS + k, D(POS + k) + move[k]), SET(VEL + k, D(VEL + k) + vel[k]);

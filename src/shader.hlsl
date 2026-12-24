@@ -56,6 +56,7 @@ float4 object_ps(oout i, bool front : SV_IsFrontFace) : SV_Target
 {
     float4 x = pictures[M.t1].Sample(smp, i.uv); float a = 1; float3 n = normalize(i.n);
     if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
+    if (M.t2) { float4 q = pictures[M.t2].Sample(smp, i.uv); x.rgb = lerp(x.rgb, q.rgb, q.a * saturate(i.col.r)); }          /* a car's scratches */
     float d = dot(n, sun_dir.xyz); d = M.leaves ? .35 + .65 * saturate(d) : saturate(d);
     float3 l = sun_col.rgb * d * (1 - i.col.w) + ambient.rgb * (1 + .4 * n.y);
     return float4(haze(x.rgb * M.diffuse.rgb * 2 * M.gain * l, i.p), a);

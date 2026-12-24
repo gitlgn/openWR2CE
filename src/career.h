@@ -15,7 +15,7 @@ typedef struct {
 /* the next race as it is to be driven: what depends on the race before is filled in */
 typedef struct { front_race r; int index, order, of /* so many, 0 = without end */, soft /* opponents a tenth weaker than the setting */; } career_task;
 /* what came out of it; times s, 0 = not there */
-typedef struct { int cars, out /* its time ran out */, place[CAREER_CARS] /* of each car, 0 = the player */, fast /* times it held the top speed */; float time, best, time_at[CAREER_CARS + 1] /* of who came 1st, 2nd ... */, after /* s since the finish: so far ahead of all who are not there */, average /* km/h */; } career_drive;
+typedef struct { int cars, out /* its time ran out */, place[CAREER_CARS] /* of each car, 0 = the player */, fast /* times it held the top speed */; float time, best, time_at[CAREER_CARS + 1] /* of who came 1st, 2nd ... */, damage /* % */, after /* s since the finish: so far ahead of all who are not there */, average /* km/h */; } career_drive;
 typedef struct {
     struct { int set, met, counted /* 0 = the game cannot measure it yet */, want, got, bonus; } goal[GOALS];
     int passed, medal, bonus, over /* the mission too */, text /* what the game says to that */, cash, opened /* missions newly open */;

@@ -2,9 +2,11 @@
  * openWR2CE - drives a car of World Racing 2 with physics.c on the ground of its sceneries. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "physics.h"
 #include "../drive.h"
+#include "../wr2.h"
 
 typedef struct { wr2_phys car; wr2_car_data data; float lift /* the body's origin over the road */, met, favour /* times the grip */; int kind[4], scrapes, there, ghost; ground_hit touch; } one;
 static one g_all[DRIVE_CARS], *g_me = g_all; static float g_ease = .5f; static const ground *g_ground;
@@ -15,7 +17,9 @@ static void place(const wr2_phys *c, const float *a, float *o) { int k; for (k =
 static int start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
     wr2_car_data d;
+    static int read; char path[400], *t = NULL; int n;
     g_me->there = 0;
+    if (!read) { read = 1, snprintf(path, sizeof path, "%s/damage.txt", game); t = (char *)wr2_load_file(path, &n), wr2_damage_read(t), free(t); }
     if (!wr2_car_facts(game, code, &d, why, nwhy)) return 0;
     wr2_phys_setup(&g_me->car, &d, g_ease), g_me->data = d, g_ground = g, g_me->lift = (d.radius[0] + d.radius[1]) / 2 - d.wheel_y, g_me->scrapes = 0;
     g_me->favour = 1, g_me->ghost = 0, memset(&g_me->touch, 0, sizeof g_me->touch), g_me->touch.object = g_me->touch.mat = -1, g_me->there = 1;
@@ -50,7 +54,7 @@ static int ask(void *who, int wheel, const float from[3], const float to[3], wr2
         gone += h.t * l;
         if (h.object < 0 && x > .25f && gone > 6) {      /* neither a wall beside the wheel nor a ceiling over it; and only the ground itself carries, as in the original */
             const wr2_surface *s = h.surface >= 0 ? &ground_scenery(g_ground)->surface[h.surface] : NULL;
-            memcpy(t->normal, h.normal, 12), t->grip = s ? wheel < 2 ? s->grip : s->grip_rear : 1, t->roll = s ? s->roll : 0, g_me->kind[wheel] = h.kind;
+            memcpy(t->normal, h.normal, 12), t->grip = s ? wheel < 2 ? s->grip : s->grip_rear : 1, t->roll = s ? s->roll : 0, t->marks = s && s->marks, g_me->kind[wheel] = h.kind;
             return 1;
         }
         for (k = 0; k < 3; k++) a[k] = t->point[k] + (to[k] - from[k]) / all * .05f;
@@ -86,7 +90,7 @@ static int step(const drive_input *in)
     const wr2_phys *c = &g_me->car; int k, ok = 1;
     g_me->met = 0;
     if (in) wr2_phys_driver(&g_me->car, in->steer, fmaxf(0, in->pedal), fmaxf(0, -in->pedal), in->handbrake);
-    wr2_phys_step(&g_me->car, 1.f / DRIVE_RATE, ask, body, NULL);
+    wr2_phys_step(&g_me->car, 1.f / DRIVE_RATE, ask, body, NULL), wr2_phys_wear(&g_me->car, 1.f / DRIVE_RATE);
     for (k = 0; k < 3; k++) ok &= fabsf(c->pos[k]) < 1e5f && fabsf(c->vel[k]) < 1e3f && fabsf(c->spin[k]) < 1e3f;
     for (k = 0; k < 9; k++) ok &= fabsf(c->m[k / 3][k % 3]) < 1.1f;
     for (k = 0; k < 4; k++) { ok &= fabsf(c->wheel[k]) < 1e5f; if (fabsf(c->turn[k]) > 6e3f) g_me->car.turn[k] = fmodf(c->turn[k], 6.2831853f); }
@@ -108,10 +112,13 @@ static void as_body(loose_car *b)
     memcpy(b->from, c->pos, 12), b->nhull = g_me->data.nhull, b->nfaces = g_me->data.nfaces, b->hull = (const float (*)[3])g_me->data.hull, b->face = (const uint16_t (*)[3])g_me->data.face, b->side = (const float (*)[3])g_me->data.side;
     for (k = 0; k < 3; k++) b->lo[k] = g_me->data.lo[k] - c->centre[k], b->hi[k] = g_me->data.hi[k] - c->centre[k], b->spin[k] = c->m[k][0] * c->spin[0] + c->m[k][1] * c->spin[1] - c->m[k][2] * c->spin[2];
 }
-static void push(const float move[3], const float vel[3], const float spin[3])
+static void push(const float move[3], const float vel[3], const float spin[3], const float at[3], const float hard[3])
 {
-    wr2_phys *c = &g_me->car; int i, k;
+    static const float along[3]; wr2_phys *c = &g_me->car; int i, k; float a[3], b[3];
+    for (i = 0; i < 3; i++) for (a[i] = b[i] = 0, k = 0; k < 3; k++) a[i] += c->m[k][i] * (at[k] - c->pos[k]), b[i] += c->m[k][i] * hard[k] * 4;        /* 4 times: the original's */
+    if (dot(b, b) > 0) wr2_damage_hit(&c->hurt, a, b, along);
     for (k = 0; k < 3; k++) for (c->pos[k] += move[k], c->vel[k] += vel[k], i = 0; i < 4; i++) c->last[i][k] += move[k];
     for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) c->spin[i] += (i == 2 ? -1 : 1) * c->m[k][i] * spin[k];
 }
-const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think};
+static const wr2_damage *damage(int set) { if (set >= 0) wr2_damage_new(&g_me->car.hurt, set, g_me->data.offroad, 77 + 1000 * (uint32_t)(g_me - g_all)), g_me->car.hurt.high = g_me->lift; return &g_me->car.hurt; }
+const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage};

@@ -101,7 +101,7 @@ void career_settle(career *c, const wr2_front *f, const career_task *t, float go
     if (!m || t->index != c->race) return;
     career_limits(t, gold, want);
     for (v->passed = !d->out, i = 0; i < GOALS; i++) if ((v->goal[i].set = want[i] >= 0)) {
-        int got = 0, met = 0, bonus = 0; v->goal[i].counted = i != GOAL_DAMAGE && i != GOAL_DRIFTS;
+        int got = 0, met = 0, bonus = 0; v->goal[i].counted = i != GOAL_DRIFTS;
         switch (i) {
         case GOAL_PLACE: got = place, met = got <= want[i], bonus = (want[i] - got) * 10; break;
         case GOAL_AHEAD: {                               /* of the first one who must not be before the player */
@@ -112,6 +112,7 @@ void career_settle(career *c, const wr2_front *f, const career_task *t, float go
         case GOAL_LAP: got = tenths(d->best), met = got > 0 && got <= want[i], bonus = (want[i] - got) / 10; break;
         case GOAL_FAST: got = d->fast, met = got >= want[i], bonus = (got - want[i]) * 10; break;
         case GOAL_AVERAGE: got = (int)lroundf(d->average), met = got >= want[i], bonus = got - want[i]; break;
+        case GOAL_DAMAGE: got = (int)d->damage, met = got <= want[i], bonus = want[i] - got; break;
         case GOAL_SILVER: case GOAL_GOLD: got = tenths(d->time), met = got <= want[i], bonus = (want[i] - got) / 10; break;
         default: met = 1;
         }

@@ -19,7 +19,9 @@ int drive_start(const ground *g, const char *game, const char *code, char *why, 
     drive_leave(), memset(g_me, 0, sizeof *g_me), g_ground = g, g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
     if (!g_me->drive->who && g_car) { snprintf(why, nwhy, "only cars of World Racing 2 can be the others"); g_me->drive = NULL; return 0; }
     drive_who(g_car);
-    return g_me->drive->start(g, game, code + (code[0] == '@'), why, nwhy);
+    if (!g_me->drive->start(g, game, code + (code[0] == '@'), why, nwhy)) return 0;
+    drive_repair();
+    return 1;
 }
 static void find(void);
 void drive_place(const float at[3], const float forward[3])
@@ -91,6 +93,10 @@ static void think(void)
     g_me->drive->think(&g_me->rival, &g_track, o, n, me, g_me->go);
 }
 void drive_loose(loose *l) { g_loose = l; }
+static int g_breaks;
+void drive_breaks(int on) { g_breaks = on; }
+void drive_repair(void) { if (g_me->drive && g_me->drive->damage) g_me->drive->damage(g_breaks); }
+const wr2_damage *drive_damage(int car) { const wr2_damage *d = NULL; const int was = g_car; if (g_all[car].drive && g_all[car].drive->damage) drive_who(car), d = g_me->drive->damage(-1), drive_who(was); return d; }
 static void meet_things(void)
 {
     loose_car a = {0}, b; float d[3][3]; int k;
@@ -98,7 +104,7 @@ static void meet_things(void)
     g_me->drive->body(&a), b = a;
     if (!loose_step(g_loose, g_ground, g_me->safe > 0 ? NULL : &b, g_car ? 0 : 1.f / DRIVE_RATE)) return;
     for (k = 0; k < 3; k++) d[0][k] = b.pos[k] - a.pos[k], d[1][k] = b.vel[k] - a.vel[k], d[2][k] = b.spin[k] - a.spin[k];
-    g_me->drive->push(d[0], d[1], d[2]);
+    g_me->drive->push(d[0], d[1], d[2], b.struck, b.by);
 }
 void drive_step(const drive_input *in, drive_pose *p)
 {

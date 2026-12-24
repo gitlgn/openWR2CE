@@ -229,7 +229,9 @@ float4 around_sky_ps(aout i) : SV_Target { float3 d = normalize(i.d); float4 clo
 #define TYRE 5
 float4 car_ps(oout i) : SV_Target
 {
-    float4 x = pictures[M.t1].Sample(smp, i.uv); float a = 1; float3 v = normalize(i.p - eye.xyz), n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb), m, l; float2 e = effect(i.pos, dot(i.p - eye.xyz, fwd.xyz)); int s = M.mode;
+    float4 x = pictures[M.t1].Sample(smp, i.uv); float a = 1, bare = 0;
+    if (M.t2) { float4 q = pictures[M.t2].Sample(smp, i.uv); bare = q.a * saturate(i.col.r), x.rgb = lerp(x.rgb, q.rgb, bare); }       /* scratches: there is less coat to mirror anything */
+    float3 v = normalize(i.p - eye.xyz), n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb), m, l; float2 e = effect(i.pos, dot(i.p - eye.xyz, fwd.xyz)); int s = M.mode;
     if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
     { float back = dot(n, v); if (back > .25) n = -n; else if (back > 0) n = normalize(n - v * back * 1.02); }          /* seen from behind; or only just turned away by the smooth normals */
     float sun = sunlit(i.p, n, 0), nl = saturate(dot(n, S)), bend = pow(1 - saturate(-dot(n, v)), 5), low = saturate(n.y * .5 + .75), open = min(e.x, low), f, lod;
@@ -244,8 +246,8 @@ float4 car_ps(oout i) : SV_Target
     if (s == PAINT) c += (SUN * sun * min(ggx(n, v, .42, .05), 1) * .35) * (.4 + .6 * lin(x.rgb));                       /* flakes under the coat */
     if (s == LAMP && !M.t1) c = c * .3 + around.SampleLevel(clamp_smp, normalize(n * .7 - v), 3).rgb * .35 + around.SampleLevel(clamp_smp, normalize(m + n * .6), 1).rgb * .15;      /* a headlight: clear glass before a bright bowl */
     if (s >= PAINT && s <= LAMP) {
-        f = s == GLASS ? .07 + .93 * bend : .045 + .75 * bend;
-        c = c * (1 - f) + around.SampleLevel(clamp_smp, m, lod).rgb * f * saturate(open * 1.4 - .1) + SUN * sun * min(ggx(n, v, .13, .045), 25);
+        f = (s == GLASS ? .07 + .93 * bend : .045 + .75 * bend) * (1 - .8 * bare);
+        c = c * (1 - f) + around.SampleLevel(clamp_smp, m, lod).rgb * f * saturate(open * 1.4 - .1) + SUN * sun * min(ggx(n, v, .13, .045), 25) * (1 - .9 * bare);
     } else {
         f = s == 1 ? .04 + .3 * bend : .01 + .08 * bend;
         c = c * (1 - f) + around.SampleLevel(clamp_smp, m, 4.5).rgb * f * open + SUN * sun * min(ggx(n, v, s == 1 ? .4 : .7, .03), 1);

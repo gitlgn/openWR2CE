@@ -27,11 +27,13 @@ int race_through(race *r, const float pos[3], float dt)
     c->there = 1, c->laps = r->laps, c->last = c->best = c->time = r->time;
     return RACE_FINISH;
 }
+void race_lost(race *r) { race_car *c = &r->car[0]; if (r->on && !c->there) r->out = c->there = 1, c->time = r->time; }
+static int home(const race *r, int a) { return r->car[a].there && (a || !r->out); }
 static int before(const race *r, int a, int b)           /* whoever is there first, then whoever has come further */
 {
     const race_car *x = &r->car[a], *y = &r->car[b];
-    if (x->there && y->there) return x->time < y->time || (x->time == y->time && a < b);
-    return x->there != y->there ? x->there : x->way > y->way || (x->way == y->way && a < b);
+    if (home(r, a) && home(r, b)) return x->time < y->time || (x->time == y->time && a < b);
+    return home(r, a) != home(r, b) ? home(r, a) : x->way > y->way || (x->way == y->way && a < b);
 }
 void race_order(const race *r, int *car)
 {
