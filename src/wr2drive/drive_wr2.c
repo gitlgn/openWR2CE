@@ -112,7 +112,7 @@ static void look(drive_pose *p)
     for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) p->axis[i][k] = c->m[k][i];
     for (k = 0; k < 3; k++) p->pos[k] = c->pos[k] - p->axis[1][k] * g_me->lift;
     for (i = 0; i < 4; i++) p->spring[i] = c->mount[i / 2][1] + c->travel[i] + g_me->lift, p->turn[i] = c->turn[i], p->kind[i] = c->touching & 1 << i ? g_me->kind[i] : -1;
-    p->speed = dot(c->vel, p->axis[2]), p->pace = sqrtf(dot(c->vel, c->vel)), p->steer = c->steer, p->rpm = c->revs, p->gear = c->gear, p->touching = c->touching & 15, p->scraping = g_me->scrapes, p->object = g_me->touch.object, p->mat = g_me->touch.mat, p->met = g_me->met, p->nitro = c->nitro, p->boost = c->boost;
+    p->speed = dot(c->vel, p->axis[2]), p->pace = sqrtf(dot(c->vel, c->vel)), p->steer = c->steer, p->brakes = c->brake > .05f, p->rpm = c->revs, p->gear = c->gear, p->touching = c->touching & 15, p->scraping = g_me->scrapes, p->object = g_me->touch.object, p->mat = g_me->touch.mat, p->met = g_me->met, p->nitro = c->nitro, p->boost = c->boost;
 }
 static void as_body(loose_car *b)
 {

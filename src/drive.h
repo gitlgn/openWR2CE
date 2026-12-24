@@ -11,7 +11,7 @@
 #define DRIVE_RATE 60                                    /* steps a second */
 typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int handbrake, nitro; } drive_input;
 typedef struct {
-    float nitro /* left, 0 .. 1 */; int boost /* it burns */;
+    float nitro /* left, 0 .. 1 */; int boost /* it burns */, brakes;
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;
     float steer /* of the front wheels, rad */, spring[4] /* a wheel's middle above the origin */, turn[4] /* rad, grows without end */;
     float speed /* m/s, backwards < 0 */, pace /* in any direction */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */; float safe /* s left in which it touches neither cars nor things, after it was put back */, met /* another car, so fast, m/s; since its last own step */;

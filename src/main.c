@@ -9,7 +9,7 @@
  *             [--rivals 0 .. 7: World Racing 2's cars like yours race you] [--strength 40 .. 100 percent, or 0 = as in the original: rubber band and more grip]
  *             [--career n[:k]: race k of mission n of the career, open or not; nothing of it is written]
  *             [--place x y z yaw: the car there] [--drive: sit in it] [--pilot seconds: it drives that long along the track before the picture]
- *             [--blind seconds steer: then so long at full throttle with the wheel held there, -1 .. 1; with an h behind it the handbrake is pulled for the first half second, with an n nitro burns after two] [--wav file: what is to be heard meanwhile] */
+ *             [--blind seconds steer: then so long at full throttle with the wheel held there, -1 .. 1; with an h behind it the handbrake is pulled for the first half second, with an n nitro burns after two, with a b it brakes in the last second, with an r all the time = drives backwards] [--wav file: what is to be heard meanwhile] */
 #define _CRT_SECURE_NO_WARNINGS
 #include <SDL3/SDL.h>
 #include <SDL3/SDL_main.h>
@@ -149,10 +149,10 @@ static int things_of(const drive_pose *p, const car *c, const int *model, draw_t
     return 5;
 }
 /* ---- what the cars leave behind */
-static int g_fxpic[EFFECT_KINDS]; static wr2_mesh g_flame;
+static int g_fxpic[EFFECT_KINDS]; static wr2_mesh g_flame; static float g_stop[DRIVE_CARS] /* how bright the brake lights are */;
 static void effect_pictures(void)
 {
-    static const char *const name[EFFECT_KINDS] = {[EFFECT_MARK] = "skid1", [EFFECT_STONE] = "stone", [EFFECT_SMOKE] = "particle1", [EFFECT_SPARK] = "spark", [EFFECT_FLAME] = "Textures/flame"}; char path[400]; int i; wr2_picture p;
+    static const char *const name[EFFECT_KINDS] = {[EFFECT_MARK] = "skid1", [EFFECT_STONE] = "stone", [EFFECT_SMOKE] = "particle1", [EFFECT_SPARK] = "spark", [EFFECT_FLAME] = "Textures/flame", [EFFECT_GLOW] = "lensflare"}; char path[400]; int i; wr2_picture p;
     for (i = 0; i < EFFECT_KINDS; i++) if (name[i]) { snprintf(path, sizeof path, "%s/stdstuff/%s.ptx", g_folder, name[i]); if (wr2_load_picture(path, &p)) g_fxpic[i] = draw_texture(&p), wr2_free_picture(&p); }
     snprintf(path, sizeof path, "%s/stdstuff/flame.MOX", g_folder);
     if (!wr2_load_model(path, &g_flame)) memset(&g_flame, 0, sizeof g_flame);
@@ -174,6 +174,7 @@ static void traces(void)                                 /* after each step */
         for (burst[i] = 0, j = 0; j < 4; j++) burst[i] |= w[j].burst << j;
         if (h && h->motor > 90) for (j = 0; j < c->nspots; j++) if (c->spot[j].kind == (p->pace > 5 ? 1 : 16)) { spot_at(p, &c->spot[j], 1, at); for (k = 0; k < 3; k++) a[k] = at[k][3]; effects_engine(i, a, h, dt); break; }
         effects_exhaust(i, p->boost, c->max_revs > 0 ? p->rpm / c->max_revs : 0, p->gear != gear[i], dt), gear[i] = p->gear;
+        g_stop[i] = p->brakes ? SDL_min(1, g_stop[i] + 8 * dt) : SDL_max(0, g_stop[i] - 8 * dt);
     }
     effects_step(dt);
 }
@@ -184,6 +185,13 @@ static void show_effects(const draw_view *v)
         const car *c = i ? &g_other[i - 1] : &g_car;
         drive_between(i ? &g_poses[i - 1][0] : &g_pose[0], i ? &g_poses[i - 1][1] : &g_pose[1], g_rest, &q);
         for (j = 0; j < c->nspots; j++) if (c->spot[j].kind == 1) spot_at(&q, &c->spot[j], 1, at), effects_flame(i, &g_flame, c->spot[j].size, (const float (*)[4])at, v->eye);
+        for (j = 0; j < c->nspots; j++) {
+            const wr2_point *s = &c->spot[j]; float a[3], ahead[3], size = s->size[0], level = 1; int k;
+            if (s->kind < 2 || s->kind > 4 || (s->kind == 4 && q.gear >= 0)) continue;
+            if (s->kind == 3) { if (size > 0) size += (s->size[1] - size) * g_stop[i]; else size = s->size[1], level = g_stop[i]; }
+            for (spot_at(&q, s, 1, at), k = 0; k < 3; k++) a[k] = at[k][3], ahead[k] = at[k][2];
+            effects_lamp(a, ahead, size, s->colour, level, v->eye, v->right, v->up, v->tan_y);
+        }
     }
     { const effect_corner *o = effects_show(v->eye, v->right, v->up, (g_rest - 1) / DRIVE_RATE, first); draw_effects(o, first, g_fxpic); }
 }
@@ -459,7 +467,7 @@ static int by_size(const void *a, const void *b) { double x = *(const double *)a
 
 int main(int argc, char **argv)
 {
-    static wr2_scenery s; static wr2_grass grass; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; const char *wav = NULL; float blind_steer = 0; int blind = 0, blind_hand = 0, blind_boost = 0, orbit = 0, quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, mission = 0, nth = 1, rivals = 0, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, paint = 0, fresh = 0 /* look at the car that comes, do not stay */, look = 0, quit = 0, page = MENU_CLOSED, plain = 1 /* started without saying what to load */, leave = 0, picture = 0, frames = 0, driving = 0, there = 0, pilot = 0;
+    static wr2_scenery s; static wr2_grass grass; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; const char *wav = NULL; float blind_steer = 0; int blind = 0, blind_hand = 0, blind_boost = 0, blind_brake = 0, orbit = 0, quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, mission = 0, nth = 1, rivals = 0, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, paint = 0, fresh = 0 /* look at the car that comes, do not stay */, look = 0, quit = 0, page = MENU_CLOSED, plain = 1 /* started without saying what to load */, leave = 0, picture = 0, frames = 0, driving = 0, there = 0, pilot = 0;
     float back[6], yaw = 0, pitch = 0, speed = 300, seconds = 0, told = 0; double gpu = 0; char code[32] = ""; draw_view v = {0}; draw_count c; SDL_Window *win = NULL; Uint64 t0; static menu_choice m;
     v.tan_y = .52f, v.reach = 14000, remember(0), v.look = g_last.modern ? LOOK_MODERN : LOOK_ORIGINAL;
     for (i = 1; i < argc; i++) quiet |= !strcmp(argv[i], "--shot");
@@ -488,7 +496,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--drive")) driving = 1;
         else if (!strcmp(a, "--menu") && left) { if ((page = menu_named(argv[++i])) < 0) return stop(quiet, "--menu main, track, car, race, options, career, mission, pause, result or verdict"); }
         else if (!strcmp(a, "--wav") && left) wav = argv[++i];
-        else if (!strcmp(a, "--blind") && left >= 2) blind = atoi(argv[++i]), blind = SDL_clamp(blind, 0, 600), blind_steer = (float)atof(argv[++i]), blind_hand = strchr(argv[i], 'h') != NULL, blind_boost = strchr(argv[i], 'n') != NULL, driving = 1;
+        else if (!strcmp(a, "--blind") && left >= 2) blind = atoi(argv[++i]), blind = SDL_clamp(blind, 0, 600), blind_steer = (float)atof(argv[++i]), blind_hand = strchr(argv[i], 'h') != NULL, blind_boost = strchr(argv[i], 'n') != NULL, blind_brake = strchr(argv[i], 'b') ? 1 : strchr(argv[i], 'r') ? 600 : 0, driving = 1;
         else if (!strcmp(a, "--pilot") && left) pilot = atoi(argv[++i]), pilot = SDL_clamp(pilot, 0, 3600), driving = 1;
         else if (!strcmp(a, "--shot") && left) shot = argv[++i];
         else if (!strcmp(a, "--look") && left) a = argv[++i], v.look = !strcmp(a, "original") ? LOOK_ORIGINAL : !strcmp(a, "modern") ? LOOK_MODERN : atoi(a) & LOOK_MODERN;
@@ -555,7 +563,7 @@ int main(int argc, char **argv)
         int n, k; wr2_node *way = g_on && g_task.r.open ? gates_line(g_gate, g_ngates, &n) : wr2_load_track(&s, weather, track, &n); drive_pilot d; drive_input in = {0};
         if (!way) return stop(quiet, "no such track");
         for (drive_pilot_start(&d, way, n, &g_pose[1]), k = 0; k < pilot * DRIVE_RATE; k++) drive_pilot_think(&d, &g_pose[1], &in), step_all(&in), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch), tape(wav, &v, yaw, pitch);
-        for (in.steer = blind_steer, in.pedal = 1, k = 0; k < blind * DRIVE_RATE; k++) in.handbrake = blind_hand && k < DRIVE_RATE / 2, in.nitro = blind_boost && k > 2 * DRIVE_RATE, step_all(&in), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch), tape(wav, &v, yaw, pitch);
+        for (in.steer = blind_steer, k = 0; k < blind * DRIVE_RATE; k++) in.pedal = k >= (blind - blind_brake) * DRIVE_RATE ? -1.f : 1.f, in.handbrake = blind_hand && k < DRIVE_RATE / 2, in.nitro = blind_boost && k > 2 * DRIVE_RATE, step_all(&in), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch), tape(wav, &v, yaw, pitch);
         if (blind && orbit) { const drive_pose *p = &g_pose[1]; const float q = g_orbit[0] / 57.29578f; float o[3]; for (k = 0; k < 3; k++) v.eye[k] = p->pos[k] + (p->axis[2][k] * cosf(q) + p->axis[0][k] * sinf(q)) * g_orbit[1] + (k == 1) * g_orbit[2], o[k] = p->pos[k] + (k == 1) * 6 - v.eye[k]; yaw = atan2f(o[0], o[2]), pitch = atan2f(o[1], hypotf(o[0], o[2])); }
         { const wr2_damage *q = drive_damage(0); if (q && q->on) printf("damage %.0f %%: engine %.0f gearbox %.0f springs %.0f body %.0f brakes %.0f tyre %.0f, blows %d%s\n", q->total, q->motor, q->gearbox, q->springs, q->body, q->brakes, q->worst_tyre, q->blows, q->dead ? ", wreck" : ""); }
         tape(NULL, NULL, 0, 0), free(way), printf("driven %d s: at %.0f %.0f %.0f, %.0f km/h, gear %d, put back %d times\n", pilot, g_pose[1].pos[0], g_pose[1].pos[1], g_pose[1].pos[2], g_pose[1].speed * 3.6f, g_pose[1].gear, g_pose[1].resets - 1);
