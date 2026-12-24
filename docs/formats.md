@@ -70,7 +70,9 @@ Modes 0 and 16 were read off the game's shaders; the rest follows the tool kit a
 Kinds of objects, first number: 3, 5, 8 flat pictures, 6 palm, 16 tree, 0 anything else; second: 4 flies away (signs, boxes), 2 plastic beacons,
 3 can be pushed (bins, containers, parked cars), 0 stands fast. The names of the classes are guesses from what belongs to them.
 
-Not read yet: `.tob` (objects of a track), `.wtr`, `.sni` (moving things), `.cob`, traffic streets.
+Not read yet: `.tob` (objects of a track), `.sni` (moving things), `RaceDat/<S>.trl` (trigger zones, see "How a car drives").
+
+Traffic: the original loads its cars from `Traffic/<name>/` (`_Object.tpo`, `<name>.mox`, `<name>_r.mox`, `<name>_colli.mox`, `Textures`) and the net of streets from `Traffic/Streets`. In the installation this was made with that folder is empty, so nothing about these files is known and there is no traffic here.
 
 ## Cars
 
@@ -108,7 +110,7 @@ At most 28 corners and 42 triangles, not always closed.
 Checked by running single functions of the original beside `src/wr2drive/physics.c`. One step for each picture up to 1/30 s, inside it 24 for the
 tyres. The numbers of `WR2.ds` do not go in as they are: the game's slider between simulation and arcade (here in the middle, 50 %)
 changes inertia, grip, slip and torque; see `wr2_phys_setup`. The grip of a ground type counts squared. A tyre pulls with slip^0.3 up to the
-slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast.
+slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast. The original switches that off inside trigger zones of kind 3 (`RaceDat/<S>.trl`), such as at the ramp of the long jump on Hawaii; not built yet, so cars fall short there.
 The listed 0-100 times hold with the slider at simulation (median 0.99 of the list); in the middle the cars need 0.87 of it, at arcade 0.73. The top speed
 hardly depends on it. Some cars (33tt12c, golf1_twinjet, zonda ..) cannot reach their listed speed with their own engine and air drag.
 Left out: water, traction control as a choice (it is there, but off). 
