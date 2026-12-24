@@ -19,6 +19,7 @@
 #include <string.h>
 #include "dents.h"
 #include "drift.h"
+#include "folders.h"
 #include "noise.h"
 #include "draw.h"
 #include "wr2car.h"
@@ -225,18 +226,18 @@ static int take_rival(int at, const char *code, int paint)              /* 1; 0 
 }
 static int find_rivals(const char *code, int want)
 {
-    char dir[600], why[300]; char **l; int i, k, n = 0, got = 0; wr2_car_data mine, d; float *off;
+    char dir[600], why[300]; folders l; int i, k, got = 0; wr2_car_data mine, d; float *off;
     if (code[0] != '@' || !wr2_car_facts(g_folder, code + 1, &mine, why, sizeof why)) return 0;
-    snprintf(dir, sizeof dir, "%s/Autos", g_folder), l = SDL_GlobDirectory(dir, NULL, 0, &n), off = SDL_calloc((size_t)n + 1, sizeof *off);
-    for (i = 0; l && off && i < n; i++) off[i] = strlen(l[i]) + 2 < sizeof g_other_code[0] && !strpbrk(l[i], "/\\.") && SDL_strcasecmp(l[i], code + 1) && wr2_car_facts(g_folder, l[i], &d, why, sizeof why) ? fabsf(logf(d.to_100 / mine.to_100)) + fabsf(logf(d.top_speed / mine.top_speed)) : 1e9f;
-    while (l && off && got < want) {
-        for (k = 0, i = 1; i < n; i++) if (off[i] < off[k]) k = i;
-        if (!n || !(off[k] < 1e8f)) break;
-        off[k] = 1e9f, i = take_rival(got, l[k], got % 3);
+    snprintf(dir, sizeof dir, "%s/Autos", g_folder), l = folders_in(dir), off = SDL_calloc((size_t)l.n + 1, sizeof *off);
+    for (i = 0; off && i < l.n; i++) off[i] = strlen(l.name[i]) + 2 < sizeof g_other_code[0] && SDL_strcasecmp(l.name[i], code + 1) && wr2_car_facts(g_folder, l.name[i], &d, why, sizeof why) ? fabsf(logf(d.to_100 / mine.to_100)) + fabsf(logf(d.top_speed / mine.top_speed)) : 1e9f;
+    while (l.n && off && got < want) {
+        for (k = 0, i = 1; i < l.n; i++) if (off[i] < off[k]) k = i;
+        if (!(off[k] < 1e8f)) break;
+        off[k] = 1e9f, i = take_rival(got, l.name[k], got % 3);
         if (i < 0) break;
         got += i;
     }
-    SDL_free(l), SDL_free(off);
+    SDL_free(l.name), SDL_free(off);
     return got;
 }
 static int g_go, g_laps /* 0 = no race */, g_wr2 /* this car is of that game */; static float g_max_revs;
@@ -428,11 +429,11 @@ static void driver(drive_input *in, float dt)            /* keys turn the steeri
 /* the car's folder after this one, in the order of the alphabet; "" = none, the way back to the empty road. A car of World Racing 2 has a @ before its name */
 static void next_car(char *code, int size, int own)
 {
-    char dir[600], best[32] = ""; const char *now = own ? code + (code[0] == '@') : code; char **l; int i, n = 0;
+    char dir[600], best[32] = ""; const char *now = own ? code + (code[0] == '@') : code; folders l; int i;
     if (own != (code[0] == '@')) now = "";
     snprintf(dir, sizeof dir, "%s/Autos", own ? g_folder : g_nice2);
-    if ((l = SDL_GlobDirectory(dir, NULL, 0, &n))) for (i = 0; i < n; i++) if (strlen(l[i]) + 1 < sizeof best && !strpbrk(l[i], "/\\.") && SDL_strcasecmp(l[i], now) > 0 && (!best[0] || SDL_strcasecmp(l[i], best) < 0)) snprintf(best, sizeof best, "%s", l[i]);
-    SDL_free(l), snprintf(code, size, "%s%s", own && best[0] ? "@" : "", best);
+    for (l = folders_in(dir), i = 0; i < l.n; i++) if (strlen(l.name[i]) + 1 < sizeof best && SDL_strcasecmp(l.name[i], now) > 0) { snprintf(best, sizeof best, "%s", l.name[i]); break; }
+    SDL_free(l.name), snprintf(code, size, "%s%s", own && best[0] ? "@" : "", best);
 }
 static int load_car(const char *code, int paint, char *why, int nwhy) { return code[0] == '@' ? wr2_load_car(g_folder, code + 1, paint, &g_car, why, nwhy) : nice2_load_car(g_nice2, code, paint, &g_car, why, nwhy); }
 /* quiet: tests must never open a window or a dialog, whatever else goes wrong */
@@ -546,6 +547,7 @@ int main(int argc, char **argv)
     while (code[0] && !load_car(code, paint, why, sizeof why)) { if (quiet) return stop(1, why); fprintf(stderr, "%s\n", why), next_car(code, sizeof code, code[0] == '@'), paint = 0; }
     if (code[0] && !take_car(&g_car, g_model)) return stop(quiet, "the car does not fit into the graphics card");
     if (rivals && code[0]) g_rivals = g_on ? career_rivals() : find_rivals(code, rivals);
+    if (rivals && code[0] == '@' && !g_rivals && !g_on) { static const char lone[] = "No opponents: their cars could not be read from the folder Autos of World Racing 2."; fprintf(stderr, "%s\n", lone); if (!quiet) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "openWR2CE", lone, win); }
     if (g_on && (g_task.r.open || g_task.r.mode >= 4)) gate_models();
     effect_pictures();
     if (!draw_scenery(g_folder, &s, &grass, &missing)) return stop(quiet, "the scenery does not fit into the graphics card");

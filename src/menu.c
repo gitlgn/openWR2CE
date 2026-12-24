@@ -7,6 +7,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "draw.h"
+#include "folders.h"
 #include "gates.h"
 #include "menu.h"
 #include "nice2.h"
@@ -105,17 +106,16 @@ static int same_group(int car, int other) { return !strcmp(g_car[car].group, g_c
 static int by_title(const void *a, const void *b) { return SDL_strcasecmp(((const entry *)a)->title, ((const entry *)b)->title); }
 static void cars(const char *nice2)
 {
-    int i, n = 0, own = g_front.ncars; char dir[340], **l = NULL;
-    if (nice2[0] && nice2_is_game(nice2)) snprintf(dir, sizeof dir, "%s/Autos", nice2), l = SDL_GlobDirectory(dir, NULL, 0, &n);
-    if (!l) n = 0;
-    if (!(g_car = calloc((size_t)own + n + 1, sizeof *g_car))) { SDL_free(l); return; }
+    int i, n = 0, own = g_front.ncars; char dir[340]; folders l = {0};
+    if (nice2[0] && nice2_is_game(nice2)) snprintf(dir, sizeof dir, "%s/Autos", nice2), l = folders_in(dir), n = l.n;
+    if (!(g_car = calloc((size_t)own + n + 1, sizeof *g_car))) { SDL_free(l.name); return; }
     for (i = 0; i < own; i++) { entry *e = &g_car[g_ncars++]; const front_car *c = &g_front.car[i]; e->own = i, snprintf(e->code, sizeof e->code, "@%.30s", c->code), snprintf(e->group, sizeof e->group, "%s", c->maker), snprintf(e->title, sizeof e->title, "%s", c->title); }
-    for (i = 0; i < n; i++) if (strlen(l[i]) < sizeof g_car->code && !strpbrk(l[i], "/\\.")) {
+    for (i = 0; i < n; i++) if (strlen(l.name[i]) < sizeof g_car->code) {
         entry *e = &g_car[g_ncars];
-        if (nice2_name(nice2, l[i], e->title, sizeof e->title)) { e->own = -1, snprintf(e->code, sizeof e->code, "%s", l[i]), snprintf(e->group, sizeof e->group, "N.I.C.E. 2"); if (!e->title[0]) snprintf(e->title, sizeof e->title, "%s", l[i]); g_ncars++; }
+        if (nice2_name(nice2, l.name[i], e->title, sizeof e->title)) { e->own = -1, snprintf(e->code, sizeof e->code, "%s", l.name[i]), snprintf(e->group, sizeof e->group, "N.I.C.E. 2"); if (!e->title[0]) snprintf(e->title, sizeof e->title, "%s", l.name[i]); g_ncars++; }
     }
     if (g_ncars > own) qsort(g_car + own, g_ncars - own, sizeof *g_car, by_title);
-    SDL_free(l);
+    SDL_free(l.name);
 }
 static int car_now(void) { int i; for (i = 0; i < g_ncars; i++) if (!SDL_strcasecmp(g_car[i].code, g_c->car)) return i; return 0; }
 static int scenery_now(void) { int i; for (i = 1; i < 7; i++) if (!SDL_strcasecmp(front_scenery[i], g_c->scenery)) return i; return 1; }
