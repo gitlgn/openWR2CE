@@ -26,6 +26,7 @@ struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so
     float4 jitter;           /* x, y: the picture is moved by this part of itself, z: share of a frame's motion that is blurred */
     float4 night;            /* x: 0 day, 1 night */
     float4 stars[3];         /* the axes of the turning sky */
+    float4 whole;            /* as screen, but of the finished picture: the frames may be smaller */
 };
 struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */

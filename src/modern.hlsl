@@ -877,7 +877,7 @@ float3 place_at(int2 px, out float z)
     } else sun = 1;
     /* the beams of headlights in the haze; behind something that stands in them it is dark */
     float glow = 0; uint4 some = lamps_near((px * 2 + 1) * screen.zw);
-    if (any(some)) {
+    if (any(some) && night.x + rain.x + rain.z > 0) {        /* on a dry day nobody would see it */
         float3 v = p - eye.xyz; float d = length(v), far_ = min(d, 1400), was = 0; v /= d;
         for (k = 0; k < 12; k++) { float s = (k + noise) / 12, t = far_ * s * s; glow += luma(lamplit_air((px * 2 + 1) * screen.zw, eye.xyz + v * t, v, 1)) * (far_ * 2 * s / 12) * exp(-t * eye.w); }
         glow *= .00011 + .0006 * rain.x + .00025 * rain.z;
@@ -916,12 +916,14 @@ float4 beams_ps(sout i) : SV_Target
 float3 tame(float3 c) { return c / (1 + luma(c)); }      /* bright spots count less */
 float3 untame(float3 c) { return c / max(1 - luma(c), 1e-3); }
 float2 onto(float3 q, float3 r, float3 u, float3 f) { float z = max(dot(q, f), .1); return float2(.5 + .5 * dot(q, r) / z, .5 - .5 * dot(q, u) / z); }
+/* a place of the finished picture in a frame, which may be smaller */
+int2 inside(int2 p) { return screen.x == whole.x ? p : min(int2((p + .5) * whole.zw * screen.xy), int2(screen.xy) - 1); }
 /* the steady picture is a little soft while the camera moves: half of what it lost comes back, but nothing beyond the neighbours */
 float3 crisp(int2 p)
 {
-    int2 top = int2(screen.xy) - 1; float3 c = tame(steady[p].rgb), a = tame(steady[clamp(p + int2(1, 0), 0, top)].rgb), b = tame(steady[clamp(p - int2(1, 0), 0, top)].rgb), d = tame(steady[clamp(p + int2(0, 1), 0, top)].rgb), e = tame(steady[clamp(p - int2(0, 1), 0, top)].rgb);
+    int2 top = int2(whole.xy) - 1; float3 c = tame(steady[p].rgb), a = tame(steady[clamp(p + int2(1, 0), 0, top)].rgb), b = tame(steady[clamp(p - int2(1, 0), 0, top)].rgb), d = tame(steady[clamp(p + int2(0, 1), 0, top)].rgb), e = tame(steady[clamp(p - int2(0, 1), 0, top)].rgb);
     if (!ON(STEADY)) return steady[p].rgb;
-    return untame(clamp(c + (c - (a + b + d + e) * .25) * .6, min(c, min(min(a, b), min(d, e))), max(c, max(max(a, b), max(d, e)))));
+    return untame(clamp(c + (c - (a + b + d + e) * .25) * lerp(1.1, .6, screen.x * whole.z), min(c, min(min(a, b), min(d, e))), max(c, max(max(a, b), max(d, e)))));
 }
 float4 moves_ps(sout i) : SV_Target
 {
@@ -953,8 +955,8 @@ float4 moved_ps(wout i) : SV_Target
 }
 float3 past_at(float2 uv, out float n)                   /* a bicubic look in five: a plain one would blur the picture a little more each frame */
 {
-    float2 p = uv * screen.xy, m = floor(p - .5) + .5, f = p - m, a = f * (-.5 + f * (1 - .5 * f)), b = 1 + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2 - 1.5 * f)), d = f * f * (-.5 + .5 * f), k = b + c;
-    float2 t0 = (m - 1) * screen.zw, t1 = (m + c / k) * screen.zw, t2 = (m + 2) * screen.zw; float4 mid = past.SampleLevel(clamp_smp, t1, 0); float3 s = tame(mid.rgb) * k.x * k.y; float w = k.x * k.y;
+    float2 p = uv * whole.xy, m = floor(p - .5) + .5, f = p - m, a = f * (-.5 + f * (1 - .5 * f)), b = 1 + f * f * (-2.5 + 1.5 * f), c = f * (.5 + f * (2 - 1.5 * f)), d = f * f * (-.5 + .5 * f), k = b + c;
+    float2 t0 = (m - 1) * whole.zw, t1 = (m + c / k) * whole.zw, t2 = (m + 2) * whole.zw; float4 mid = past.SampleLevel(clamp_smp, t1, 0); float3 s = tame(mid.rgb) * k.x * k.y; float w = k.x * k.y;
     n = past.SampleLevel(clamp_smp, uv, 0).a;
     s += tame(past.SampleLevel(clamp_smp, float2(t0.x, t1.y), 0).rgb) * a.x * k.y + tame(past.SampleLevel(clamp_smp, float2(t2.x, t1.y), 0).rgb) * d.x * k.y, w += (a.x + d.x) * k.y;
     s += tame(past.SampleLevel(clamp_smp, float2(t1.x, t0.y), 0).rgb) * a.y * k.x + tame(past.SampleLevel(clamp_smp, float2(t1.x, t2.y), 0).rgb) * d.y * k.x, w += (a.y + d.y) * k.x;
@@ -964,26 +966,33 @@ float3 ycc(float3 c) { return float3(dot(c, float3(.25, .5, .25)), .5 * (c.r - c
 float3 rgb(float3 c) { return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z); }
 [numthreads(8, 8, 1)] void steady_cs(uint3 id : SV_DispatchThreadID)
 {
-    int2 px = id.xy, top = int2(screen.xy) - 1; float3 c, m = 0, q = 0, h, dev; float4 near_ = float4(0, 0, 1e9, 0); float2 uv; float n, w, new_, k; int x, y;
-    if (any(px > top)) return;
+    int2 to = id.xy, px = inside(to), top = int2(screen.xy) - 1; const bool small = screen.x < whole.x; float sure = 1, all_ = 0; float3 c, m = 0, q = 0, h, dev; float4 near_ = float4(0, 0, 1e9, 0); float2 uv; float n, w, new_, k; int x, y;
+    if (any(to >= int2(whole.xy))) return;
     c = now[px].rgb;
-    if (!ON(STEADY) || was_at.w == 0) { steady_out[px] = float4(c, 1); return; }
+    if (small) {                                         /* fewer points than pixels: each frame has its points elsewhere. What lies near this pixel counts, and as much as it is near */
+        for (sure = 0, c = 0, y = -1; y <= 1; y++) for (x = -1; x <= 1; x++) {
+            int2 o = clamp(px + int2(x, y), 0, top); float2 d = ((px + int2(x, y) + .5) * screen.zw - jitter.xy - (to + .5) * whole.zw) * whole.xy; float g = exp(-dot(d, d) * 1.9);
+            c += tame(now[o].rgb) * (g + 1e-4), all_ += g + 1e-4, sure = max(sure, g);
+        }
+        c = untame(c / all_);
+    }
+    if (!ON(STEADY) || was_at.w == 0) { steady_out[to] = float4(c, sure); return; }
     for (y = -1; y <= 1; y++) for (x = -1; x <= 1; x++) {
         int2 o = clamp(px + int2(x, y), 0, top); float3 s = ycc(tame(now[o].rgb)); float4 v = moves_map[o];
         m += s, q += s * s; if (v.z < near_.z) near_ = v;                                       /* the edge of a car moves with the car */
     }
     { float4 v = moves_map[px]; if (near_.z > v.z * .97 - 1) near_ = v; }                                    /* but a road is no edge: its nearer pixels move faster */
-    uv = (px + .5) * screen.zw - near_.xy;
-    if (any(uv < 0) || any(uv > 1)) { steady_out[px] = float4(c, 1); return; }
+    uv = (to + .5) * whole.zw - near_.xy;
+    if (any(uv < 0) || any(uv > 1)) { steady_out[to] = float4(c, sure); return; }
     {   /* something stood before it: what is there now was not seen yet */
         int2 a = int2(floor(uv * screen.xy - .5)); float off = 1e9; for (x = 0; x < 4; x++) off = min(off, abs(was_moves[clamp(a + int2(x & 1, x >> 1), 0, top)].z - near_.w));
-        if (off > min(.6 + near_.w * (.01 + near_.w * length(up.xyz) * screen.w * .1), near_.w * .1 + 4)) {          /* along a flat road the distance grows with its square from pixel to pixel */ steady_out[px] = float4(c, 1); return; }
+        if (off > min(.6 + near_.w * (.01 + near_.w * length(up.xyz) * screen.w * .1), near_.w * .1 + 4)) {          /* along a flat road the distance grows with its square from pixel to pixel */ steady_out[to] = float4(c, sure); return; }
     }
     m /= 9, dev = sqrt(max(q / 9 - m * m, 0)) * 1.25 + 1e-4, h = ycc(past_at(uv, n));
     h -= m, k = max(max(abs(h.x) / dev.x, abs(h.y) / dev.y), abs(h.z) / dev.z), h = m + h / max(k, 1);              /* what no neighbour looks like is no longer there */
     new_ = saturate(abs(luma(tame(picture[px].rgb)) - luma(tame(behind[px].rgb))) * 6 - .1) * .35;          /* smoke, rain, water: they have no motion of their own here */
-    n = min(n + 1, 16), w = max(max(1 / n, new_), .06 + .14 * saturate(length(near_.xy * screen.xy) / 16)), n = k > 3 ? min(n, 6) : n;
-    steady_out[px] = float4(untame(rgb(lerp(h, ycc(tame(c)), w))), n);
+    n = min(n + sure, small ? 24 : 16), w = max(sure / n, max(new_, .06 + .14 * saturate(length(near_.xy * screen.xy) / 16)) * (small ? sure : 1)), n = k > 3 ? min(n, 6) : n;
+    steady_out[to] = float4(untame(rgb(lerp(h, ycc(tame(c)), w))), n);
 }
 /* ---- what moves fast is drawn out, as a camera's shutter does; draw.a = size of a tile. The longest way within a tile tells how far to look */
 float2 way(int2 px) { float2 v = moves_map[px].xy * screen.xy * jitter.z; return v * min(1, 2 * draw.a / max(length(v), 1e-3)); }
@@ -996,16 +1005,16 @@ float2 way(int2 px) { float2 v = moves_map[px].xy * screen.xy * jitter.z; return
 }
 [numthreads(8, 8, 1)] void blur_cs(uint3 id : SV_DispatchThreadID)
 {
-    int2 px = id.xy, size = int2(screen.xy), t = px / int(draw.a), last = (size - 1) / int(draw.a); float2 far_ = 0, own; float len = 0, z, mine, w, all_, noise; float3 c, sum; int x, y, k;
+    int2 px = id.xy, size = int2(whole.xy), t = inside(px) / int(draw.a), last = (int2(screen.xy) - 1) / int(draw.a); const float more = whole.x * screen.z; float2 far_ = 0, own; float len = 0, z, mine, w, all_, noise; float3 c, sum; int x, y, k;
     if (any(px >= size)) return;
     c = crisp(px);
     for (y = -1; y <= 1; y++) for (x = -1; x <= 1; x++) { float2 v = tiles[clamp(t + int2(x, y), 0, last)].xy; float l = dot(v, v); if (l > len) len = l, far_ = v; }
-    len = sqrt(len);
+    len = sqrt(len) * more, far_ *= more;
     if (len < 1) { blurred_out[px] = float4(c, 1); return; }
-    own = way(px), mine = length(own), z = moves_map[px].z, noise = frac(52.9829 * frac(dot(float2(px), float2(.06711056, .00583715)))) - .5;
+    own = way(inside(px)) * more, mine = length(own), z = moves_map[inside(px)].z, noise = frac(52.9829 * frac(dot(float2(px), float2(.06711056, .00583715)))) - .5;
     all_ = 1 / max(mine, 1), sum = c * all_;
     for (k = 0; k < 14; k++) {
-        float2 off = far_ * ((k + .5 + noise * .95) / 14 - .5); int2 q = clamp(px + int2(round(off)), 0, size - 1); float d = length(off), zq = moves_map[q].z, vq = length(way(q)) * .5, soft = .06 * min(z, zq) + .5;
+        float2 off = far_ * ((k + .5 + noise * .95) / 14 - .5); int2 q = clamp(px + int2(round(off)), 0, size - 1); float d = length(off), zq = moves_map[inside(q)].z, vq = length(way(inside(q))) * more * .5, soft = .06 * min(z, zq) + .5;
         float front = saturate(1 - (zq - z) / soft), back = saturate(1 - (z - zq) / soft), half_ = mine * .5;
         w = front * saturate(1 - d / max(vq, .5)) + back * saturate(1 - d / max(half_, .5)) + (1 - smoothstep(.95 * vq, 1.05 * vq + .01, d)) * (1 - smoothstep(.95 * half_, 1.05 * half_ + .01, d)) * 2;
         sum += min(steady[q].rgb, 30) * w, all_ += w;
@@ -1034,16 +1043,16 @@ float3 film(float3 x) { x *= .72; return saturate(x * (2.51 * x + .03) / (x * (2
 float4 final_ps(sout i) : SV_Target
 {
     int2 px = int2(i.pos.xy); float3 c = 0, b; float w = 0, k; int s;
-    for (s = 0; s < 4; s++) { float3 x = hdr.Load(px, s).rgb; k = 1 / (1 + luma(x)), c += x * k, w += k; }        /* bright samples must not outweigh an edge */
-    c /= w, b = bloom.SampleLevel(clamp_smp, i.pos.xy * screen.zw, 0).rgb;
+    for (s = 0; s < 4 && !draw.a; s++) { float3 x = hdr.Load(px, s).rgb; k = 1 / (1 + luma(x)), c += x * k, w += k; }        /* bright samples must not outweigh an edge */
+    c /= max(w, 1e-6), b = bloom.SampleLevel(clamp_smp, i.pos.xy * whole.zw, 0).rgb;
     if (draw.a) c = draw.a == 2 ? blurred[px].rgb : crisp(px);
     if (ON(GLASS_DROPS) && rain.w > 0) {                 /* a drop is a small lens: the world stands on its head in it */
         float4 d = drops[px]; float2 g; float r;
         if (d.x > .02) {
-            r = d.y / d.x * screen.y, g = -float2(drops[px + int2(1, 0)].x - drops[px - int2(1, 0)].x, drops[px + int2(0, 1)].x - drops[px - int2(0, 1)].x) * .5 * r / 1.54;
+            r = d.y / d.x * whole.y, g = -float2(drops[px + int2(1, 0)].x - drops[px - int2(1, 0)].x, drops[px + int2(0, 1)].x - drops[px - int2(0, 1)].x) * .5 * r / 1.54;
             float l = length(g), m = smoothstep(.10, .32, d.x); float2 at; float3 x = 0;
-            g *= min(1, 1.1 / max(l, 1e-3)), l = min(l, 1.1), at = i.pos.xy * screen.zw - g * float2(screen.y * screen.z, 1) * .20;
-            for (s = 0; s < 4; s++) x += min(picture.SampleLevel(clamp_smp, at + (float2(s & 1, s >> 1) - .5) * 3 * screen.zw, 0).rgb, 12) * .25;
+            g *= min(1, 1.1 / max(l, 1e-3)), l = min(l, 1.1), at = i.pos.xy * whole.zw - g * float2(whole.y * whole.z, 1) * .20;
+            for (s = 0; s < 4; s++) x += min(picture.SampleLevel(clamp_smp, at + (float2(s & 1, s >> 1) - .5) * 3 * whole.zw, 0).rgb, 12) * .25;
             x = x * (1.02 - .55 * pow(l / 1.1, 3)) + AIR * .30 * smoothstep(.45, 1, -g.y) * m;
             c = lerp(c, x, m * .95);
         }

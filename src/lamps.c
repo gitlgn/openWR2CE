@@ -59,7 +59,8 @@ int lamps_dead(const car_lamps *c, const wr2_point *p)
     for (i = 0; i < c->n; i++) if (c->l[i].kind == p->kind && away(c->l[i].at, p->at) < near_) near_ = away(c->l[i].at, p->at), dead = c->l[i].broken;
     return dead;
 }
-void lamps_begin(const float eye[3], const float fwd[3]) { memcpy(g_eye, eye, 12), memcpy(g_fwd, fwd, 12), g_n = g_cars = 0; }
+static float g_bright;
+void lamps_begin(const float eye[3], const float fwd[3], float bright) { g_bright = bright; memcpy(g_eye, eye, 12), memcpy(g_fwd, fwd, 12), g_n = g_cars = 0; }
 void lamps_car(const car_lamps *c, const float pos[3], const float axis[3][3], const lamp_state *s)
 {
     int i, k, first = -1; const float d[3] = {pos[0] - g_eye[0], pos[1] - g_eye[1], pos[2] - g_eye[2]}, l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), before = d[0] * g_fwd[0] + d[1] * g_fwd[1] + d[2] * g_fwd[2];
@@ -87,6 +88,7 @@ void lamps_car(const car_lamps *c, const float pos[3], const float axis[3][3], c
             e->l.dir[k] = beam ? axis[2][k] : axis[0][k] * ahead[0] + axis[1][k] * ahead[1] + axis[2][k] * ahead[2], e->l.right[k] = axis[0][k], e->l.colour[k] = q->colour[k] * much;
         }
         e->l.beam = beam, e->l.view = -1, e->l.glass = q->size, e->l.reach = beam ? 900.f : !q->main || q->kind == 2 ? 1.7f * q->size : q->kind == 9 ? 220.f : q->kind == 4 ? 50.f : 38.f;
+        { const float lens = fmaxf(1.7f * q->size, 14); if (beam) e->l.reach *= 1 - .45f * g_bright; else if (q->kind != 9 && e->l.reach > lens) e->l.reach += (lens - e->l.reach) * g_bright; }
         e->far = beam ? l * .4f : l + 1, e->car = g_cars, g_n++;
     }
     g_cars++;

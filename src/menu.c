@@ -193,7 +193,8 @@ static void stage(float x, float y, float w, float h)
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { G_FULL, G_LOOK, G_RAYS, G_BLUR, G_GLASS, GRAPHICS_ROWS };
+enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_BLUR, G_GLASS, GRAPHICS_ROWS };
+static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}};
 enum { O_EASE, O_STRENGTH, O_GRAPHICS, O_SOUND, O_MUSIC, O_TUNES, O_DIALS, O_ARROWS, O_MAP, O_IDEAL, O_DAMAGE, O_NITRO, OPTION_ROWS };
 static const int g_main[] = {9 /* career */, 57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
 enum { M_CAREER, M_RACE, M_JOYRIDE, M_OPTIONS, M_EXIT, MAIN_ROWS };
@@ -321,6 +322,10 @@ static void page_options(int scene)
 static void page_graphics(int scene)
 {
     frame("Graphics", "Logos/GameControl.tga", T(2), scene, NULL);
+    int i; char t[32];
+    if (g_c->inner < 100) snprintf(t, sizeof t, "%s %d %%", g_c->inner > 70 ? "Fine" : g_c->inner > 55 ? "Fast" : "Fastest", g_c->inner); else snprintf(t, sizeof t, "Full");
+    option("Resolution", t, G_INNER);
+    for (i = 0; i < (int)SDL_arraysize(g_switch); i++) option(g_switch[i].name, g_c->off & g_switch[i].bits ? "Off" : "On", g_switch[i].row);
     option("Full screen", g_c->full ? "On" : "Off", G_FULL), option("Picture", g_c->modern ? "Modern" : "Original", G_LOOK), option("Ray tracing", g_c->rays < 0 ? "Not on this card" : g_c->rays ? g_c->rays > 1 ? "Full" : "Light, shadows" : "Off", G_RAYS), option("Motion blur", g_c->blur ? g_c->blur > 1 ? "Strong" : "Light" : "Off", G_BLUR), option("Lens drops", g_c->glass ? "On" : "Off", G_GLASS);
 }
 static const char *clock_of(float s, char *t, int size) { if (s > 0) snprintf(t, size, "%d:%05.2f", (int)(s / 60), fmodf(floorf(s * 100) / 100, 60)); else snprintf(t, size, "-:--.--"); return t; }
@@ -558,6 +563,8 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_RACE && row == R_LAPS) g_c->laps = step(g_c->laps, laps, 6, by);
     else if (g_page == MENU_RACE && row == R_TRAFFIC) g_c->traffic = step(g_c->traffic, busy, 4, by);
     else if (g_page == MENU_RACE && row == R_RAIN) { g_c->rain = (g_c->rain + by + WEATHER_RAINS) % WEATHER_RAINS; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row == G_INNER) { static const int inner[] = {50, 67, 77, 100}; g_c->inner = step(g_c->inner, inner, 4, by); return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row >= G_LAMPS && row <= G_EFFECTS) { const int b = g_switch[row - G_LAMPS].bits; g_c->off = g_c->off & b ? g_c->off & ~b : g_c->off | b; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_FULL) { g_c->full = !g_c->full; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_RAYS) { if (g_c->rays < 0) return 0; g_c->rays = (g_c->rays + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_BLUR) { g_c->blur = (g_c->blur + by + 3) % 3; return MENU_CHANGED; }

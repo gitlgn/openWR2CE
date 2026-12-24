@@ -30,6 +30,7 @@ void draw_effects(const effect_corner *v, const int first[EFFECT_KINDS + 1], con
 void draw_lamps(const lamp *l, int n, const lamp_view *v, int nviews);     /* for the next frame; must stay until then */
 void draw_things(const draw_thing *t, int n);                             /* stay until the next call; the first is what the mirrored surroundings are taken around */
 int  draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing);  /* takes over all it needs; 0 = failed */
+void draw_inner(float part);                              /* the modern look is reckoned in this part of the width and height (with LOOK_STEADY), .4 .. 1 */
 void draw_frame(const draw_view *v, int sky, draw_count *n);              /* must be followed by one of the next two */
 int  draw_show(void);                                                     /* into the window; 0 = the card is lost */
 int  draw_picture(const char *path);                                      /* as .bmp; NULL = only wait until it is drawn */

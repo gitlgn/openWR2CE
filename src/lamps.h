@@ -17,7 +17,7 @@ void lamps_make(car_lamps *c, const wr2_point *p, int n);
 int  lamps_hit(car_lamps *c, const float at[3], float reach);                /* those nearer than that (in the car's axes) break: how many. NULL = all are whole again */
 int  lamps_torn(car_lamps *c, uint64_t joints);         /* what has come loose goes dark */
 int  lamps_dead(const car_lamps *c, const wr2_point *p);                     /* is this point's lamp broken? */
-void lamps_begin(const float eye[3], const float fwd[3]);
+void lamps_begin(const float eye[3], const float fwd[3], float bright /* 1 = a dry day: what lamps throw far is lost in the sun and not reckoned; 0 = night */);
 void lamps_car(const car_lamps *c, const float pos[3], const float axis[3][3], const lamp_state *s);
 int  lamps_end(const lamp **l, const lamp_view **v, int *nviews);            /* stay until the next lamps_begin */
 #endif
