@@ -18,7 +18,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3c 4 | things to knock over or push away: signs, beacons, crates, parked cars (`src/loose.c`, `tools/loosetest.c`) | done |
 | 3c 5 | the car's body meets walls and things as in the original (`wr2_phys_collide`, `tools/railtest.c`) | done |
 | 3c 6 | cars push each other as in the original | done |
-| 3c 7 | up to 7 opponents that drive the tracks after the original's rules, without rubber band and extra grip (`src/wr2drive/rival.c`) | done: laps, place and strength; no start lights, finish or results yet |
+| 3c 7 | up to 7 opponents that drive the tracks after the original's rules, without rubber band and extra grip (`src/wr2drive/rival.c`) | done: laps, place and strength |
 | 3d | the menu, after WR2's own: its pictures, letters and texts are read from the installed game | done: race or free drive, track, car, opponents, options, pause, the car in 3D with its colours, sounds. |
 | 3e | a race: countdown, laps, times, places, finish, result; rev counter | done |
 | 3f | the career: all 73 missions with the original's rules, ways of gates, championships, head starts | done, drift points included |
@@ -27,9 +27,13 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3i | smoke, dust, stones, sparks, marks of the tyres, flames from the exhaust (`src/effects.c`) | done |
 | 3j | street traffic with right of way, overtaking and horns; its amount is set in the menu (`src/wr2drive/traffic.c`, `tools/traffic.c`) | done: no indicators, no sirens yet |
 | 3k | showing the way: arrows before bends or light arrows beside them, map, ideal line, each with its switch (`src/guide.c`, `tools/guide.c`) | done |
+| 3l | the start light over the line; the grid before it (`src/main.c`, `src/drive.c`) | done |
+| 3m | music: WR2's, the soundtracks of N.I.C.E. 2 and N.I.C.E. 1 (game folder or Steam) and one's own (`MyMusic`), chosen in the options (`src/music.c`, `tools/music.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
+
+Ideas: a "retro" switch with the start light of N.I.C.E. 1.
 
 ## Build and start
 
@@ -38,17 +42,17 @@ Needs a graphics card with Vulkan 1.3.
 * Windows: Visual Studio 2022, the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) and SDL3's package for Visual Studio
   (`SDL3-devel-...-VC.zip` from [its releases](https://github.com/libsdl-org/SDL/releases)) unpacked as `deps\SDL3`; then `build.cmd`
   makes `build\openwr2ce.exe`.
-* Linux: gcc, SDL3 and the Vulkan headers (Debian: `libsdl3-dev libvulkan-dev`); then `./build.sh` makes `build-linux/openwr2ce`.
+* Linux: gcc, SDL3 and the Vulkan headers (Debian: `libsdl3-dev libvulkan-dev`); then `./build.sh` makes `build-linux/openwr2ce`. For music other than .wav an installed `ffmpeg` is needed.
 
 It asks once for the folder of the game, and with the first car once for that of N.I.C.E. 2.
 
-It starts with the menu: arrows, Enter and Backspace, mouse or gamepad; L (gamepad: upper button) or a click on the car = its next colour. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The options also switch the arrows before bends (classic, light arrows in the scenery = arcade, or off; classic at first), the map (on at first) and the ideal line (off at first). The last choice is kept in `openwr2ce.ini`, the career in `openwr2ce-career.txt`.
+It starts with the menu: arrows, Enter and Backspace, mouse or gamepad; L (gamepad: upper button) or a click on the car = its next colour. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The options also switch the arrows before bends (classic, light arrows in the scenery = arcade, or off; classic at first), the map (on at first) and the ideal line (off at first), and the music's loudness and which soundtracks play (World Racing 2's at first). The last choice is kept in `openwr2ce.ini`, the career in `openwr2ce-career.txt`.
 
 Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, left Ctrl nitro (World Racing 2's cars, if the race gives any: options or career), R back on the road (and, when no race is on, a car as new), mouse button held = look around.
 Gamepad: left stick, triggers, A handbrake, X nitro, Y back on the road.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V weather, H sky, G original / modern graphics, T next
-track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O with one of these: 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
+track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O with one of these: 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. `--music 0..100` sets the music's loudness, `--tunes` which soundtracks play (1 World Racing 2, 2 N.I.C.E. 2, 4 N.I.C.E. 1, 8 MyMusic, added up). Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
 with it measures the graphics card.
 
 The program starts with the original look, later with the one used last. `--look modern`, the options or G: light in HDR, real shadows, ambient occlusion, haze with beams of

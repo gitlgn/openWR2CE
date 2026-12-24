@@ -228,6 +228,7 @@ int wr2_load_thing(const char *game, const char *name, car *c)
 {
     static const float none[3]; char dir[400], path[600], *t; known k[32]; int nk = 0, j, n, ok = 0; wr2_mesh m; matter *a;
     memset(c, 0, sizeof *c), snprintf(dir, sizeof dir, "%s/stdstuff", game);
+    if (strchr(name, '/')) j = (int)(strchr(name, '/') - name), snprintf(dir, sizeof dir, "%s/stdstuff/%.*s", game, j, name), name += j + 1;
     snprintf(path, sizeof path, "%s/%s.MTL", dir, name), t = (char *)wr2_load_file(path, &n);
     snprintf(path, sizeof path, "%s/%s.MOX", dir, name);
     if (!t || !wr2_load_model(path, &m)) { free(t); return 0; }

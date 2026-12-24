@@ -21,6 +21,7 @@ int race_through(race *r, const float pos[3], float dt)
     if (r->timed && r->left > 0 && (r->left -= dt) < 0) { r->left = 0, r->out = c->there = 1, c->time = r->time; return RACE_OUT; }      /* 0 = it does not run yet */
     for (k = 0; k < 3; k++) d[k] = pos[k] - g->pos[k], s += d[k] * g->ahead[k], far += d[k] * d[k];
     r->side = s;
+    if (!r->last && !was) return RACE_NOTHING;           /* on a track the first gate is the line ahead: it must be crossed, however wide the road is */
     if (was * s > 0 || far > g->reach * g->reach) return RACE_NOTHING;
     r->at++, r->left += g->gives;
     if (r->at < r->ngates || !r->last) return RACE_GATE;

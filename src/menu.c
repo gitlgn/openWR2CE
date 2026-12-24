@@ -12,6 +12,7 @@
 #include "menu.h"
 #include "nice2.h"
 #include "sound.h"
+#include "music.h"
 #include "wr2car.h"
 #include "wr2front.h"
 
@@ -192,7 +193,7 @@ static void stage(float x, float y, float w, float h)
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { O_EASE, O_STRENGTH, O_LOOK, O_SOUND, O_DIALS, O_ARROWS, O_MAP, O_IDEAL, O_DAMAGE, O_NITRO, OPTION_ROWS };
+enum { O_EASE, O_STRENGTH, O_LOOK, O_SOUND, O_MUSIC, O_TUNES, O_DIALS, O_ARROWS, O_MAP, O_IDEAL, O_DAMAGE, O_NITRO, OPTION_ROWS };
 static const int g_main[] = {9 /* career */, 57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
 enum { M_CAREER, M_RACE, M_JOYRIDE, M_OPTIONS, M_EXIT, MAIN_ROWS };
 static const float g_main_y[] = {108, 144, 180, 252, 324}, g_pause_y[] = {108, 144, 216, 288};
@@ -292,13 +293,26 @@ static void page_race(int scene)
     snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), value("Colour", t, 270, R_PAINT);
     choice("Colour", 108, R_PAINT), choice(T(26), 140, R_RIVALS), choice(T(214), 172, R_STRENGTH), choice(T(81), 204, R_LAPS), choice("Light", 236, R_LIGHT), choice(T(1057), 268, R_TRAFFIC), choice(T(14), 300, R_GO);
 }
-static void option(const char *label, const char *now, int row) { value(label, now, 186 + 23.f * row, row), choice(label, 104 + 26.f * row, row); }
+static void option(const char *label, const char *now, int row) { value(label, now, 186 + 19.f * row, row), choice(label, 100 + 24.f * row, row); }
+static const char *tunes(void)
+{
+    const int w = g_c->tunes & music_found();
+    return !music_found() ? "-" : w == music_found() && (w & (w - 1)) ? "All" : w == MUSIC_NICE2 ? "N.I.C.E. 2" : w == MUSIC_NICE1 ? "N.I.C.E. 1" : w == MUSIC_OWN ? "MyMusic" : "WR 2";
+}
+static void turn_tunes(int by)                           /* only what is there */
+{
+    int can[5], n = 0, i, now = 0; const int there = music_found();
+    for (i = 1; i < MUSIC_ALL; i <<= 1) if (there & i) can[n++] = i;
+    if (n > 1) can[n++] = MUSIC_ALL;
+    for (i = 0; i < n; i++) if ((can[i] & there) == (g_c->tunes & there)) now = i;
+    if (n) g_c->tunes = can[(now + by + n) % n], music_choose(g_c->tunes);
+}
 static void page_options(int scene)
 {
     char t[64];
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
     option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), strength(t, sizeof t), option(T(214), t, O_STRENGTH), option("Graphics", g_c->modern ? "Modern" : "Original", O_LOOK);
-    snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), option("Dials", g_c->dials ? "On" : "Off", O_DIALS);
+    snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Dials", g_c->dials ? "On" : "Off", O_DIALS);
     option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), O_ARROWS), option(T(379), g_c->map ? "On" : "Off", O_MAP), option(T(469), g_c->ideal ? "On" : "Off", O_IDEAL);
     option(T(784), g_c->damage ? "On" : "Off", O_DAMAGE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
 }
@@ -545,6 +559,8 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_OPTIONS && row == O_IDEAL) { g_c->ideal = !g_c->ideal; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_NITRO) { g_c->nitro = step(g_c->nitro, tank, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_DAMAGE) { g_c->damage = !g_c->damage; return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_MUSIC) { g_c->music = step(g_c->music, loud, 5, by), music_volume(g_c->music); return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_TUNES) { turn_tunes(by > 0 ? 1 : -1); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_SOUND) { g_c->sound = step(g_c->sound, loud, 5, by), sound_volume(g_c->sound); return MENU_CHANGED; }
     return MENU_STAY;
 }

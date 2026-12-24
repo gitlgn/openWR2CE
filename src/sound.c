@@ -6,13 +6,14 @@
 #include <stdio.h>
 #include <string.h>
 #include "sound.h"
+#include "music.h"
 #define SAMPLES 256
 #define VOICES (SOUND_KEPT + 48)
 #define BIT 256                                          /* frames in which loudness and pitch go over to new ones */
 typedef struct { char file[80]; float *data /* one channel, a frame more than n */; int n, rate; } sample;
 typedef struct { int sample /* 1 more, 0 = silent */, placed, plain /* of the menu */; double at; float loud, pitch, near, pos[3], vel[3], now[2], step; } voice;
 static sample g_s[SAMPLES]; static int g_ns, g_own[SOUNDS]; static voice g_v[VOICES]; static int g_next;
-static SDL_Mutex *g_lock; static float g_gain = 1, g_ear[3], g_right[3] = {1}, g_vel[3]; static int g_hold, g_open; static char g_game[320];
+static SDL_Mutex *g_lock; static float g_gain = 1, g_ear[3], g_right[3] = {1}, g_vel[3]; static int g_hold, g_open, g_card; static char g_game[320];
 
 static void SDLCALL more(void *who, SDL_AudioStream *s, int need, int all)
 {
@@ -25,7 +26,7 @@ void sound_open(const char *game, int card)
     const SDL_AudioSpec out = {SDL_AUDIO_F32, 2, SOUND_RATE}; SDL_AudioStream *s; int i;
     if (g_open) return;
     if (!(g_lock = SDL_CreateMutex())) return;
-    snprintf(g_game, sizeof g_game, "%s", game), g_open = 1;
+    snprintf(g_game, sizeof g_game, "%s", game), g_open = 1, g_card = card;
     for (i = 0; i < SOUNDS; i++) g_own[i] = sound_load(file[i]);
     if (card && SDL_InitSubSystem(SDL_INIT_AUDIO) && (s = SDL_OpenAudioDeviceStream(SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK, &out, more, NULL))) SDL_ResumeAudioStreamDevice(s);
 }
@@ -114,6 +115,7 @@ static void mix(float *out, int n)
             out[2 * j] += x * v->now[0], out[2 * j + 1] += x * v->now[1], v->now[0] += add[0], v->now[1] += add[1], v->at += v->step, v->step += more;
         }
     }
+    music_mix(out, n, !g_card);
     for (i = 0; i < 2 * n; i++) { const float x = fabsf(out[i]); if (x > .7f) out[i] = (out[i] < 0 ? -1 : 1) * (.7f + .3f * tanhf((x - .7f) / .3f)); }        /* never beyond 1, without a crack */
 }
 void sound_mix(float *stereo, int frames)

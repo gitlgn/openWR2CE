@@ -242,6 +242,22 @@ SampleRate = half of the revs at which the first sample was taken.
 * **Distance:** (n / (d + n))^2, n = 75 m for cars, 15 radii for sounds of the scenery. Left and right: roots of 1/2 -+ angle / 180 degrees.
 * **Ours:** the pitch of what comes or goes is reckoned from the speeds; blows of one car at least 0.15 s apart; N.I.C.E. 2 cars borrow an engine of World Racing 2. The traffic is as loud as the opponents. Damaged engines and sirens are not to be heard yet.
 
+## Music (src/music.c)
+
+In the original:
+
+* `Music/*.wma` (WMA 2, 44.1 kHz stereo, 128 kbit/s, no copy protection), their titles in the table `TitleMusicDB` of `WR2.ds`. The player's own pieces: `MyMusic` and the folders in it.
+* A list played at random, one after another, in the menu and in the race; a piece that was played is put back behind half of the others at the earliest. Loudness = setting x 0.66.
+
+Ours:
+
+* The soundtracks of N.I.C.E. 2 (its `Music` folder, else Steam's soundtrack 1286440) and of N.I.C.E. 1 (Steam's 1285980) can be chosen too. The option "Soundtracks": World Racing 2, N.I.C.E. 2,
+  N.I.C.E. 1, MyMusic or all of them, only what is found. The pieces are read where they lie.
+* Read by Media Foundation on Windows, elsewhere by an installed `ffmpeg` (without it only .wav plays). At most 256 pieces; folders in `MyMusic` one deep.
+* The loudness is the setting squared (as our other sound) x 0.66, apart from that of the sounds. The original's playlist editor is not there. When the program restarts for another scenery, the music starts anew.
+* `openwr2ce.ini`: `music=` (%, 0 = off, 50 at first), `tunes=` (1 World Racing 2, 2 N.I.C.E. 2, 4 N.I.C.E. 1, 8 MyMusic, added up). Command line: `--music`, `--tunes`; a quiet test has music only with `--music`.
+* `tools/music.c` reads every piece that is found, without a sound card.
+
 ## Smoke, dust, sparks (src/effects.c)
 
 * **Pieces of smoke and dust** (`particle1.ptx`, at most 2048): they start at any angle and turn up to 0.63 rad/s; they slow down: way = ln(1 + 5 t) / 5 * speed. With f = age / life: size = (sqrt(f) * growth + 1) * size, opacity = 0.66 (1 - f^2), fading out closer than 3 m to the eye. Size, growth and life at most 15.
@@ -260,7 +276,7 @@ SampleRate = half of the revs at which the first sample was taken.
 `src/wr2drive/rival.c`, after the original's rules and numbers, read in its code; not compared number by number. A car finds its place on the track; looks ahead point by point for as long as it
 would need to stop, and gets from each bend's radius, slope and bank the speed there and how hard to brake; steers to the ideal line, with the tyres' slip and the turn of the road added
 beforehand; and a strength from 0.4 to 1 scales the grip it reckons with. After 5 s without 10 m of progress or without the ground it is put back on the ideal line; for 4 s it then touches no one and blinks.
-The start: the first car 48 m after the line, each next one 4 m behind, 2.5 m to the left and right in turn.
+The grid: the first car 12 m before the line, on the right, each next one 4 m behind, 2.5 m to right and left in turn.
 
 Our own:
 
@@ -306,7 +322,7 @@ Ours:
 * The car in 3D: an `Image` of 480 x 380 at (60, 99) into which the engine draws (`ExecEngine` with `InitViewer`, `LoadCar`, `SpinOff`, `ExitViewer`).
 
 * Sounds: `FrontEnd/Daten/Sfx`, plain .wav. The script plays `Click` when a page opens and `SelectMain` when a game is loaded; `StartRace` is there, but no script plays it. Ours: `src/sound.c`, `StartRace` when the race is chosen.
-  The game's music (`Music/*.wma`) is not played.
+  The game's music: see Music.
 
 The car in our menu (`src/stage.hlsl`, `draw_stage`) is our own: smaller, so that the car's figures stay beside it; a dark room with lamps; it turns once in 18 seconds; its colours are the paints in the car's folder.
 
@@ -325,11 +341,23 @@ by their colours: the game's own words for its weathers are not tied to a folder
 Our own: one quiet second before the three; where the numbers stand, with the menu's letters; the dial that just holds the engine's highest revs; a car that has not arrived when the result is shown has no time (the original estimates one);
 after the finish a car of World Racing 2 drives on by itself; the result comes four seconds later.
 
+## Start light (`stdstuff/startampel/`)
+
+`Ampel`, `traeger_l`, `traeger_m`, `traeger_r`, each `.MOX` and `.MTL`, their textures there too. In the original:
+
+* It stands at the track's first node, in every mode but number 6. The posts `traeger_l/r` stand upright at the road's left and right edge (the node's borders). The beam `traeger_m` is 8 m wide in the file,
+  stretched to the road's width, 4.5 m up, in the middle. Two `Ampel`, 4.5 m up, each in the middle of one half of the road.
+* Each `Ampel` has six points of kind 7 (red, 0.5 m) that look towards the grid: two shine with 3, two more with 2, the last two with 1; all go out at the start.
+* For tracks that are not closed it would put one light at the first node from 48 m on and one 100 m before the end. All tracks of the game are closed, so it never does.
+
+Ours: it is there on a closed track when there are opponents or laps to drive; the posts cannot be hit (whether they can in the original was not looked at).
+
 ## Gates (Scenarios/<S>/All/Tracks/<S>_NN.wtr, RaceDat/<S>_NN.wpt and .cpt)
 
 * `.wtr`, a way across country: i32 count, 12 bytes 0, then 52 bytes a gate: i32, float position[3], float matrix[9] (columns right, up, forward). Many look the wrong way; the original turns each so that it looks to the next one, the last away from the one before.
 * `.wpt`, `.cpt`: text. First line: the time the makers needed (= gold). Then a line for each gate: node of the track (`.cpt` only), time there, time to the next gate.
-* Passed = the car's middle changes the side of the gate, either way, within 7 m of it; in order. The car starts on the first gate, which counts at once. `.cpt` gates stand on a closed track; their reach is half the road + 1 m.
+* Passed = the car's middle changes the side of the gate, either way, within 7 m of it; in order. On a way across country the car starts on the first gate, which counts at once. `.cpt` gates stand on a closed track; their reach is half the road + 1 m.
+  There the first gate is the line: it is reached some seconds after the start (the times in `.cpt` fit that) and counts when it is crossed.
 * Race modes: 3 = a way of gates with a time limit; 4 = the same, but each gate gives the seconds to the next, and at 0 it is over; 5 = like 4 on a closed track, with opponents.
 * The models are the game's (`stdstuff/CHECKPOINT*.MOX`, `Pfeil1.mox`). Ours: the gate to come and the one after it are shown; how the arrow floats over the car; `.cpt` gates are as wide as the road.
 

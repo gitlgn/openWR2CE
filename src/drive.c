@@ -64,11 +64,11 @@ int drive_track(const wr2_node *node, int n)
     drive_who(was);
     return 1;
 }
-void drive_grid(int place, float further)                               /* the first 48 m after the line at the earliest, each next one 4 m behind, 2.5 m to either side */
+void drive_grid(int place, float further)                               /* the first 12 m before the line, on the right, each next one 4 m behind, 2.5 m to either side */
 {
     float p[3], f[3];
     if (!g_track.n) return;
-    further = 480 - 40.f * place + 10 * further, wr2_track_put(&g_track, further, place & 1 ? 25.f : -25.f, p, f), g_me->spot.at = -1, drive_place(p, f), g_me->spot.laps = (int)floorf(further / g_track.length);
+    further = -120 - 40.f * place + 10 * further, wr2_track_put(&g_track, further, place & 1 ? -25.f : 25.f, p, f), g_me->spot.at = -1, drive_place(p, f), g_me->spot.laps = (int)floorf(further / g_track.length);
 }
 void drive_self(float strength, int favoured)
 {
