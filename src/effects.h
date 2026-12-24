@@ -14,6 +14,7 @@ void effects_engine(int car, const float at[3], const wr2_damage *h, float dt); 
 void effects_burst(const float at[3], const float side[3], const float ahead[3], float speed);         /* a tyre bursts */
 void effects_exhaust(int car, int nitro, float revs /* 1 = the most it has */, int shift /* the gear changes in this moment */, float dt);          /* how large its flames are */
 int effects_spray(const float at[3]);                                    /* how much of the water in the air is just there */
+void effects_shards(const float at[3], const float axis[3][3], const float half[3], const float vel[3], const float colour[3], int n);     /* a window or a lamp breaks: at world, half along the axes, dm; vel m/s */
 void effects_step(float dt);                                             /* once after all cars */
 /* the triangles as they are now, three corners each; first[kind] .. first[kind + 1] belong to a kind. rest: how long after the last step, s, up to a step before it */
 const effect_corner *effects_show(const float eye[3], const float right[3], const float up[3], float rest, int first[EFFECT_KINDS + 1]);

@@ -10,7 +10,7 @@
 #define TRAFFIC_MOST 16
 
 typedef struct { float pos[3], ahead[3], vel[3], front, rear /* how far it reaches from pos */; } traffic_racer;
-typedef struct { int there, brakes, model /* number in the list of the scenery */; float horn /* 1 = it sounds now */, revs, gas, vel[3]; drive_pose pose; } traffic_view;
+typedef struct { int there, brakes, signs /* indicators that are lit just now: 1 left, 2 right */, model /* number in the list of the scenery */; float horn /* 1 = it sounds now */, siren /* s left; police, ambulances, tow trucks after somebody has run into them */, revs, gas, vel[3]; drive_pose pose; } traffic_view;
 
 /* reads what it needs for a scenery and chooses the cars; percent of the original's number. How many cars; 0 = none, why says if something is missing */
 int  traffic_open(const char *game, const char *scenery, int percent, char *why, int nwhy);

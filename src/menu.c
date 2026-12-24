@@ -315,7 +315,7 @@ static void page_options(int scene)
     option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), strength(t, sizeof t), option(T(214), t, O_STRENGTH), option("Graphics", g_c->modern ? "Modern" : "Original", O_LOOK), option("Lens drops", g_c->glass ? "On" : "Off", O_GLASS);
     snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Dials", g_c->dials ? "On" : "Off", O_DIALS);
     option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), O_ARROWS), option(T(379), g_c->map ? "On" : "Off", O_MAP), option(T(469), g_c->ideal ? "On" : "Off", O_IDEAL);
-    option(T(784), g_c->damage ? "On" : "Off", O_DAMAGE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
+    option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
 }
 static const char *clock_of(float s, char *t, int size) { if (s > 0) snprintf(t, size, "%d:%05.2f", (int)(s / 60), fmodf(floorf(s * 100) / 100, 60)); else snprintf(t, size, "-:--.--"); return t; }
 static void page_result(int scene)
@@ -561,7 +561,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_OPTIONS && row == O_MAP) { g_c->map = !g_c->map; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_IDEAL) { g_c->ideal = !g_c->ideal; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_NITRO) { g_c->nitro = step(g_c->nitro, tank, 3, by); return MENU_CHANGED; }
-    else if (g_page == MENU_OPTIONS && row == O_DAMAGE) { g_c->damage = !g_c->damage; return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_DAMAGE) { g_c->damage = (g_c->damage + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_MUSIC) { g_c->music = step(g_c->music, loud, 5, by), music_volume(g_c->music); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_TUNES) { turn_tunes(by > 0 ? 1 : -1); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_SOUND) { g_c->sound = step(g_c->sound, loud, 5, by), sound_volume(g_c->sound); return MENU_CHANGED; }

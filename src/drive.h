@@ -37,6 +37,8 @@ void drive_go(int go);                                                   /* 0 = 
 typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
 void drive_breaks(int on);                                               /* from the next drive_start or drive_repair on; only cars of World Racing 2 can break */
+void drive_lively(int on);                                               /* our own: blows throw a car back and lift it, for the fun of it. The original's cars stop dead at a wall */
+void drive_shove(const float vel[3] /* m/s, world */);                   /* for tests */
 void drive_repair(void);                                                 /* as new */
 const wr2_damage *drive_damage(int car);                                 /* NULL = it has none */
 typedef struct {                                         /* for the ear */
@@ -51,7 +53,7 @@ typedef struct {                                         /* a tyre, for the eye 
 typedef struct { float at[3], hard[3] /* how much it changed its speed, m/s */, normal[3], along[3] /* m/s */; } drive_scrape;
 int  drive_wheels(int car, drive_wheel w[4], drive_scrape s[4]);         /* of the last step; how many scrapes, -1 = there is no such car */
 float drive_calm(int car);                                                /* s since it hit a wall or a car */
-enum { BANG_WALL, BANG_CAR, BANG_KICK /* a thing by a car */, BANG_FALL /* a thing onto something */ };
+enum { BANG_WALL, BANG_CAR, BANG_KICK /* a thing by a car */, BANG_FALL /* a thing onto something */, BANG_PART /* one of a car's parts onto the road */, BANG_GLASS };
 typedef struct { int what, kind /* wall: wr2_surface.made_of or 3 = wood; a thing: its kind of object */; float at[3], hard /* m/s */; } drive_bang;
 int  drive_bangs(drive_bang *b, int most);                                /* since the last call */
 void drive_banged(int what, int kind, const float at[3], float hard);    /* only for the physics */

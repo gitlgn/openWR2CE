@@ -9,7 +9,7 @@ typedef struct { float side[2] /* of each lane, to the right of the line */; int
 typedef struct { float pos[3], ahead[3]; } wr2_street_node;
 typedef struct { int lanes; float speed /* m/s */, from /* 0 .. 1 of the street */; } wr2_street_part;
 typedef struct { int street; unsigned tracks /* a bit for each track of the scenery on which it counts */; } wr2_yield;
-enum { STREET_JUNCTION = 1 /* a way across one */, STREET_CLOSED = 2 };
+enum { STREET_JUNCTION = 1 /* a way across one */, STREET_CLOSED = 2, STREET_RIGHT = 16 /* cars show that they turn */, STREET_LEFT = 32 };
 typedef struct {                                         /* one direction from node to node */
     int from, to, part, nparts; float out, in /* how long the tangents are */, length;
     int weight, flags, other /* the opposite direction, -1 = none */, before /* the street that leads here, -1 = none */, next, nnext /* where it goes on: numbers of streets in a row */, yield, nyields /* whom to let pass */;

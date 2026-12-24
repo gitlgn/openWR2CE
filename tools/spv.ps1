@@ -2,7 +2,7 @@
 # Puts the compiled shaders of build\ into src\shader_spv.h.
 $out = @("/* made by build.cmd from shader.hlsl; do not edit */", "#include <stdint.h>")
 foreach ($n in 'ground_vs', 'ground_ps', 'object_vs', 'object_ps', 'glass_ps', 'fx_vs', 'fx_ps', 'sky_vs', 'sky_ps', 'menu_vs', 'menu_ps', 'stage_vs', 'stage_ps',
-    'ground2_vs', 'hole_ps', 'ground2_ps', 'object2_vs', 'object_hole_ps', 'object2_ps', 'grass_vs', 'grass_ps', 'around_ground_vs', 'around_ground_ps', 'around_object_vs', 'around_object_ps', 'around_sky_vs', 'around_sky_ps', 'car_ps', 'fx2_vs', 'fx2_ps', 'sky2_vs', 'sky2_ps', 'water_ps', 'wet_ps', 'fx_behind_ps', 'rain_vs', 'rain_ps', 'drops_vs', 'drops_ps', 'effects_cs', 'smooth_cs', 'down_cs', 'up_cs', 'final_ps') {
+    'ground2_vs', 'hole_ps', 'ground2_ps', 'object2_vs', 'object_hole_ps', 'object2_ps', 'grass_vs', 'grass_ps', 'around_ground_vs', 'around_ground_ps', 'around_object_vs', 'around_object_ps', 'around_sky_vs', 'around_sky_ps', 'car_ps', 'fx2_vs', 'fx2_ps', 'sky2_vs', 'sky2_ps', 'water_ps', 'wet_ps', 'fx_behind_ps', 'rain_vs', 'rain_ps', 'drops_vs', 'drops_ps', 'beams_ps', 'effects_cs', 'smooth_cs', 'down_cs', 'up_cs', 'final_ps') {
     $b = [IO.File]::ReadAllBytes("$PSScriptRoot\..\build\$n.spv")
     $out += "static const uint32_t $n[] = {"
     for ($i = 0; $i -lt $b.Length; $i += 48) {

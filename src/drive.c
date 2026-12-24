@@ -146,6 +146,21 @@ static void think(void)
 void drive_loose(loose *l) { g_loose = l; }
 static int g_breaks;
 void drive_breaks(int on) { g_breaks = on; }
+static int g_lively; void drive_lively(int on) { g_lively = on; }
+void drive_shove(const float vel[3]) { static const float none[3]; loose_car c = {0}; g_me->drive->body(&c), g_me->drive->push(none, vel, none, c.pos, none); }
+static void lively(int seen, const loose_car *was)       /* a part of what the blow took away comes back, where it was hit: so it turns, too */
+{
+    static const float none[3]; const wr2_damage *h = g_me->drive->damage(-1); loose_car c = {0}; float dv[3], sum[3] = {0}, spin[3] = {0}, real = 0; int i, k;
+    if (h->blows == seen || g_me->safe > 0) return;
+    for (g_me->drive->body(&c), k = 0; k < 3; k++) real += (c.vel[k] - was->vel[k]) * (c.vel[k] - was->vel[k]);
+    for (real = sqrtf(real), i = seen > h->blows - WR2_BLOWS ? seen : h->blows - WR2_BLOWS; i < h->blows; i++) {
+        const wr2_blow *b = &h->blow[i % WR2_BLOWS]; const float back = fminf(6, .3f * fminf(b->hard / 10, real) / (h->blows - seen)); float r[3], w[3], a;
+        for (k = 0; k < 3; k++) dv[k] = back * (c.axis[0][k] * b->dir[0] + c.axis[1][k] * b->dir[1] + c.axis[2][k] * b->dir[2]) + (k == 1) * back * .3f, r[k] = .1f * (c.axis[0][k] * b->at[0] + c.axis[1][k] * b->at[1] + c.axis[2][k] * b->at[2]), sum[k] += dv[k];
+        w[0] = r[1] * dv[2] - r[2] * dv[1], w[1] = r[2] * dv[0] - r[0] * dv[2], w[2] = r[0] * dv[1] - r[1] * dv[0];
+        for (k = 0; k < 3; k++) { a = (w[0] * c.axis[k][0] + w[1] * c.axis[k][1] + w[2] * c.axis[k][2]) * c.mass / fmaxf(c.inertia[k], 1) * .7f, a = fmaxf(-3, fminf(3, a)); spin[0] += a * c.axis[k][0], spin[1] += a * c.axis[k][1], spin[2] += a * c.axis[k][2]; }
+    }
+    g_me->drive->push(none, sum, spin, c.pos, none);
+}
 void drive_repair(void) { if (g_me->drive && g_me->drive->damage) g_me->drive->damage(g_breaks); }
 const wr2_damage *drive_damage(int car) { const wr2_damage *d = NULL; const int was = g_car; if (g_all[car].drive && g_all[car].drive->damage) drive_who(car), d = g_me->drive->damage(-1), drive_who(was); return d; }
 int drive_sounds(int car, drive_noise *q)
@@ -202,13 +217,14 @@ static void meet_strangers(void)                         /* World Racing 2's car
 }
 void drive_step(const drive_input *in, drive_pose *p)
 {
-    static const drive_input none; int i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
+    static const drive_input none; loose_car was = {0}; int blows = -1, i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
     if (g_me->drive->ghost) { int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0 && g_me->safe < 1) inside |= stranger_near(); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
     else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
     refill();
     if (self) think();
+    { const wr2_damage *h = g_lively && g_me->drive->damage ? g_me->drive->damage(-1) : NULL; if (h && h->on) g_me->drive->body(&was), blows = h->blows; }
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
-    meet_strangers(), meet_things(), zones(), drive_look(p), find(), up = p->axis[1][1];
+    meet_strangers(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), find(), up = p->axis[1][1];
     if (self && (g_me->rival.reset || p->pos[1] < -4000)) {  /* back to the ideal line where it is */
         float at[3], f[3]; const wr2_rival keep = g_me->rival;
         wr2_track_put(&g_track, g_track.node[g_me->spot.at & ~1].along, 1e9f, at, f), drive_place(at, f), g_me->safe = SAFE, g_me->rival = keep, g_me->rival.reset = 0, drive_look(p);

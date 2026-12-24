@@ -14,7 +14,7 @@ typedef struct {
     int there, model; wr2_phys c; const wr2_traffic_data *d;
     int way[WAYS] /* the streets it takes, the first is where it is */, lane, wishes /* the lane it changes to */; float t /* 0 .. 1 of that street */, aim, side /* how far beside the line it wants to be now, and is */;
     float allowed, stop /* dm to where it must wait, < 0 = nowhere */, gas, brake, steer, far, busy /* s it was put there ago, backwards */, shock, waits /* s */;
-    float still, still_at[3]; int solid, asleep, held /* it must stop at once */, follows, resets, horn; float horn_for;
+    float still, still_at[3]; int solid, asleep, held /* it must stop at once */, follows, resets, horn, signs /* 1 left, 2 right */; float horn_for, sign_for, stood /* s */, siren;
     float slip[4], sinks[4], load[4];
 } mover;
 typedef struct { int next; float t, side, speed, front, rear; } seen;
@@ -136,7 +136,7 @@ static int put(mover *m, const traffic_racer *r, int n, float from, float to)
       for (i = 0; i < 4; i++) c->wheel[i] = 5 / (up * .1f); }
     for (i = 0; i < WAYS; i++) m->way[i] = -1;
     m->way[0] = at->street, m->t = at->t, ring(m), m->lane = m->wishes = 0, m->aim = m->side = lanes_at(at->street, at->t)->side[0], memset(m->slip, 0, sizeof m->slip), memset(m->sinks, 0, sizeof m->sinks), memset(m->load, 0, sizeof m->load);
-    m->there = 1, m->busy = 3, m->still = m->shock = m->waits = m->horn_for = m->steer = m->gas = m->brake = 0, m->asleep = m->held = m->horn = 0, memcpy(m->still_at, p, 12), m->resets++, m->far = nearest(p, r, n);
+    m->there = 1, m->busy = 3, m->still = m->shock = m->waits = m->horn_for = m->steer = m->gas = m->brake = 0, m->signs = 0, m->sign_for = m->stood = m->siren = 0, m->asleep = m->held = m->horn = 0, memcpy(m->still_at, p, 12), m->resets++, m->far = nearest(p, r, n);
     return 1;
 }
 void traffic_start(const ground *g, int track, const traffic_racer *r, int n)
@@ -247,6 +247,11 @@ static void plan(int me)
         if (ahead[k].gap < 20) m->held = 1, m->allowed = 0;
         else if (2 * need > ahead[k].gap && m->allowed > u) m->allowed = fmaxf(0, fminf(m->allowed, ahead[k].gap / need * u));
     }
+    /* indicators: for the other lane, for bends that say so, all of them after standing about for 5 s */
+    for (k = 0, x = fmaxf(200, 30 * v), gone = -m->t * g_net.street[m->way[0]].length, i = 0; i < WAYS && m->way[i] >= 0 && gone < x; gone += g_net.street[m->way[i++]].length) { const int q = g_net.street[m->way[i]].flags; k |= (q & STREET_LEFT ? 1 : 0) | (q & STREET_RIGHT ? 2 : 0); if (k) break; }
+    if (two(here) && fabsf(m->aim - m->side) > 4) k = m->aim < m->side ? 1 : 2;
+    if (k != 3 && m->stood > 5 && m->stop < 0 && !m->follows) k = 3;
+    if (k != m->signs) m->signs = k, m->sign_for = 0; else m->sign_for = fmodf(m->sign_for + DT, 1);
     /* the horn, in short blasts of different length */
     if (!oncoming || m->asleep) m->horn = 0, m->horn_for = 0;
     else if ((m->horn_for -= DT) <= 0) m->horn = !m->horn, m->horn_for = ((roll() & 63) + 32) / 255.f * (m->horn ? 2 : 1);
@@ -431,6 +436,8 @@ void traffic_step(const traffic_racer *r, int n)
     for (i = 0; i < g_cars; i++) if (g_car[i].there) {
         mover *m = &g_car[i];
         plan(i);
+        m->siren = fmaxf(0, m->siren - DT), m->stood = m->c.power < 1 ? m->stood + DT : 0;
+        if (m->asleep) { if (m->signs != 3) m->signs = 3, m->sign_for = 0; else m->sign_for = fmodf(m->sign_for + DT, 1); }
         if (m->asleep) m->steer = 0, m->gas = 0, m->brake = 1, m->horn = 0; else steering(m), pedals(m);
     }
     while (nused) g_first[used[--nused]] = -1;
@@ -439,7 +446,7 @@ void traffic_step(const traffic_racer *r, int n)
 static int meet(wr2_phys *c, const wr2_car_data *d, float at[3], float *hard)
 {
     int i, met = 0; float h; mover *m;
-    for (*hard = 0, i = 0; i < g_cars; i++) if (m = &g_car[i], m->there && m->solid && apart(c->pos, m->c.pos) < 200 && (h = wr2_phys_crash(c, d, &m->c, &m->d->body)) > 0) { met = 1, m->shock = 1; if (h > *hard) *hard = h, memcpy(at, c->pos, 12); }
+    for (*hard = 0, i = 0; i < g_cars; i++) if (m = &g_car[i], m->there && m->solid && apart(c->pos, m->c.pos) < 200 && (h = wr2_phys_crash(c, d, &m->c, &m->d->body)) > 0) { met = 1, m->shock = 1; if (m->siren <= 0 && h > 1) m->siren = g_net.model[m->model].siren_for; if (h > *hard) *hard = h, memcpy(at, c->pos, 12); }
     return met;
 }
 static int bump(loose_car *b, float at[3], float *hard)
@@ -470,7 +477,7 @@ void traffic_look(int car, traffic_view *v)
     const mover *m = &g_car[car]; const wr2_phys *c = &m->c; drive_pose *p = &v->pose; int i, k; const float up = m->d ? m->d->body.radius[0] : 0;
     memset(v, 0, sizeof *v), v->model = m->model;
     if (car >= g_cars || !m->there) return;
-    v->there = 1, v->brakes = m->brake > .05f, v->horn = (float)m->horn, v->revs = c->revs, v->gas = m->gas, memcpy(v->vel, c->vel, 12);
+    v->there = 1, v->brakes = m->brake > .05f, v->horn = (float)m->horn, v->siren = m->siren, v->signs = m->sign_for < .5f ? m->signs : 0, v->revs = c->revs, v->gas = m->gas, memcpy(v->vel, c->vel, 12);
     for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) p->axis[i][k] = c->m[k][i];
     for (k = 0; k < 3; k++) p->pos[k] = c->pos[k] - p->axis[1][k] * up;
     for (i = 0; i < 4; i++) p->spring[i] = c->travel[i] + up, p->turn[i] = c->turn[i];

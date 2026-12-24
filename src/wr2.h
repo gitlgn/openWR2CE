@@ -35,8 +35,9 @@ typedef struct {
 } wr2_scenery;
 
 typedef struct { float pos[3], normal[3], uv[2], centre[3], colour[4]; } wr2_mesh_vertex;       /* centre: leaves only */
-typedef struct { int first, count; char tex[64]; float diffuse[3]; int cut, leaves, lod, mat /* its number in the .mtl */; char node[32]; /* the part of a model it belongs to */ } wr2_mesh_part;    /* triangles of index; lod -1 = always */
-typedef struct { int nverts, nindex, nparts; wr2_mesh_vertex *vert; uint32_t *index; wr2_mesh_part *part; } wr2_mesh;
+typedef struct { int first, count; char tex[64]; float diffuse[3]; int cut, leaves, lod, mat /* its number in the .mtl */; char node[32]; int joint; /* the part of a model it belongs to: name, number */ } wr2_mesh_part;    /* triangles of index; lod -1 = always */
+typedef struct { int up /* the part it hangs on, -1 = none */, type /* 0 fixed, 1 a lid that turns about x alone, 3 loose about all axes, 4 exhaust, 5 springs */, flags /* 1 never bent, 2 never falls off */; float axis[3][3] /* right, up, forward */, at[3] /* where it turns */, centre[3] /* from there, along the axes */, radius, turn[3][2] /* rad, from .. to about each axis; about the third it counts the other way */; } wr2_joint;
+typedef struct { int nverts, nindex, nparts, njoints; wr2_mesh_vertex *vert; uint32_t *index; wr2_mesh_part *part; wr2_joint *joint; } wr2_mesh;
 
 /* small plants: the game has a place, a kind and a colour for each tuft, in cells of 25.6 m */
 typedef struct { float pos[3]; uint32_t look; /* bits 0-1 kind (2 has flowers), 2-5 turn, 6-17 b g r, 18-24 and 25-31 the ground's normal x, z as 63 + 63 n */ } wr2_tuft;
@@ -53,7 +54,7 @@ void wr2_free_picture(wr2_picture *p);
 int  wr2_load_scenery(const char *game, const char *name, int weather, wr2_scenery *s, char *why, int nwhy);
 int  wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m);
 int  wr2_mean_colour(const wr2_picture *p, uint8_t rgb[3]);              /* of the whole picture; 0 = empty */
-typedef struct { int kind /* 1 exhaust, 2 headlight, 3 tail light, 4 reversing light, 5 left and 6 right indicator, 16 engine */; float size[2]; uint8_t colour[4] /* r g b, how much */; float m[3][3] /* rows right, up, forward */, at[3]; } wr2_point;
+typedef struct { int kind /* 1 exhaust, 2 headlight, 3 tail light, 4 reversing light, 5 left and 6 right indicator, 8 flashes, 9 a lamp that turns, 16 engine */; float size[2], lit /* 8: the share of a second it is on */; uint8_t colour[4] /* r g b, how much */; float m[3][3] /* rows right, up, forward */, at[3]; int part /* of the model it sits on */; } wr2_point;
 int  wr2_load_spots(const char *path, wr2_point *o, int most);            /* where on a model lamps and exhausts are: how many */
 int  wr2_load_model(const char *path, wr2_mesh *m);      /* a .mox alone, without its materials */
 void wr2_free_mesh(wr2_mesh *m);

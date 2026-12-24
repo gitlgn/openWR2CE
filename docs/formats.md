@@ -99,7 +99,7 @@ A race of the original can switch off 7 and 15; ours always has them.
 
 ### `Traffic/Streets/<S>.slt` - which cars
 Text. First line: cars in the scenery, how far they are seen (m), how many models follow, radius in which they appear, radius in which they are solid, 1 = a town (both lanes are equally fast).
-Then a line for each model: folder, times the speed of the street, how much faster it must be to overtake (.2 = 20 %), unused, horn, other sound, how long that lasts (s). HHeimRing and Testcenter have no such file and no traffic.
+Then a line for each model: folder, times the speed of the street, how much faster it must be to overtake (.2 = 20 %), unused, horn, siren (`keinSample` = lights only), how long it runs (s). HHeimRing and Testcenter have no such file and no traffic.
 
 ### `Traffic/Streets/<S>.str` - the net of streets
 Head of 18 bytes: `NRTS`, u16 0x102, u16, five u16 with the numbers of the tables below. The tables follow one after the other, nothing is left. All u16 unless said otherwise, 0xffff = none.
@@ -123,6 +123,9 @@ Keys `"#XXXX"` in one line, their values in the next. `REIF` half track front an
 * Each knows its next ten streets. It drives as fast as street and bends allow, keeps its distance, lets those pass who have the right of way (4 s must lie between them), overtakes on a second lane, and sounds its horn if a player stands in its way or comes towards it.
 * Simple physics of its own: four springs, one engine, automatic gears. Crashes with the players' cars are the same as between those.
 * For the first 10 s of a race the streets around the start are closed.
+* **Indicators**, half a second on, half off: before and while it changes lanes, seen max(20 m, 3 s) ahead; all of them after it has stood for more than 5 s without waiting for anybody.
+* **Sirens**: whoever has one in the list turns it on when a player runs into it, for as long as the list says. Lamps of kind 9 then turn twice a second, their second size is where they begin (degrees); those of kind 8 are on while the part of the second,
+  less their second size, is below the third number.
 
 ### Ours
 * A car looks at the rear car in the other lane before it changes. The original has the comparison the wrong way round and changes just when somebody comes.
@@ -130,14 +133,15 @@ Keys `"#XXXX"` in one line, their values in the next. `REIF` half track front an
 * Whoever has waited 12 s for others goes on. How its place on the road is found, and when it counts as stuck, is ours too.
 * Opponents drive around the traffic, past oncoming cars always on the right, and go through it for the seconds after they were put back.
 * N.I.C.E. 2 cars meet the traffic as a box.
-* No sirens (an event starts them, which is not found yet), no indicators, no damage to be seen on these cars; they do not knock things over.
+* The original reads bits 16 (right) and 32 (left) of a street's flags for indicators in bends; no map has them set. We take the shape of the way across a junction instead. Cars without indicators in the model get some beside their lamps.
+* No flashing with the headlights (the original's do so when a car is in the way within 100 m), no damage to be seen on these cars; they do not knock things over.
 * `tools/traffic.c` lets the traffic drive without a window and counts what goes wrong.
 
 ## Cars
 
 `Autos/<name>/`: `<name>.mox` and `.mtl` = the body, `<name>_r_vl`, `_r_vr`, `_r_hl`, `_r_hr` = the wheels (front/rear, left/right), `<name>_colli.cob` =
 the hull for collisions, `textures_PC/*.ptx`. `.mox` as for the objects of a scenery; a part (196 bytes) also has its name at the start, its matrix at +64, parent (i16) at +128,
-first chunk (i16) at +136, number of chunks at +138. Parts `nplate_us_*` lie on top of `nplate_eu_*`: only one of the two is to be shown.
+first chunk (i16) at +136, number of chunks at +138. A part's hinge: vector from the hinge to its middle at +140, radius +152, kind (u16) +162: 0 fixed, 1 a lid that turns about x only, 3 free, 4 exhaust, 5 suspension; lowest and highest angle of each axis from +164 (z counts the other way); flags +188: 1 = is never dented, 2 = never comes off. Parts `nplate_us_*` lie on top of `nplate_eu_*`: only one of the two is to be shown.
 
 * `.mtl`: the line `ColSetInf` names the paints, "Fensterglass" at the end is the windows and no paint. Each colour line of a material has a value for every paint, or one for all.
   `MatClass` = four numbers: the second >= 3 means the picture's alpha 0 lets the paint through, the third not 0 = see-through (`Transparency` = how much).
@@ -204,8 +208,22 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
 * **Dents:** above 40, all corners nearer than d / 120 (4 .. 10 dm) move along the blow, with a ripple, at most 1.1 dm between the axles, 1.5 dm outside. **Scratches:** `Scratch.ptx` beside each car's pictures, laid out like its
   own; how much of it shows grows with d and the speed along the wall.
 * **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone.
-* **Ours:** damage from the start of a race on; R repairs when no race is on; the pits repair as in the original; loose doors and broken lamps are missing. The dice that shake the sheet's normals depend on the place, not on chance.
+* **Ours:** damage from the start of a race on; R repairs when no race is on; the pits repair as in the original; The dice that shake the sheet's normals depend on the place, not on chance.
   N.I.C.E. 2 cars do not break.
+
+### Loose parts (src/crash.c)
+
+As in the original:
+
+* A blow adds to each part it bends: how far it bent x 0.75 (`CRASH_GEAR`) / root of its radius. Above 0.5, or with the body at 100 %, the part swings on its hinge; above 2 it falls off, with all that hangs on it.
+* Swinging: a spring (60) and a damper (2) against what the car does, thrown back by 0.8 at its lowest and highest angle; free parts feel their weight.
+* A lost part is a box with the mass 8 x root of (50 x volume). A lamp goes out when its place moved by more than 0.2 dm or its part swings.
+
+Ours, with the option "damage" at strong (`crashes=2`, the start value; 1 = as in the original, 0 = off):
+
+* Parts take three times the hurt, spring open and hang more loosely (12 instead of 60); the wind lifts a bonnet and tears off what stands open. Dents reach further (up to 1.5 m) and go deeper (1.6 dm between the axles, 2.6 dm outside).
+* Windows break, with splinters and a sound (`ko_glas`). A car bounces off walls and turns; in the original it stops dead. This changes how it drives after a crash, nothing else.
+* At most 96 lost parts lie about; cars, the traffic too, push them. The original has 64.
 
 ## Slipstream (`wr2_phys_wake`)
 
@@ -240,7 +258,7 @@ SampleRate = half of the revs at which the first sample was taken.
 * **Blows** against walls from 4 m/s: (v - 3.5) / 30, from 16 m/s the harder sample, by the ground's class (stone, metal, earth), trees wood. Cars from 0.6 m/s: v / 30, at most 0.5, from 12 m/s the harder one, two of each by chance.
   Things from 6 m/s: root of (v - 5) / 50, falling ones from 9 m/s: root of (v - 6) / 100.
 * **Distance:** (n / (d + n))^2, n = 75 m for cars, 15 radii for sounds of the scenery. Left and right: roots of 1/2 -+ angle / 180 degrees.
-* **Ours:** the pitch of what comes or goes is reckoned from the speeds; blows of one car at least 0.15 s apart; N.I.C.E. 2 cars borrow an engine of World Racing 2. The traffic is as loud as the opponents. Damaged engines and sirens are not to be heard yet.
+* **Ours:** the pitch of what comes or goes is reckoned from the speeds; blows of one car at least 0.15 s apart; N.I.C.E. 2 cars borrow an engine of World Racing 2. The traffic is as loud as the opponents. A lost part and broken glass sound; damaged engines are not to be heard yet.
 
 ## Music (src/music.c)
 
@@ -267,9 +285,10 @@ Ours:
 * **Scraping**: sparks a second = |change of speed along the wall's normal| * speed along the wall, from 0.5 m/s, and half as many bits in the car's colour.
 * **An engine over 90 % broken** smokes the more the worse it is, from the exhaust while driving, else from the bonnet. A tyre that bursts throws ten black bits.
 * **Flames**: `flame.MOX`, its first part burns with nitro (grows 2/s, then flickers between 0.75 and 1; dies 4/s), its second pops at each change of gear from half the revs on (8/s up, 16/s down). An exhaust's two sizes are the most it is wide and its length; 0 = no flame. Added light, clear at the rim. `nitro.MOX` is not this flame but the bottle that marks a place to fill up.
-* **Where lamps and exhausts are**: behind the parts of a `.mox` (their number is the 7th in its head), 88 bytes each: `i32` kind (1 exhaust, 2 headlight, 3 tail and brake light, 4 reversing light, 5 left and 6 right indicator, 16 engine), `f32` two sizes and one unknown, colour b g r a at +16, `i32` flags, a 4x4 matrix at +24.
+* **Where lamps and exhausts are**: behind the parts of a `.mox` (their number is the 7th in its head), 88 bytes each: `i32` kind (1 exhaust, 2 headlight, 3 tail and brake light, 4 reversing light, 5 left and 6 right indicator, 8 flashes, 9 a lamp that turns, 16 engine), `f32` two sizes and the share of a second that kind 8 is on, `i16` at +22 the part it sits on, colour b g r a at +16, `i32` flags, a 4x4 matrix at +24.
 * **Ours**: soft edges, light and shadow on smoke in the modern look; a spark is one drawn-out dot instead of eight; the wheels of N.I.C.E. 2 cars leave the same traces, their places taken from the body's box.
-* **Lamps** (`lensflare.ptx`, added light, turned to the eye, in the lamp's colour): they show by the cosine between the lamp's forward axis and the way to the eye, stand 1 m nearer to the eye than the lamp, and far away grow with the square root of the distance, paling as much. Tail lights: from the first size to the second with the brake; is the first 0, they glow only while braking. Headlights: always the first size (0 = off by day), the second while flashing. Reversing lights in reverse. Ours: the brake's glow rises in an eighth of a second; the zoom in the growth is assumed to be the picture's; no flashing and no indicators, which only drivers held up by others use, and the lamp's glass itself does not light up.
+* **Lamps** (`lensflare.ptx`, added light, turned to the eye, in the lamp's colour): they show by the cosine between the lamp's forward axis and the way to the eye, stand 1 m nearer to the eye than the lamp, and far away grow with the square root of the distance, paling as much. Tail lights: from the first size to the second with the brake; is the first 0, they glow only while braking. Headlights: always the first size (0 = off by day), the second while flashing. Reversing lights in reverse. Ours: the brake's glow rises in an eighth of a second; the zoom in the growth is assumed to be the picture's; no flashing. A lost car shows all indicators.
+* **Lamps in the modern look** (`src/lamps.c`, `LOOK_LAMPS`), all ours; place, direction, colour and size come from the models, the original has only the glow. The glass lights up, headlights throw a beam with a cut upper edge on road, walls, cars, rain, spray and haze, tail lights, indicators and sirens colour what is near; wet ground mirrors them. The two headlights of a car count as one beam. The six nearest cars throw shadows by their headlights. At most 96 lamps at once, the nearest.
 
 ## Wind, water, rain (src/weather.c, src/modern.hlsl, src/effects.c)
 

@@ -13,6 +13,7 @@
 #define GLASS_DROPS 2048
 #define WAVES 4096
 #define WIND 8192
+#define LAMPLIGHT 16384
 #define ON(x) ((look & (x)) != 0)
 
 [[vk::binding(0, 1)]] Texture2DArray<float> shadow_map;          /* the fifth: seen from above, for the rain */
@@ -174,10 +175,78 @@ float3 haze(float3 c, float3 p, float sun)
 }
 
 /* ---- surfaces */
-float ggx(float3 n, float3 v, float rough, float f0)      /* sun's mirror image, already with n.l */
+float ggx_of(float3 s, float3 n, float3 v, float rough, float f0)      /* mirror image of a light that lies there, already with n.l */
 {
-    float3 h = normalize(S - v); float a = rough * rough, nh = saturate(dot(n, h)), nl = saturate(dot(n, S)), nv = saturate(-dot(n, v)) + 1e-3, d = nh * nh * (a * a - 1) + 1, k = a * .5;
-    return a * a / (3.14 * d * d) * (f0 + (1 - f0) * pow(1 - saturate(dot(h, S)), 5)) / (4 * (nl * (1 - k) + k) * (nv * (1 - k) + k)) * nl;
+    float3 h = normalize(s - v); float a = rough * rough, nh = saturate(dot(n, h)), nl = saturate(dot(n, s)), nv = saturate(-dot(n, v)) + 1e-3, d = nh * nh * (a * a - 1) + 1, k = a * .5;
+    return a * a / (3.14 * d * d) * (f0 + (1 - f0) * pow(1 - saturate(dot(h, s)), 5)) / (4 * (nl * (1 - k) + k) * (nv * (1 - k) + k)) * nl;
+}
+float ggx(float3 n, float3 v, float rough, float f0) { return ggx_of(S, n, v, rough, f0); }      /* the sun */
+
+/* ---- the lamps of the cars (lamps.c) */
+uint4 lamps_near(float2 uv) { int2 t = clamp(int2(uv * float2(32, 18)), 0, int2(31, 17)); return ON(LAMPLIGHT) ? lamp_tiles[t.y * 32 + t.x] : 0; }
+int next_lamp(inout uint4 m) { int k = m.x ? 0 : m.y ? 1 : m.z ? 2 : 3, b; if (!m[k]) return -1; b = firstbitlow(m[k]), m[k] &= m[k] - 1; return k * 32 + b; }
+/* a dipped headlight: a bright spot that reaches far, a wide carpet before the car, and a sharp edge above which it is dark, rising to the outside */
+float beam(float x, float y)
+{
+    float hot = exp(-x * x / .022 - (y + .045) * (y + .045) / .0016), carpet = .34 * exp(-x * x / .30) * exp(min(y, 0) / .22);
+    return (hot + carpet) * smoothstep(.006, -.022, y - clamp(x, 0, .3) * .16) + .022 * exp(-(x * x + y * y) / .3);
+}
+/* how much of it gets there; to = the way to the lamp, not yet of length 1 */
+float3 lamp_light(int k, float3 p, out float3 to)
+{
+    float4 a = lamps[k].at, f = lamps[k].dir, r = lamps[k].side; float d2, d, z, w;
+    to = a.xyz - p, d2 = dot(to, to), d = sqrt(d2), w = saturate(1 - d2 * d2 / (a.w * a.w * a.w * a.w));
+    if (w <= 0) return 0;
+    z = -dot(to, f.xyz);
+    if (f.w > 0) { if (z <= .5) return 0; return lamps[k].col.rgb * beam(-dot(to, r.xyz) / z, -dot(to, cross(f.xyz, r.xyz)) / z) * w * w / (d2 * .5e-4 + .22); }
+    return lamps[k].col.rgb * saturate(z / d + .15) * w * w / (d2 * .012 + .25);
+}
+float lamp_open(int k, float3 p)                         /* 0 = something stands before it */
+{
+    int c = (int)lamps[k].side.w; float4 q; float2 uv; float r = 0; int i;
+    if (c < 0 || !ON(SHADOWS)) return 1;
+    q = mul(float4(p, 1), lamp_views[c]);
+    if (q.w < 5) return 1;
+    uv = float2(.5 + .5 * q.x / q.w, .5 - .5 * q.y / q.w);
+    if (any(abs(uv - .5) > .498)) return 1;
+    for (i = 0; i < 4; i++) r += shadow_tap(uv + (float2(i & 1, i >> 1) - .5) * 1.4 / 2048, 5 + c, q.z / q.w * 1.003);
+    return r * .25;
+}
+float lamp_open1(int k, float3 p)                        /* the same with one look, for the air */
+{
+    int c = (int)lamps[k].side.w; float4 q; float2 uv;
+    if (c < 0 || !ON(SHADOWS)) return 1;
+    q = mul(float4(p, 1), lamp_views[c]), uv = float2(.5 + .5 * q.x / q.w, .5 - .5 * q.y / q.w);
+    return q.w < 5 || any(abs(uv - .5) > .498) ? 1 : shadow_tap(uv, 5 + c, q.z / q.w);
+}
+/* on a surface: diffuse, and its mirror image */
+float3 lamplight(float4 pos, float3 p, float3 g, float3 n, float3 v, float3 c, float rough, float f0)
+{
+    uint4 m = lamps_near(pos.xy * screen.zw); float3 sum = 0, l, e; int k;
+    while ((k = next_lamp(m)) >= 0) {
+        e = lamp_light(k, p, l); float d = length(l); l /= max(d, .01);
+        if (max(e.r, max(e.g, e.b)) < .003 || dot(g, l) <= 0) continue;
+        e *= lamp_open(k, p + g * (.25 + d * .0035));
+        float nl = saturate(dot(n, l)), mirrored = 0, apart = lamps[k].dir.w;
+        if (f0 > 0) {
+            if (apart > 0 && d < 60 * apart) { float3 m = lamps[k].side.xyz * apart / max(d, 1); mirrored = .5 * (min(ggx_of(normalize(l + m), n, v, rough, f0), 30) + min(ggx_of(normalize(l - m), n, v, rough, f0), 30)); }
+            else mirrored = min(ggx_of(l, n, v, rough, f0), 30);
+        }
+        sum += e * (c * (lamps[k].dir.w > 0 ? sqrt(nl) * .55 + nl * .1 : nl)          /* rough ground throws light that comes in flat back to where it came from */ + (f0 > 0 ? mirrored : 0));
+    }
+    return sum;
+}
+/* in the air: drops, spray, haze. ahead: how much is thrown on along its way */
+float3 lamplit_air(float2 uv, float3 p, float3 v, float ahead)
+{
+    uint4 m = lamps_near(uv); float3 sum = 0, l, e; int k;
+    while ((k = next_lamp(m)) >= 0) {
+        if (lamps[k].dir.w == 0 && ahead == 1) continue;                      /* tail lamps make no beams */
+        e = lamp_light(k, p, l);
+        if (max(e.r, max(e.g, e.b)) < .003) continue;
+        sum += min(e, 8) * lamp_open1(k, p) * lerp(1, .35 + 6 * pow(saturate(dot(normalize(l), v)), 8), ahead);
+    }
+    return sum;
 }
 /* relief out of the picture's brightness: dark = deep */
 float3 relief(float3 p, float3 n, float h, float strength)
@@ -188,7 +257,7 @@ float3 relief(float3 p, float3 n, float h, float strength)
 }
 
 struct gout { float4 pos : SV_Position; float3 p : P; float3 n : N; float2 uv : UV; float4 blend : BLEND; float3 light : L; };
-float4 seen(float3 p) { return draw.pass == 6 ? mul(float4(p, 1), roof) : draw.pass ? mul(float4(p, 1), cascade[draw.pass - 1]) : mul(float4(p, 1), view_proj); }
+float4 seen(float3 p) { return draw.pass > 6 ? mul(float4(p, 1), lamp_views[draw.pass - 7]) : draw.pass == 6 ? mul(float4(p, 1), roof) : draw.pass ? mul(float4(p, 1), cascade[draw.pass - 1]) : mul(float4(p, 1), view_proj); }
 gout ground2_vs(gin i)
 {
     gout o; o.p = i.p, o.pos = seen(i.p), o.n = i.n.zyx * 2 - 1, o.uv = i.uv, o.blend = i.blend, o.light = i.light.zyx;
@@ -224,6 +293,7 @@ float4 ground2_ps(gout i) : SV_Target
     { float2 q = wet_at(i.p, g); float w = max(q.x, q.y); c *= lerp(1, lerp(.62, .88, luma(c)), w), c = lerp(c, c * float3(.75, .72, .66), q.y), n = normalize(lerp(n, g, max(q.x * .5, q.y))), rough = lerp(rough, lerp(.42, .08, q.y), w), wetness = w; }        /* water in the pores: darker and smoother */
     c = c * (SUN * saturate(dot(n, S)) * sun + l);
     if (ON(SURFACE)) c += SUN * sun * min(ggx(n, v, rough, f0), .35);
+    c += lamplight(i.pos, i.p, g, n, v, lin(r.rgb) * lerp(1, .8, wetness), rough, f0);
     if (ON(REFLECTIONS)) {
         float3 m = reflect(v, n); float f = pow(1 - saturate(abs(dot(v, n))), 5);
         if (M.mode == 112) c = lerp(c, sky_seen(normalize(m), 2) * (.35 + .65 * saturate(luma(l) * 2)), r.a * (.12 + .75 * f));
@@ -260,6 +330,9 @@ float4 object2_ps(oout i) : SV_Target
     if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
     v = normalize(v);
     if (!M.leaves && dot(n, v) > .2) n = -n;
+    if (M.leaves) n = -v;
+    float3 lit = lamplight(i.pos, i.p, n, n, v, lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)) * (M.leaves ? .7 : 1), .5, M.leaves || M.cut ? 0 : .04);
+    if (M.leaves) n = normalize(i.n);
     sun = M.leaves ? sunlit(i.p + S * (i.size * 1.2 + 3), 0, 1 - i.col.w)          /* a bunch must not shade itself */ * .92 + .08 * (1 - i.col.w) : sunlit(i.p, n, 1 - i.col.w), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)), l = sky_light(n) * (ON(OCCLUSION) ? e.x : 1);
     if (M.leaves) {
         c *= pow(i.col.rgb, 2.6) * .92;                  /* the tree's own light and dark bunches */
@@ -270,7 +343,7 @@ float4 object2_ps(oout i) : SV_Target
         if (ON(SURFACE) && M.gain == 1 && !M.cut) c += SUN * sun * ggx(n, v, .5, .04);
         if (ON(REFLECTIONS) && M.gain == 1 && !M.cut) c = c * (1 - .3 * rain.y * saturate(n.y + .4)) + sky_seen(reflect(v, n), 4) * (.02 + .04 * rain.y + .3 * pow(1 - saturate(-dot(v, n)), 5)) * e.x;
     }
-    return float4(haze(c, i.p, e.y), a);
+    return float4(haze(c + lit, i.p, e.y), a);
 }
 
 /* ---- the surroundings of a car: all six sides of a cube in one go, simple light, no effects */
@@ -329,6 +402,16 @@ float4 car_ps(oout i) : SV_Target
     if (s == GLASS) c = float3(.004, .007, .008), a = saturate(M.diffuse.a + bend);
     if (s == LAMP) c *= 1.3;
     if (s == TYRE) c *= .8;
+    float3 lit = lamplight(i.pos, i.p, n, n, v, s == GLASS ? 0 : c, s == PAINT || s == GLASS ? .16 : .45, .045);
+    if (s != PAINT && s != TYRE) {                       /* the lens before a lamp that is alight, with what its picture shows */
+        uint4 m = lamps_near(i.pos.xy * screen.zw); int k;
+        while ((k = next_lamp(m)) >= 0) {
+            float3 q = i.p - lamps[k].at.xyz; q -= lamps[k].side.xyz * (dot(q, lamps[k].side.xyz) > 0 ? 1 : -1) * lamps[k].dir.w; float r = length(q) / lamps[k].col.w, to = saturate(-dot(v, lamps[k].dir.xyz)); bool head = lamps[k].dir.w > 0; float3 hue = lamps[k].col.rgb / (lamps[k].dir.w > 0 ? 14 : 1);
+            if (r > 1.6) continue;
+            float r0 = r; r = exp(-r * r * 2.2) * saturate(1.6 - r), lit += hue * r * (head ? (.12 + 5 * exp(-r0 * r0 * 7) + 2.2 * luma(x.rgb) * luma(x.rgb)) * (.3 + 1.5 * pow(to, 5)) : (.7 + 8 * luma(x.rgb) + 2 * exp(-r0 * r0 * 9)) * (.35 + .65 * to));
+            if (s == GLASS) a = max(a, saturate(r * .5));
+        }
+    }
     c = c * (SUN * nl * sun + l * open);
     if (s == PAINT) c += (SUN * sun * min(ggx(n, v, .42, .05), 1) * .35) * (.4 + .6 * lin(x.rgb));                       /* flakes under the coat */
     if (s == LAMP && !M.t1) c = c * .3 + around.SampleLevel(clamp_smp, normalize(n * .7 - v), 3).rgb * .35 + around.SampleLevel(clamp_smp, normalize(m + n * .6), 1).rgb * .15;      /* a headlight: clear glass before a bright bowl */
@@ -339,7 +422,7 @@ float4 car_ps(oout i) : SV_Target
         f = s == 1 ? .04 + .3 * bend : .01 + .08 * bend;
         c = c * (1 - f) + around.SampleLevel(clamp_smp, m, 4.5).rgb * f * open + SUN * sun * min(ggx(n, v, s == 1 ? .4 : .7, .03), 1);
     }
-    return float4(haze(c, i.p, e.y), a);
+    return float4(haze(c + lit, i.p, e.y), a);
 }
 
 /* ---- grass: every tuft the game has placed becomes a bunch of blades; draw.a = blades, draw.b = pieces of a blade */
@@ -373,7 +456,7 @@ float4 grass_ps(bout i) : SV_Target
 {
     float3 v = i.p - eye.xyz, n = normalize(i.n), c = lerp(i.ground * .55, i.col, saturate(i.up * 1.3)); float2 e = effect(i.pos, dot(v, fwd.xyz)); float sun = sunlit(i.p, float3(0, 1, 0), 1), dark = lerp(.4, 1, saturate(i.up * 1.5));
     v = normalize(v);
-    c = c * (SUN * sun * (saturate(dot(n, S)) * .85 + (.12 + .7 * pow(saturate(dot(v, S)), 3)) * i.up) * dark + sky_light(n) * lerp(1, e.x, .6) * dark);
+    c = c * (SUN * sun * (saturate(dot(n, S)) * .85 + (.12 + .7 * pow(saturate(dot(v, S)), 3)) * i.up) * dark + sky_light(n) * lerp(1, e.x, .6) * dark) + lamplight(i.pos, i.p, -v, normalize(n - v), v, c * dark, 1, 0);
     return float4(haze(c, i.p, e.y), 1);
 }
 
@@ -447,7 +530,7 @@ float4 waves_ps(gout i)
     }
     { float3 left = exp(-thick * float3(.30, .115, .085)); c = below * left + float3(.012, .045, .05) * (SUN * .5 * sun + sky_light(float3(0, 1, 0))) * (1 - left); }      /* water swallows red first */
     c += float3(.01, .055, .045) * SUN * sun * pow(saturate(dot(v, S) * .5 + .5), 4) * saturate(length(slope) * 3);                                        /* light through the crests */
-    c = lerp(c, sky, f) + SUN * sun * min(ggx(n, v, rough, .02), 12);
+    c = lerp(c, sky, f) + SUN * sun * min(ggx(n, v, rough, .02), 12) + lamplight(i.pos, i.p, float3(0, 1, 0), n, v, float3(.01, .02, .02), rough, .02);
     /* foam: where it runs up the shore, and on the crests in a strong wind */
     hit = vnoise(q * .55 + blow.xz * t * -2) * .5 + vnoise(q * 1.7 + x.xy * 2) * .5;
     white = smoothstep(.62, .95, (1 - saturate(deep / (2.5 + 6 * force))) * (.72 + .28 * sin(deep * 1.4 + t * 1.1 + hit * 4)) + (hit - .5) * .8) * saturate(.3 + force * 1.2) * saturate(2 - d / 2500);
@@ -469,7 +552,7 @@ float4 wet_ps(gout i) : SV_Target
     m = reflect(v, n), m.y = max(m.y, .02), m = normalize(m), sky = sky_seen(m, rough * 6) * lerp(e.x, 1, q.y * .5);
     if (f > .004) hit = follow(i.p, m, d, rough, there), sky = lerp(sky, there, hit);
     f *= saturate((9000 - d) / 3000);
-    return float4(haze(sky, i.p, e.y) * f, f);
+    return float4(haze(sky, i.p, e.y) * f + lamplight(i.pos, i.p, g, n, v, 0, lerp(.34, .09, q.y), .03) * saturate(max(q.x, q.y)), f);
 }
 
 float4 water_ps(gout i) : SV_Target
@@ -535,16 +618,30 @@ float3 place_at(int2 px, out float z)
         }
         sun /= 10;
     } else sun = 1;
-    raw_out[px] = float4(ao, saturate(sun), z, 0);
+    /* the beams of headlights in the haze; behind something that stands in them it is dark */
+    float glow = 0; uint4 some = lamps_near((px * 2 + 1) * screen.zw);
+    if (any(some)) {
+        float3 v = p - eye.xyz; float d = length(v), far_ = min(d, 1400), was = 0; v /= d;
+        for (k = 0; k < 12; k++) { float s = (k + noise) / 12, t = far_ * s * s; glow += luma(lamplit_air((px * 2 + 1) * screen.zw, eye.xyz + v * t, v, 1)) * (far_ * 2 * s / 12) * exp(-t * eye.w); }
+        glow *= .00011 + .0006 * rain.x + .00025 * rain.z;
+    }
+    raw_out[px] = float4(ao, saturate(sun), z, min(glow, 4));
 }
 [[vk::binding(13, 1)]] Texture2D<float4> raw;
 [numthreads(8, 8, 1)] void smooth_cs(uint3 id : SV_DispatchThreadID)      /* over the 4 x 4 pattern of the noise */
 {
-    int2 px = id.xy, top = int2(screen.xy) / 2 - 1; float4 m; float3 sum = 0; int x, y;
+    int2 px = id.xy, top = int2(screen.xy) / 2 - 1; float4 m, sum = 0; int x, y;
     if (any(px > top)) return;
     m = raw[px];
-    for (y = -2; y < 2; y++) for (x = -2; x < 2; x++) { float4 q = raw[clamp(px + int2(x, y), 0, top)]; float w = exp(-abs(q.z - m.z) / m.z * 40) + 1e-4; sum += float3(q.xy, 1) * w; }
-    effects_out[px] = float4(sum.xy / sum.z, m.z, 0);
+    for (y = -2; y < 2; y++) for (x = -2; x < 2; x++) { float4 q = raw[clamp(px + int2(x, y), 0, top)]; float w = exp(-abs(q.z - m.z) / m.z * 40) + 1e-4; sum += float4(q.xy, 1, q.w) * w; }
+    effects_out[px] = float4(sum.xy / sum.z, m.z, sum.w / sum.z);
+}
+/* what the haze shows of the beams, over the finished picture */
+float4 beams_ps(sout i) : SV_Target
+{
+    float2 at = i.pos.xy * .5 - .5, f = frac(at), s = 0; int2 b = int2(at), top = int2(screen.xy) / 2 - 1; float z = reach_of(i.pos.xy * screen.zw); int k;
+    for (k = 0; k < 4; k++) { int2 o = int2(k & 1, k >> 1); float4 e = effects[clamp(b + o, 0, top)]; s += float2(e.w, 1) * ((o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y) / (.02 + abs(e.z - z) / z) + 1e-5); }
+    return float4(float3(1, .90, .76) * s.x / s.y, 0);
 }
 
 /* ---- bloom: draw.a = step */
@@ -596,23 +693,27 @@ float4 fx2_ps(xout i) : SV_Target
         float3 w = i.p - eye.xyz; float far_ = dot(w, fwd.xyz), k, r = length(frac(abs(i.uv)) * 2 - 1); float2 h = effect(i.pos, far_); bool mist = i.uv.y >= 0;
         k = mist ? pow(saturate(1 - r), 1.5) * (.55 + .45 * vnoise(i.uv * 5 + i.col.r * 60)) : saturate(1.6 - r * 1.6);
         k *= i.col.a * saturate((reach_of(i.pos.xy * screen.zw) - far_) / (mist ? 5 : 1)) * saturate((far_ - 6) / (mist ? 12 : 60));
-        w = (SUN * sunlit(i.p, float3(0, 1, 0), 1) * (.3 + .9 * pow(saturate(dot(normalize(w), S)), 6)) + sky_light(float3(0, 1, 0)) * 1.25 + AIR * .25) * (mist ? .8 : 1.1);
+        w = (SUN * sunlit(i.p, float3(0, 1, 0), 1) * (.3 + .9 * pow(saturate(dot(normalize(w), S)), 6)) + sky_light(float3(0, 1, 0)) * 1.25 + AIR * .25) * (mist ? .8 : 1.1) + min(lamplit_air(i.pos.xy * screen.zw, i.p, normalize(w), .6), 3) * (mist ? .45 : .8);
         return float4(haze(w, i.p, h.y) * k, k);
     }
     float4 x = i.col; float3 v = i.p - eye.xyz, c, up = float3(0, 1, 0); float z = dot(v, fwd.xyz), sun; float2 e;
     if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);
     c = lin(x.rgb);
+    if (draw.a == 6) {                                   /* the glare of a lamp: a small core, a soft halo, thin rays; bloom does the rest */
+        float2 q = i.uv * 2 - 1; float r = length(q), ray = pow(saturate(1 - r), 2) * (exp(-abs(q.y) * 46) + exp(-abs(q.x) * 60) * .5);
+        return float4(lin(i.col.rgb) * i.col.a * saturate(1 - r) * (7 * exp(-r * r * 60) + .9 * exp(-r * r * 9) + .9 * ray) * exp(-length(v) * eye.w), 0);
+    }
     if (draw.a >= 4) return float4(c * x.a * (draw.a == 4 ? 14 : 5) * exp(-length(v) * eye.w), 0);
     if (draw.a == 3) x.a *= saturate((reach_of(i.pos.xy * screen.zw) - z) / 6);
     e = effect(i.pos, z), sun = sunlit(i.p, up, 1);
-    c *= SUN * sun * (draw.a == 3 ? .5 + .5 * pow(saturate(dot(normalize(v), S)), 4) : saturate(S.y)) + sky_light(up) * (draw.a ? 1 : e.x);
+    c *= SUN * sun * (draw.a == 3 ? .5 + .5 * pow(saturate(dot(normalize(v), S)), 4) : saturate(S.y)) + sky_light(up) * (draw.a ? 1 : e.x) + (draw.a == 3 ? min(lamplit_air(i.pos.xy * screen.zw, i.p, normalize(v), .3), 3) * .5 : 0);
     return float4(haze(c, i.p, e.y) * x.a, x.a);
 }
 /* the same into the picture that water and wet ground mirror, which has no depth of its own: lamps, flames, sparks */
 float4 fx_behind_ps(xout i) : SV_Target { clip(reach_of(i.pos.xy * screen.zw) - dot(i.p - eye.xyz, fwd.xyz) + 1); return fx2_ps(i); }
 
 /* ---- falling rain, without any list: draw.a = 0 near, 1 far, 2 where drops burst on what lies open to the sky */
-struct rout { float4 pos : SV_Position; float2 uv : UV; float2 much : MUCH; float3 p : P; };
+struct rout { float4 pos : SV_Position; float2 uv : UV; float2 much : MUCH; float3 p : P; nointerpolation float3 lit : LIT; };
 rout rain_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
 {
     static const uint corner_[6] = {0, 1, 2, 2, 1, 3};
@@ -634,12 +735,12 @@ rout rain_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
         if (z < 8) return o;
         o.much = float2((1 - f) * .42 * saturate((300 - z) / 200), f), p += normalize(float3(right.x, 0, right.z)) * o.uv.x * s + float3(0, o.uv.y * s, 0);
     }
-    o.p = p, o.pos = mul(float4(p, 1), view_proj);
+    o.p = p, o.pos = mul(float4(p, 1), view_proj), o.lit = min(lamplit_air(float2(.5, -.5) * o.pos.xy / o.pos.w + .5, p, normalize(p - eye.xyz), .5), 4);
     return o;
 }
 float4 rain_ps(rout i) : SV_Target
 {
-    float a = i.much.x; float3 c = AIR * .85 + sky_light(float3(0, 1, 0)) * .5;
+    float a = i.much.x; float3 c = AIR * .85 + sky_light(float3(0, 1, 0)) * .5 + i.lit * 1.6;
     if (draw.a < 2) a *= (1 - i.uv.x * i.uv.x) * smoothstep(0, .25, i.uv.y) * smoothstep(1, .5, i.uv.y);
     else { float r = length(float2(i.uv.x, i.uv.y * (1 + i.much.y))), w = .25 + .7 * i.much.y; a *= saturate(1 - abs(r - w) * 5) * (.4 + .6 * step(.45, frac(atan2(i.uv.y, i.uv.x) * 2.3 + i.much.y))); }
     return float4(c * a, a);

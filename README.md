@@ -22,13 +22,15 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3d | the menu, after WR2's own: its pictures, letters and texts are read from the installed game | done: race or free drive, track, car, opponents, options, pause, the car in 3D with its colours, sounds. |
 | 3e | a race: countdown, laps, times, places, finish, result; rev counter | done |
 | 3f | the career: all 73 missions with the original's rules, ways of gates, championships, head starts | done, drift points included |
-| 3g | damage: wear, crashes, what they do to the driving, dents, scratches, symbols; can be switched off (`src/wr2drive/damage.c`, `src/dents.c`) | done, pits included; no loose doors yet |
+| 3g | damage: wear, crashes, what they do to the driving, dents, scratches, symbols; can be switched off (`src/wr2drive/damage.c`, `src/dents.c`) | done, pits included |
+| 3g 2 | crashes: doors, bonnets and bumpers swing and fall off, windows break; as in the original or stronger, a choice in the options (`src/crash.c`) | done |
 | 3h | sound while driving: engines, gears, tyres, wind, blows, things, the scenery's birds, bells and springs (`src/noise.c`, `src/sound.c`) | done; N.I.C.E. 2 cars borrow an engine |
 | 3i | smoke, dust, stones, sparks, marks of the tyres, flames from the exhaust (`src/effects.c`) | done |
-| 3j | street traffic with right of way, overtaking and horns; its amount is set in the menu (`src/wr2drive/traffic.c`, `tools/traffic.c`) | done: no indicators, no sirens yet |
+| 3j | street traffic with right of way, overtaking and horns; its amount is set in the menu (`src/wr2drive/traffic.c`, `tools/traffic.c`) | done, with indicators and sirens |
 | 3k | showing the way: arrows before bends or light arrows beside them, map, ideal line, each with its switch (`src/guide.c`, `tools/guide.c`) | done |
 | 3l | the start light over the line; the grid before it (`src/main.c`, `src/drive.c`) | done |
 | 3m | music: WR2's, the soundtracks of N.I.C.E. 2 and N.I.C.E. 1 (game folder or Steam) and one's own (`MyMusic`), chosen in the options (`src/music.c`, `tools/music.c`) | done |
+| 3n | car lamps in the modern look: glowing glass, beams, shadows, mirrored on wet ground (`src/lamps.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
@@ -52,10 +54,10 @@ Without the menu, by keys: Enter = get into the car and out again. Drive with th
 Gamepad: left stick, triggers, A handbrake, X nitro, Y back on the road.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V light, N rain (off, light, heavy; modern graphics only), B drops on the glass, H sky, G original / modern graphics, T next
-track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O with one of these: 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. `--music 0..100` sets the music's loudness, `--tunes` which soundtracks play (1 World Racing 2, 2 N.I.C.E. 2, 4 N.I.C.E. 1, 8 MyMusic, added up). Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
+track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O with one of these: 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. `--music 0..100` sets the music's loudness, `--tunes` which soundtracks play (1 World Racing 2, 2 N.I.C.E. 2, 4 N.I.C.E. 1, 8 MyMusic, added up). `--damage 0..2`: off, as in the original, strong (the start value). Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
 with it measures the graphics card.
 
 The program starts with the original look, later with the one used last. `--look modern`, the options or G: light in HDR, real shadows, ambient occlusion, haze with beams of
-light, mirroring water and windows, blades of grass where the game has its tufts, relief, bloom, damp instead of black sand on Hawaii's beaches. Cars mirror their surroundings. Wind moves trees, grass and waves; it can rain, with puddles that mirror and splash and drops on the glass. Each can be had alone, see `src/draw.h`.
+light, mirroring water and windows, blades of grass where the game has its tufts, relief, bloom, damp instead of black sand on Hawaii's beaches. Cars mirror their surroundings. Wind moves trees, grass and waves; it can rain, with puddles that mirror and splash and drops on the glass. Car lamps light the road and throw shadows. Each can be had alone, see `src/draw.h`.
 
 GPL-3.0-or-later. World Racing 2 is a trademark of its owners; this project has nothing to do with them.

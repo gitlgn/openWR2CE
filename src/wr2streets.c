@@ -28,6 +28,7 @@ static int net(const uint8_t *b, int size, wr2_streets *s)
         o->from = u16(p), o->to = u16(p + 2), o->part = u16(p + 4), o->nparts = u16(p + 6), o->out = f32(p + 8), o->in = f32(p + 12), o->length = f32(p + 16), o->weight = u16(p + 20), o->flags = u16(p + 22) & 0xf;
         o->other = none(u16(p + 24)), o->before = none(u16(p + 26)), o->next = u16(p + 28), o->nnext = u16(p + 30), o->yield = u16(p + 32), o->nyields = u16(p + 34);
         if (o->next == 0xffff) o->next = o->nnext = 0;
+        if (o->flags & STREET_JUNCTION && o->from < n[1] && o->to < n[1]) { const float *u = s->node[o->from].ahead, *v = s->node[o->to].ahead, x = u[2] * v[0] - u[0] * v[2]; o->flags |= x > .35f ? STREET_RIGHT : x < -.35f ? STREET_LEFT : 0; }
         if (o->yield == 0xffff) o->yield = o->nyields = 0;
         ok &= o->from < n[1] && o->to < n[1] && o->nparts > 0 && o->part + o->nparts <= n[3] && fine(o->out, 1e6f) && fine(o->in, 1e6f) && o->length > 1 && o->length < 1e6f && o->other < n[2] && o->before < n[2] && o->next + o->nnext <= n[2] && o->yield + o->nyields <= n[4];
     }

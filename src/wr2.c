@@ -307,23 +307,26 @@ static void material(const char *t, int id, wr2_mesh_part *p)
 
 static int load_mox(const uint8_t *b, int n, const char *mtl, wr2_mesh *m)
 {
-    int nv, nt, nc, nm, np, i, k, j, vi, ti, ci, pi; float (*w)[16]; char *moved; int old;
+    int nv, nt, nc, nm, np, i, k, j, vi, ti, ci, pi; float (*w)[16]; char *moved; int old; int64_t end;
     if (n < 32 || memcmp(b, "!XOM", 4)) return 0;
     old = u16(b + 6) == 1;                               /* from Mercedes-Benz World Racing: short parts, no hierarchy */
     nv = i32(b + 8), nt = i32(b + 12), nc = i32(b + 16), nm = i32(b + 20), np = i32(b + 24);
     if (nv < 0 || nt < 0 || nc < 0 || nm < 0 || np < 0) return 0;
-    vi = 32, ti = vi + 40 * nv, ci = ti + 6 * nt, pi = ci + (old ? 12 : 24) * nc + 336 * nm;
-    if ((int64_t)32 + 40ll * nv + 6ll * nt + (old ? 12ll : 24ll) * nc > n) return 0;
-    if ((int64_t)pi + 196ll * np > n || old) np = 0;
-    m->nverts = nv, m->nindex = 3 * nt, m->nparts = nc, m->vert = calloc(nv + 1, sizeof *m->vert), m->index = calloc(3 * nt + 1, 4), m->part = calloc(nc + 1, sizeof *m->part);
+    end = 32 + 40ll * nv + 6ll * nt + (old ? 12ll : 24ll) * nc;
+    if (end > n) return 0;
+    vi = 32, ti = vi + 40 * nv, ci = ti + 6 * nt, end += 336ll * nm;
+    if (end + 196ll * np > n || old) np = 0;
+    pi = np ? (int)end : 0;
+    m->nverts = nv, m->nindex = 3 * nt, m->nparts = nc, m->vert = calloc(nv + 1, sizeof *m->vert), m->index = calloc(3 * nt + 1, 4), m->part = calloc(nc + 1, sizeof *m->part), m->joint = calloc(np + 1, sizeof *m->joint);
     w = calloc(np + 1, 64), moved = calloc(nv + 1, 1);
-    if (!m->vert || !m->index || !m->part || !w || !moved) { free(w), free(moved); return 0; }
+    if (!m->vert || !m->index || !m->part || !m->joint || !w || !moved) { free(w), free(moved); return 0; }
     for (i = 0; i < nv; i++) memcpy(m->vert[i].pos, b + vi + 40 * i, 32), m->vert[i].colour[0] = m->vert[i].colour[1] = m->vert[i].colour[2] = m->vert[i].colour[3] = 1;
     for (i = 0; i < 3 * nt; i++) m->index[i] = u16(b + ti + 2 * i) < nv ? u16(b + ti + 2 * i) : 0;
     for (i = 0; i < nc; i++) {
         const uint8_t *c = b + ci + (old ? 12 : 24) * i; wr2_mesh_part *p = &m->part[i];
-        p->first = 3 * (old ? u16(c + 4) : i32(c + 8)), p->count = 3 * (old ? u16(c + 6) : i32(c + 12)), p->lod = -1;
-        if (p->first < 0 || p->count < 0 || p->count > m->nindex - p->first) p->first = p->count = 0;
+        p->first = old ? u16(c + 4) : i32(c + 8), p->count = old ? u16(c + 6) : i32(c + 12), p->lod = -1;
+        if (p->first < 0 || p->count < 0 || p->first > nt || p->count > nt - p->first) p->first = p->count = 0;
+        p->first *= 3, p->count *= 3;
         p->mat = old ? u16(c + 2) : i32(c + 4);
         if (mtl) material(mtl, p->mat, p); else p->diffuse[0] = p->diffuse[1] = p->diffuse[2] = .5f;
     }
@@ -332,7 +335,13 @@ static int load_mox(const uint8_t *b, int n, const char *mtl, wr2_mesh *m)
         memcpy(l, p + 64, 64);
         if (up >= 0 && up < i) for (r = 0; r < 4; r++) for (c = 0; c < 4; c++) w[i][4 * r + c] = l[4 * r] * w[up][c] + l[4 * r + 1] * w[up][4 + c] + l[4 * r + 2] * w[up][8 + c] + l[4 * r + 3] * w[up][12 + c];
         else memcpy(w[i], l, 64);
-        for (j = c0; j >= 0 && j < c0 + cn && j < nc; j++) snprintf(m->part[j].node, sizeof m->part[j].node, "%.31s", (const char *)p);
+        {   wr2_joint *q = &m->joint[m->njoints++]; int ok = 1;
+            q->up = up >= 0 && up < i ? up : -1, q->type = u16(p + 162), q->flags = i32(p + 188), q->radius = f32(p + 152);
+            for (r = 0; r < 3; r++) for (q->at[r] = w[i][12 + r], q->centre[r] = f32(p + 140 + 4 * r), ok &= fabsf(q->centre[r]) < 200, c = 0; c < 3; c++) q->axis[r][c] = w[i][4 * r + c];
+            for (r = 0; r < 3; r++) for (c = 0; c < 2; c++) q->turn[r][c] = f32(p + 164 + 8 * r + 4 * c), ok &= fabsf(q->turn[r][c]) < 6.3f;
+            if (!ok || !(q->radius >= 0 && q->radius < 200)) q->type = 0;
+        }
+        for (j = c0; j >= 0 && j < c0 + cn && j < nc; j++) snprintf(m->part[j].node, sizeof m->part[j].node, "%.31s", (const char *)p), m->part[j].joint = i;
         for (j = c0; j >= 0 && j < c0 + cn && j < nc; j++) for (k = m->part[j].first; k < m->part[j].first + m->part[j].count; k++) {
             wr2_mesh_vertex *q = &m->vert[m->index[k]]; float a[3], d[3];
             if (moved[m->index[k]]) continue;
@@ -352,7 +361,7 @@ int wr2_load_spots(const char *path, wr2_point *o, int most)
         for (at = 32, i = 0; i < 5; i++) { static const int size[5] = {40, 6, 24, 336, 196}; const int q = i32(b + 8 + 4 * i); at = q < 0 || at < 0 ? -1 : at + (int64_t)size[i] * q; }
         for (i = 0; at >= 32 && i < i32(b + 28) && got < most && at + 88 <= n; i++, at += 88) {
             const uint8_t *q = b + at; wr2_point *s = &o[got++];
-            s->kind = i32(q), s->size[0] = f32(q + 4), s->size[1] = f32(q + 8), s->colour[0] = q[18], s->colour[1] = q[17], s->colour[2] = q[16], s->colour[3] = q[19];
+            s->kind = i32(q), s->part = (int16_t)u16(q + 22), s->size[0] = f32(q + 4), s->size[1] = f32(q + 8), s->lit = f32(q + 12), s->colour[0] = q[18], s->colour[1] = q[17], s->colour[2] = q[16], s->colour[3] = q[19];
             for (k = 0; k < 3; k++) for (s->at[k] = f32(q + 72 + 4 * k), c = 0; c < 3; c++) s->m[k][c] = f32(q + 24 + 16 * k + 4 * c);
         }
     }
@@ -360,7 +369,7 @@ int wr2_load_spots(const char *path, wr2_point *o, int most)
     return got;
 }
 
-void wr2_free_mesh(wr2_mesh *m) { free(m->vert), free(m->index), free(m->part), memset(m, 0, sizeof *m); }
+void wr2_free_mesh(wr2_mesh *m) { free(m->vert), free(m->index), free(m->part), free(m->joint), memset(m, 0, sizeof *m); }
 int wr2_load_model(const char *path, wr2_mesh *m)
 {
     int n, ok; uint8_t *b = load(path, &n);

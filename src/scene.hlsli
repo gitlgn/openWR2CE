@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - what both looks share: the data, and how the ground is mixed from its layers. */
+struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so far to each side of at */, side /* its right; w: shadow map, -1 = none */, col /* w: radius of the lens */; };
 [[vk::binding(0)]] cbuffer frame {
     row_major float4x4 view_proj;
     float4 eye;              /* w: 1 / distance at which the haze has taken 63 % */
@@ -18,6 +19,9 @@
     row_major float4x4 roof;                             /* place -> what lies open to the sky, seen from above */
     float4 roof_y;           /* x: height of the whole picture, y: its middle */
     float4 rings[24];        /* x, z, age, strength: a wheel has gone through a puddle there */
+    lamp lamps[96];
+    uint4 lamp_tiles[576];                               /* 32 x 18 parts of the picture: a bit for each lamp that may shine there */
+    row_major float4x4 lamp_views[6];
 };
 struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */

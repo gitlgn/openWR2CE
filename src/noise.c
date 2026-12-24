@@ -11,10 +11,10 @@
 #include "traffic.h"
 #include "weather.h"
 #define NEAR 75.f                                        /* m */
-enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, SHOWER = STREET + 2 * TRAFFIC_MOST, HISS, AMBIENT };
+enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, SHOWER = STREET + 3 * TRAFFIC_MOST, HISS, AMBIENT };
 static struct { float ground, load, tyres, own, other, things, bounces, walls, cars, load_from, load_curve, exhaust, intake_from, intake_curve, intake; } g_loud = {.4f, .5f, 1, .3f, .25f, 1, 1, 1, 1, .3f, .3f, 1.5f, .5f, 2, 1};
 static struct { int id[4], n[8], gear, stage, boost; float wait; } g_car[DRIVE_CARS];
-static int g_skid[3], g_roll[3], g_flap, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready, g_shower = -1, g_hiss = -1, g_splash = -1;
+static int g_skid[3], g_roll[3], g_flap, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready, g_shower = -1, g_hiss = -1, g_splash = -1, g_glass = -1;
 static int g_dry; static const wr2_scenery *g_s; static struct { int sample, on; float wait; } *g_around;
 static float chance(void) { static unsigned x = 2463534242u; x ^= x << 13, x ^= x >> 17, x ^= x << 5; return (x >> 8) / 16777216.f; }
 static float limit(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -58,6 +58,7 @@ void noise_ready(const char *game, const wr2_scenery *s)
     g_skid[0] = sound_load("Sounds/rb_asph"), g_skid[1] = sound_load("Sounds/rb_gras"), g_skid[2] = sound_load("Sounds/rb_schot"), g_roll[0] = sound_load("Sounds/ru_asph"), g_roll[1] = sound_load("Sounds/ru_gras"), g_roll[2] = sound_load("Sounds/ru_scho");
     g_flap = sound_load("Sounds/rd_eier"), g_wind = sound_load("Sounds/fa_wind"), g_out = sound_load("Motoren2/ge_ausf"), g_wood = sound_load("Sounds/ko_holz"), g_cone = sound_load("Sounds/ko_pylon"), g_burn = sound_load("Sounds/nb_einse");
     for (i = 0; i < 3; i++) g_shift[i] = sound_load(shift[i]), g_wall[i][0] = sound_load(wall[i][0]), g_wall[i][1] = sound_load(wall[i][1]);
+    g_glass = sound_load("Sounds/ko_glas");
     for (i = 0; i < 4; i++) snprintf(name, sizeof name, "Sounds/ko_carcar_%d_%c", 1 + i / 2, i & 1 ? 'h' : 'l'), g_hit[i & 1][i / 2] = sound_load(name);
     if (!(g_around = calloc((size_t)s->nsounds + 1, sizeof *g_around))) return;
     for (i = 0; i < s->nsounds; i++) snprintf(name, sizeof name, "Sounds/%s", s->sound[i].name), g_around[i].sample = s->sound[i].name[0] ? sound_load(name) : -1;
@@ -122,6 +123,8 @@ static void blows(void)
         for (k = 0; k < 3; k++) at[k] = b[i].at[k] * .1f;
         if (b[i].what == BANG_WALL) { if (v > 4) k = b[i].kind < 0 || b[i].kind > 3 ? 0 : b[i].kind, sound_once(k == 3 ? g_wood : g_wall[k][v >= 16], fminf(1, (v - 3.5f) / 30) * g_loud.walls, 1, at, NEAR); }
         else if (b[i].what == BANG_CAR) { if (v > .6f) sound_once(g_hit[v >= 12][chance() < .5f], fminf(.5f, v / 30) * g_loud.cars, 1, at, NEAR); }
+        else if (b[i].what == BANG_PART) sound_once(g_hit[v >= 8][chance() < .5f], fminf(.35f, v / 40) * g_loud.cars, 1.25f + .5f * chance(), at, NEAR);
+        else if (b[i].what == BANG_GLASS) sound_once(g_glass, fminf(.8f, .2f + v / 40) * g_loud.walls, .9f + .3f * chance(), at, NEAR);
         else if (b[i].kind >= 0 && b[i].kind < g_s->nkinds && (b[i].what == BANG_KICK ? v > 6 : v > 9)) {
             const char *own = (const char *)&g_s->prop[b[i].kind][b[i].what == BANG_KICK ? 10 : 34]; const int give = g_s->prop[b[i].kind][1];
             snprintf(name, sizeof name, "Sounds/%.20s", give == 2 ? b[i].what == BANG_KICK ? "ko_barke1" : "ko_barke2" : own), k = give == 1 ? b[i].what == BANG_KICK ? g_cone : -1 : own[0] || give == 2 ? sound_load(name) : -1;
@@ -131,13 +134,13 @@ static void blows(void)
 }
 static void street(void)                                 /* the traffic: an engine and a horn each */
 {
-    static struct { const wr2_traffic_data *d; int engine, horn; } g_street[TRAFFIC_MOST]; int i, k; char name[80]; float at[3];
+    static struct { const wr2_traffic_data *d; int engine, horn, siren; } g_street[TRAFFIC_MOST]; int i, k; char name[80]; float at[3];
     for (i = 0; i < TRAFFIC_MOST; i++) {
         const wr2_street_car *m; const wr2_traffic_data *d; traffic_view v;
-        if (i >= traffic_cars() || (traffic_look(i, &v), !v.there)) { sound_keep(STREET + 2 * i, 0, 0, 1, NULL, NULL, 0), sound_keep(STREET + 2 * i + 1, 0, 0, 1, NULL, NULL, 0); continue; }
-        if ((d = traffic_facts(i, &m)) != g_street[i].d) g_street[i].d = d, snprintf(name, sizeof name, "Traffic/TRmotoren/%s", d->sound), g_street[i].engine = d->sound[0] ? sound_load(name) : -1, snprintf(name, sizeof name, "Traffic/TRmotoren/%s", m->horn), g_street[i].horn = m->horn[0] ? sound_load(name) : -1;
+        if (i >= traffic_cars() || (traffic_look(i, &v), !v.there)) { sound_keep(STREET + 3 * i, 0, 0, 1, NULL, NULL, 0), sound_keep(STREET + 3 * i + 1, 0, 0, 1, NULL, NULL, 0), sound_keep(STREET + 3 * i + 2, 0, 0, 1, NULL, NULL, 0); continue; }
+        if ((d = traffic_facts(i, &m)) != g_street[i].d) g_street[i].d = d, snprintf(name, sizeof name, "Traffic/TRmotoren/%s", d->sound), g_street[i].engine = d->sound[0] ? sound_load(name) : -1, snprintf(name, sizeof name, "Traffic/TRmotoren/%s", m->horn), g_street[i].horn = m->horn[0] ? sound_load(name) : -1, snprintf(name, sizeof name, "Traffic/TRmotoren/%s", m->siren), g_street[i].siren = m->siren[0] ? sound_load(name) : -1;
         for (k = 0; k < 3; k++) at[k] = v.pose.pos[k] * .1f;
-        sound_keep(STREET + 2 * i, g_street[i].engine, (.5f * v.gas + .5f) * g_loud.other, d->sound_revs > 0 ? v.revs / d->sound_revs : 1, at, v.vel, NEAR), sound_keep(STREET + 2 * i + 1, g_street[i].horn, v.horn * .5f, 1, at, v.vel, NEAR);
+        sound_keep(STREET + 3 * i, g_street[i].engine, (.5f * v.gas + .5f) * g_loud.other, d->sound_revs > 0 ? v.revs / d->sound_revs : 1, at, v.vel, NEAR), sound_keep(STREET + 3 * i + 1, g_street[i].horn, v.horn * .5f, 1, at, v.vel, NEAR), sound_keep(STREET + 3 * i + 2, g_street[i].siren, v.siren > 0 ? .6f * g_loud.other : 0, 1, at, v.vel, 2 * NEAR);
     }
 }
 /* springs, crickets, a town: some go on, others come again and again somewhere around their place */

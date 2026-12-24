@@ -7,7 +7,7 @@
 #include "weather.h"
 #define PUFFS 2048
 #define SPARKS 1024
-#define BITS 128
+#define BITS 700
 #define MARKS 4096
 #define FLAMES 6000
 #define GLOWS 1536                                       /* 6 a lamp */
@@ -180,6 +180,16 @@ void effects_engine(int car, const float at[3], const wr2_damage *h, float dt)
     if (h->motor <= 90 || (q->smoke -= dt) > 0) return;
     q->smoke = fmaxf(.02f, 2 * (1 - h->motor * .01f) + chance() * .4f - .2f);
     add_puff(at, NULL, bad * .5f * (.8f + 2.5f * (1.5f + 3 * chance())), 3 * h->bad_motor, bad * (.5f + 2 * chance()), .847f, .847f, .847f);
+}
+void effects_shards(const float at[3], const float axis[3][3], const float half[3], const float vel[3], const float colour[3], int n)
+{
+    int k; float p[3], v[3], a, b, c, l, tone[3];
+    while (n-- > 0) {
+        a = 2 * chance() - 1, b = 2 * chance() - 1, c = 2 * chance() - 1, l = .6f + .6f * chance();
+        for (k = 0; k < 3; k++) p[k] = at[k] + axis[0][k] * a * half[0] + axis[1][k] * b * half[1] + axis[2][k] * c * half[2], v[k] = vel[k] * (.55f + .5f * chance()) + (axis[0][k] * a + axis[2][k] * c) * 2.5f + (chance() - .5f) * 3 + (k == 1) * 2.5f * chance(), tone[k] = fminf(1, colour[k] * l);
+        add_bit(p, v, tone), g_bit[g_nbits - 1].life = .7f + .5f * chance();
+        for (k = 0; k < 9; k++) g_bit[g_nbits - 1].corner[k / 3][k % 3] *= .55f;
+    }
 }
 void effects_burst(const float at[3], const float side[3], const float ahead[3], float speed)
 {

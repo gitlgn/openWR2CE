@@ -4,8 +4,9 @@
 #define DRAW_H
 #include "car.h"
 #include "effects.h"
+#include "lamps.h"
 #include "weather.h"
-enum { LOOK_ORIGINAL = 0, LOOK_SHADOWS = 1, LOOK_OCCLUSION = 2, LOOK_HAZE = 4, LOOK_REFLECTIONS = 8, LOOK_GRASS = 16, LOOK_SURFACE = 32, LOOK_BLOOM = 64, LOOK_BEACH = 256, LOOK_MIRROR = 512 /* cars mirror what is around them, else only the sky */, LOOK_RAIN = 1024 /* what falls and what it makes wet */, LOOK_DROPS = 2048 /* on the glass before the eye */, LOOK_WAVES = 4096 /* water, else as it was at first */, LOOK_WIND = 8192 /* one wind for trees, grass and waves */, LOOK_MODERN = 16383 /* 128 = HDR light alone */ };
+enum { LOOK_ORIGINAL = 0, LOOK_SHADOWS = 1, LOOK_OCCLUSION = 2, LOOK_HAZE = 4, LOOK_REFLECTIONS = 8, LOOK_GRASS = 16, LOOK_SURFACE = 32, LOOK_BLOOM = 64, LOOK_BEACH = 256, LOOK_MIRROR = 512 /* cars mirror what is around them, else only the sky */, LOOK_RAIN = 1024 /* what falls and what it makes wet */, LOOK_DROPS = 2048 /* on the glass before the eye */, LOOK_WAVES = 4096 /* water, else as it was at first */, LOOK_WIND = 8192 /* one wind for trees, grass and waves */, LOOK_LAMPS = 16384 /* what the cars' lamps light up */, LOOK_MODERN = 32767 /* 128 = HDR light alone */ };
 typedef struct { float eye[3], right[3], up[3], fwd[3], tan_y, reach /* dm of clear sight */, time; int look; const weather *air /* NULL = calm and dry */; float moves[3] /* dm/s */; const weather_drop *drop; int ndrops; } draw_view;
 typedef struct { int triangles, objects, calls; double gpu_ms /* of an earlier frame; 0 = not known yet */; } draw_count;
 
@@ -15,7 +16,7 @@ void draw_resize(int w, int h);
 int  draw_model(const car_mesh *m, const int *pictures);                  /* takes it over; its number, -1 = failed. All models before the scenery */
 void draw_shape(int model, const wr2_mesh_vertex *v);                     /* its corners have moved: as many as before, in the same order; v must stay until it is drawn */
 int  draw_texture(const wr2_picture *p);                                  /* 0 = white, also if it fails */
-typedef struct { int model; float at[3][4]; } draw_thing;                 /* place -> world, one row each for x, y, z */
+typedef struct { int model; float at[3][4]; int only /* this joint of a car + 1, 0 = all */; uint64_t without /* a bit for each joint */; } draw_thing;                 /* place -> world, one row each for x, y, z */
 typedef struct { float x0, y0, x1, y1 /* pixels of the window, from the top left */, u0, v0, u1, v1, top[4], bottom[4] /* colours; 1 = as the picture */; int picture; float turn, about[2]; /* rad, clockwise, around this pixel */ } draw_quad;
 int  draw_menu_picture(const wr2_picture *p);                             /* at any time, for quads only; 0 = white, also if it fails */
 enum { DRAW_STAGE = 1 };                                                 /* a quad's picture: the car on its own, as big as the largest quad that shows it */
@@ -24,6 +25,7 @@ void draw_stage_from(float turn, float down);                             /* deg
 void draw_over(const draw_quad *q, int n);                                /* flat, over the next frame; must stay there until then */
 void draw_plain(void);                                                    /* a black frame with the quads alone, without any scenery; followed like draw_frame */
 void draw_effects(const effect_corner *v, const int first[EFFECT_KINDS + 1], const int picture[EFFECT_KINDS]);        /* over the next frame, from effects_show; pictures from draw_texture */
+void draw_lamps(const lamp *l, int n, const lamp_view *v, int nviews);     /* for the next frame; must stay until then */
 void draw_things(const draw_thing *t, int n);                             /* stay until the next call; the first is what the mirrored surroundings are taken around */
 int  draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing);  /* takes over all it needs; 0 = failed */
 void draw_frame(const draw_view *v, int sky, draw_count *n);              /* must be followed by one of the next two */

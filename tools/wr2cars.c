@@ -1,10 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Reads all cars of World Racing 2 in every paint and prints a line for each.
- * gcc -O2 -Isrc tools/wr2cars.c src/wr2car.c src/wr2.c -lm;  wr2cars <game> <car..> */
+ * gcc -O2 -Isrc tools/wr2cars.c src/wr2car.c src/wr2.c src/nice2.c src/finer.c -lm;  wr2cars <game> <car..> */
 #include "wr2car.h"
 #include <stdio.h>
 #include <stdlib.h>
-void car_free(car *c) { int i; for (i = 0; i < c->npictures; i++) wr2_free_picture(&c->picture[i]); for (i = 0; i < c->nmeshes; i++) free(c->mesh[i].vert), free(c->mesh[i].part); c->npictures = c->nmeshes = 0; }
 int main(int n, char **v)
 {
     int i, k, bad = 0;

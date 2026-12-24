@@ -195,7 +195,7 @@ static void fit_wheel(wr2_mesh *m, const matter *a, float radius, float width, f
         p[0] = mid + (p[0] - mid) * width / (hi - lo);
     }
 }
-static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float coat[3], car *c, known *k, int *nk, car_mesh *o)
+static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float coat[3], car *c, known *k, int *nk, const int *joint /* of each part, + 1; NULL = all fixed */, car_mesh *o)
 {
     int i, j, q;
     memset(o, 0, sizeof *o);
@@ -203,7 +203,7 @@ static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float 
     for (i = 0; i < m->nparts; i++) {
         const wr2_mesh_part *p = &m->part[i]; const matter *t = &a[i]; car_part *d = &o->part[o->nparts]; int paint = body && t->textured >= 3 && t->tex[0]; float ca = cosf(t->angle), sa = sinf(t->angle);
         if (!p->count || !_strnicmp(p->node, "nplate_us", 9)) continue;              /* the plate for America lies in the same place */
-        memset(d, 0, sizeof *d), d->picture = t->tex[0] ? picture(dir, t->tex, paint ? coat : NULL, c, k, nk) : -1;
+        memset(d, 0, sizeof *d), d->joint = joint && p->joint < m->njoints ? joint[p->joint] : 0, d->picture = t->tex[0] ? picture(dir, t->tex, paint ? coat : NULL, c, k, nk) : -1;
         for (j = 0; j < 3; j++) { float v = 2 * t->diffuse[j] + .7f * t->second[j]; d->colour[j] = paint ? 1 : v > 1 ? 1 : v; }       /* the game lights with 2 x */
         if (!body && tyre_part(t->tex)) d->surface = SURFACE_TYRE;
         else if (t->holes && (!t->tex[0] || (t->shine && t->diffuse[0] + t->diffuse[1] + t->diffuse[2] < .3f))) d->surface = SURFACE_GLASS, d->picture = -1, d->clear = t->through < .9f ? t->through : .9f;
@@ -234,7 +234,7 @@ int wr2_load_thing(const char *game, const char *name, car *c)
     if (!t || !wr2_load_model(path, &m)) { free(t); return 0; }
     if ((a = calloc(m.nparts + 1, sizeof *a))) {
         for (j = 0; j < m.nparts; j++) matter_of(t, m.part[j].mat, 0, &a[j]);
-        ok = build(dir, &m, a, 0, none, c, k, &nk, &c->mesh[0]), c->nmeshes = 1;
+        ok = build(dir, &m, a, 0, none, c, k, &nk, NULL, &c->mesh[0]), c->nmeshes = 1;
     }
     free(a), free(t), wr2_free_mesh(&m);
     if (!ok) car_free(c);
@@ -252,9 +252,10 @@ int wr2_load_street_car(const char *game, const char *name, const char *wheel, c
         if (!t || !wr2_load_model(path, &m)) { free(t), ok = 0; break; }
         if ((ok = (a = calloc(m.nparts + 1, sizeof *a)) != NULL)) {
             for (j = 0; j < m.nparts; j++) matter_of(t, m.part[j].mat, 0, &a[j]);
-            ok = build(dir, &m, a, !i, none, c, k, &nk, &c->mesh[i]), c->nmeshes = i + 1;
+            ok = build(dir, &m, a, !i, none, c, k, &nk, NULL, &c->mesh[i]), c->nmeshes = i + 1;
         }
         for (j = 0; ok && !i && j < c->mesh[0].nverts; j++) c->mesh[0].vert[j].pos[1] += lift;
+        if (ok && !i) for (c->nspots = wr2_load_spots(path, c->spot, 40), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift, c->spot[j].part = -1;
         free(a), free(t), wr2_free_mesh(&m);
     }
     for (i = 0; i < 4; i++) c->wheel[i].mesh = 1, c->wheel[i].mirrored = i & 1, c->wheel[i].radius = lift, c->wheel[i].at[0] = (i & 1 ? 1 : -1) * d->half[i / 2], c->wheel[i].at[1] = lift, c->wheel[i].at[2] = d->z[i / 2];
@@ -262,9 +263,30 @@ int wr2_load_street_car(const char *game, const char *name, const char *wheel, c
     if (!ok) car_free(c);
     return ok;
 }
+static void joints(const wr2_mesh *m, car *c, int *of)   /* what can swing; what is fixed to such a part goes with it */
+{
+    int i, k, n;
+    for (i = 0; i < m->njoints; i++) {                   /* parents come first */
+        const wr2_joint *q = &m->joint[i]; car_joint *j = &c->joint[c->njoints]; const int up = q->up >= 0 ? of[q->up] : 0;
+        of[i] = up;
+        if ((q->type != 1 && q->type != 3) || c->njoints == CAR_JOINTS) continue;
+        memset(j, 0, sizeof *j), j->up = up - 1, j->lid = q->type == 1, j->stiff = q->flags & 1, j->keeps = (q->flags & 2) != 0, j->radius = q->radius, memcpy(j->axis, q->axis, sizeof j->axis), memcpy(j->at, q->at, 12);
+        for (k = 0; k < 3; k++) for (j->lo[k] = fminf(q->turn[k][0], q->turn[k][1]), j->hi[k] = fmaxf(q->turn[k][0], q->turn[k][1]), n = 0; n < 3; n++) j->arm[k] += q->axis[n][k] * q->centre[n];
+        { const float lo = j->lo[2]; j->lo[2] = -j->hi[2], j->hi[2] = -lo; }
+        of[i] = ++c->njoints;
+    }
+}
+static void boxes(car *c, float lift)
+{
+    int i, j, k; const car_mesh *m = &c->mesh[0];
+    for (j = 0; j < c->njoints; j++) for (c->joint[j].at[1] += lift, k = 0; k < 3; k++) c->joint[j].box[0][k] = 1e9f, c->joint[j].box[1][k] = -1e9f;
+    for (i = 0; i < m->nparts; i++) if (m->part[i].joint) for (j = m->part[i].first; j < m->part[i].first + m->part[i].count; j++) for (k = 0; k < 3; k++) {
+        float (*b)[3] = c->joint[m->part[i].joint - 1].box; const float x = m->vert[j].pos[k]; b[0][k] = fminf(b[0][k], x), b[1][k] = fmaxf(b[1][k], x);
+    }
+}
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
-    static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; float coat[3] = {.5f, .5f, .5f}, lift;
+    static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; float coat[3] = {.5f, .5f, .5f}, lift; int *of = NULL;
     memset(c, 0, sizeof *c);
     if (!code[0] || strlen(code) >= sizeof c->code || strpbrk(code, "/\\:.")) { snprintf(why, nwhy, "no car %s", code); return 0; }
     if (!wr2_car_facts(game, code, &f, why, nwhy)) return 0;
@@ -282,11 +304,13 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
             if (!i && a[j].textured >= 3 && a[j].tex[0] && nk == 0 && coat[0] == .5f) { int q; for (q = 0; q < 3; q++) { float v = 2 * a[j].diffuse[q] + .7f * a[j].second[q]; coat[q] = v > .95f ? .95f : v; } }
         }
         if (ok && i) fit_wheel(&m, a, f.radius[i > 2], f.width[i > 2], f.rim[i > 2]);
-        if (ok) ok = build(dir, &m, a, !i, coat, c, k, &nk, &c->mesh[i]), c->nmeshes = i + 1;
+        if (ok && !i && (of = calloc(m.njoints + 1, sizeof *of))) joints(&m, c, of);
+        if (ok) ok = build(dir, &m, a, !i, coat, c, k, &nk, i ? NULL : of, &c->mesh[i]), c->nmeshes = i + 1;
         if (!ok) snprintf(why, nwhy, "no memory for the car");
         for (j = 0; ok && !i && j < c->mesh[0].nverts; j++) c->mesh[0].vert[j].pos[1] += lift;
-        if (ok && !i) for (memcpy(c->paint, coat, 12), c->max_revs = f.max_revs, c->nspots = wr2_load_spots(path, c->spot, 48), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift;
-        free(a), free(t), wr2_free_mesh(&m);
+        if (ok && !i) boxes(c, lift);
+        if (ok && !i) for (memcpy(c->paint, coat, 12), c->max_revs = f.max_revs, c->nspots = wr2_load_spots(path, c->spot, 48), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift, c->spot[j].part = of && c->spot[j].part >= 0 && c->spot[j].part < m.njoints ? of[c->spot[j].part] - 1 : -1;
+        free(a), free(t), free(of), of = NULL, wr2_free_mesh(&m);
     }
     for (i = 0; i < 4; i++) c->wheel[i].mesh = i + 1, c->wheel[i].radius = f.radius[i / 2], c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.radius[i / 2] - f.out, c->wheel[i].at[2] = f.z[i / 2];
     if (!ok) car_free(c);
