@@ -237,7 +237,7 @@ static void head_of_list(const char *s, int count)
 }
 static void strength(char *t, int size) { if (g_c->strength) snprintf(t, size, "%d %%", g_c->strength); else snprintf(t, size, "%s", "Original"); }
 static const char *rain(void) { static const char *const n[] = {"Dry", "Light", "Heavy"}; return n[SDL_clamp(g_c->rain, 0, 2)]; }
-static const char *light(void) { static const char *const n[] = {"Morning", "Day", "Evening"}; return n[SDL_clamp(g_c->weather, 1, 3) - 1]; }
+static const char *light(void) { static const char *const n[] = {"Morning", "Day", "Evening", "Night"}; return n[SDL_clamp(g_c->weather, 1, 4) - 1]; }
 
 static void page_track(int scene)
 {
@@ -547,7 +547,7 @@ void menu_loading(int w, int h) { menu_draw(w, h, 0), g_nq = 0, cover("BGround/T
 static int step(int v, const int *list, int n, int by) { int i = 0, k; for (k = 0; k < n; k++) if (list[k] == v) i = k; return list[(i + by + n) % n]; }
 static int turn(int by)                                  /* left, right */
 {
-    static const int rivals[] = {0, 3, 7}, busy[] = {0, 40, 70, 100}, tank[] = {0, 50, 100}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
+    static const int rivals[] = {0, 3, 7}, busy[] = {0, 40, 70, 100}, tank[] = {0, 50, 100}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3, 4 /* night */}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
     const int row = g_row[g_page];
     if (g_page == MENU_TRACK) { int i, s = scenery_now(); s = (s - 1 + by + 6) % 6 + 1; for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { set_track(i); break; } }
     else if (g_page == MENU_CAR && g_ncars) { int i = car_now(), k = i; do i = (i + by + g_ncars) % g_ncars; while (i != k && same_group(i, k)); while (i > 0 && same_group(i - 1, i)) i--; set_car(i); }
@@ -562,7 +562,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_GRAPHICS && row == G_RAYS) { if (g_c->rays < 0) return 0; g_c->rays = (g_c->rays + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_BLUR) { g_c->blur = (g_c->blur + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_GLASS) { g_c->glass = !g_c->glass; return MENU_CHANGED; }
-    else if (g_page == MENU_RACE && row == R_LIGHT) g_c->weather = step(g_c->weather, lights, 3, by);
+    else if (g_page == MENU_RACE && row == R_LIGHT) g_c->weather = step(g_c->weather, lights, 4, by);
     else if ((g_page == MENU_RACE && row == R_STRENGTH) || (g_page == MENU_OPTIONS && row == O_STRENGTH)) { g_c->strength = step(g_c->strength, hard, 4, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_EASE) { g_c->ease = step(g_c->ease, ease, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }

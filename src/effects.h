@@ -6,7 +6,7 @@
 #include "drive.h"
 typedef struct { float pos[3], uv[2]; uint8_t colour[4] /* r g b, how much it covers */; } effect_corner;
 enum { EFFECT_MARK, EFFECT_BIT /* no picture */, EFFECT_STONE, EFFECT_SMOKE, EFFECT_SPARK /* adds light */, EFFECT_FLAME /* adds light */, EFFECT_GLOW /* a lamp, adds light */, EFFECT_BOARD /* a light arrow, no picture, adds light */, EFFECT_WATER /* no picture, only in the modern look: mist, or with the second uv below 0 a drop */, EFFECT_KINDS };        /* in the order to draw them */
-#define EFFECT_CORNERS 80000
+#define EFFECT_CORNERS 90000
 void effects_clear(void);
 void effects_wheels(int car, const drive_wheel w[4], float dt);          /* after each step: what its tyres do */
 void effects_scrape(int car, const drive_scrape *s, const float paint[3], float dt);          /* it drags along something hard */

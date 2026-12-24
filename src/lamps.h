@@ -4,9 +4,9 @@
 #ifndef LAMPS_H
 #define LAMPS_H
 #include "wr2.h"
-#define LAMPS 96                                         /* alight at once, the nearest */
+#define LAMPS 128                                        /* alight at once, the nearest */
 #define LAMP_VIEWS 6                                     /* cars whose headlights throw shadows */
-typedef struct { float at[3], dir[3], right[3], colour[3], reach /* dm */, glass /* its lens, dm */; int beam /* a headlight, else soft to all sides before it */; float apart /* a beam comes from two lamps, so far to the left and right of at, dm */; int view /* number of its shadow map, -1 = none */; } lamp;
+typedef struct { float at[3], dir[3], right[3], colour[3], reach /* dm */, glass /* its lens, dm */; int beam /* a headlight, else soft to all sides before it */; float apart /* a beam comes from two lamps, so far to the left and right of at, dm */; float cone /* cosine of half its opening - 1.001, 0 = soft */; int view /* number of its shadow map, -1 = none */; } lamp;
 typedef struct { float at[3], right[3], up[3], fwd[3]; } lamp_view;          /* between the two headlights of a car */
 typedef struct { int kind /* as in wr2_point */, main /* the one of its kind and side that lights up something; the others only shine themselves */, broken, stop /* only shines when braking */, joint /* of the car it sits on, -1 = none */; float at[3], ahead[3], colour[3], size, phase, lit; } car_lamp;
 typedef struct { int n; car_lamp l[40]; } car_lamps;     /* points that lie together are one lamp */

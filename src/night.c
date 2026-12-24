@@ -1,0 +1,310 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - see night.h */
+#define _CRT_SECURE_NO_WARNINGS
+#include <math.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "night.h"
+
+#define PI 3.14159265f
+#define SUMMER 15.f                                      /* degrees the sun stands north of the equator */
+
+/* ---- lamps in the mesh. Each rule names a picture and says which of its triangles are the lamp and how they make up one */
+enum { ANY, DISC /* flat, 1 to 1.6 m wide */, SMALL /* at most 0.8 m: the board at the test centre wears a picture of the same name */, GLASS /* the panes of a lantern, by their place in the picture */ };
+typedef struct { const char *tex; int mode /* of the material, -1 = any */, take, kind; float weld /* dm */, join /* dm */, colour[3], reach, cone, down /* added to the way up */; } rule;
+static const rule RULE[] = {
+    {"POELLER11", 18, DISC, NIGHT_STREET, 1, 4, {1.f, .72f, .42f}, 300, .2f, -1},       /* the lens under the head of a street lamp */
+    {"LATERN01", -1, GLASS, NIGHT_LANTERN, 1, 8, {1.f, .70f, .36f}, 120, -1, -1},
+    {"LICHT", -1, ANY, NIGHT_FLOOD, 1, 30, {.92f, .96f, 1.f}, 600, .5f, -.8f},
+    {"Ampel", 208, SMALL, NIGHT_SIGN, 1, 8, {1.f, .05f, .02f}, 40, -1, 0},                /* red lamps at the Hockenheimring */
+    {"Light", 208, ANY, NIGHT_SIGN, .5f, 4, {1.f, .55f, .18f}, 60, -1, 1},              /* under boards */
+    {"dontwalkmap", -1, ANY, NIGHT_SIGN, .5f, 3, {1.f, .30f, .03f}, 30, -1, 0},
+};
+#define RULES (int)(sizeof RULE / sizeof *RULE)
+
+static int same(const char *a, const char *b)
+{
+    for (; *a && *b; a++, b++) if ((*a | 32) != (*b | 32)) return 0;
+    return !*a && !*b;
+}
+static const char *picture_of(const wr2_scenery *s, int mat) { return s->mat[mat].tex[0] < s->ntex ? s->tex[s->mat[mat].tex[0]] : ""; }
+
+static night_lamp *add(night_lamps *o, int kind, const float *pos)
+{
+    night_lamp *l; int k;
+    if (o->n >= NIGHT_ALL) return NULL;
+    l = &o->lamp[o->n++], memset(l, 0, sizeof *l), l->kind = kind, l->object = -1, l->cone = -1;
+    for (k = 0; k < 3; k++) l->pos[k] = pos[k];
+    l->dir[1] = -1;
+    return l;
+}
+static void unit(float *v, float x, float y, float z)
+{
+    const float n = sqrtf(x * x + y * y + z * z);
+    if (n > 1e-4f) v[0] = x / n, v[1] = y / n, v[2] = z / n; else v[0] = 0, v[1] = -1, v[2] = 0;
+}
+
+/* triangles that share a corner are one piece */
+typedef struct { int32_t at[3], tri; } corner;
+static int by_place(const void *a, const void *b)
+{
+    const corner *x = a, *y = b; int k;
+    for (k = 0; k < 3; k++) if (x->at[k] != y->at[k]) return x->at[k] < y->at[k] ? -1 : 1;
+    return (x->tri > y->tri) - (x->tri < y->tri);
+}
+static int root(int *up, int i) { while (up[i] != i) i = up[i] = up[up[i]]; return i; }
+
+static int taken(const wr2_scenery *s, const uint32_t *x, int take)
+{
+    float u0 = 1e9f, u1 = -1e9f, v0 = 1e9f, v1 = -1e9f; int i;
+    if (take != GLASS) return 1;
+    for (i = 0; i < 3; i++) { const float *uv = s->vert[x[i]].uv; u0 = fminf(u0, uv[0]), u1 = fmaxf(u1, uv[0]), v0 = fminf(v0, uv[1]), v1 = fmaxf(v1, uv[1]); }
+    return v0 > .2f && v1 > .9f && v1 - v0 > .5f && u1 - u0 > .3f;
+}
+
+static int from_mesh(const wr2_scenery *s, const rule *r, night_lamps *o)
+{
+    const uint32_t **tri = NULL; corner *c = NULL; int *up = NULL; float (*box)[9] = NULL /* lowest, highest, sum of normals */;
+    int i, t, k, n = 0, m = 0, first = o->n, *many = NULL, ok = 0;
+    for (i = 0; i < s->nparts; i++) if (same(picture_of(s, s->part[i].mat), r->tex) && (r->mode < 0 || s->mat[s->part[i].mat].mode == r->mode)) n += s->part[i].npoly;
+    if (!n) return 1;
+    if (n > 200000) n = 200000;
+    tri = malloc((size_t)n * sizeof *tri), c = malloc((size_t)n * 3 * sizeof *c), up = malloc((size_t)n * sizeof *up), box = malloc((size_t)n * sizeof *box), many = calloc((size_t)o->n + n + 1, sizeof *many);
+    if (!tri || !c || !up || !box || !many) goto done;
+    for (i = 0; i < s->nparts; i++) {
+        const wr2_part *p = &s->part[i];
+        if (!same(picture_of(s, p->mat), r->tex) || (r->mode >= 0 && s->mat[p->mat].mode != r->mode)) continue;
+        for (t = 0; t < p->npoly && m < n; t++) if (taken(s, s->index + 3 * (p->poly + t), r->take)) tri[m++] = s->index + 3 * (p->poly + t);
+    }
+    for (i = 0; i < m; i++) for (up[i] = i, t = 0; t < 3; t++) {
+        corner *q = &c[3 * i + t];
+        for (k = 0; k < 3; k++) { const float v = s->vert[tri[i][t]].pos[k] / r->weld; q->at[k] = fabsf(v) < 1e8f ? (int32_t)floorf(v + .5f) : 0; }
+        q->tri = i;
+    }
+    qsort(c, (size_t)m * 3, sizeof *c, by_place);
+    for (i = 1; i < 3 * m; i++) if (!memcmp(c[i].at, c[i - 1].at, sizeof c[i].at)) up[root(up, c[i].tri)] = root(up, c[i - 1].tri);
+    for (i = 0; i < m; i++) for (k = 0; k < 3; k++) box[i][k] = 1e9f, box[i][3 + k] = -1e9f, box[i][6 + k] = 0;
+    for (i = 0; i < m; i++) {
+        float *b = box[root(up, i)];
+        for (t = 0; t < 3; t++) {
+            const wr2_vertex *v = &s->vert[tri[i][t]];
+            for (k = 0; k < 3; k++) b[k] = fminf(b[k], v->pos[k]), b[3 + k] = fmaxf(b[3 + k], v->pos[k]), b[6 + k] += (v->normal[2 - k] - 127.5f) / 127.5f;
+        }
+    }
+    for (i = 0; i < m; i++) {
+        const float *b = box[i]; float mid[3], wide, high; night_lamp *l;
+        if (root(up, i) != i) continue;
+        for (k = 0; k < 3; k++) mid[k] = (b[k] + b[3 + k]) / 2;
+        wide = fmaxf(b[3] - b[0], b[5] - b[2]), high = b[4] - b[1];
+        if ((r->take == DISC && !(wide >= 10 && wide <= 16 && high <= 4)) || (r->take == SMALL && !(wide <= 8 && high <= 8))) continue;
+        for (t = first; t < o->n; t++) if (hypotf(o->lamp[t].pos[0] - mid[0], o->lamp[t].pos[2] - mid[2]) < r->join && fabsf(o->lamp[t].pos[1] - mid[1]) < r->join) break;
+        if (t == o->n) {
+            if (!(l = add(o, r->kind, mid))) break;
+            memcpy(l->colour, r->colour, 12), l->reach = r->reach, l->cone = r->cone, l->size = fminf(fmaxf(wide, high), 30);
+            unit(l->dir, 0, 0, 0);
+            if (r->down != -1) { float nx = b[6], ny = b[7], nz = b[8], len = sqrtf(nx * nx + ny * ny + nz * nz); if (r->down == 1 || len < 1e-4f) unit(l->dir, 0, r->down == 1 ? 1.f : -1.f, 0); else unit(l->dir, nx / len, ny / len + r->down, nz / len); }
+            many[t] = 1;
+        } else {
+            l = &o->lamp[t];
+            for (k = 0; k < 3; k++) l->pos[k] = (l->pos[k] * many[t] + mid[k]) / (many[t] + 1);
+            l->size = fminf(fmaxf(l->size, 2 * hypotf(l->pos[0] - mid[0], l->pos[2] - mid[2])), 30), many[t]++;
+        }
+    }
+    ok = 1;
+done:
+    free((void *)tri), free(c), free(up), free(box), free(many);
+    return ok;
+}
+
+/* ---- the game's own light data: records of 88 bytes in the .qad, laid out like the lamps of a model (wr2_point). Kind 8 flashes; it sits
+ * on the amber glass of the traffic lights. The other kind found, 0, has neither size nor colour and is left out. */
+static int i32(const uint8_t *p) { int32_t v; memcpy(&v, p, 4); return v; }
+static float f32(const uint8_t *p) { float v; memcpy(&v, p, 4); return v; }
+static void from_qad(const wr2_scenery *s, int weather, night_lamps *o)
+{
+    char path[400]; uint8_t *b; int size = 0, i, k, n, colli, bump; int64_t at;
+    snprintf(path, sizeof path, "%s/V%d/%s.qad", s->folder, weather, s->name);
+    if (!(b = wr2_load_file(path, &size))) return;
+    if (size >= 64) {
+        bump = b[26] | b[27] << 8, colli = i32(b + 48), n = b[52] | b[53] << 8;
+        at = 64 + 32ll * s->ntex + 32ll * bump + 148ll * s->nkinds + 48ll * s->nblocks + colli + 12ll * s->nparts + 116ll * s->nmats + 100ll * s->nobjs;
+        if (colli >= 0 && i32(b + 20) == s->nparts && i32(b + 36) == s->nmats && i32(b + 40) == s->nobjs && at >= 64 && at + 88ll * n <= size) for (i = 0; i < n; i++) {
+            const uint8_t *q = b + at + 88ll * i; float pos[3], fwd[3], most; night_lamp *l; int ok = i32(q) == 8;
+            for (k = 0; k < 3; k++) pos[k] = f32(q + 72 + 4 * k), fwd[k] = f32(q + 56 + 4 * k), ok &= fabsf(pos[k]) < 1e6f && fabsf(fwd[k]) < 2;
+            if (!ok || !(l = add(o, NIGHT_SIGNAL, pos))) continue;
+            unit(l->dir, fwd[0], fwd[1], fwd[2]), l->cone = .3f, l->reach = 80;
+            for (k = 0; k < 3; k++) l->colour[k] = powf(q[18 - k] / 255.f, 2.2f);
+            most = fmaxf(1e-3f, fmaxf(l->colour[0], fmaxf(l->colour[1], l->colour[2])));
+            for (k = 0; k < 3; k++) l->colour[k] /= most;
+            l->size = f32(q + 4), l->phase = f32(q + 8), l->lit = f32(q + 12);
+            if (!(l->size > 0 && l->size < 100)) l->size = 4;
+            if (!(fabsf(l->phase) < 1e3f)) l->phase = 0;
+            if (!(l->lit > 0 && l->lit <= 1)) l->lit = .5f;
+        }
+    }
+    free(b);
+}
+
+/* ---- lamps that are objects */
+static const struct { const char *name, *tex /* of the parts that are the lamp */; int kind; float colour[3], reach; } THING[] = {
+    {"Klampel1", "AMPEL2.tga", NIGHT_SIGNAL, {1.f, .55f, .1f}, 60},
+};
+static void from_objects(const wr2_scenery *s, night_lamps *o)
+{
+    int j, i, k, t, v;
+    for (j = 0; j < (int)(sizeof THING / sizeof *THING); j++) for (k = 0; k < s->nkinds; k++) {
+        wr2_mesh m; float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
+        if (!same(s->kind[k], THING[j].name) || !wr2_load_object(s, k, &m)) continue;
+        for (i = 0; i < m.nparts; i++) if (same(m.part[i].tex, THING[j].tex) && m.part[i].lod <= 0 && m.part[i].first >= 0 && m.part[i].count <= m.nindex - m.part[i].first)
+            for (t = m.part[i].first; t < m.part[i].first + m.part[i].count; t++) { const float *p = m.vert[m.index[t]].pos; for (v = 0; v < 3; v++) lo[v] = fminf(lo[v], p[v]), hi[v] = fmaxf(hi[v], p[v]); }
+        wr2_free_mesh(&m);
+        if (!(hi[0] >= lo[0])) continue;
+        for (i = 0; i < s->nobjs; i++) {
+            const wr2_object *q = &s->obj[i]; float pos[3]; night_lamp *l; int r;
+            if (q->kind != k) continue;
+            for (v = 0; v < 3; v++) for (pos[v] = q->pos[v], r = 0; r < 3; r++) pos[v] += q->m[3 * r + v] * (lo[r] + hi[r]) / 2 * q->size;
+            if (!(l = add(o, THING[j].kind, pos))) return;
+            memcpy(l->colour, THING[j].colour, 12), l->reach = THING[j].reach, l->size = 3, l->lit = .5f, l->object = i;
+            memcpy(l->home, q->pos, 12), memcpy(l->upright, q->m + 3, 12);
+        }
+    }
+}
+
+/* ---- the ground under each lamp: the highest flat triangle at least 8 dm below, not one of a lamp */
+static int by_x(const void *a, const void *b) { const float x = ((const night_lamp *)a)->pos[0], y = ((const night_lamp *)b)->pos[0]; return (x > y) - (x < y); }
+static void find_feet(const wr2_scenery *s, night_lamps *o)
+{
+    static const char *const own[] = {"POELLER11", "PKMETAL", "LATERN01", "Latern02", "LICHT", "Ampel", "Light", "light1", "dontwalkmap", "MAST", "MAST1", "MAST2", "MAST3"};
+    int i, t, k;
+    qsort(o->lamp, (size_t)o->n, sizeof *o->lamp, by_x);
+    for (i = 0; i < o->n; i++) o->lamp[i].foot = -1e9f;
+    for (i = 0; i < s->nparts; i++) {
+        const wr2_part *p = &s->part[i]; const char *tex = picture_of(s, p->mat);
+        for (k = 0; k < (int)(sizeof own / sizeof *own) && !same(tex, own[k]); k++) ;
+        if (k < (int)(sizeof own / sizeof *own)) continue;
+        for (t = 0; t < p->npoly; t++) {
+            const uint32_t *x = s->index + 3 * (p->poly + t); const float *a = s->vert[x[0]].pos, *b = s->vert[x[1]].pos, *c = s->vert[x[2]].pos;
+            const float x0 = fminf(a[0], fminf(b[0], c[0])), x1 = fmaxf(a[0], fmaxf(b[0], c[0])), d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]);
+            const float e1 = b[1] - a[1], e2 = c[1] - a[1], nx = e1 * (c[2] - a[2]) - (b[2] - a[2]) * e2, nz = (b[0] - a[0]) * e2 - e1 * (c[0] - a[0]);
+            int lo = 0, hi = o->n;
+            if (!(fabsf(d) > 1e-3f) || d * d < .25f * (d * d + nx * nx + nz * nz)) continue;    /* steeper than 60 degrees */
+            while (lo < hi) { const int mid = (lo + hi) / 2; if (o->lamp[mid].pos[0] < x0) lo = mid + 1; else hi = mid; }
+            for (; lo < o->n && o->lamp[lo].pos[0] <= x1; lo++) {
+                night_lamp *l = &o->lamp[lo];
+                const float u = ((l->pos[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (l->pos[2] - a[2])) / d, v = ((b[0] - a[0]) * (l->pos[2] - a[2]) - (l->pos[0] - a[0]) * (b[2] - a[2])) / d, h = a[1] + u * e1 + v * e2;
+                if (u >= -1e-4f && v >= -1e-4f && u + v <= 1.0001f && h < l->pos[1] - 8 && h > l->foot) l->foot = h;
+            }
+        }
+    }
+    for (i = 0; i < o->n; i++) if (o->lamp[i].foot == -1e9f) o->lamp[i].foot = o->lamp[i].pos[1];
+}
+
+int night_load(const wr2_scenery *s, int weather, night_lamps *o)
+{
+    int i;
+    o->n = 0;
+    if (!(o->lamp = malloc(NIGHT_ALL * sizeof *o->lamp))) return 0;
+    for (i = 0; i < RULES; i++) if (!from_mesh(s, &RULE[i], o)) { night_free(o); return 0; }
+    from_qad(s, weather, o), from_objects(s, o), find_feet(s, o);
+    return 1;
+}
+void night_free(night_lamps *o) { free(o->lamp), o->lamp = NULL, o->n = 0; }
+
+int night_down(const wr2_scenery *s, const night_lamp *l)
+{
+    const wr2_object *q; int k;
+    if (l->object < 0 || l->object >= s->nobjs) return 0;
+    q = &s->obj[l->object];
+    for (k = 0; k < 3; k++) if (fabsf(q->pos[k] - l->home[k]) > 1 || fabsf(q->m[3 + k] - l->upright[k]) > .1f) return 1;
+    return 0;
+}
+float night_shine(const night_lamp *l, float t) { return l->lit <= 0 || t - l->phase - floorf(t - l->phase) < l->lit ? 1.f : 0.f; }
+
+/* A lamp's rank is its distance, shortened for big lamps, lengthened behind the eye: steady in the eye's place and way. The cut is the rank of
+ * the first that does not fit, so whoever leaves or enters the choice does so with weight 0. */
+int night_pick(const night_lamps *a, const wr2_scenery *s, const float eye[3], const float fwd[3], night_choice *o, int most)
+{
+    static const float worth[NIGHT_KINDS] = {1.5f, 1.f, 3.f, .6f, .4f};
+    float best[NIGHT_MOST + 1], rank[NIGHT_ALL], cut = NIGHT_FAR; int i, k, n = 0, got = 0;
+    if (most > NIGHT_MOST) most = NIGHT_MOST;
+    if (most <= 0) return 0;
+    for (i = 0; i < a->n && i < NIGHT_ALL; i++) {
+        const night_lamp *l = &a->lamp[i]; const float d[3] = {l->pos[0] - eye[0], l->pos[1] - eye[1], l->pos[2] - eye[2]};
+        float r = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
+        if (fwd) r += fmaxf(0, -(d[0] * fwd[0] + d[1] * fwd[1] + d[2] * fwd[2]));
+        rank[i] = r = night_down(s, l) ? 1e30f : r / worth[l->kind];
+        if (!(r < NIGHT_FAR) || (n > most && r >= best[most])) continue;
+        for (k = n > most ? most : n++; k > 0 && best[k - 1] > r; k--) best[k] = best[k - 1];
+        best[k] = r;
+    }
+    if (n > most) cut = best[most];
+    for (i = 0; i < a->n && i < NIGHT_ALL && got < most; i++) if (rank[i] < cut) o[got].lamp = i, o[got++].weight = fminf(1, (cut - rank[i]) / (.25f * cut));
+    return got;
+}
+
+/* ---- sun, moon, stars */
+static void place(float latitude, float angle /* rad past the meridian, to the west */, float decl, float *o)
+{
+    o[0] = -cosf(decl) * sinf(angle);                                                                  /* east */
+    o[1] = sinf(latitude) * sinf(decl) + cosf(latitude) * cosf(decl) * cosf(angle);                    /* up */
+    o[2] = cosf(latitude) * sinf(decl) - sinf(latitude) * cosf(decl) * cosf(angle);                    /* north */
+}
+void night_sky(float hour, float latitude, float phase, night_heaven *o)
+{
+    const float rad = PI / 180, lat = latitude * rad, h = (hour - 12) * 15 * rad, decl = SUMMER * rad, turn = 2 * PI * (phase - floorf(phase));
+    const float sidereal = (hour * 1.0027379f - 12) * 15 * rad + 135 * rad;                            /* which stars are up in August */
+    float alt;
+    place(lat, h, decl, o->sun);
+    place(lat, h - turn, decl * cosf(turn), o->moon);    /* it lags the sun by its phase; full, it stands opposite */
+    place(lat, sidereal, 0, o->stars[0]), place(lat, sidereal - PI / 2, 0, o->stars[2]);
+    o->stars[1][0] = 0, o->stars[1][1] = sinf(lat), o->stars[1][2] = cosf(lat);
+    alt = asinf(fmaxf(-1, fminf(1, o->sun[1]))) / rad;
+    o->dark = fmaxf(0, fminf(1, (3 - alt) / 12));
+    o->moonlight = (1 - cosf(turn)) / 2 * fmaxf(0, fminf(1, o->moon[1] * 5));
+}
+
+/* ---- windows. The game's pictures of houses say in their alpha where the glass is; pieces that hang together are one window */
+static int glass_at(const wr2_picture *p, int l, int w, int x, int y)
+{
+    const uint8_t *d = p->data[l]; int k;
+    if (p->kind == 4) return d[(y * w + x) * 4 + 3] > 127;
+    if (p->kind == 3) {
+        const uint8_t *b = d + ((y / 4) * ((w + 3) / 4) + x / 4) * 16; const int at = 3 * ((y & 3) * 4 + (x & 3)); uint64_t bits = 0; int a = b[0], c = b[1], v;
+        for (k = 0; k < 6; k++) bits |= (uint64_t)b[2 + k] << (8 * k);
+        v = (int)(bits >> at & 7);
+        return (!v ? a : v == 1 ? c : a > c ? ((8 - v) * a + (v - 1) * c) / 7 : v < 6 ? ((6 - v) * a + (v - 1) * c) / 5 : v == 6 ? 0 : 255) > 127;
+    }
+    return 0;                                            /* BC1 has no glass that shows a little */
+}
+int night_windows(const wr2_picture *p, wr2_picture *o)
+{
+    int l = 0, w = p->w, h = p->h, i, n, top, found = 0, *stack; uint8_t *in, *d; size_t need;
+    memset(o, 0, sizeof *o);
+    while (l + 1 < p->levels && (w > 256 || h > 256)) l++, w = w > 1 ? w / 2 : 1, h = h > 1 ? h / 2 : 1;
+    need = p->kind == 3 ? (size_t)((w + 3) / 4) * ((h + 3) / 4) * 16 : (size_t)w * h * 4;
+    if (p->kind < 3 || l >= p->levels || w < 4 || h < 4 || w > 4096 || h > 4096 || (size_t)p->size[l] < need) return 0;
+    n = w * h, in = malloc(n), stack = malloc(n * sizeof *stack), d = calloc(n, 4);
+    if (!in || !stack || !d) { free(in), free(stack), free(d); return 0; }
+    for (i = 0; i < n; i++) in[i] = (uint8_t)glass_at(p, l, w, i % w, i / w);
+    for (i = 0; i < n; i++) if (in[i]) {
+        int k, a = 0; long long sx = 0, sy = 0;
+        for (top = 0, stack[top++] = i, in[i] = 0; a < top; a++) {
+            const int q = stack[a], x = q % w, y = q / w; sx += x, sy += y;
+            if (x > 0 && in[q - 1]) in[q - 1] = 0, stack[top++] = q - 1;
+            if (x < w - 1 && in[q + 1]) in[q + 1] = 0, stack[top++] = q + 1;
+            if (y > 0 && in[q - w]) in[q - w] = 0, stack[top++] = q - w;
+            if (y < h - 1 && in[q + w]) in[q + w] = 0, stack[top++] = q + w;
+        }
+        if (top * 2000 < n) continue;                    /* a speck */
+        for (found++, k = 0; k < top; k++) {
+            const int q = stack[k]; int mx = (int)(sx / top), my = (int)(sy / top);
+            if (top * 4 > n) mx = (q % w * 8 / w * 2 + 1) * w / 16, my = (q / w * 8 / h * 2 + 1) * h / 16;     /* a wall of glass: rooms behind it */
+            d[4 * q + 2] = (uint8_t)((mx * 2 + 1) * 255 / (2 * w)), d[4 * q + 1] = (uint8_t)((my * 2 + 1) * 255 / (2 * h)), d[4 * q + 3] = 255;
+        }
+    }
+    free(in), free(stack);
+    if (!found) { free(d); return 0; }
+    o->w = w, o->h = h, o->levels = 1, o->kind = 4, o->data[0] = d, o->size[0] = n * 4;
+    return 1;
+}

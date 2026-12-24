@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - what both looks share: the data, and how the ground is mixed from its layers. */
-struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so far to each side of at */, side /* its right; w: shadow map, -1 = none */, col /* w: radius of the lens */; };
+struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so far to each side of at; < 0 = a cone, its cosine - 1.001 */, side /* its right; w: shadow map, -1 = none */, col /* w: radius of the lens */; };
 [[vk::binding(0)]] cbuffer frame {
     row_major float4x4 view_proj;
     float4 eye;              /* w: 1 / distance at which the haze has taken 63 % */
@@ -19,11 +19,13 @@ struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so
     row_major float4x4 roof;                             /* place -> what lies open to the sky, seen from above */
     float4 roof_y;           /* x: height of the whole picture, y: its middle */
     float4 rings[24];        /* x, z, age, strength: a wheel has gone through a puddle there */
-    lamp lamps[96];
+    lamp lamps[128];
     uint4 lamp_tiles[576];                               /* 32 x 18 parts of the picture: a bit for each lamp that may shine there */
     row_major float4x4 lamp_views[6];
     float4 was_at, was_right, was_up, was_fwd;           /* the frame before: from its eye to this one (w: 1 = there was one), its axes, right and up divided by half the picture's size */
     float4 jitter;           /* x, y: the picture is moved by this part of itself, z: share of a frame's motion that is blurred */
+    float4 night;            /* x: 0 day, 1 night */
+    float4 stars[3];         /* the axes of the turning sky */
 };
 struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */

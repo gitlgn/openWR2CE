@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "draw.h"
+#include "night.h"
 #include "shader_spv.h"
 #define SAMPLES VK_SAMPLE_COUNT_4_BIT
 #define PICTURES 4096
@@ -40,7 +41,7 @@ INSTANCE_CALLS(DECLARE) SURFACE_CALLS(DECLARE) DEVICE_CALLS(DECLARE) SHOW_CALLS(
 #define TILES_X 32
 #define TILES_Y 18
 typedef struct { float view_proj[16], eye[4], sun_dir[4], sun_col[4], ambient[4], fog_col[4], right[4], up[4], fwd[4];
-    float cascade[4][16], cascade_end[4], cascade_texel[4], screen[4]; uint32_t sky_picture, look, grass_picture, spare; float around_at[4], wind[4], rain[4], moves[4], roof[16], roof_y[4], rings[WEATHER_RINGS][4], lamps[LAMPS][4][4]; uint32_t tiles[TILES_X * TILES_Y][4]; float lamp_views[LAMP_VIEWS][16], was_at[4], was_right[4], was_up[4], was_fwd[4], jitter[4]; } frame_data;
+    float cascade[4][16], cascade_end[4], cascade_texel[4], screen[4]; uint32_t sky_picture, look, grass_picture, spare; float around_at[4], wind[4], rain[4], moves[4], roof[16], roof_y[4], rings[WEATHER_RINGS][4], lamps[LAMPS][4][4]; uint32_t tiles[TILES_X * TILES_Y][4]; float lamp_views[LAMP_VIEWS][16], was_at[4], was_right[4], was_up[4], was_fwd[4], jitter[4], night[4], stars[3][4]; } frame_data;
 typedef struct { float layer[6][4]; int mode, leaves, cut; float gain, diffuse[4]; uint32_t tex[3], damp; } material;
 typedef struct { float m[3][4], shade; } instance;
 typedef struct { VkBuffer b; char *map; } buffer;
@@ -798,6 +799,13 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     for (i = 0; i < s->ntex; i++) { snprintf(path, sizeof path, "%s/All/Textures/%s.ptx", s->folder, s->tex[i]); if (!(tex[i] = picture(path))) ++*missing, fprintf(stderr, "missing %s\n", path); }
     mat = grow(mat, &rmat, nmat + s->nskies + 256, sizeof *mat), memset(mat, 0, rmat * sizeof *mat);
     for (i = 0; i < s->nmats; i++) { memcpy(mat[i].layer, s->mat[i].m, sizeof mat[i].layer), mat[i].mode = s->mat[i].mode & 0xf0; for (k = 0; k < 3; k++) mat[i].tex[k] = s->mat[i].tex[k] < s->ntex ? tex[s->mat[i].tex[k]] : 0; k = s->mat[i].tex[0], mat[i].damp = !mat[i].mode && k < s->ntex && !SDL_strcasecmp(s->tex[k], "Sand4"); }
+    for (i = 0; i < s->nmats; i++) if (mat[i].mode == 112 && s->mat[i].tex[0] < s->ntex) {      /* houses: which window each spot of the picture belongs to */
+        wr2_picture p, q; int done = 0;
+        for (k = 0; k < i && !done; k++) if (mat[k].mode == 112 && s->mat[k].tex[0] == s->mat[i].tex[0]) mat[i].tex[2] = mat[k].tex[2], done = 1;
+        if (done) continue;
+        mat[i].tex[2] = 0, snprintf(path, sizeof path, "%s/All/Textures/%s.ptx", s->folder, s->tex[s->mat[i].tex[0]]);
+        if (wr2_load_picture(path, &p)) { if (night_windows(&p, &q)) mat[i].tex[2] = add_picture(&q), wr2_free_picture(&q); wr2_free_picture(&p); }
+    }
     g_skymat = nmat, nmat += s->nskies;
     for (i = 0; i < s->nskies; i++) snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].sky), mat[g_skymat + i].tex[0] = g_skypic[i] = picture(path);
     for (i = 0; i < s->nkinds; i++) {
@@ -1018,7 +1026,7 @@ static int light_up(const draw_view *v, float tan_x, frame_data *f, int n)
         /* what it may light lies within a few corners: a headlight's beam a pyramid, the others a box. A column or a row of the picture that has all of them on one side of it cannot see it */
         const lamp *l = &g_lamp[i]; float (*q)[4] = f->lamps[i], p[8][3], up[3]; const int np = l->beam ? 5 : 8; int a[2] = {0, 0}, b[2] = {TILES_X - 1, TILES_Y - 1}, side, m;
         for (k = 0; k < 3; k++) q[0][k] = l->at[k], q[1][k] = l->dir[k], q[2][k] = l->right[k], q[3][k] = l->colour[k];
-        q[0][3] = l->reach, q[1][3] = l->beam ? l->apart + .01f : 0.f, q[2][3] = (float)l->view, q[3][3] = l->glass;
+        q[0][3] = l->reach, q[1][3] = l->beam ? l->apart + .01f : l->cone, q[2][3] = (float)l->view, q[3][3] = l->glass;
         up[0] = l->dir[1] * l->right[2] - l->dir[2] * l->right[1], up[1] = l->dir[2] * l->right[0] - l->dir[0] * l->right[2], up[2] = l->dir[0] * l->right[1] - l->dir[1] * l->right[0];
         for (m = 0; m < np; m++) for (k = 0; k < 3; k++) p[m][k] = l->at[k] - v->eye[k] + (!l->beam ? (m >> k & 1 ? l->reach : -l->reach) : m == 4 ? -5 * l->dir[k] : l->reach * .85f * (l->dir[k] + (m & 1 ? 1.1f : -1.1f) * l->right[k] + (m & 2 ? .45f : -.8f) * up[k]));
         for (side = 0; side < 2; side++) {
@@ -1444,6 +1452,11 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         f.wind[0] = v->air->wind[0], f.wind[1] = v->air->wind[1], f.wind[2] = v->air->force, f.wind[3] = v->air->blown, f.rain[0] = falls, f.rain[1] = wet, f.rain[2] = over, f.rain[3] = v->look & LOOK_DROPS && v->ndrops > 0 ? 1.f : 0;
         for (i = 0; i < 3; i++) f.sun_col[i] *= 1 - .62f * over, f.fog_col[i] += (grey * (i == 2 ? 1.05f : 1) - f.fog_col[i]) * over * .85f, f.moves[i] = v->moves[i];
         f.eye[3] *= 1 + .75f * falls, memcpy(f.rings, v->air->ring, sizeof f.rings);
+    }
+    if (v->look & LOOK_NIGHT && v->night > 0) {          /* the moon stands where the sun stood: the shadows painted into the ground stay right */
+        static const float moon[3] = {.172f, .190f, .218f}, haze_[3] = {.138f, .160f, .200f}; const float gone = f.rain[2];
+        for (i = 0; i < 3; i++) f.sun_col[i] += (moon[i] * (1 - .35f * gone) - f.sun_col[i]) * v->night, f.fog_col[i] += (haze_[i] * (1 + .2f * gone) - f.fog_col[i]) * v->night, memcpy(f.stars[i], v->stars[i], 12);
+        f.night[0] = v->night;
     }
     sight(v, tan_x, see), count = n->objects = gather(v->eye, see, 5, g_first, (instance *)g_f->inst.map, 0);
     if (v->look && (g_bigw != g_w || g_bigh != g_h) && (vkDeviceWaitIdle(g_dev), !modern_targets())) { g_lost = 1; return; }

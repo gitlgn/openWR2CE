@@ -10,7 +10,7 @@
 #define BITS 700
 #define MARKS 4096
 #define FLAMES 6000
-#define GLOWS 1536                                       /* 6 a lamp */
+#define GLOWS 9000                                       /* 6 a lamp */
 #define BOARDS 8190
 #define SPRAYS 2000
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))

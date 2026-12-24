@@ -34,6 +34,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3o | the modern look adds up its frames: quiet edges, less glitter in fences and grass; motion blur, off, light or strong | done |
 | 3p | ray tracing: shadows that grow soft with distance, light from other things, true mirror images in paint, glass and water; off, light and shadows, or full; only on cards that can | done |
 | 3q | the whole screen: Alt+Enter, F11 or the menu | done |
+| 3r | night: moon and stars, street lamps, floodlights, lit windows, high beam that dips by itself (`src/night.c`, `tools/night.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.

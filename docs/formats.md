@@ -19,7 +19,7 @@ materials, objects, ground types, size of the collision data; u16 lights, 3 unkn
 | parts | 12 | i32 first triangle, count, material |
 | materials | 116 | u16 texture 1, 2, 3, mode; 3 layers x 2 x 4 f32 (place -> u, v); 3 x u32 check sum |
 | objects | 100 | name; i32 kind; f32 place, angle, size, 3x3 matrix; u16 ?, in the shade; f32 ? |
-| lights | 88 | not used yet |
+| lights | 88 | where a lamp shines; kind 8 = the amber light on traffic lights, on for half of each second (src/night.c) |
 | ground types | 156 | name, 64 bytes; i16 dust %, grip in front %, at the rear %, rolling resistance %, kind of particles, sound; at 140 i16 1 = cannot be hit, class of sound |
 | texture -> ground type | 2 | 256 of them |
 | sounds | 68 | f32 place; name of a file in `Sounds/`, 32 bytes; i16 loudness %, pitch %, radius m, flags (1 = again and again with a pause, 2 = pitch varies by 5 %), shortest and longest pause in 0.1 s |
@@ -328,6 +328,17 @@ Ours, in the modern look only; the original has nothing like it. `LOOK_RAY_SHADO
 * **Mirrors**: one ray per pixel for paint, glass, lamps and wheels up to 120 m, windows of houses, water and puddles. Water and puddles take what is in the picture first and ask a ray for the rest.
 * A car's corners must be given by the address of the first one: with `firstVertex` alone the driver tried here built the tree from wrong corners, without a word from the validation layer.
 * Cost on a Radeon RX 9070 XT, eight cars, one of them close before the eye: 1920x1080 8.4 ms without, 14.1 full; 3440x1440 13.1 ms without, 15.1 shadows alone, 15.8 light alone, about 18 both, 22 full.
+
+## Night (src/night.c, `LOOK_NIGHT`, `starlight`, `window_light`)
+
+Ours, in the modern look only; the original has morning, day and evening. Light "Night" in the menu, key V, `--weather 4`. It takes the files of the day; the original look shows that day unchanged.
+
+* **Moon** (full): stands where the scenery's sun stands, so that the shadows painted into the ground stay right. Brighter than a real one, or nobody could drive by it. What was painted into the ground keeps about 7 % of its light, bluish.
+* **Stars**: on the six sides of a cube that is turned as the sky is at 23 h, 42 degrees north (`night_sky`), many faint and few bright, more of them in the milky way. Clouds and rain hide them.
+* **Lamps of the scenery**: the game says only where the traffic lights are (light records of the .qad). All others are found in the mesh by the name of their picture (table `RULE`); colour, reach and opening are our choice. The nearest 56 light something up, those within 900 m glow. What is knocked over goes out. They throw no shadows.
+* **Windows**: materials of mode 112 say in their picture's alpha where the glass is. Pieces that hang together are one window (`night_windows`); a third of them is lit, chosen by their place in the world, and mirrors show the same ones. Egypt and the test centre have none.
+* **High beam**: at night the player's car has it, 270 m instead of 90; it is dipped by itself while an opponent or somebody of the traffic is ahead within 160 m. Other cars always drive dipped.
+* Cost at 3440x1440: Miami 7.5 to 11.2 ms without rays, 13.2 to 17.1 ms with full rays; Italy the same as by day.
 
 ## Computer drivers
 

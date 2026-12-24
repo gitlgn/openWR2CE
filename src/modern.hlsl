@@ -38,6 +38,8 @@ float luma(float3 c) { return dot(c, float3(.2126, .7152, .0722)); }
 static const float3 S = sun_dir.xyz;
 static const float3 SUN = lerp(luma(lin(2 * sun_col.rgb)), lin(2 * sun_col.rgb), .45) * 1.85;    /* the original adds light in display values: 2 x picture x light */
 static const float3 AIR = lin(fog_col.rgb);
+static const float3 DAY = lerp(1, float3(.062, .079, .115), night.x);      /* what is left of the sky's light */
+#define NIGHT 1048576
 
 /* ---- the weather (weather.c) */
 [[vk::binding(15, 1)]] Texture2D<float4> drops;          /* the glass before the eye: shape of the drops, the same times their size */
@@ -119,8 +121,8 @@ float2 wet_at(float3 p, float3 n)
 float3 sky_mix(float3 d, float4 cloud)
 {
     float h = saturate(d.y), s = saturate(dot(d, S)); float warm = saturate(sun_col.r - sun_col.b);
-    float3 c = lerp(AIR * 1.15, lerp(float3(.06, .19, .56), float3(.09, .125, .17), saturate(warm * 2)), pow(h, .55));
-    float3 k = lin(cloud.rgb) * lin(cloud.rgb) * (2.1 + 1.6 * pow(s, 6)) * lerp(1, SUN / max(luma(SUN), .01), .25);
+    float3 c = lerp(AIR * 1.15, lerp(float3(.06, .19, .56), float3(.09, .125, .17), saturate(warm * 2)) * DAY, pow(h, .55));
+    float3 k = lin(cloud.rgb) * lin(cloud.rgb) * lerp(2.1 + 1.6 * pow(s, 6), 1.3 + 1.5 * pow(s, 90), night.x) * lerp(1, SUN / max(luma(SUN), .01), .25) * DAY;
     c = lerp(c, k, cloud.a * smoothstep(.0, .25, d.y));
     if (rain.z > 0) {                                    /* a closed cover of cloud, darker and lighter, that drifts with the wind */
         float2 q = d.xz / (h + .16) * 2.2 + wind.w / 6000 * float2(wind.x, wind.y); float g = vnoise(q + 50) * .6 + vnoise(q * 2.7 + 90) * .28 + vnoise(q * 6.1 + 20) * .12;
@@ -130,7 +132,7 @@ float3 sky_mix(float3 d, float4 cloud)
 }
 float2 cloud_at(float3 d) { return d.xz / (saturate(d.y) + .12) * .16 + .5; }
 float3 sky_seen(float3 d, float lod) { d.y = max(d.y, .01); return min(sky_mix(d, pictures[sky_picture].SampleLevel(smp, cloud_at(d), lod)), 6); }     /* in a mirror */
-float3 sky_light(float3 n) { return lerp(AIR * .5 * (.4 + .6 * luma(SUN) / 3), lerp(AIR, float3(.16, .27, .50), .45) * .95, n.y * .5 + .5); }           /* on something without baked light */
+float3 sky_light(float3 n) { return lerp(AIR * .5 * (.4 + .6 * luma(SUN) / 3), lerp(AIR, float3(.16, .27, .50) * DAY, .45) * .95, n.y * .5 + .5); }           /* on something without baked light */
 
 /* ---- shadows */
 float shadow_tap(float2 uv, int c, float z) { return shadow_map.SampleCmpLevelZero(shadow_smp, float3(uv, c), z); }
@@ -199,7 +201,9 @@ float3 lamp_light(int k, float3 p, out float3 to)
     to = a.xyz - p, d2 = dot(to, to), d = sqrt(d2), w = saturate(1 - d2 * d2 / (a.w * a.w * a.w * a.w));
     if (w <= 0) return 0;
     z = -dot(to, f.xyz);
-    if (f.w > 0) { if (z <= .5) return 0; return lamps[k].col.rgb * beam(-dot(to, r.xyz) / z, -dot(to, cross(f.xyz, r.xyz)) / z) * w * w / (d2 * .5e-4 + .22); }
+    if (f.w < 0) return lamps[k].col.rgb * smoothstep(f.w + 1.001, lerp(f.w + 1.001, 1, .45), z / d) * w * w / (d2 * .012 + .25);
+    if (f.w > 0) { if (z <= .5) return 0; float x = -dot(to, r.xyz) / z, y = -dot(to, cross(f.xyz, r.xyz)) / z, high = saturate((a.w - 900) / 1800);          /* one that reaches farther than 90 m is on high beam */
+        return lamps[k].col.rgb * (beam(x, y) + high * (1.6 * exp(-x * x / .035 - (y + .005) * (y + .005) / .0035) + .16 * exp(-x * x / .30 - y * y / .03))) * w * w / (d2 * lerp(.5e-4, .16e-4, max(high, night.x * .65)) + .22); }
     return lamps[k].col.rgb * saturate(z / d + .15) * w * w / (d2 * .012 + .25);
 }
 float lamp_open(int k, float3 p)                         /* 0 = something stands before it */
@@ -245,6 +249,7 @@ float3 lamplit_air(float2 uv, float3 p, float3 v, float ahead)
         if (lamps[k].dir.w == 0 && ahead == 1) continue;                      /* tail lamps make no beams */
         e = lamp_light(k, p, l);
         if (max(e.r, max(e.g, e.b)) < .003) continue;
+        if (lamps[k].dir.w < 0) e *= .45;                /* there are many of them in a row */
         sum += min(e, 8) * lamp_open1(k, p) * lerp(1, .35 + 6 * pow(saturate(dot(normalize(l), v)), 8), ahead);
     }
     return sum;
@@ -257,6 +262,20 @@ float3 relief(float3 p, float3 n, float h, float strength)
     return normalize(abs(det) * n - sign(det) * (g.x * a + g.y * b));
 }
 
+/* a house's window that is lit or not, as a whole: its picture says for each spot where the middle of its window is (night.c). wide: of a pixel, in parts of the picture */
+float3 window_light(uint pic, float2 uv, float3 p, float3 along_u, float3 along_v, float bright, float wide)
+{
+    if (!pic || !ON(NIGHT)) return 0;
+    uint w, h; float4 s; float2 tile = floor(uv), at = uv - tile; float3 mid; uint k; float lit;
+    pictures[NonUniformResourceIndex(pic)].GetDimensions(w, h), s = pictures[NonUniformResourceIndex(pic)].Load(int3(min(int2(at * float2(w, h)), int2(w, h) - 1), 0));
+    if (s.a < .5) return 0;
+    mid = p + along_u * (s.x - at.x) + along_v * (s.y - at.y);                  /* the same for all of the window */
+    k = mixed(uint(int(tile.x) * 7919 + int(tile.y) * 104729) ^ uint(s.x * 255 + .5) * 2654435u ^ uint(s.y * 255 + .5) * 40503u ^ uint(int(floor(mid.x / 190) * 31 + floor(mid.z / 190) * 1009)) * 97u);
+    lit = (k & 1023) / 1023.;
+    if (wide * w > 12) return float3(1, .66, .34) * .05 * night.x;               /* far away they flow together */
+    if (lit > .34) return 0;
+    { float t = (k >> 10 & 255) / 255., much = .25 + .75 * ((k >> 18 & 255) / 255.); float3 c = t < .72 ? lerp(float3(1, .56, .22), float3(1, .74, .44), t / .72) : t < .92 ? float3(1, .90, .72) : float3(.45, .62, 1); return c * much * (.45 + 1.1 * bright) * .85 * night.x; }
+}
 float3 far_haze(float3 c, float3 p) { float d = length(p - around_at.xyz) * eye.w; return lerp(AIR, c, exp(-d * .2 - d * d * .5)); }
 
 /* ---- rays (rays.hlsl). The list of parts says where a ray's triangle is found */
@@ -361,7 +380,7 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
         }
         if (m.t2 && k.x > 0) { bool flat_ = m.mode == 0 || m.mode == 80 || m.mode == 160; float4 v = flat_ ? w : float4(c.uv, 0, 1), y = layer(m.t2, float2(dot(v, m.u2), dot(v, m.v2)), flat_ ? across * length(m.u2.xyz) : scale); col = lerp(col, y.rgb, k.x * (m.mode == 48 || m.mode == 64 || m.mode == 144 ? 1 : y.a)); }
         if (m.t3 && k.y > 0 && (m.mode == 0 || m.mode == 16)) { float4 y = layer(m.t3, float2(dot(w, m.u3), dot(w, m.v3)), across * length(m.u3.xyz)); col = lerp(col, y.rgb, k.y * y.a); }
-        col = lin(col) * (1 - .35 * rain.y), open = lin(2 * c.light.rgb) * 1.15;
+        col = lin(col) * (1 - .35 * rain.y), open = lin(2 * c.light.rgb) * 1.15 * DAY;
     } else if (part.kind == 1) {
         col = lin(layer(m.t1, c.uv, scale).rgb * m.diffuse.rgb * 2 * min(m.gain, 1.25)), open = sky_light(n) * .8;
         if (m.leaves) col *= pow(c.light.rgb, 2.6) * .92, n = normalize(n + S * .7);
@@ -370,12 +389,13 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
     if (nl > 0 && t < 5000) sun = blocked(at + g * (.1 + t * .001), S, 6000, 2) < 0; else sun = nl > 0;
     if (part.kind == 1 && m.leaves) sun = lerp(sun, 1, .25);
     float3 l = SUN * nl * sun + open;
-    if (sharp) {                                         /* what the lamps in the picture light up is lit in the mirror too */
+    if (sharp || night.x > 0) {                          /* what the lamps in the picture light up is lit in the mirror too */
         float4 s = mul(float4(at, 1), view_proj); float2 uv = float2(.5 + .5 * s.x / s.w, .5 - .5 * s.y / s.w);
         if (s.w > 2 && all(uv > 0) && all(uv < 1)) { uint4 some = lamps_near(uv); int k; float3 to_; while ((k = next_lamp(some)) >= 0) { float3 e = lamp_light(k, at, to_); l += e * saturate(dot(n, normalize(to_))); } }
     }
     col *= l;
     if (part.kind == 2 && m.mode == 2) { float f = .045 + .7 * pow(1 - saturate(-dot(d, n)), 5); col = lerp(col, sky_seen(reflect(d, n), 3) * (n.y * .5 + .5), f); }
+    if (part.kind == 0 && m.mode == 112 && night.x > 0) { float2 u = c.t[1] - c.t[0], w = c.t[2] - c.t[0]; float q = u.x * w.y - u.y * w.x; q = abs(q) < 1e-9 ? 0 : 1 / q; col += window_light(m.t3, c.uv, at, (e1 * w.y - e2 * u.y) * q, (e2 * u.x - e1 * w.x) * q, luma(layer(m.t1, c.uv, scale).rgb), scale); }
     return sharp ? far_haze(col, at) : col;
 }
 #endif
@@ -411,7 +431,7 @@ float4 ground2_ps(gout i) : SV_Target
     }
     const bool solid_ = M.mode != 240;                   /* what is seen through is not in the rays' pictures */
     sun = solid_ ? sun_at(i.pos, z, i.p, g, 1 - edge(i.blend.w)) : sunlit(i.p, g, 1 - edge(i.blend.w));
-    c = lin(r.rgb), l = lin(2 * i.light) * (ON(OCCLUSION) ? e.x : 1) * (1 + .12 * dot(n - g, float3(0, 1, 0)));
+    c = lin(r.rgb), l = lin(2 * i.light) * DAY * (ON(OCCLUSION) ? e.x : 1) * (1 + .12 * dot(n - g, float3(0, 1, 0)));
     l = l * 1.15 + sky_light(n) * .10 * e.x;
     if (ON(RAY_LIGHT) && solid_) l = light_at(i.pos, z) * lerp(1, e.x, .4) * (1 + .12 * dot(n - g, float3(0, 1, 0)));
     if (M.mode == 16 || M.mode == 32) rough = lerp(.85, .68, h), f0 = .035;
@@ -428,6 +448,10 @@ float4 ground2_ps(gout i) : SV_Target
 #endif
         if (M.mode == 112) c = lerp(c, sky_seen(normalize(m), 2) * (.35 + .65 * saturate(luma(l) * 2)), r.a * (.12 + .75 * f));
         else c += sky_seen(normalize(m), 6) * f * (1 - rough) * .35 * e.x * (1 - wetness);          /* the wet one mirrors more than the sky, wet_ps */
+    }
+    if (M.mode == 112 && night.x > 0) {                  /* somebody is at home */
+        float3 px = ddx(i.p), py = ddy(i.p); float2 ux = ddx(i.uv), uy = ddy(i.uv); float q = ux.x * uy.y - ux.y * uy.x; q = abs(q) < 1e-12 ? 0 : 1 / q;
+        c += window_light(M.t3, i.uv, i.p, (px * uy.y - py * ux.y) * q, (py * ux.x - px * uy.x) * q, h, max(length(ux), length(uy)));
     }
     return float4(haze(c, i.p, e.y), alpha);
 }
@@ -604,11 +628,35 @@ sout sky2_vs(uint id : SV_VertexID)
     o.pos = float4(c, 0, 1), o.d = fwd.xyz + right.xyz * c.x + up.xyz * c.y;
     return o;
 }
+/* stars on the six sides of a cube, one in some of its cells, few bright ones and many faint; the milky way; the moon with its seas */
+float3 starlight(float3 d)
+{
+    float3 q = float3(dot(d, stars[0].xyz), dot(d, stars[1].xyz), dot(d, stars[2].xyz)), a = abs(q), c = 0, m = cross(S, float3(0, 1, 0)); float2 f; float side, r, band; int k;
+    side = a.x > a.y && a.x > a.z ? (q.x > 0 ? 0 : 1) : a.y > a.z ? (q.y > 0 ? 2 : 3) : q.z > 0 ? 4 : 5, f = side < 2 ? q.yz / a.x : side < 4 ? q.xz / a.y : q.xy / a.z;
+    band = exp(-pow(dot(q, normalize(float3(-.87, .46, .19))) / .16, 2));
+    float pixel = max(up.w, length(up.xyz) * 2 * screen.w);          /* how much of the sky one covers */
+    for (k = 0; k < 3; k++) {
+        float n = k ? k > 1 ? 190 : 90 : 34; float2 g = f * n; int2 cell = int2(floor(g)); uint h = mixed((uint)(cell.x + 500) * 73856093u ^ (uint)(cell.y + 500) * 19349663u ^ (uint)(side * 7 + k + 1) * 83492791u);
+        float2 at = .15 + .7 * float2(h & 255, h >> 8 & 255) / 255.; float much = (h >> 16 & 255) / 255., size = max(pixel * .75 * n, .0009 * n);
+        if (much > (k > 1 ? .35 + .5 * band : .5)) continue;
+        r = length(frac(g) - at) / size, much = pow((h >> 24) / 255., 6) * (k ? k > 1 ? .10 : .35 : 1.3) + (k ? k > 1 ? .012 : .03 : .07);
+        c += exp(-r * r * 1.6) * much * lerp(1, .75 + .25 * sin(right.w * (3 + (h & 7)) + h % 63), saturate(1 - d.y)) * lerp(float3(1, .82, .62), float3(.72, .84, 1), (h >> 12 & 15) / 15.);
+    }
+    c += float3(.0060, .0066, .0085) * band * (.4 + 1.2 * vnoise(f * 14 + side * 40) * vnoise(f * 37 + side * 17));
+    r = length(cross(d, S)) / .0085;
+    if (dot(d, S) > 0) {
+        if (r < 1.05) { m = normalize(m); float2 o = float2(dot(d, m), dot(d, cross(m, S))) / .0085; float seas = smoothstep(.35, .75, vnoise(o * 1.9 + 31) * .65 + vnoise(o * 4.7 + 77) * .35); c = lerp(c, float3(1, .96, .88) * 1.6 * (1 - .5 * seas) * (.7 + .3 * sqrt(saturate(1 - r * r))), smoothstep(1.03, .97, r)); }
+        c += float3(.55, .65, .85) * (.020 * exp(-r * .35) + .006 * exp(-r * .07));
+    }
+    return c;
+}
 float4 sky2_ps(sout i) : SV_Target
 {
     float3 d = normalize(i.d), c; float2 at = cloud_at(d), e = effect(i.pos, 1e6);
     float4 cloud = pictures[sky_picture].SampleGrad(smp, at, ddx(at), ddy(at));
-    c = sky_mix(d, cloud) + SUN * 24 * smoothstep(.99985, .99996, saturate(dot(d, S))) * (1 - .8 * cloud.a) * (1 - rain.z);
+    c = sky_mix(d, cloud);
+    if (night.x > 0) c += starlight(d) * (1 - cloud.a * smoothstep(.0, .25, d.y) * (dot(d, S) > .9998 ? .55 : .9)) * (1 - rain.z) * smoothstep(.0, .22, d.y) * night.x;
+    c += SUN * 24 * smoothstep(.99985, .99996, saturate(dot(d, S))) * (1 - .8 * cloud.a) * (1 - rain.z) * (1 - night.x);
     c = lerp(c, AIR * 1.1 + SUN * .05, exp(-max(d.y, 0) * 18) * .7);
     if (ON(HAZE)) c += SUN * (.002 + .035 * pow(saturate(dot(d, S)), 5)) * e.y * e.y;
     return float4(c, 1);
