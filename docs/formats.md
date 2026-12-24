@@ -92,7 +92,7 @@ kinds 4, 8 and 13 have one f32 more, 5 and 11 another 18 bytes (a place, a numbe
 
 A race of the original can switch off 7 and 15; ours always has them.
 
-Traffic: the original loads its cars from `Traffic/<name>/` (`_Object.tpo`, `<name>.mox`, `<name>_r.mox`, `<name>_colli.mox`, `Textures`) and the net of streets from `Traffic/Streets`. In the installation this was made with that folder is empty, so nothing about these files is known and there is no traffic here.
+Traffic: the original loads its cars from `Traffic/<name>/` (`_Object.tpo`, `<name>.mox`, `<name>_r.mox`, `<name>_colli.mox`, `Textures`) and the net of streets from `Traffic/Streets`. The data is there, but not read yet.
 
 ## Cars
 
