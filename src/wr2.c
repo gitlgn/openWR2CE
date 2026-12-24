@@ -448,14 +448,46 @@ int wr2_is_game(const char *folder)
     return f != NULL;
 }
 
+static uint8_t *track_file(const wr2_scenery *s, int weather, int track, int *size)
+{
+    char path[400]; uint8_t *b;
+    snprintf(path, sizeof path, "%s/All/Tracks/%s_%02d.trk", s->folder, s->name, track);
+    if ((b = load(path, size))) return b;
+    snprintf(path, sizeof path, "%s/V%d/Tracks/%s_%02d.trk", s->folder, weather, s->name, track);
+    return load(path, size);
+}
 wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n)
 {
-    char path[400]; int size, k; uint8_t *b; wr2_node *r = NULL;
-    *n = 0, snprintf(path, sizeof path, "%s/All/Tracks/%s_%02d.trk", s->folder, s->name, track);
-    if (!(b = load(path, &size))) { snprintf(path, sizeof path, "%s/V%d/Tracks/%s_%02d.trk", s->folder, weather, s->name, track); if (!(b = load(path, &size))) return NULL; }
+    int size, k; uint8_t *b = track_file(s, weather, track, &size); wr2_node *r = NULL;
+    *n = 0;
+    if (!b) return NULL;
     if (size > 16 && (k = i32(b)) > 1 && k <= (size - 16) / 76 && (r = malloc((size_t)k * 76))) memcpy(r, b + 16, (size_t)k * 76), *n = k;
     free(b);
     return r;
+}
+int wr2_load_boards(const wr2_scenery *s, int weather, int track, int nodes, wr2_bend **bend, int *nbends, wr2_board **board)
+{
+    int size, i, k, j, n[2], ok; uint8_t *b = track_file(s, weather, track, &size), *p;
+    *nbends = 0, *bend = NULL, *board = NULL;
+    if (!b) return 0;
+    ok = size > 16 && (k = i32(b)) == nodes && k > 1 && k <= (size - 32) / 76 && i32(b + 16 + 76 * k) >= 0x10000;
+    if (ok) {
+        p = b + 16 + 76 * (size_t)k, size -= 32 + 76 * k, n[0] = i32(p + 4), n[1] = i32(p + 8), p += 16;
+        ok = n[0] > 0 && n[1] > 0 && n[0] <= size / 12 && n[1] <= (size - 12 * n[0]) / 56 && (*bend = malloc((size_t)n[0] * sizeof **bend)) && (*board = malloc((size_t)n[1] * sizeof **board));
+        for (i = 0; ok && i < n[0]; i++, p += 12) {
+            wr2_bend *o = &(*bend)[i];
+            o->from = p[0] | p[1] << 8, o->to = p[2] | p[3] << 8, o->first = p[4] | p[5] << 8, o->count = p[6] | p[7] << 8;
+            ok = o->from < nodes && o->to < nodes && o->first + o->count <= n[1];
+        }
+        for (i = 0; ok && i < n[1]; i++, p += 56) {
+            wr2_board *o = &(*board)[i];
+            for (memcpy(o, p, 56), j = 0; j < 13; j++) ok &= fabsf(((const float *)o)[j]) < 1e6f;
+        }
+    }
+    free(b);
+    if (!ok) { free(*bend), free(*board), *bend = NULL, *board = NULL; return 0; }
+    *nbends = n[0];
+    return n[1];
 }
 
 wr2_zone *wr2_load_zones(const wr2_scenery *s, int *n)

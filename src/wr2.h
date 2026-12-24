@@ -63,5 +63,8 @@ int  wr2_ground(const wr2_scenery *s, const float *place, float *y, float normal
 typedef struct { int kind /* 0 .. 16 */; float at[3] /* a corner, dm */, size[3] /* dm */, m[9] /* columns = its axes */, value[3] /* 4 gravity, 8 nitro %, 13 km/h, 5 and 11 a place */; } wr2_zone;
 wr2_zone *wr2_load_zones(const wr2_scenery *s, int *n);   /* NULL = none */
 int  wr2_in_zone(const wr2_zone *z, const float pos[3]);
+typedef struct { int from, to /* points of the track, over the line if to < from */, first, count /* boards */; } wr2_bend;
+typedef struct { float pos[3], m[9] /* columns right (the way it is seen along), up, ahead */, wave /* 0.1 more with each one */; uint32_t look; /* 1, 2 = seen against, along right; 0x10 = 4 m high, 0x20 = 2 m */ } wr2_board;        /* a light arrow beside the track */
+int wr2_load_boards(const wr2_scenery *s, int weather, int track, int nodes, wr2_bend **bend, int *nbends, wr2_board **board);          /* how many; 0 = none, and nothing to free. nodes: as wr2_load_track said */
 wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n);       /* NULL = not there */
 #endif

@@ -87,7 +87,7 @@ void wr2_rival_band(wr2_rival *r, float ahead, int between, float dt)
 static void look_ahead(wr2_rival *r, const wr2_phys *c, const wr2_track *t, const wr2_spot *s, float strength, float *island, float *side)
 {
     float v = sqrtf(dot(c->vel, c->vel)), u = v, vy = c->vel[1], last = s->along_ideal, gone = 0; int j, crest = 0;
-    r->limit = 1000, r->demand = 0, *island = *side = 0, r->may_boost = 1;
+    r->limit = 1000, r->demand = r->haste = 0, r->looked = 0, *island = *side = 0, r->may_boost = 1;
     if (v <= 0) return;
     for (j = 1; j < t->n && u > 0; j++) {
         const int i = wrap(t, s->at + j); const wr2_node *a = &t->node[i]; const float radius = t->radius[i], slope = a->m[5], bank = a->m[3], A0 = r->tyre * G * strength; float seg, grip, stop, corner = 1000, turn = 0, spare;
@@ -108,12 +108,21 @@ static void look_ahead(wr2_rival *r, const wr2_phys *c, const wr2_track *t, cons
         if (a->island > 0 && gone < 2 * v + 10 && a->island * .1f > *island) *island = a->island * .1f, *side = a->ideal;
         spare = fmaxf(0, stop - turn);
         if (gone <= 50 && spare < .1f * c->grip * G) r->may_boost = 0;      /* a bend that needs all the grip */
-        if (seg > 0) {
+        r->haste = fmaxf(r->haste, u / (corner + .001f)), r->looked = j;
+        if (seg > 0 && gone >= r->late * v) {
             u = sqrtf(fmaxf(0, u * u - 2 * G * slope * seg)), u = sqrtf(fmaxf(0, u * u - 2 * spare * seg));
             u = sqrtf(fmaxf(0, u * u - 2 * (.5f * 1.2f * c->drag * u * u / c->mass) * seg));
         }
         if (u < v - .01f && v > corner) { const float q = (v - corner) / (v - u); if (q * q > r->demand) r->demand = q * q, r->limit = fminf(r->limit, corner); }
     }
+}
+
+float wr2_track_haste(const wr2_track *t, const wr2_spot *s, const float vel[3], float grip, float late, int *nodes)
+{
+    static wr2_phys c; static wr2_rival r; float island, side;
+    memcpy(c.vel, vel, 12), c.grip = grip, c.mass = 1000, r.tyre = grip, r.late = late;
+    look_ahead(&r, &c, t, s, 1, &island, &side), *nodes = sqrtf(dot(vel, vel)) > 0 ? r.looked : 0;
+    return r.haste;
 }
 
 /* Past the others: each takes a strip of the road; it keeps to the nearest free place, or behind them. Our own, simpler than the original's; the distance kept behind is its */

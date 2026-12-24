@@ -61,6 +61,9 @@ Modes 0 and 16 were read off the game's shaders; the rest follows the tool kit a
 * `.trk` track, always a closed loop: i32 points (the last is the first again), 12 bytes, then 76 each: place, way so far along the middle (dm), curve radius
   (m, more than 0 = to the right, 0 = straight), matrix (columns right, up, forward), ideal line (dm to the right of the place), way so far along the ideal line,
   borders left and right (i16, cm), tunnel, half the width of an island in the middle (i16, cm), u8 speed at most and at least for computer cars (m/s; 0 and 255 = none), 2 bytes.
+  * After the points, the light arrows: 4 x i32 (0x10000, bends, boards, 0); 12 bytes a bend (u16 first point, last point, first board, how many; u32 0x11 to 0x22, not used);
+    56 bytes a board: f32 place, matrix (columns right, up, forward), f32 wave (0, 0.1, 0.2 .. along the bend), u32 look (1, 2 = the side it is seen from, 0x10 = size 4, 0x20 = size 2).
+    No byte is left over in any track file of the game copy checked.
 
 * `.ro1`-`.ro4` small plants in four densities (Italy: 0.4 to 3.5 million): i32 version, 1, number of kinds, cells x, cells z, cells,
   tufts, largest cell; 32 text (picture with the kinds side by side); 32 bytes a kind (u0, v0, u1, v1, 1, width, height in dm, 0); 8 bytes a
@@ -264,6 +267,29 @@ Our own:
 * Opponents have the player's grip, not 1.2 times it, and reckon with that. They have the full slipstream, not half of it. The rubber band is off. The original's grip, half slipstream and rubber band come with the strength "as in the original".
 * Getting past others is simpler: each car ahead takes a strip of the road, the driver keeps to the nearest free place, else behind.
 * The opponents are the cars closest to the player's in 0-100 time and top speed. They start when the player does.
+
+## Showing the way (src/guide.c)
+
+After the original's rules. In the options: arrows off / arcade (light arrows in the scenery) / classic (a picture at the top), map, ideal line. `tools/guide.c` checks it on all tracks.
+
+* Bends: the radius at a point is that of the circle through it and the points two before and after, smoothed twice. A bend is where the curve is tightest: at most 350 m, turning by about 11 degrees or more.
+* Its kind, 1 to 3 = wide to tight: by the root of the radius of the mean curvature (of this one and the track file's), limits at about 120 and 22 m.
+  Double bend: the next one turns the other way, both under 100 m, less than 40 m and 1.5 radii apart.
+* Colour: how fast one is for what lies ahead (green, yellow = just right, red), looking ahead as the computer drivers do, with a reaction time of 0.6 s.
+* Classic arrow: `stdstuff/Pfeile.ptx`, 128 x 60 a tile (wide, medium, tight, turn round, double bend, fork, jump), mirrored to the left. It shows when the bend is within what is looked ahead plus a second's way, 100 m at least.
+  Wrong way = red "turn round", whatever the option says.
+* Light arrows: `stdstuff/Leuchtpfeil.MOX`, added light, 2.5 m above the board's place, a wave a second runs along them. Light blue; for bends of at most 100 m they take the colour of the speed when near.
+  Those of the next bend, and of the one after if it starts within 60 degrees of where this one ends; seen up to 1536 m. Of a bend that begins in a tunnel they stand 1.5 m to the side they are seen from, off the wall.
+* Map: 128 x 128 pixels at the top right, the car in the middle and looking up, 3.6 m a pixel: streets of the traffic net grey, track white with a black shadow, start line, the next gates (a pointer at the edge
+  if farther away), dots for traffic, opponents and the own car; icons from `stdstuff/Font1_big.ptx`. Of tracks of more than 520 points only 260 ahead and behind, fading.
+* Ideal line: `stdstuff/IDEALOBP.MOX` on the next 48 points.
+
+Ours:
+
+* The original shows the ideal line in one game mode only, we in every drive on a track. Arrows, map and line are there when just driving about too; they follow the chosen track.
+* The original also shows the jump tile blinking in some trigger zone: not done. The fork tile is not shown either.
+* The ways of gates across country have no arrows and no track on the map.
+* For N.I.C.E. 2 cars the look-ahead takes the grip their physics reports, which is 1 g throughout.
 
 ## The menu
 

@@ -15,12 +15,15 @@ typedef struct {
 } wr2_spot;
 void  wr2_track_find(const wr2_track *t, const float pos[3], wr2_spot *s);                      /* s: the place before, or at < 0 */
 void  wr2_track_put(const wr2_track *t, float along, float offset /* > 1e6 = ideal line */, float pos[3], float forward[3]);
+/* how fast it is for what lies ahead, 1 = just as fast as each place can be passed if it brakes from now on (late: s from now on). vel: m/s; grip: 1 = 1 g; nodes: how far it looked */
+float wr2_track_haste(const wr2_track *t, const wr2_spot *s, const float vel[3], float grip, float late, int *nodes);
 float wr2_track_gap(const wr2_track *t, const wr2_spot *from, const wr2_spot *to);              /* dm ahead, < 0 = behind; the shorter way round */
 
 typedef struct { const wr2_spot *spot; float speed /* along the track */, half[2] /* width, length, dm */; int ghost, stranger /* takes no part in the race */; } wr2_other;
 typedef struct {
     float base, strength /* .4 .. 1 */, tyre /* 1 = the grip the original reckons with */; int favoured /* everything as in the original: more grip, rubber band */;
     float limit, demand, brake, gas, tired, slide, blend, target, turn, still, lost, mark; int marked, swerve, side, side_of; float boost, boost_least, boost_wait, boost_late /* s left */; int boosts /* so often since the last fill */; unsigned dice; int may_boost;
+    float haste, late; int looked;                       /* see wr2_track_haste */
     int reset;                                           /* it does not get on: put it back, then set this to 0 */
 } wr2_rival;
 void  wr2_rival_start(wr2_rival *r, float strength, int favoured);

@@ -14,7 +14,7 @@ for %%e in (ground2_vs hole_ps ground2_ps object2_vs object_hole_ps object2_ps g
 for %%e in (menu_vs menu_ps) do call :shader menu %%e || exit /b 1
 for %%e in (stage_vs stage_ps) do call :shader stage %%e || exit /b 1
 powershell -NoProfile -ExecutionPolicy Bypass -File tools\spv.ps1 || exit /b 1
-cl /nologo /O2 /W3 /I"%VULKAN_SDK%\Include" /Ideps\SDL3\include /Fobuild\ src\wr2.c src\nice2.c src\wr2car.c src\wr2front.c src\menu.c src\sound.c src\noise.c src\drift.c src\effects.c src\race.c src\career.c src\gates.c src\wr2drive\physics.c src\wr2drive\damage.c src\wr2drive\drive_wr2.c src\wr2drive\rival.c src\wr2drive\traffic.c src\wr2streets.c src\finer.c src\dents.c src\drive.c src\ground.c src\loose.c src\nice2drive\drive_nice2.c src\nice2drive\nmath.c src\nice2drive\phys_step.c src\nice2drive\phys_wheel.c src\nice2drive\phys_contact.c src\draw_vulkan.c src\main.c /Fe%EXE% /link /SUBSYSTEM:WINDOWS deps\SDL3\lib\x64\SDL3.lib shell32.lib || exit /b 1
+cl /nologo /O2 /W3 /I"%VULKAN_SDK%\Include" /Ideps\SDL3\include /Fobuild\ src\wr2.c src\nice2.c src\wr2car.c src\wr2front.c src\menu.c src\sound.c src\noise.c src\drift.c src\effects.c src\race.c src\career.c src\gates.c src\guide.c src\wr2drive\physics.c src\wr2drive\damage.c src\wr2drive\drive_wr2.c src\wr2drive\rival.c src\wr2drive\traffic.c src\wr2streets.c src\finer.c src\dents.c src\drive.c src\ground.c src\loose.c src\nice2drive\drive_nice2.c src\nice2drive\nmath.c src\nice2drive\phys_step.c src\nice2drive\phys_wheel.c src\nice2drive\phys_contact.c src\draw_vulkan.c src\main.c /Fe%EXE% /link /SUBSYSTEM:WINDOWS deps\SDL3\lib\x64\SDL3.lib shell32.lib || exit /b 1
 copy /y deps\SDL3\lib\x64\SDL3.dll build >nul
 exit /b 0
 :shader

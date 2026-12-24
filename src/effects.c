@@ -10,6 +10,7 @@
 #define MARKS 4096
 #define FLAMES 6000
 #define GLOWS 1536                                       /* 6 a lamp */
+#define BOARDS 8190
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 
 typedef struct { float pos[3], vel[3] /* dm/s */, size, grow, life, age, turn, turning; uint8_t colour[3]; } puff;
@@ -21,7 +22,7 @@ typedef struct { track track[4]; float hot[4] /* s, 0 .. 4 */, dust[4], stone[4]
 static puff g_puff[PUFFS]; static spark g_spark[SPARKS]; static bit g_bit[BITS]; static mark g_mark[MARKS]; static int g_npuffs, g_nsparks, g_nbits, g_nmarks;
 typedef struct { float size, to /* the nitro flame, 0 .. 1 */, pop, pop_to /* the one at a change of gear */; } exhaust;
 static exhaust g_exhaust[DRIVE_CARS];
-static wheels g_wheels[DRIVE_CARS]; static effect_corner g_out[EFFECT_CORNERS], g_flame[FLAMES]; static int g_nflame, g_nglow; static effect_corner g_glow[GLOWS]; static uint32_t g_chance = 1;
+static wheels g_wheels[DRIVE_CARS]; static effect_corner g_out[EFFECT_CORNERS], g_flame[FLAMES]; static int g_nflame, g_nglow; static effect_corner g_glow[GLOWS], g_board[BOARDS]; static int g_nboard; static uint32_t g_chance = 1;
 
 static float chance(void) { g_chance = g_chance * 1664525u + 1013904223u; return (float)(g_chance >> 16) / 65536; }
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -182,6 +183,15 @@ void effects_lamp(const float at[3], const float ahead[3], float size, const uin
     for (i = 0; i < 4; i++) for (k = 0; k < 3; k++) p[i][k] = at[k] - d[k] * pull + right[k] * (i & 1 ? size : -size) + up[k] * (i & 2 ? size : -size), c[i][k] = colour[k], c[i][3] = byte(colour[3] / 255.f * level * seen / sqrtf(big));
     g_nglow += quad(g_glow + g_nglow, (const float (*)[3])p, (const uint8_t (*)[4])c);
 }
+void effects_board(const wr2_mesh *m, const float at[3][4], const uint8_t colour[4])
+{
+    int part, i, k, r;
+    for (part = 0; part < m->nparts; part++) for (i = 0; g_nboard + m->part[part].count <= BOARDS && i < m->part[part].count; i++) {
+        effect_corner *o = &g_board[g_nboard + i]; const float *p = m->vert[m->index[m->part[part].first + i]].pos;
+        for (memset(o, 0, sizeof *o), memcpy(o->colour, colour, 4), r = 0; r < 3; r++) for (o->pos[r] = at[r][3], k = 0; k < 3; k++) o->pos[r] += at[r][k] * p[k];
+        if (i == m->part[part].count - 1) { g_nboard += i + 1; break; }
+    }
+}
 static float toward(float x, float to, float up, float down) { return x < to ? fminf(to, x + up) : fmaxf(to, x - down); }
 void effects_exhaust(int car, int nitro, float revs, int shift, float dt)
 {
@@ -262,8 +272,9 @@ const effect_corner *effects_show(const float eye[3], const float right[3], cons
     first[EFFECT_FLAME] = n;
     for (i = 0; i < g_nflame && n < EFFECT_CORNERS; i++) g_out[n++] = g_flame[i];
     for (first[EFFECT_GLOW] = n, i = 0; i < g_nglow && n < EFFECT_CORNERS; i++) g_out[n++] = g_glow[i];
-    first[EFFECT_KINDS] = n, g_nflame = g_nglow = 0;
+    for (first[EFFECT_BOARD] = n, i = 0; i < g_nboard && n < EFFECT_CORNERS; i++) g_out[n++] = g_board[i];
+    first[EFFECT_KINDS] = n, g_nflame = g_nglow = g_nboard = 0;
     return g_out;
 }
 /* the most there can be: */
-typedef char enough[(MARKS + 32 + SPARKS + PUFFS) * 6 + BITS * 3 + FLAMES + GLOWS <= EFFECT_CORNERS ? 1 : -1];
+typedef char enough[(MARKS + 32 + SPARKS + PUFFS) * 6 + BITS * 3 + FLAMES + GLOWS + BOARDS <= EFFECT_CORNERS ? 1 : -1];

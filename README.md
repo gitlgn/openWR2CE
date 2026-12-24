@@ -26,6 +26,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3h | sound while driving: engines, gears, tyres, wind, blows, things, the scenery's birds, bells and springs (`src/noise.c`, `src/sound.c`) | done; N.I.C.E. 2 cars borrow an engine |
 | 3i | smoke, dust, stones, sparks, marks of the tyres, flames from the exhaust (`src/effects.c`) | done |
 | 3j | street traffic with right of way, overtaking and horns; its amount is set in the menu (`src/wr2drive/traffic.c`, `tools/traffic.c`) | done: no indicators, no sirens yet |
+| 3k | showing the way: arrows before bends or light arrows beside them, map, ideal line, each with its switch (`src/guide.c`, `tools/guide.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
@@ -41,7 +42,7 @@ Needs a graphics card with Vulkan 1.3.
 
 It asks once for the folder of the game, and with the first car once for that of N.I.C.E. 2.
 
-It starts with the menu: arrows, Enter and Backspace, mouse or gamepad; L (gamepad: upper button) or a click on the car = its next colour. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The last choice is kept in `openwr2ce.ini`, the career in `openwr2ce-career.txt`.
+It starts with the menu: arrows, Enter and Backspace, mouse or gamepad; L (gamepad: upper button) or a click on the car = its next colour. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The options also switch the arrows before bends (classic, light arrows in the scenery = arcade, or off; classic at first), the map (on at first) and the ideal line (off at first). The last choice is kept in `openwr2ce.ini`, the career in `openwr2ce-career.txt`.
 
 Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, left Ctrl nitro (World Racing 2's cars, if the race gives any: options or career), R back on the road (and, when no race is on, a car as new), mouse button held = look around.
 Gamepad: left stick, triggers, A handbrake, X nitro, Y back on the road.
