@@ -360,6 +360,20 @@ Ours, in the modern look only; the original has neither. `LOOK_STEADY` and `LOOK
 * **Motion blur** (menu "Motion blur", `--blur 0|1|2`): the shutter is open for 0, 5 or 10 ms, whatever the frame rate. Smoke, rain and glass move with what is behind them. Dials and menu stay sharp.
 * A picture without a window draws up to 24 frames before it, so that it looks like one while driving.
 
+## Finer pictures, relief, natural colours (src/fine.hlsl, src/modern.hlsl)
+
+All ours, the modern look only. The game's pictures are coarse: walls 10 to 20 points a metre, ground 25 to 80, rock 15, all of a scenery together 16 MB.
+
+* **Finer** (`LOOK_FINE`): while a scenery is loaded the card makes its pictures of 16 to 512 points 4 times as fine (up to 256 a side) or twice (`make_finer`): the old points weighed in an oval along the edge, edges made steep again, grain where the
+  picture is rough and has no clear edge. Then what is off from the old point's mean is taken back, so the colours stay; from the old size down the old sizes are used, so from afar nothing changes. Nothing is written to the disk. About 0.8 to 1 GB
+  on the card, at most an eighth of its memory; what has no room stays coarse. Not done on a processor that plays graphics card.
+* Close up three layers of grain (3 cm, 1.4 cm, 6 mm) that no picture has. Pictures spread over more than about 11 m (rock) get their own structure once more, 7 times as fine.
+* Ground pictures are laid on along one direction; on walls that run along it the original shows streaks. There the picture comes from the side (`placed`).
+* **Relief** (`LOOK_RELIEF`): up to 30 m, on ground, rock and walls, not on roads: what is bright stands out by up to 5 cm and moves against what lies deep.
+* **Natural colours** (`LOOK_NATURAL`): the green of leaves, grass and flat trees is pulled towards that of real leaves (some red and blue in it, darker); what is yellow, red, brown or grey stays. The whole picture is a little less colourful.
+
+Cost at 3440x1440: 1 ms.
+
 ## Ray tracing (src/rays.hlsl, `ray_trees`, `ray_scene`, `draw_rays`)
 
 Ours, in the modern look only; the original has nothing like it. `LOOK_RAY_SHADOWS`, `LOOK_RAY_LIGHT`, `LOOK_RAY_MIRROR` in `draw.h`; menu "Ray tracing" (off, light and shadows, full), `--rays 0|1|2`. Needs a card with `VK_KHR_ray_query`; without it (or with `OPENWR2CE_NO_RAYS` set) everything else is drawn as before.

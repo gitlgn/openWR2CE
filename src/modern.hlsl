@@ -1,6 +1,9 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - the modern look: linear light in HDR, shadow maps, ambient occlusion, light in the haze, reflections, grass blades.
  * Order: shadow maps, depth, effects (half size), opaque things and sky, water, bloom, final. */
+#define PICTURE(n) pictures[(n) + (look >> 24 & 1) * 4096]        /* FINE: the finer ones stand behind the others */
+#define PLACED(n, at, u, v) placed(n, at, u, v, p)
+float4 placed(uint n, float2 at, float4 u, float4 v, float3 p);
 #include "scene.hlsli"
 #define SHADOWS 1
 #define OCCLUSION 2
@@ -15,6 +18,9 @@
 #define WIND 8192
 #define LAMPLIGHT 16384
 #define STEADY 32768
+#define NATURAL 8388608
+#define FINE 16777216
+#define RELIEF 33554432
 #define ON(x) ((look & (x)) != 0)
 
 [[vk::binding(0, 1)]] Texture2DArray<float> shadow_map;          /* the fifth: seen from above, for the rain */
@@ -35,6 +41,14 @@ struct tuft { float3 p; uint w; };
 
 float3 lin(float3 c) { return pow(max(c, 0), 2.2); }
 float luma(float3 c) { return dot(c, float3(.2126, .7152, .0722)); }
+/* what grows: real leaves give back about 7 % of red, 11 % of green, 4 % of blue. The pictures' lime green is pulled there, what is yellow or red stays */
+float3 living(float3 c, float much)
+{
+    if (!ON(NATURAL)) return c;
+    float g = max(c.g, 1e-4), y = luma(c), lime = smoothstep(.12, .45, (g - c.b) / g) * smoothstep(1.03, .88, c.r / g) * much; float3 o = float3(clamp(c.r, g * .72, g * .90), g, max(c.b, g * .32));        /* grey and brown have as much red as green */
+    o *= y / max(luma(o), 1e-4) * lerp(1, .54, smoothstep(.03, .28, y));
+    return lerp(c, o, lime);
+}
 static const float3 S = sun_dir.xyz;
 static const float3 SUN = lerp(luma(lin(2 * sun_col.rgb)), lin(2 * sun_col.rgb), .45) * 1.85;    /* the original adds light in display values: 2 x picture x light */
 static const float3 AIR = lin(fog_col.rgb);
@@ -255,6 +269,36 @@ float3 lamplit_air(float2 uv, float3 p, float3 v, float ahead)
     return sum;
 }
 /* relief out of the picture's brightness: dark = deep */
+/* a picture laid on from above is drawn out to streaks on a steep wall: there it comes from the side */
+/* the rocks' pictures are spread over 30 m: such ones get their own small structure once more, 7 times as fine, without its mean */
+float4 taken(uint n, float2 at, float2 gx, float2 gy, float much)
+{
+    float4 c = PICTURE(n).SampleGrad(smp, at, gx, gy);
+    if (much > 0) { float2 q = float2(at.x * .8 - at.y * .6, at.x * .6 + at.y * .8) * 7.3; float d = luma(PICTURE(n).SampleGrad(smp, q, gx * 7.3, gy * 7.3).rgb) / max(luma(PICTURE(n).SampleLevel(smp, q, 7).rgb), .04); c.rgb *= lerp(1, clamp(d, .45, 1.8), much); }
+    return c;
+}
+static float3 wall = 0;                                  /* the normal; 0 = leave it as it is */
+float4 placed(uint n, float2 at, float4 u, float4 v, float3 p)
+{
+    if (!any(wall)) return PICTURE(n).Sample(smp, at);
+    float3 px = ddx(p), py = ddy(p), f = cross(u.xyz, v.xyz), w = wall * wall; float s = length(u.xyz), t = length(v.xyz), much = smoothstep(.72, .42, abs(dot(wall, f)) / max(length(f), 1e-9)), own = smoothstep(.009, .005, s) * .75; float2 gx = ddx(at), gy = ddy(at); float4 c = 0;
+    if (much < 1) c = taken(n, at, gx, gy, own);
+    if (much > 0) {
+        float k = saturate((w.x / max(w.x + w.z, 1e-6) - .5) * 5 + .5); float4 a = 0, b = 0;
+        if (k > 0) a = taken(n, float2(p.z * s, -p.y * t), float2(px.z * s, -px.y * t), float2(py.z * s, -py.y * t), own);
+        if (k < 1) b = taken(n, float2(p.x * s, -p.y * t), float2(px.x * s, -px.y * t), float2(py.x * s, -py.y * t), own);
+        c = lerp(c, lerp(b, a, k), much);
+    }
+    return c;
+}
+/* finer than any picture: 3 cm, 1.4 cm, 6 mm; each only where a pixel is small enough. -.5 .. .5 */
+float grit(float3 p, float3 n)
+{
+    float3 a = abs(n); float2 q = a.y > .6 ? p.xz : a.x > a.z ? p.zy : p.xy; float size = max(length(ddx(p)), length(ddy(p))), h = 0; int k;
+    static const float3 step_ = float3(3.1, 7.3, 17), part = float3(.40, .35, .35);
+    [unroll] for (k = 0; k < 3; k++) { float much = part[k] * saturate(1.4 - size * step_[k] * 1.6); if (much > 0) h += (vnoise(q * step_[k] + k * 17.3) - .5) * much; }
+    return h;
+}
 float3 relief(float3 p, float3 n, float h, float strength)
 {
     float3 x = ddx(p), y = ddy(p), a = cross(y, n), b = cross(n, x); float det = dot(x, a), size = max(length(x), length(y));
@@ -383,7 +427,7 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
         col = lin(col) * (1 - .35 * rain.y), open = lin(2 * c.light.rgb) * 1.15 * DAY;
     } else if (part.kind == 1) {
         col = lin(layer(m.t1, c.uv, scale).rgb * m.diffuse.rgb * 2 * min(m.gain, 1.25)), open = sky_light(n) * .8;
-        if (m.leaves) col *= pow(c.light.rgb, 2.6) * .92, n = normalize(n + S * .7);
+        if (m.leaves) col = living(col * pow(c.light.rgb, 2.6) * .92, .9), n = normalize(n + S * .7);
     } else col = lin(layer(m.t1, c.uv, scale).rgb * m.diffuse.rgb), open = sky_light(n) * .7;
     nl = saturate(dot(n, S));
     if (nl > 0 && t < 5000) sun = blocked(at + g * (.1 + t * .001), S, 6000, 2) < 0; else sun = nl > 0;
@@ -407,31 +451,41 @@ gout ground2_vs(gin i)
     gout o; o.p = i.p, o.pos = seen(i.p), o.n = i.n.zyx * 2 - 1, o.uv = i.uv, o.blend = i.blend, o.light = i.light.zyx;
     return o;
 }
-void hole_ps(gout i) { clip(pictures[M.t1].Sample(smp, i.uv).a - .5); }
+void hole_ps(gout i) { clip(PICTURE(M.t1).Sample(smp, i.uv).a - .5); }
 /* The game's dark sand is almost black and ends as if cut out. Here: wet sand, its colour taken from the dry one, that dries gradually. */
 float4 beach_mix(float3 p, float4 blend)
 {
     float4 w = float4(p, 1);
-    float3 x = pictures[M.t1].Sample(smp, float2(dot(w, M.u1), dot(w, M.v1))).rgb, y = pictures[M.t2].Sample(smp, float2(dot(w, M.u2), dot(w, M.v2))).rgb, z = pictures[M.t3].Sample(smp, float2(dot(w, M.u3), dot(w, M.v3))).rgb;
+    float3 x = PICTURE(M.t1).Sample(smp, float2(dot(w, M.u1), dot(w, M.v1))).rgb, y = PICTURE(M.t2).Sample(smp, float2(dot(w, M.u2), dot(w, M.v2))).rgb, z = PICTURE(M.t3).Sample(smp, float2(dot(w, M.u3), dot(w, M.v3))).rgb;
     float rough = (sin(p.x * .021 + sin(p.z * .033) * 1.7) + sin(p.z * .027 + sin(p.x * .041) * 1.3)) * .06 + (luma(z) - .6) * .3;      /* no border is a straight line */
     x = float3(.50, .42, .31) * (.6 + .4 * min(x / float3(.161, .122, .090), 2.5));
     return float4(lerp(lerp(x, y, smoothstep(.05, .85, blend.z + rough * saturate(blend.z * 4) * saturate(4 - blend.z * 4))), z, smoothstep(.05, .85, blend.x + rough * saturate(blend.x * 4) * saturate(4 - blend.x * 4))), 1);
 }
 float4 ground2_ps(gout i) : SV_Target
 {
-    float3 v = i.p - eye.xyz, n = normalize(i.n), g = n, c, l; float z = dot(v, fwd.xyz), alpha = 1, sun, h, rough = .9, f0 = .03, wetness = 0; float4 r = ON(BEACH) && M.damp ? beach_mix(i.p, i.blend) : ground_mix(i.p, i.uv, i.blend); float2 e = effect(i.pos, z);
-    v = normalize(v);
+    float3 v = i.p - eye.xyz, n = normalize(i.n), g = n, c, l; float z = dot(v, fwd.xyz), alpha = 1, sun, h, rough = .9, f0 = .03, wetness = 0; float4 r; float2 e = effect(i.pos, z); float3 at_ = i.p; float2 uv_ = i.uv; const bool soft_ = M.mode == 0 || M.mode == 48 || M.mode == 64 || M.mode == 80 || M.mode == 96 || M.mode == 160 || M.mode == 176;
+    v = normalize(v), wall = ON(FINE) ? n : 0;
+    if (ON(RELIEF) && soft_ && z < 300) {                /* what is bright stands out, what is dark lies deep: the sight goes on until it meets it */
+        float3 px = ddx(i.p), py = ddy(i.p), t; float2 ux = ddx(i.uv), uy = ddy(i.uv); float xx = dot(px, px), xy = dot(px, py), yy = dot(py, py), det = xx * yy - xy * xy, deep = lerp(.9, .35, smoothstep(.75, .95, abs(n.y))) * (M.mode ? .6 : 1) * smoothstep(300, 180, z); int k;
+        t = (v - n * dot(v, n)) / max(abs(dot(v, n)), .3);
+        [unroll] for (k = 0; k < 3; k++) {
+            float3 s = t * -clamp((luma(ground_mix(at_, uv_, i.blend).rgb) - .38) * 1.6, -.5, .5) * deep; float a = dot(s, px), b = dot(s, py);
+            at_ = lerp(at_, i.p + s, k ? .6 : 1), uv_ = lerp(uv_, i.uv + (det > 1e-12 ? ((a * yy - b * xy) * ux + (b * xx - a * xy) * uy) / det : 0), k ? .6 : 1);
+        }
+    }
+    r = ON(BEACH) && M.damp ? beach_mix(i.p, i.blend) : ground_mix(at_, uv_, i.blend);
     if (M.mode == 208) { alpha = saturate((r.a - .5) / max(fwidth(r.a), .001) + .5); if (alpha <= 0) discard; }
     if (M.mode == 240) alpha = r.a;
     if (dot(g, v) > .2) g = -g;                          /* seen from behind */
     h = luma(r.rgb);
+    if (ON(FINE) && M.mode != 208 && M.mode != 240 && z < 400) { float q = grit(at_, g) * (M.mode == 112 ? saturate(1 - r.a * 2) : 1); r.rgb *= 1 + q * .36, h += q * .07; }
     if (ON(SURFACE) && M.mode != 208 && M.mode != 112) {
         float2 at = M.mode == 0 ? float2(dot(float4(i.p, 1), M.u1), dot(float4(i.p, 1), M.v1)) : i.uv;                /* a picture that is blown up has no relief to give */
-        n = relief(i.p, n, h, (M.mode == 0 ? .7 : .32) * saturate(pictures[M.t1].CalculateLevelOfDetailUnclamped(smp, at) * .6 + 1));
+        n = relief(i.p, n, h, (M.mode == 0 ? .7 : .32) * (ON(RELIEF) ? soft_ ? 1.5 : 1.3 : 1) * saturate(PICTURE(M.t1).CalculateLevelOfDetailUnclamped(smp, at) * .6 + 1));
     }
     const bool solid_ = M.mode != 240;                   /* what is seen through is not in the rays' pictures */
     sun = solid_ ? sun_at(i.pos, z, i.p, g, 1 - edge(i.blend.w)) : sunlit(i.p, g, 1 - edge(i.blend.w));
-    c = lin(r.rgb), l = lin(2 * i.light) * DAY * (ON(OCCLUSION) ? e.x : 1) * (1 + .12 * dot(n - g, float3(0, 1, 0)));
+    c = M.mode == 0 || M.mode == 16 || M.mode == 208 ? living(lin(r.rgb), M.mode == 208 ? .9 : .55) : lin(r.rgb), l = lin(2 * i.light) * DAY * (ON(OCCLUSION) ? e.x : 1) * (1 + .12 * dot(n - g, float3(0, 1, 0)));
     l = l * 1.15 + sky_light(n) * .10 * e.x;
     if (ON(RAY_LIGHT) && solid_) l = light_at(i.pos, z) * lerp(1, e.x, .4) * (1 + .12 * dot(n - g, float3(0, 1, 0)));
     if (M.mode == 16 || M.mode == 32) rough = lerp(.85, .68, h), f0 = .035;
@@ -477,10 +531,10 @@ oout object_placed(oin i, float3 from, bool sun)       /* seen from there, or fr
     return o;
 }
 oout object2_vs(oin i) { oout o = object_placed(i, eye.xyz, draw.pass != 0); o.pos = draw.pass == 6 && M.leaves ? float4(0, 0, -1, 1) : seen(o.p); return o; }
-void object_hole_ps(oout i) { if (M.cut) clip(pictures[M.t1].Sample(smp, i.uv).a - .5); }
+void object_hole_ps(oout i) { if (M.cut) clip(PICTURE(M.t1).Sample(smp, i.uv).a - .5); }
 float4 object2_ps(oout i) : SV_Target
 {
-    float4 x = pictures[M.t1].Sample(smp, i.uv); float a = 1, d, sun; float3 v = i.p - eye.xyz, n = normalize(i.n), c, l; float2 e = effect(i.pos, dot(v, fwd.xyz));
+    float4 x = PICTURE(M.t1).Sample(smp, i.uv); float a = 1, d, sun; float3 v = i.p - eye.xyz, n = normalize(i.n), c, l; float2 e = effect(i.pos, dot(v, fwd.xyz));
     if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
     v = normalize(v);
     if (!M.leaves && dot(n, v) > .2) n = -n;
@@ -490,10 +544,11 @@ float4 object2_ps(oout i) : SV_Target
     sun = M.leaves ? sunlit(i.p + S * (i.size * 1.2 + 3), 0, 1 - i.col.w)          /* a bunch must not shade itself */ * .92 + .08 * (1 - i.col.w) : sun_at(i.pos, dot(i.p - eye.xyz, fwd.xyz), i.p, n, 1 - i.col.w), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)), l = sky_light(n) * (ON(OCCLUSION) ? e.x : 1);
     if (ON(RAY_LIGHT) && !M.leaves) l = light_at(i.pos, dot(i.p - eye.xyz, fwd.xyz)) * lerp(1, e.x, .4);
     if (M.leaves) {
-        c *= pow(i.col.rgb, 2.6) * .92;                  /* the tree's own light and dark bunches */
+        c = living(c * (ON(NATURAL) ? lerp(1, luma(i.col.rgb) * 1.02, .8) * pow(i.col.rgb, 1.4) : pow(i.col.rgb, 2.6)) * .92, .9);                  /* the tree's own light and dark bunches */
         float through = pow(saturate(dot(v, S)), 3) * .75 + .06;                                    /* sun shining through the leaves */
         c = c * (SUN * (saturate(dot(n, S) * .5 + .5) * .75) * sun + l * 1.1) + c * float3(1.05, 1.05, .5) * SUN * through * sun * .8;
     } else {
+        if (M.cut) c = living(c, .9);                    /* cypresses, palms: flat pictures */
         d = saturate(dot(n, S)), c = c * (SUN * d * sun + l);
         if (ON(SURFACE) && M.gain == 1 && !M.cut) c += SUN * sun * ggx(n, v, .5, .04);
         if (ON(REFLECTIONS) && M.gain == 1 && !M.cut) c = c * (1 - .3 * rain.y * saturate(n.y + .4)) + sky_seen(reflect(v, n), 4) * (.02 + .04 * rain.y + .3 * pow(1 - saturate(-dot(v, n)), 5)) * e.x;
@@ -524,7 +579,7 @@ float4 around_object_ps(oout i) : SV_Target
 {
     float4 x = pictures[M.t1].Sample(smp, i.uv); float3 n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)); float sun = 1 - i.col.w;
     if (M.cut) clip(x.a - .5);
-    if (M.leaves) c *= pow(i.col.rgb, 2.6) * (SUN * .5 * sun + sky_light(n)); else c *= SUN * saturate(abs(dot(n, S))) * sun + sky_light(n);
+    if (M.leaves) c = living(c * pow(i.col.rgb, 2.6), .9) * (SUN * .5 * sun + sky_light(n)); else c *= SUN * saturate(abs(dot(n, S))) * sun + sky_light(n);
     return float4(far_haze(c, i.p), 1);
 }
 struct aout { float4 pos : SV_Position; float3 d : D; };
@@ -613,7 +668,7 @@ bout grass_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
     p += across * side * wide * (flower && up > .8 ? 3 : 1 - up * .9);
     n = normalize(cross(across, dir)); n *= sign(n.y + .001); n = normalize(n * .6 + g * 1.4 + across * side * .35);
     float3 c = float3(t.w >> 14 & 15, t.w >> 10 & 15, t.w >> 6 & 15) / 15.; c = lin(c * 1.45 + .05);
-    o.ground = c, c *= .7 + .7 * r4, c = lerp(c, c * float3(1.5, 1.25, .6), r3 * r3 * .8);
+    c = living(c, .55), o.ground = c, c *= .7 + .7 * r4, c = lerp(c, c * float3(1.5, 1.25, .6), r3 * r3 * .8);
     if (flower && up > .8) c = float3(.75, .16, .02);
     o.p = p, o.pos = seen(p), o.n = n, o.col = c, o.up = up;
     return o;
@@ -885,7 +940,7 @@ float4 moved_ps(wout i) : SV_Target
 {
     float z = dot(i.p, fwd.xyz);
     clip(2 / max(depth_map[int2(i.pos.xy)], 1e-7) * 1.004 + .1 - z);
-    if (M.cut) clip(pictures[M.t1].Sample(smp, i.uv).a - .5);
+    if (M.cut) clip(PICTURE(M.t1).Sample(smp, i.uv).a - .5);
     return float4(dot(i.q, was_fwd.xyz) > .1 ? onto(i.p, right.xyz / dot(right.xyz, right.xyz), up.xyz / dot(up.xyz, up.xyz), fwd.xyz) - onto(i.q, was_right.xyz, was_up.xyz, was_fwd.xyz) : 0, z, max(dot(i.q, was_fwd.xyz), 0));
 }
 /* ---- the samples of a pixel, then the frames */
@@ -994,7 +1049,7 @@ float4 final_ps(sout i) : SV_Target
         }
     }
     if (ON(BLOOM)) c = lerp(c, b, .06);
-    c = film(c), c = lerp(luma(c), c, 1.03), c = pow(saturate(c), 1 / 2.2);
+    c = film(c), c = lerp(luma(c), c, ON(NATURAL) ? .96 : 1.03), c = pow(saturate(c), 1 / 2.2);
     return float4(c + (frac(52.9829 * frac(dot(i.pos.xy, float2(.06711056, .00583715)))) - .5) / 255, 1);
 }
 

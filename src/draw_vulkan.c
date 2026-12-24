@@ -16,6 +16,7 @@
 #include "shader_spv.h"
 #define SAMPLES VK_SAMPLE_COUNT_4_BIT
 #define PICTURES 4096
+#define FINE PICTURES               /* behind them once more: each made finer, or the same again */
 #define FORMAT VK_FORMAT_R8G8B8A8_UNORM
 #define STAGES (VK_SHADER_STAGE_VERTEX_BIT | VK_SHADER_STAGE_FRAGMENT_BIT | VK_SHADER_STAGE_COMPUTE_BIT)
 #define COUNT(a) (int)(sizeof(a) / sizeof *(a))
@@ -31,7 +32,7 @@
     X(vkDestroySemaphore) X(vkQueueSubmit2) X(vkDeviceWaitIdle) X(vkCreateQueryPool) X(vkGetQueryPoolResults) X(vkCmdResetQueryPool) X(vkCmdWriteTimestamp2) X(vkCmdPipelineBarrier2) \
     X(vkCmdCopyBuffer) X(vkCmdCopyBufferToImage) X(vkCmdCopyImageToBuffer) X(vkCmdBlitImage) X(vkCmdCopyImage) X(vkCmdBeginRendering) X(vkCmdEndRendering) X(vkCmdSetViewport) X(vkCmdSetScissor) \
     X(vkCmdBindPipeline) X(vkCmdBindDescriptorSets) X(vkCmdBindVertexBuffers) X(vkCmdBindIndexBuffer) X(vkCmdPushConstants) X(vkCmdDraw) X(vkCmdDrawIndexed) \
-    X(vkCreateComputePipelines) X(vkCmdDispatch)
+    X(vkCreateComputePipelines) X(vkCmdDispatch) X(vkDestroyPipeline) X(vkDestroyDescriptorPool) X(vkDestroyPipelineLayout) X(vkDestroyDescriptorSetLayout)
 #define SHOW_CALLS(X) X(vkCreateSwapchainKHR) X(vkDestroySwapchainKHR) X(vkGetSwapchainImagesKHR) X(vkAcquireNextImageKHR) X(vkQueuePresentKHR)
 #define RAY_CALLS(X) X(vkCreateAccelerationStructureKHR) X(vkGetAccelerationStructureBuildSizesKHR) X(vkCmdBuildAccelerationStructuresKHR) X(vkGetAccelerationStructureDeviceAddressKHR) X(vkGetBufferDeviceAddress)
 #define DECLARE(f) static PFN_##f f;
@@ -151,7 +152,7 @@ static buffer make_buffer(VkDeviceSize size, VkBufferUsageFlags use, int host)
     buffer r = {0}; VkMemoryRequirements q; VkDeviceSize at; block *b; NEW(VkBufferCreateInfo, c, VK_STRUCTURE_TYPE_BUFFER_CREATE_INFO);
     c.size = SDL_max(size, 4), c.usage = use;
     if (vkCreateBuffer(g_dev, &c, NULL, &r.b)) { r.b = VK_NULL_HANDLE; return r; }
-    vkGetBufferMemoryRequirements(g_dev, r.b, &q);
+    vkGetBufferMemoryRequirements(g_dev, r.b, &q), q.alignment = SDL_max(q.alignment, 16);           /* the list of things for the rays must begin at a multiple of 16 */
     b = place(q, host ? VK_MEMORY_PROPERTY_HOST_VISIBLE_BIT | VK_MEMORY_PROPERTY_HOST_COHERENT_BIT : VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 0, &at);
     if (!b || vkBindBufferMemory(g_dev, r.b, b->m, at)) { vkDestroyBuffer(g_dev, r.b, NULL), r.b = VK_NULL_HANDLE; return r; }
     if (host) r.map = b->map + at;
@@ -240,7 +241,7 @@ static void copy_in(VkImage i, const wr2_picture *p)     /* after up_room(weight
     }
     barrier(g_up, i, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, 0, 0, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT);
     vkCmdCopyBufferToImage(g_up, g_stage.b, i, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, p->levels, c);
-    barrier(g_up, i, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+    barrier(g_up, i, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_TRANSFER_DST_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COPY_BIT, VK_ACCESS_2_TRANSFER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
 }
 /* number in the array of pictures; 0 = the white one, also for what is not there */
 static int add_picture(const wr2_picture *p)
@@ -249,7 +250,7 @@ static int add_picture(const wr2_picture *p)
     if (g_npic >= PICTURES || all > STAGE || !(i = make_image(p->w, p->h, p->levels, f, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT))) return 0;
     vkGetImageMemoryRequirements(g_dev, i, &r);
     if (!(b = place(r, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 1, &at)) || vkBindImageMemory(g_dev, i, b->m, at) || !up_room(all) || !(v = make_view(i, f, VK_IMAGE_ASPECT_COLOR_BIT, p->levels))) { vkDestroyImage(g_dev, i, NULL); return 0; }
-    copy_in(i, p), g_pic[g_npic].imageView = v, g_pic[g_npic].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL;
+    copy_in(i, p), g_pic[g_npic].imageView = v, g_pic[g_npic].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, g_pic[FINE + g_npic] = g_pic[g_npic];
     return g_npic++;
 }
 int draw_menu_picture(const wr2_picture *p)
@@ -259,10 +260,15 @@ int draw_menu_picture(const wr2_picture *p)
     g_npic--, g_fpic[g_nfpic] = g_pic[i];                /* has its own array: that of the scenery is already with the card */
     return g_nfpic++;
 }
-static int picture(const char *path)
+/* pictures of the scenery that shall become finer */
+static struct { int pic, w, h, levels; } g_coarse[1024]; static int g_ncoarse;
+static int picture(const char *path, int finer)
 {
     wr2_picture p; int r = 0;
-    if (wr2_load_picture(path, &p)) r = add_picture(&p), wr2_free_picture(&p);
+    if (!wr2_load_picture(path, &p)) return 0;
+    r = add_picture(&p);
+    if (r && finer && g_ncoarse < COUNT(g_coarse) && p.w >= 16 && p.h >= 16 && p.w <= 512 && p.h <= 512) g_coarse[g_ncoarse].pic = r, g_coarse[g_ncoarse].w = p.w, g_coarse[g_ncoarse].h = p.h, g_coarse[g_ncoarse++].levels = p.levels;
+    wr2_free_picture(&p);
     return r;
 }
 
@@ -422,15 +428,80 @@ static VkPipeline pipeline(pipe_kind k)
     for (i = 0; i < stages; i++) vkDestroyShaderModule(g_dev, m[i], NULL);
     return p;
 }
-static VkPipeline compute(const uint32_t *cs, size_t n)
+static VkPipeline compute_with(const uint32_t *cs, size_t n, VkPipelineLayout layout)
 {
     VkPipeline p = VK_NULL_HANDLE; NEW(VkShaderModuleCreateInfo, m, VK_STRUCTURE_TYPE_SHADER_MODULE_CREATE_INFO); NEW(VkComputePipelineCreateInfo, c, VK_STRUCTURE_TYPE_COMPUTE_PIPELINE_CREATE_INFO); VkShaderModule s;
     m.codeSize = n, m.pCode = cs;
     if (vkCreateShaderModule(g_dev, &m, NULL, &s)) return p;
-    c.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, c.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT, c.stage.module = s, c.stage.pName = "main", c.layout = g_mlayout;
+    c.stage.sType = VK_STRUCTURE_TYPE_PIPELINE_SHADER_STAGE_CREATE_INFO, c.stage.stage = VK_SHADER_STAGE_COMPUTE_BIT, c.stage.module = s, c.stage.pName = "main", c.layout = layout;
     if (vkCreateComputePipelines(g_dev, VK_NULL_HANDLE, 1, &c, NULL, &p)) p = VK_NULL_HANDLE;
     vkDestroyShaderModule(g_dev, s, NULL);
     return p;
+}
+static VkPipeline compute(const uint32_t *cs, size_t n) { return compute_with(cs, n, g_mlayout); }
+
+/* the scenery's pictures 2 or 4 times as fine (fine.hlsl). What does not succeed or has no room stays as it is */
+static void make_finer(void)
+{
+    enum { LEVELS = 14, SIDE = 1024 };
+    VkDescriptorSetLayout sl = VK_NULL_HANDLE; VkPipelineLayout pl = VK_NULL_HANDLE; VkDescriptorPool pool = VK_NULL_HANDLE; VkPipeline pipe[3] = {0}; VkImage tmp[3] = {0}; VkImageView tv[3] = {0}, (*view)[LEVELS] = NULL; VkDeviceSize spent = 0, most = 0; int i, k, n = 0, ok = 1;
+    if (!g_ncoarse || g_prop.deviceType == VK_PHYSICAL_DEVICE_TYPE_CPU) { g_ncoarse = 0; return; }
+    for (i = 0; i < (int)g_memory.memoryHeapCount; i++) if (g_memory.memoryHeaps[i].flags & VK_MEMORY_HEAP_DEVICE_LOCAL_BIT) most = SDL_max(most, g_memory.memoryHeaps[i].size);
+    most /= 8;
+    {
+        VkDescriptorSetLayoutBinding b[5] = {{0, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 1}, {1, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1}, {2, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1}, {3, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 1}, {4, VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, LEVELS}};
+        VkDescriptorPoolSize size[2] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, g_ncoarse}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, g_ncoarse * (3 + LEVELS)}}; VkPushConstantRange push = {VK_SHADER_STAGE_COMPUTE_BIT, 0, 16};
+        NEW(VkDescriptorSetLayoutCreateInfo, c, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO); NEW(VkPipelineLayoutCreateInfo, p, VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO); NEW(VkDescriptorPoolCreateInfo, d, VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO);
+        for (k = 0; k < 5; k++) b[k].stageFlags = VK_SHADER_STAGE_COMPUTE_BIT;
+        c.bindingCount = 5, c.pBindings = b, p.setLayoutCount = 1, p.pSetLayouts = &sl, p.pushConstantRangeCount = 1, p.pPushConstantRanges = &push, d.maxSets = g_ncoarse, d.poolSizeCount = 2, d.pPoolSizes = size;
+        ok = !vkCreateDescriptorSetLayout(g_dev, &c, NULL, &sl) && !vkCreatePipelineLayout(g_dev, &p, NULL, &pl) && !vkCreateDescriptorPool(g_dev, &d, NULL, &pool);
+    }
+    if (ok) pipe[0] = compute_with(grow_cs, sizeof grow_cs, pl), pipe[1] = compute_with(sharpen_cs, sizeof sharpen_cs, pl), pipe[2] = compute_with(keep_cs, sizeof keep_cs, pl), ok = pipe[0] && pipe[1] && pipe[2] && (view = calloc(g_ncoarse, sizeof *view)) && up_room(0);
+    for (k = 0; k < 3 && ok; k++) {
+        VkMemoryRequirements r; VkDeviceSize at; block *b;
+        if (!(ok = (tmp[k] = make_image(SIDE, SIDE, 1, VK_FORMAT_R16G16B16A16_SFLOAT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_STORAGE_BIT)) != VK_NULL_HANDLE)) break;
+        vkGetImageMemoryRequirements(g_dev, tmp[k], &r);
+        ok = (b = place(r, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 1, &at)) && !vkBindImageMemory(g_dev, tmp[k], b->m, at) && (tv[k] = make_view(tmp[k], VK_FORMAT_R16G16B16A16_SFLOAT, VK_IMAGE_ASPECT_COLOR_BIT, 1));
+        if (ok) barrier(g_up, tmp[k], VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, 0, 0, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
+    }
+    for (i = 0; i < g_ncoarse && ok; i++) {
+        const int w = g_coarse[i].w, h = g_coarse[i].h, times = w <= SIDE / 4 && h <= SIDE / 4 ? 4 : 2, levels = SDL_min(g_coarse[i].levels + (times > 2 ? 2 : 1), LEVELS); struct { int w, h, times, level; } job = {w, h, times, 0};
+        VkImage im; VkImageView v; VkMemoryRequirements r; VkDeviceSize at; block *b; VkDescriptorSet set; VkDescriptorImageInfo in = g_pic[g_coarse[i].pic], out[3 + LEVELS]; VkWriteDescriptorSet q[3]; NEW(VkDescriptorSetAllocateInfo, a, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO);
+        if (!(im = make_image(w * times, h * times, levels, VK_FORMAT_R8G8B8A8_UNORM, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_STORAGE_BIT))) break;
+        vkGetImageMemoryRequirements(g_dev, im, &r);
+        if (spent + r.size > most || !(b = place(r, VK_MEMORY_PROPERTY_DEVICE_LOCAL_BIT, 1, &at)) || vkBindImageMemory(g_dev, im, b->m, at) || !(v = make_view(im, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_ASPECT_COLOR_BIT, levels))) { vkDestroyImage(g_dev, im, NULL); break; }
+        spent += r.size, a.descriptorPool = pool, a.descriptorSetCount = 1, a.pSetLayouts = &sl;
+        if (vkAllocateDescriptorSets(g_dev, &a, &set)) break;
+        memset(q, 0, sizeof q), memset(out, 0, sizeof out);
+        for (k = 0; k < levels; k++) if (!(view[i][k] = view_part(im, VK_FORMAT_R8G8B8A8_UNORM, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_VIEW_TYPE_2D, k, 1, 0, 1))) break;
+        if (k < levels) break;
+        for (k = 0; k < 3 + LEVELS; k++) out[k].imageView = k < 3 ? tv[k] : view[i][SDL_min(k - 3, levels - 1)], out[k].imageLayout = VK_IMAGE_LAYOUT_GENERAL;
+        for (k = 0; k < 3; k++) q[k].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, q[k].dstSet = set, q[k].descriptorType = k ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, q[k].descriptorCount = 1;
+        {
+            VkWriteDescriptorSet all[5];
+            for (k = 0; k < 5; k++) all[k] = q[k > 0], all[k].dstBinding = k, all[k].pImageInfo = k ? &out[k - 1] : &in, all[k].descriptorCount = k == 4 ? LEVELS : 1;
+            vkUpdateDescriptorSets(g_dev, 5, all, 0, NULL);
+        }
+        if (!up_room(0)) break;
+        barrier(g_up, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_GENERAL, 0, 0, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT);
+        vkCmdBindDescriptorSets(g_up, VK_PIPELINE_BIND_POINT_COMPUTE, pl, 0, 1, &set, 0, NULL);
+        for (k = 0; k < 2 + levels; k++) {
+            const int level = SDL_max(k - 2, 0), x = SDL_max(w * times >> level, 1), y = SDL_max(h * times >> level, 1); NEW(VkMemoryBarrier2, mb, VK_STRUCTURE_TYPE_MEMORY_BARRIER_2); NEW(VkDependencyInfo, d, VK_STRUCTURE_TYPE_DEPENDENCY_INFO);
+            mb.srcStageMask = mb.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, mb.srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT, mb.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT, d.memoryBarrierCount = 1, d.pMemoryBarriers = &mb;
+            vkCmdPipelineBarrier2(g_up, &d), job.level = level;
+            vkCmdBindPipeline(g_up, VK_PIPELINE_BIND_POINT_COMPUTE, pipe[SDL_min(k, 2)]), vkCmdPushConstants(g_up, pl, VK_SHADER_STAGE_COMPUTE_BIT, 0, sizeof job, &job), vkCmdDispatch(g_up, (x + 7) / 8, (y + 7) / 8, 1);
+        }
+        barrier(g_up, im, VK_IMAGE_ASPECT_COLOR_BIT, VK_IMAGE_LAYOUT_GENERAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, VK_ACCESS_2_SHADER_WRITE_BIT, VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT, VK_ACCESS_2_SHADER_READ_BIT);
+        g_pic[FINE + g_coarse[i].pic].imageView = v, n++;
+        if (n % 16 == 0 && !up_send()) break;            /* in small portions: the screen belongs to others too */
+    }
+    up_send();
+    for (i = 0; view && i < g_ncoarse; i++) for (k = 0; k < LEVELS; k++) if (view[i][k]) vkDestroyImageView(g_dev, view[i][k], NULL);
+    for (k = 0; k < 3; k++) { if (tv[k]) vkDestroyImageView(g_dev, tv[k], NULL); if (tmp[k]) vkDestroyImage(g_dev, tmp[k], NULL); if (pipe[k]) vkDestroyPipeline(g_dev, pipe[k], NULL); }
+    if (pool) vkDestroyDescriptorPool(g_dev, pool, NULL);
+    if (pl) vkDestroyPipelineLayout(g_dev, pl, NULL);
+    if (sl) vkDestroyDescriptorSetLayout(g_dev, sl, NULL);
+    printf("%d of %d pictures finer, %.0f MB\n", n, g_ncoarse, spent / 1048576.), free(view), g_ncoarse = 0;
 }
 static VkPipeline g_fxpipe; static const effect_corner *g_fx; static int g_fxfirst[EFFECT_KINDS + 1], g_fxpicture[EFFECT_KINDS];
 static int pipelines(void)
@@ -548,8 +619,12 @@ int draw_init(void *window, int w, int h, char *why, int nwhy)
         NEW(VkPhysicalDeviceVulkan13Features, f3, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_3_FEATURES); NEW(VkPhysicalDeviceVulkan12Features, f2, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES);
         NEW(VkPhysicalDeviceVulkan11Features, f1, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_1_FEATURES); NEW(VkDeviceQueueCreateInfo, q, VK_STRUCTURE_TYPE_DEVICE_QUEUE_CREATE_INFO); NEW(VkDeviceCreateInfo, c, VK_STRUCTURE_TYPE_DEVICE_CREATE_INFO); VkPhysicalDeviceFeatures f = {0};
         NEW(VkPhysicalDeviceAccelerationStructureFeaturesKHR, fa, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_FEATURES_KHR); NEW(VkPhysicalDeviceRayQueryFeaturesKHR, fr, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_RAY_QUERY_FEATURES_KHR);
+        {   /* the lit windows look into pictures by number, with rays or without */
+            NEW(VkPhysicalDeviceVulkan12Features, has, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_VULKAN_1_2_FEATURES); NEW(VkPhysicalDeviceFeatures2, all, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_FEATURES_2);
+            all.pNext = &has, vkGetPhysicalDeviceFeatures2(g_gpu, &all), f2.shaderSampledImageArrayNonUniformIndexing = has.shaderSampledImageArrayNonUniformIndexing;
+        }
         if (window) show[nshow++] = VK_KHR_SWAPCHAIN_EXTENSION_NAME;
-        if (g_rays) show[nshow++] = VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, show[nshow++] = VK_KHR_RAY_QUERY_EXTENSION_NAME, show[nshow++] = VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME, f3.pNext = &fa, fa.pNext = &fr, fa.accelerationStructure = fr.rayQuery = f2.bufferDeviceAddress = f2.shaderSampledImageArrayNonUniformIndexing = VK_TRUE;
+        if (g_rays) show[nshow++] = VK_KHR_ACCELERATION_STRUCTURE_EXTENSION_NAME, show[nshow++] = VK_KHR_RAY_QUERY_EXTENSION_NAME, show[nshow++] = VK_KHR_DEFERRED_HOST_OPERATIONS_EXTENSION_NAME, f3.pNext = &fa, fa.pNext = &fr, fa.accelerationStructure = fr.rayQuery = f2.bufferDeviceAddress = VK_TRUE;
         f3.dynamicRendering = f3.synchronization2 = f3.shaderDemoteToHelperInvocation = VK_TRUE, f1.pNext = &f2, f1.multiview = VK_TRUE, f2.pNext = &f3, f2.runtimeDescriptorArray = f2.descriptorBindingPartiallyBound = VK_TRUE, f.samplerAnisotropy = f.textureCompressionBC = f.shaderSampledImageArrayDynamicIndexing = f.shaderStorageImageArrayDynamicIndexing = VK_TRUE;
         q.queueFamilyIndex = g_family, q.queueCount = 1, q.pQueuePriorities = &one, c.pNext = &f1, c.queueCreateInfoCount = 1, c.pQueueCreateInfos = &q, c.pEnabledFeatures = &f, c.enabledExtensionCount = nshow, c.ppEnabledExtensionNames = show;
         if (vkCreateDevice(g_gpu, &c, NULL, &g_dev)) return fail(why, nwhy, "the graphics card does not start");
@@ -559,7 +634,7 @@ int draw_init(void *window, int w, int h, char *why, int nwhy)
     if (g_rays) { RAY_CALLS(LOAD_D) }
     vkGetDeviceQueue(g_dev, g_family, 0, &g_queue);
     {
-        VkDescriptorSetLayoutBinding b[4] = {{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1}, {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}, {2, VK_DESCRIPTOR_TYPE_SAMPLER, 1}, {3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, PICTURES}};
+        VkDescriptorSetLayoutBinding b[4] = {{0, VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, 1}, {1, VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}, {2, VK_DESCRIPTOR_TYPE_SAMPLER, 1}, {3, VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, PICTURES + FINE}};
         VkDescriptorBindingFlags bf[4] = {0, 0, 0, VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT}; VkDescriptorPoolSize size[4]; VkDescriptorSetLayout l[2]; VkPushConstantRange push = {STAGES, 0, 16}; VkDescriptorSet set[2];
         NEW(VkDescriptorSetLayoutBindingFlagsCreateInfo, fl, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO); NEW(VkDescriptorSetLayoutCreateInfo, c, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO); NEW(VkPipelineLayoutCreateInfo, pl, VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO);
         NEW(VkDescriptorPoolCreateInfo, dp, VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO); NEW(VkDescriptorSetAllocateInfo, da, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO); NEW(VkSamplerCreateInfo, sm, VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
@@ -585,7 +660,7 @@ int draw_init(void *window, int w, int h, char *why, int nwhy)
         else { g_frames[k].pool = pool, g_frames[k].c = cb, g_frames[k].done = done, g_frames[k].data = make_buffer(sizeof(frame_data), VK_BUFFER_USAGE_UNIFORM_BUFFER_BIT, 1); if (vkCreateSemaphore(g_dev, &s, NULL, &g_frames[k].got) || !g_frames[k].data.b) return fail(why, nwhy, "out of memory"); }
     }
     { NEW(VkQueryPoolCreateInfo, q, VK_STRUCTURE_TYPE_QUERY_POOL_CREATE_INFO); q.queryType = VK_QUERY_TYPE_TIMESTAMP, q.queryCount = 4; if (g_prop.limits.timestampComputeAndGraphics) vkCreateQueryPool(g_dev, &q, NULL, &g_query); }
-    g_stage = make_buffer(STAGE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, 1), g_pic = calloc(PICTURES, sizeof *g_pic);
+    g_stage = make_buffer(STAGE, VK_BUFFER_USAGE_TRANSFER_SRC_BIT, 1), g_pic = calloc(PICTURES + FINE, sizeof *g_pic);
     p.w = p.h = p.levels = 1, p.kind = 4, p.data[0] = (uint8_t *)&white, p.size[0] = 4;
     if (!g_stage.b || !g_pic || (add_picture(&p), g_npic != 1)) return fail(why, nwhy, "out of memory");
     for (k = 0; k < KEPT; k++) g_fpic[k] = g_pic[0];
@@ -796,7 +871,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     for (g_low = 1e9f, i = 0; i < s->nverts; i++) g_low = SDL_min(g_low, s->vert[i].pos[1]);
     g_vert = upload(s->vert, s->nverts * sizeof(wr2_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), g_index = upload(x, (size_t)n * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | traced);
     free(order), free(x);
-    for (i = 0; i < s->ntex; i++) { snprintf(path, sizeof path, "%s/All/Textures/%s.ptx", s->folder, s->tex[i]); if (!(tex[i] = picture(path))) ++*missing, fprintf(stderr, "missing %s\n", path); }
+    for (i = 0; i < s->ntex; i++) { snprintf(path, sizeof path, "%s/All/Textures/%s.ptx", s->folder, s->tex[i]); if (!(tex[i] = picture(path, 1))) ++*missing, fprintf(stderr, "missing %s\n", path); }
     mat = grow(mat, &rmat, nmat + s->nskies + 256, sizeof *mat), memset(mat, 0, rmat * sizeof *mat);
     for (i = 0; i < s->nmats; i++) { memcpy(mat[i].layer, s->mat[i].m, sizeof mat[i].layer), mat[i].mode = s->mat[i].mode & 0xf0; for (k = 0; k < 3; k++) mat[i].tex[k] = s->mat[i].tex[k] < s->ntex ? tex[s->mat[i].tex[k]] : 0; k = s->mat[i].tex[0], mat[i].damp = !mat[i].mode && k < s->ntex && !SDL_strcasecmp(s->tex[k], "Sand4"); }
     for (i = 0; i < s->nmats; i++) if (mat[i].mode == 112 && s->mat[i].tex[0] < s->ntex) {      /* houses: which window each spot of the picture belongs to */
@@ -807,7 +882,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         if (wr2_load_picture(path, &p)) { if (night_windows(&p, &q)) mat[i].tex[2] = add_picture(&q), wr2_free_picture(&q); wr2_free_picture(&p); }
     }
     g_skymat = nmat, nmat += s->nskies;
-    for (i = 0; i < s->nskies; i++) snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].sky), mat[g_skymat + i].tex[0] = g_skypic[i] = picture(path);
+    for (i = 0; i < s->nskies; i++) snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].sky), mat[g_skymat + i].tex[0] = g_skypic[i] = picture(path, 0);
     for (i = 0; i < s->nkinds; i++) {
         wr2_mesh m; mesh *d = &g_mesh[i]; int used = 0;
         for (k = 0; k < s->nobjs; k++) used |= s->obj[k].kind == i;
@@ -824,7 +899,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
             if (!p->tex[0]) continue;
             for (j = 0; j < k && SDL_strcasecmp(m.part[j].tex, p->tex); j++) ;
             if (j < k) q->tex[0] = mat[nmat + j].tex[0];
-            else { snprintf(path, sizeof path, "%s/All/Objects/Textures/%s.ptx", s->folder, p->tex); if (!(q->tex[0] = picture(path))) ++*missing, fprintf(stderr, "missing %s\n", path); }
+            else { snprintf(path, sizeof path, "%s/All/Objects/Textures/%s.ptx", s->folder, p->tex); if (!(q->tex[0] = picture(path, 1))) ++*missing, fprintf(stderr, "missing %s\n", path); }
         }
         d->bends = s->prop[i][0] == 6 || s->prop[i][0] == 16;
         for (d->leafy = g_rays ? calloc(d->nparts + 1, sizeof *d->leafy) : NULL, k = 0; k < d->nparts; k++) if (m.part[k].leaves) {      /* they turn to whoever looks, a ray finds them standing: each twice, across each other */
@@ -855,15 +930,17 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     free(mv), free(mx), free(mat), free(tex);
     g_tufts = upload(grass->tuft, (size_t)grass->n * sizeof *grass->tuft, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     if ((g_cell = malloc((size_t)grass->ncells * sizeof *g_cell + 1))) memcpy(g_cell, grass->cell, (size_t)grass->ncells * sizeof *g_cell), g_ncells = grass->ncells;
+    make_finer();
     if (!up_send() || !g_vert.b || !g_index.b || !g_mvert.b || !g_mindex.b || !g_mats.b || !g_tufts.b || !g_cell || !g_cvert.b) return 0;
     for (i = 0; i < 2; i++) {
-        frame *f = &g_frames[i]; VkDescriptorBufferInfo b[2] = {{f->data.b, 0, VK_WHOLE_SIZE}, {g_mats.b, 0, VK_WHOLE_SIZE}}; VkDescriptorImageInfo smp = {g_smp}; VkWriteDescriptorSet w[4];
+        frame *f = &g_frames[i]; VkDescriptorBufferInfo b[2] = {{f->data.b, 0, VK_WHOLE_SIZE}, {g_mats.b, 0, VK_WHOLE_SIZE}}; VkDescriptorImageInfo smp = {g_smp}; VkWriteDescriptorSet w[5];
         if (!(f->inst = make_buffer((size_t)(s->nobjs * VIEWS + 2 * THINGS) * sizeof(instance), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1)).b) return 0;
         memset(w, 0, sizeof w);
         for (k = 0; k < 4; k++) w[k].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, w[k].dstSet = f->set, w[k].dstBinding = k, w[k].descriptorCount = k == 3 ? g_npic : 1;
+        w[4] = w[3], w[4].dstArrayElement = FINE;
         w[0].descriptorType = VK_DESCRIPTOR_TYPE_UNIFORM_BUFFER, w[0].pBufferInfo = &b[0], w[1].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, w[1].pBufferInfo = &b[1];
-        w[2].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER, w[2].pImageInfo = &smp, w[3].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, w[3].pImageInfo = g_pic;
-        vkUpdateDescriptorSets(g_dev, 4, w, 0, NULL);
+        w[2].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLER, w[2].pImageInfo = &smp, w[3].descriptorType = VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, w[3].pImageInfo = g_pic, w[4].descriptorType = w[3].descriptorType, w[4].pImageInfo = g_pic + FINE;
+        vkUpdateDescriptorSets(g_dev, 5, w, 0, NULL);
     }
     return !g_rays || ray_trees();
 }

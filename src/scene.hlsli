@@ -45,21 +45,28 @@ struct gin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float4
 struct oin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float3 n : NORMAL; [[vk::location(2)]] float2 uv : TEXCOORD; [[vk::location(3)]] float3 centre : CENTRE; [[vk::location(4)]] float4 col : COLOR;
              [[vk::location(5)]] float4 m0 : M0; [[vk::location(6)]] float4 m1 : M1; [[vk::location(7)]] float4 m2 : M2; [[vk::location(8)]] float shade : SHADE; };         /* columns of local -> world; m0.. .w = place */
 
+#ifndef PICTURE
+#define PICTURE(n) pictures[n]
+#endif
+#ifndef PLACED
+#define PLACED(n, at, u, v) PICTURE(n).Sample(smp, at)
+#endif
 /* rgb = mixed colour, a = alpha of the first layer */
 float4 ground_mix(float3 p, float2 uv, float4 blend)
 {
     float4 w = float4(p, 1), q = float4(uv, 0, 1), x, y, z; float3 r; int mode = M.mode;
     float2 a = float2(dot(w, M.u1), dot(w, M.v1)), c = float2(dot(w, M.u3), dot(w, M.v3)), bw = float2(dot(w, M.u2), dot(w, M.v2)), bq = float2(dot(q, M.u2), dot(q, M.v2));
     float second = edge(blend.z), third = edge(blend.x);
-    x = pictures[M.t1].Sample(smp, mode == 0 ? a : uv), r = x.rgb;
+    if (mode == 0) x = PLACED(M.t1, a, M.u1, M.v1); else x = PICTURE(M.t1).Sample(smp, uv);
+    r = x.rgb;
     if (mode == 0) {
-        y = pictures[M.t2].Sample(smp, bw), z = pictures[M.t3].Sample(smp, c);
+        y = PLACED(M.t2, bw, M.u2, M.v2), z = PLACED(M.t3, c, M.u3, M.v3);
         r = lerp(x.rgb, y.rgb, second * x.a * y.a), r = lerp(r, z.rgb, third * z.a);
     } else if (mode == 16) {
-        y = pictures[M.t2].Sample(smp, bq), z = pictures[M.t3].Sample(smp, c);
+        y = PICTURE(M.t2).Sample(smp, bq), z = PLACED(M.t3, c, M.u3, M.v3);
         r = lerp(x.rgb, y.rgb, second * y.a), r = lerp(r, z.rgb, third * x.a * z.a);
-    } else if (mode == 48 || mode == 64 || mode == 144) r = lerp(x.rgb, pictures[M.t2].Sample(smp, bq).rgb, second);
-    else if (mode == 96 || mode == 176) y = pictures[M.t2].Sample(smp, bq), r = lerp(x.rgb, y.rgb, second * y.a);
-    else if (mode == 80 || mode == 160) y = pictures[M.t2].Sample(smp, bw), r = lerp(x.rgb, y.rgb, second * y.a);
+    } else if (mode == 48 || mode == 64 || mode == 144) r = lerp(x.rgb, PICTURE(M.t2).Sample(smp, bq).rgb, second);
+    else if (mode == 96 || mode == 176) y = PICTURE(M.t2).Sample(smp, bq), r = lerp(x.rgb, y.rgb, second * y.a);
+    else if (mode == 80 || mode == 160) y = PLACED(M.t2, bw, M.u2, M.v2), r = lerp(x.rgb, y.rgb, second * y.a);
     return float4(r, x.a);
 }

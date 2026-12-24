@@ -36,6 +36,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3q | the whole screen: Alt+Enter, F11 or the menu | done |
 | 3r | night: moon and stars, street lamps, floodlights, lit windows, high beam that dips by itself (`src/night.c`, `tools/night.c`) | done |
 | 3s | crashes, part two: smoke, fire and sparks that give light, dirt, cars that float and sink (`src/water.c`), trees that break (`src/fell.c`), traffic that gets dented | done |
+| 3t | the scenery's pictures made finer while loading, relief on rock and walls, natural green (`src/fine.hlsl`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
