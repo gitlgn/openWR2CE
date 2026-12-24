@@ -12,6 +12,12 @@
     float4 screen;           /* width, height, 1 / them */
     uint sky_picture, look, grass_picture, spare;
     float4 around_at;                                    /* where the surroundings are taken that a car mirrors */
+    float4 wind;             /* x, y: where it blows to in x and z, z: force 0 .. 1, w: how far the air has moved, dm */
+    float4 rain;             /* x falling, y how wet the ground is, z how overcast, w drops on the glass; all 0 .. 1 */
+    float4 moves;            /* of the eye, dm/s */
+    row_major float4x4 roof;                             /* place -> what lies open to the sky, seen from above */
+    float4 roof_y;           /* x: height of the whole picture, y: its middle */
+    float4 rings[24];        /* x, z, age, strength: a wheel has gone through a puddle there */
 };
 struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */

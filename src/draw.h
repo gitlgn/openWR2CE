@@ -4,8 +4,9 @@
 #define DRAW_H
 #include "car.h"
 #include "effects.h"
-enum { LOOK_ORIGINAL = 0, LOOK_SHADOWS = 1, LOOK_OCCLUSION = 2, LOOK_HAZE = 4, LOOK_REFLECTIONS = 8, LOOK_GRASS = 16, LOOK_SURFACE = 32, LOOK_BLOOM = 64, LOOK_BEACH = 256, LOOK_MIRROR = 512 /* cars mirror what is around them, else only the sky */, LOOK_MODERN = 1023 /* 128 = HDR light alone */ };
-typedef struct { float eye[3], right[3], up[3], fwd[3], tan_y, reach /* dm of clear sight */, time; int look; } draw_view;
+#include "weather.h"
+enum { LOOK_ORIGINAL = 0, LOOK_SHADOWS = 1, LOOK_OCCLUSION = 2, LOOK_HAZE = 4, LOOK_REFLECTIONS = 8, LOOK_GRASS = 16, LOOK_SURFACE = 32, LOOK_BLOOM = 64, LOOK_BEACH = 256, LOOK_MIRROR = 512 /* cars mirror what is around them, else only the sky */, LOOK_RAIN = 1024 /* what falls and what it makes wet */, LOOK_DROPS = 2048 /* on the glass before the eye */, LOOK_WAVES = 4096 /* water, else as it was at first */, LOOK_WIND = 8192 /* one wind for trees, grass and waves */, LOOK_MODERN = 16383 /* 128 = HDR light alone */ };
+typedef struct { float eye[3], right[3], up[3], fwd[3], tan_y, reach /* dm of clear sight */, time; int look; const weather *air /* NULL = calm and dry */; float moves[3] /* dm/s */; const weather_drop *drop; int ndrops; } draw_view;
 typedef struct { int triangles, objects, calls; double gpu_ms /* of an earlier frame; 0 = not known yet */; } draw_count;
 
 int  draw_init(void *window, int w, int h, char *why, int nwhy);         /* an SDL_Window, or NULL = pictures only */

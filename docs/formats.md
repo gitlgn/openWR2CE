@@ -268,8 +268,27 @@ Ours:
 * **An engine over 90 % broken** smokes the more the worse it is, from the exhaust while driving, else from the bonnet. A tyre that bursts throws ten black bits.
 * **Flames**: `flame.MOX`, its first part burns with nitro (grows 2/s, then flickers between 0.75 and 1; dies 4/s), its second pops at each change of gear from half the revs on (8/s up, 16/s down). An exhaust's two sizes are the most it is wide and its length; 0 = no flame. Added light, clear at the rim. `nitro.MOX` is not this flame but the bottle that marks a place to fill up.
 * **Where lamps and exhausts are**: behind the parts of a `.mox` (their number is the 7th in its head), 88 bytes each: `i32` kind (1 exhaust, 2 headlight, 3 tail and brake light, 4 reversing light, 5 left and 6 right indicator, 16 engine), `f32` two sizes and one unknown, colour b g r a at +16, `i32` flags, a 4x4 matrix at +24.
-* **Ours**: soft edges, light and shadow on smoke in the modern look; a spark is one drawn-out dot instead of eight; the wheels of N.I.C.E. 2 cars leave the same traces, their places taken from the body's box. Rain drops are missing.
+* **Ours**: soft edges, light and shadow on smoke in the modern look; a spark is one drawn-out dot instead of eight; the wheels of N.I.C.E. 2 cars leave the same traces, their places taken from the body's box.
 * **Lamps** (`lensflare.ptx`, added light, turned to the eye, in the lamp's colour): they show by the cosine between the lamp's forward axis and the way to the eye, stand 1 m nearer to the eye than the lamp, and far away grow with the square root of the distance, paling as much. Tail lights: from the first size to the second with the brake; is the first 0, they glow only while braking. Headlights: always the first size (0 = off by day), the second while flashing. Reversing lights in reverse. Ours: the brake's glow rises in an eighth of a second; the zoom in the growth is assumed to be the picture's; no flashing and no indicators, which only drivers held up by others use, and the lamp's glass itself does not light up.
+
+## Wind, water, rain (src/weather.c, src/modern.hlsl, src/effects.c)
+
+In the original:
+
+* **Rain** is a weather of its own (the fourth, number 3): 7000 lines, each with its own place, speed and length, in a box of 120 x 29 x 120 m around the eye; they fall and are drawn towards the eye with a third of the car's speed. Haze is about five times
+  as dense, sun and shadows are off. Tyres on hard ground leave no marks and make no skid noise; they throw spray instead. **The grip is that of a dry road.** The game has no sound of rain.
+* **Wind** moves only the bundles of leaves of the trees: a sine of time and place, always equally strong, without a direction. Water and grass know nothing of it.
+* **Water** (mode 224) is the wave picture laid over itself three times, each moving at its own pace.
+
+Ours, in the modern look only; the original look stays as it was, without rain:
+
+* Rain is a choice of its own (dry, light, heavy) for each of the three lights, key N. It comes within seconds; the road takes a minute and a half to dry. As in the original it changes neither grip nor the computer drivers; no marks, no smoke and no skid noise on wet asphalt.
+* **One wind** for everything: a direction that turns slowly, a strength that rises with the rain, gusts that travel over the land. Trees, bushes, grass, waves, falling rain and spray follow it. Loose things and cars do not.
+* **Water**: five waves that run with the wind, small ones from the game's own picture; lower where it is shallow, so that a pond stays calm. It mirrors the surroundings, swallows red first, foams at the shore and, in a strong wind, on the crests; drops make rings on it. It cannot be driven in.
+* **Wet ground**: darker, mirrors sky, surroundings and lamps. Puddles stand where a pattern over the land says so (`weather_puddle`, the same sums as `puddle` in modern.hlsl: change both) and only on flat ground. What has a roof stays dry: a view from above, 240 m wide, says what lies under the sky.
+* **Driving through a puddle** throws a sheet of water to both sides, the harder the faster, makes rings in the puddle and a splash to be heard. Behind each car hangs a plume of spray.
+* **Drops on the glass** (switch "Lens drops", key B): they stick until the pull is stronger than what holds them, then run, swallow others and leave small ones behind. Weight pulls down, the air stream up and outwards, braking, throttle and bends to where they would push. Spray that reaches the eye lands there too; under a roof none come.
+* The sounds of rain, wet tyres and splashes are made by the program (`make_water` in noise.c).
 
 ## Computer drivers
 

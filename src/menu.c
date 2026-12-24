@@ -26,7 +26,7 @@ static struct { char path[48]; int number; } g_pic[200]; static int g_npics;
 static int g_font, g_wide[256];
 static draw_quad g_q[QUADS]; static int g_nq; static float g_scale, g_left; static int g_w, g_h;
 static struct { float x, y, w, h; int act; } g_spot[60]; static int g_nspots;                /* where the mouse finds something */
-enum { R_PAINT, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_TRAFFIC, R_GO, RACE_ROWS };
+enum { R_PAINT, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_RAIN, R_TRAFFIC, R_GO, RACE_ROWS };
 enum { A_UP = 1, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_PAINT, A_ROW = 100 };
 static float g_mouse[2]; static int g_stick;
 static char g_nice[300], g_shown[32]; static int g_shown_paint = -1, g_paints, g_there /* a car stands on the stage */; static Uint64 g_since /* the choice last changed */, g_turning;
@@ -193,7 +193,7 @@ static void stage(float x, float y, float w, float h)
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { O_EASE, O_STRENGTH, O_LOOK, O_SOUND, O_MUSIC, O_TUNES, O_DIALS, O_ARROWS, O_MAP, O_IDEAL, O_DAMAGE, O_NITRO, OPTION_ROWS };
+enum { O_EASE, O_STRENGTH, O_LOOK, O_GLASS, O_SOUND, O_MUSIC, O_TUNES, O_DIALS, O_ARROWS, O_MAP, O_IDEAL, O_DAMAGE, O_NITRO, OPTION_ROWS };
 static const int g_main[] = {9 /* career */, 57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
 enum { M_CAREER, M_RACE, M_JOYRIDE, M_OPTIONS, M_EXIT, MAIN_ROWS };
 static const float g_main_y[] = {108, 144, 180, 252, 324}, g_pause_y[] = {108, 144, 216, 288};
@@ -235,6 +235,7 @@ static void head_of_list(const char *s, int count)
     box(490, 120, 160, 1.5f, 168, 130, 0, 255);
 }
 static void strength(char *t, int size) { if (g_c->strength) snprintf(t, size, "%d %%", g_c->strength); else snprintf(t, size, "%s", "Original"); }
+static const char *rain(void) { static const char *const n[] = {"Dry", "Light", "Heavy"}; return n[SDL_clamp(g_c->rain, 0, 2)]; }
 static const char *light(void) { static const char *const n[] = {"Morning", "Day", "Evening"}; return n[SDL_clamp(g_c->weather, 1, 3) - 1]; }
 
 static void page_track(int scene)
@@ -287,13 +288,13 @@ static void page_race(int scene)
     char t[64]; const int k = track_now();
     frame(T(g_c->laps ? 57 : 128), "Logos/Drive.tga", T(2), scene, NULL);
     snprintf(t, sizeof t, "%s %d", scenery_name(scenery_now()), g_front.track[k].number), text(t, 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
-    snprintf(t, sizeof t, "%d", g_c->car[0] == '@' ? g_c->rivals : 0), stage(170, 134, 280, 132), value(T(26), t, 294, R_RIVALS), strength(t, sizeof t), value(T(214), t, 318, R_STRENGTH), value("Light", light(), 366, R_LIGHT), value(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), 390, R_TRAFFIC);
+    snprintf(t, sizeof t, "%d", g_c->car[0] == '@' ? g_c->rivals : 0), stage(170, 134, 280, 132), value(T(26), t, 288, R_RIVALS), strength(t, sizeof t), value(T(214), t, 309, R_STRENGTH), value("Light", light(), 351, R_LIGHT), value("Rain", rain(), 372, R_RAIN), value(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), 393, R_TRAFFIC);
     if (g_c->laps) snprintf(t, sizeof t, "%d", g_c->laps); else snprintf(t, sizeof t, "-");
-    value(T(81), t, 342, R_LAPS);
-    snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), value("Colour", t, 270, R_PAINT);
-    choice("Colour", 108, R_PAINT), choice(T(26), 140, R_RIVALS), choice(T(214), 172, R_STRENGTH), choice(T(81), 204, R_LAPS), choice("Light", 236, R_LIGHT), choice(T(1057), 268, R_TRAFFIC), choice(T(14), 300, R_GO);
+    value(T(81), t, 330, R_LAPS);
+    snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), value("Colour", t, 267, R_PAINT);
+    choice("Colour", 108, R_PAINT), choice(T(26), 140, R_RIVALS), choice(T(214), 172, R_STRENGTH), choice(T(81), 204, R_LAPS), choice("Light", 236, R_LIGHT), choice("Rain", 268, R_RAIN), choice(T(1057), 300, R_TRAFFIC), choice(T(14), 332, R_GO);
 }
-static void option(const char *label, const char *now, int row) { value(label, now, 186 + 19.f * row, row), choice(label, 100 + 24.f * row, row); }
+static void option(const char *label, const char *now, int row) { value(label, now, 184 + 17.7f * row, row), choice(label, 98 + 22.4f * row, row); }
 static const char *tunes(void)
 {
     const int w = g_c->tunes & music_found();
@@ -311,7 +312,7 @@ static void page_options(int scene)
 {
     char t[64];
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
-    option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), strength(t, sizeof t), option(T(214), t, O_STRENGTH), option("Graphics", g_c->modern ? "Modern" : "Original", O_LOOK);
+    option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), strength(t, sizeof t), option(T(214), t, O_STRENGTH), option("Graphics", g_c->modern ? "Modern" : "Original", O_LOOK), option("Lens drops", g_c->glass ? "On" : "Off", O_GLASS);
     snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Dials", g_c->dials ? "On" : "Off", O_DIALS);
     option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), O_ARROWS), option(T(379), g_c->map ? "On" : "Off", O_MAP), option(T(469), g_c->ideal ? "On" : "Off", O_IDEAL);
     option(T(784), g_c->damage ? "On" : "Off", O_DAMAGE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
@@ -549,6 +550,8 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_RACE && row == R_RIVALS) g_c->rivals = step(g_c->rivals, rivals, 3, by);
     else if (g_page == MENU_RACE && row == R_LAPS) g_c->laps = step(g_c->laps, laps, 6, by);
     else if (g_page == MENU_RACE && row == R_TRAFFIC) g_c->traffic = step(g_c->traffic, busy, 4, by);
+    else if (g_page == MENU_RACE && row == R_RAIN) { g_c->rain = (g_c->rain + by + WEATHER_RAINS) % WEATHER_RAINS; return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_GLASS) { g_c->glass = !g_c->glass; return MENU_CHANGED; }
     else if (g_page == MENU_RACE && row == R_LIGHT) g_c->weather = step(g_c->weather, lights, 3, by);
     else if ((g_page == MENU_RACE && row == R_STRENGTH) || (g_page == MENU_OPTIONS && row == O_STRENGTH)) { g_c->strength = step(g_c->strength, hard, 4, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_EASE) { g_c->ease = step(g_c->ease, ease, 3, by); return MENU_CHANGED; }

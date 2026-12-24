@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "effects.h"
+#include "weather.h"
 #define PUFFS 2048
 #define SPARKS 1024
 #define BITS 128
@@ -11,6 +12,7 @@
 #define FLAMES 6000
 #define GLOWS 1536                                       /* 6 a lamp */
 #define BOARDS 8190
+#define SPRAYS 2000
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 
 typedef struct { float pos[3], vel[3] /* dm/s */, size, grow, life, age, turn, turning; uint8_t colour[3]; } puff;
@@ -23,6 +25,8 @@ static puff g_puff[PUFFS]; static spark g_spark[SPARKS]; static bit g_bit[BITS];
 typedef struct { float size, to /* the nitro flame, 0 .. 1 */, pop, pop_to /* the one at a change of gear */; } exhaust;
 static exhaust g_exhaust[DRIVE_CARS];
 static wheels g_wheels[DRIVE_CARS]; static effect_corner g_out[EFFECT_CORNERS], g_flame[FLAMES]; static int g_nflame, g_nglow; static effect_corner g_glow[GLOWS], g_board[BOARDS]; static int g_nboard; static uint32_t g_chance = 1;
+typedef struct { float pos[3], vel[3] /* dm/s */, size, grow /* dm/s */, life, age, strong; int drop; } spray;
+static spray g_spray[SPRAYS]; static int g_nsprays, g_wait; static struct { float mist[4], drops[4], ring[4]; } g_wet[DRIVE_CARS];
 
 static float chance(void) { g_chance = g_chance * 1664525u + 1013904223u; return (float)(g_chance >> 16) / 65536; }
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -30,7 +34,7 @@ static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2]
 static float limit(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static uint8_t byte(float x) { return (uint8_t)(limit(x, 0, 1) * 255 + .5f); }
 
-void effects_clear(void) { memset(g_exhaust, 0, sizeof g_exhaust), memset(g_wheels, 0, sizeof g_wheels), g_npuffs = g_nsparks = g_nbits = g_nmarks = g_nflame = 0; }
+void effects_clear(void) { memset(g_exhaust, 0, sizeof g_exhaust), memset(g_wheels, 0, sizeof g_wheels), g_nsprays = g_npuffs = g_nsparks = g_nbits = g_nmarks = g_nflame = 0; }
 
 static void add_puff(const float *at, const float *vel /* m/s */, float size, float grow, float life, float r, float g, float b)
 {
@@ -53,6 +57,43 @@ static void add_spark(const float *at, const float *vel, float size, float life,
     if (g_nsparks == SPARKS) return;
     for (s = &g_spark[g_nsparks++], k = 0; k < 3; k++) s->pos[k] = at[k], s->vel[k] = vel[k] * 10, s->colour[k] = byte(colour[k]);
     s->size = size, s->life = life, s->stone = (uint8_t)stone;
+}
+
+/* ---- water. As in the original the tyres throw spray in the rain and leave no marks and no smoke on hard ground; how it looks, and all about puddles, is our own */
+static void add_spray(const float *at, const float *vel /* m/s */, float size, float grow, float life, float strong, int drop)
+{
+    spray *s = g_nsprays < SPRAYS ? &g_spray[g_nsprays++] : &g_spray[g_wait++ % SPRAYS]; int k;
+    for (k = 0; k < 3; k++) s->pos[k] = at[k], s->vel[k] = vel[k] * 10;
+    s->size = size, s->grow = grow, s->life = life, s->age = 0, s->strong = strong, s->drop = drop;
+}
+static void throw_water(int car, int i, const float *was, const drive_wheel *o, float dt)
+{
+    const weather *w = weather_now(); float way[3], fast, go[3], at[3], v[3], pool, part, far_; int k;
+    if (w->wet <= .02f || !o->hard) return;
+    for (k = 0; k < 3; k++) way[k] = o->at[k] - was[k];
+    fast = sqrtf(dot(way, way)) / dt * .1f;              /* m/s */
+    if (fast < 2 || fast > 150) return;
+    for (k = 0; k < 3; k++) go[k] = way[k] / (fast * 10 * dt);
+    pool = o->normal[1] > .98f ? weather_puddle(o->at[0], o->at[2]) : 0, far_ = car ? .6f : 1;
+    for (g_wet[car].mist[i] += dt * w->wet * limit((fast - 4) / 26, 0, 1.4f) * 46 * far_ * (1 + pool); g_wet[car].mist[i] >= 1; g_wet[car].mist[i]--) {        /* a plume behind it, drawn along by the car */
+        const float s = chance() * 2 - 1, up = .5f + 1.6f * chance(), f = .25f + .3f * chance();
+        for (part = chance(), k = 0; k < 3; k++) at[k] = was[k] + way[k] * part + o->normal[k] * (.5f + chance()) + o->side[k] * s * .8f, v[k] = go[k] * fast * f + o->normal[k] * up * (1 + fast * .035f) + o->side[k] * s * (.5f + fast * .03f);
+        add_spray(at, v, 1.1f + chance(), 6 + fast * .16f, .45f + .5f * chance(), (.10f + .10f * chance()) * limit(fast / 25, .3f, 1.2f) * (.5f + .5f * w->wet), 0);
+    }
+    for (g_wet[car].drops[i] += dt * limit(fast, 0, 45) * (w->wet * 1.2f + pool * 22) * far_; g_wet[car].drops[i] >= 1; g_wet[car].drops[i]--) {               /* out of a puddle to both sides, a flat sheet that tears */
+        const float s = chance() < .5f ? -1.f : 1.f, out = (pool > .1f ? .16f + .20f * chance() : .06f * chance()) * fast, up = (.05f + .12f * chance()) * fast + .8f, f = (.15f + .5f * chance()) * fast;
+        for (part = chance(), k = 0; k < 3; k++) at[k] = was[k] + way[k] * part + o->side[k] * s * o->width * .5f + o->normal[k] * .3f, v[k] = o->side[k] * s * out + o->normal[k] * up + go[k] * f;
+        { const float big = chance(); add_spray(at, v, .035f + .09f * big * big * (1 + pool), 0, .35f + .45f * chance(), .35f + .25f * chance(), 1); }
+        if (pool > .15f && chance() < .28f) add_spray(at, v, .9f + .8f * chance(), 9 + fast * .15f, .3f + .3f * chance(), .30f * pool + .08f, 0);
+    }
+    if (pool > .1f && (g_wet[car].ring[i] -= dt) <= 0) weather_ring(o->at[0], o->at[2], pool * limit(fast / 12, .25f, 1)), g_wet[car].ring[i] = .10f;
+}
+
+int effects_spray(const float at[3])
+{
+    int i, n = 0;
+    for (i = 0; i < g_nsprays; i++) { const spray *s = &g_spray[i]; const float d[3] = {s->pos[0] - at[0], s->pos[1] - at[1], s->pos[2] - at[2]}, r = s->size + s->grow * s->age + 3; n += dot(d, d) < r * r; }
+    return n;
 }
 
 /* ---- tyres */
@@ -92,14 +133,15 @@ void effects_wheels(int car, const drive_wheel w[4], float dt)
         const drive_wheel *o = &w[i]; float strength = 0, fast, half = o->width / 2; const float *colour = black;
         if (!o->touches) { q->touched &= ~(1 << i), q->hot[i] = fmaxf(0, q->hot[i] - dt), draw_mark(&q->track[i], o, 0, black); continue; }
         if (!(q->touched >> i & 1)) memcpy(q->was[i], o->at, 12), q->touched |= 1 << i;
-        if (o->hard && o->slide > .5f) strength = fminf(.7f, (o->slide - .4f) * 1.6666f);
+        if (o->hard && o->slide > .5f && weather_now()->wet < .3f) strength = fminf(.7f, (o->slide - .4f) * 1.6666f);
         if (strength > .65f && o->spins) {               /* the tyre smokes */
             q->hot[i] = fminf(4, q->hot[i] + dt);
             add_puff(o->at, NULL, .5f * (.8f + (1.5f + 3 * chance()) * o->width * .5f), 2 * q->hot[i], q->hot[i] * .25f * (2 + 6 * chance()), .847f, .847f, .847f);
         } else q->hot[i] = fmaxf(0, q->hot[i] - dt);
         { float half_[3]; if (!o->hard && o->soft) for (strength = .25f, colour = half_, k = 0; k < 3; k++) half_[k] = o->colour[k] / 2; draw_mark(&q->track[i], o, strength, colour); }
+        throw_water(car, i, q->was[i], o, dt);
         fast = hypotf(o->slip[0], o->slip[1]);
-        if (o->dust > 0 && fast > 0) {                   /* the more it slides over the ground, the more of it flies; rolling raises none */
+        if (o->dust > 0 && fast > 0 && weather_now()->wet < .5f) {                   /* the more it slides over the ground, the more of it flies; rolling raises none */
             for (q->dust[i] += fminf(8, fast * o->dust * 3 * dt); q->dust[i] >= 1; q->dust[i]--) {
                 const float part = chance(), s = (o->slip[0] + (chance() * 2 - 1) * .4f * fast) * .5f, u = chance() * fast * .025f, f = (o->slip[1] - chance() * .1f * fast) * .5f; float at[3], v[3];
                 for (k = 0; k < 3; k++) at[k] = q->was[i][k] + (o->at[k] - q->was[i][k]) * part, v[k] = s * o->side[k] + u * o->normal[k] + f * o->ahead[k];
@@ -147,7 +189,14 @@ void effects_burst(const float at[3], const float side[3], const float ahead[3],
 }
 void effects_step(float dt)
 {
-    int i, k; const float slow = powf(.1f, dt);
+    int i, k; const float slow = powf(.1f, dt), *wind = weather_now()->wind, blow = weather_now()->force * 80;
+    for (i = 0; i < g_nsprays; i++) {
+        spray *s = &g_spray[i];
+        if ((s->age += dt) >= s->life) { *s = g_spray[--g_nsprays], i--; continue; }
+        if (s->drop) s->vel[1] -= 98.1f * dt;
+        else { const float a = 1 - expf(-dt * 3.2f); s->vel[0] += (wind[0] * blow - s->vel[0]) * a, s->vel[1] += (-6 - s->vel[1]) * a, s->vel[2] += (wind[1] * blow - s->vel[2]) * a; }
+        for (k = 0; k < 3; k++) s->pos[k] += s->vel[k] * dt;
+    }
     for (i = 0; i < g_npuffs; i++) if ((g_puff[i].age += dt) >= g_puff[i].life) g_puff[i--] = g_puff[--g_npuffs];
     for (i = 0; i < g_nsparks; i++) {
         spark *s = &g_spark[i];
@@ -273,8 +322,17 @@ const effect_corner *effects_show(const float eye[3], const float right[3], cons
     for (i = 0; i < g_nflame && n < EFFECT_CORNERS; i++) g_out[n++] = g_flame[i];
     for (first[EFFECT_GLOW] = n, i = 0; i < g_nglow && n < EFFECT_CORNERS; i++) g_out[n++] = g_glow[i];
     for (first[EFFECT_BOARD] = n, i = 0; i < g_nboard && n < EFFECT_CORNERS; i++) g_out[n++] = g_board[i];
+    for (first[EFFECT_WATER] = n, i = 0; i < g_nsprays && n + 6 <= EFFECT_CORNERS; i++) {
+        const spray *s = &g_spray[i]; const float f = s->age / s->life, big = s->size + s->grow * s->age; float a[3], b[3], far_, l = big;
+        for (k = 0; k < 3; k++) d[k] = s->pos[k] + s->vel[k] * rest - eye[k], a[k] = right[k], b[k] = up[k];
+        if ((far_ = dot(d, ahead)) < 4 || far_ > 3000 || f >= 1) continue;
+        if (s->drop) { const float r = dot(s->vel, right), u = dot(s->vel, up), w = hypotf(r, u); if (w > 1) for (l += w * .010f, k = 0; k < 3; k++) b[k] = (right[k] * r + up[k] * u) / w, a[k] = (right[k] * u - up[k] * r) / w; }
+        for (j = 0; j < 4; j++) for (c[j][0] = (uint8_t)(i * 37), c[j][1] = c[j][2] = 0, c[j][3] = byte(s->strong * (1 - f * f)), k = 0; k < 3; k++) p[j][k] = eye[k] + d[k] + (j & 1 ? big : -big) * a[k] + (j & 2 ? -l : l) * b[k];
+        n += quad(g_out + n, (const float (*)[3])p, (const uint8_t (*)[4])c);
+        if (s->drop) for (j = 1; j <= 6; j++) g_out[n - j].uv[1] -= 1;
+    }
     first[EFFECT_KINDS] = n, g_nflame = g_nglow = g_nboard = 0;
     return g_out;
 }
 /* the most there can be: */
-typedef char enough[(MARKS + 32 + SPARKS + PUFFS) * 6 + BITS * 3 + FLAMES + GLOWS + BOARDS <= EFFECT_CORNERS ? 1 : -1];
+typedef char enough[(MARKS + 32 + SPARKS + PUFFS + SPRAYS) * 6 + BITS * 3 + FLAMES + GLOWS + BOARDS <= EFFECT_CORNERS ? 1 : -1];

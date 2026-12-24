@@ -6,4 +6,5 @@
 #include "wr2.h"
 void noise_ready(const char *game, const wr2_scenery *s);       /* s must stay */
 void noise_follow(float dt, int cars, const float eye[3] /* dm */, const float right[3]);        /* after the steps of this picture; cars 0 = nobody drives */
+void noise_sheltered(int on);                                    /* rain does not reach the eye */
 #endif

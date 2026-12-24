@@ -37,7 +37,7 @@ DECLARE(vkGetInstanceProcAddr) DECLARE(vkCreateInstance) DECLARE(vkEnumerateInst
 INSTANCE_CALLS(DECLARE) SURFACE_CALLS(DECLARE) DEVICE_CALLS(DECLARE) SHOW_CALLS(DECLARE)
 
 typedef struct { float view_proj[16], eye[4], sun_dir[4], sun_col[4], ambient[4], fog_col[4], right[4], up[4], fwd[4];
-    float cascade[4][16], cascade_end[4], cascade_texel[4], screen[4]; uint32_t sky_picture, look, grass_picture, spare; float around_at[4]; } frame_data;
+    float cascade[4][16], cascade_end[4], cascade_texel[4], screen[4]; uint32_t sky_picture, look, grass_picture, spare; float around_at[4], wind[4], rain[4], moves[4], roof[16], roof_y[4], rings[WEATHER_RINGS][4]; } frame_data;
 typedef struct { float layer[6][4]; int mode, leaves, cut; float gain, diffuse[4]; uint32_t tex[3], damp; } material;
 typedef struct { float m[3][4], shade; } instance;
 typedef struct { VkBuffer b; char *map; } buffer;
@@ -46,7 +46,7 @@ typedef struct { VkDeviceMemory m; VkDeviceSize size, used; uint32_t type; int i
 typedef struct { int nparts, base, first, mat; wr2_mesh_part *part; float radius; } mesh;    /* base: its first vertex, first: its first index */
 typedef struct { int first, count, mat; } run;
 typedef struct { float n[3], d; } plane;                  /* inside: n . p + d > 0 */
-typedef struct { VkCommandPool pool; VkCommandBuffer c; VkFence done; VkSemaphore got; buffer data, inst, shape, fx; VkDescriptorSet set; int timed; } frame;
+typedef struct { VkCommandPool pool; VkCommandBuffer c; VkFence done; VkSemaphore got; buffer data, inst, shape, fx, drops; VkDescriptorSet set; int timed; } frame;
 
 static VkInstance g_vk;
 static VkPhysicalDevice g_gpu;
@@ -81,9 +81,9 @@ static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
 #define HDR VK_FORMAT_R16G16B16A16_SFLOAT
 #define SHADOW 2048
 #define STEPS 6                                          /* of the bloom */
-enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_GLASS, P_FX, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_COUNT };
+enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_GLASS, P_FX, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_WET, P_FX_BEHIND, P_RAIN, P_DROPS, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_COUNT };
 static VkPipeline g_mod[P_COUNT]; static VkPipelineLayout g_mlayout; static VkDescriptorSetLayout g_mset; static VkDescriptorSet g_big; static VkSampler g_cmp, g_clamp;
-#define VIEWS 6                                          /* the eye, four shadow maps, the surroundings of the car */
+#define VIEWS 7                                          /* the eye, four shadow maps, the surroundings of the car, from above for the rain */
 #define AROUND 512
 #define THINGS 256
 #define MIPS 9
@@ -98,7 +98,7 @@ static VkPipelineLayout g_flayout; static VkDescriptorSet g_fset[2]; static VkPi
 #define KEPT 34
 typedef struct { float view[4], lens[4], colour[4]; uint32_t picture, surface, cut; } turned;
 static target g_sview, g_scolor, g_sdepth, g_spic[KEPT]; static int g_sw, g_sh, g_nspart, g_scorners; static struct { int first, count; turned look; } g_spart[256]; static buffer g_svert; static int g_sroom; static float g_sfrom[2] = {35, 10}, g_slong, g_shigh; static VkPipeline g_spipe[2];
-static target g_shadow, g_light, g_behind, g_picture, g_depth1, g_raw, g_effects, g_bloom; static VkImageView g_layer[4], g_step[STEPS]; static int g_bigw, g_bigh;
+static target g_shadow, g_light, g_behind, g_picture, g_depth1, g_raw, g_effects, g_bloom, g_drops; static VkImageView g_layer[5], g_step[STEPS]; static int g_bigw, g_bigh;
 
 static int fail(char *why, int n, const char *text) { snprintf(why, n, "%s", text); return 0; }
 
@@ -288,7 +288,7 @@ static int flat_layout(void)                             /* needs g_clamp */
 /* pictures of the modern look, made when it is first asked for and when the size has changed; the card must be idle */
 static int modern_layout(void)
 {
-    enum { N = 15 }; VkDescriptorSetLayoutBinding b[N]; VkDescriptorBindingFlags bf[N]; VkDescriptorPoolSize size[5] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 9}, {VK_DESCRIPTOR_TYPE_SAMPLER, 2}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2 + STEPS}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}}; int i; VkPushConstantRange push = {STAGES, 0, 16}; VkDescriptorSetLayout l[2]; VkDescriptorPool pool;
+    enum { N = 16 }; VkDescriptorSetLayoutBinding b[N]; VkDescriptorBindingFlags bf[N]; VkDescriptorPoolSize size[5] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 10}, {VK_DESCRIPTOR_TYPE_SAMPLER, 2}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 2 + STEPS}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 1}}; int i; VkPushConstantRange push = {STAGES, 0, 16}; VkDescriptorSetLayout l[2]; VkDescriptorPool pool;
     NEW(VkDescriptorSetLayoutBindingFlagsCreateInfo, fl, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO); NEW(VkDescriptorSetLayoutCreateInfo, c, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO); NEW(VkPipelineLayoutCreateInfo, pl, VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO);
     NEW(VkDescriptorPoolCreateInfo, dp, VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO); NEW(VkDescriptorSetAllocateInfo, da, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO); NEW(VkSamplerCreateInfo, s, VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
     memset(b, 0, sizeof b);
@@ -306,27 +306,27 @@ static int modern_layout(void)
 static int modern_targets(void)
 {
     const VkImageUsageFlags color = VK_IMAGE_USAGE_COLOR_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, store = VK_IMAGE_USAGE_STORAGE_BIT | VK_IMAGE_USAGE_SAMPLED_BIT; const VkImageAspectFlags ca = VK_IMAGE_ASPECT_COLOR_BIT; int i, w = SDL_max(g_w / 2, 64), h = SDL_max(g_h / 2, 64);
-    VkDescriptorImageInfo in[15], steps[STEPS]; VkWriteDescriptorSet q[15]; VkDescriptorBufferInfo b = {g_tufts.b, 0, VK_WHOLE_SIZE}; const VkImageLayout ro = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, ge = VK_IMAGE_LAYOUT_GENERAL;
+    VkDescriptorImageInfo in[16], steps[STEPS]; VkWriteDescriptorSet q[16]; VkDescriptorBufferInfo b = {g_tufts.b, 0, VK_WHOLE_SIZE}; const VkImageLayout ro = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, ge = VK_IMAGE_LAYOUT_GENERAL;
     if (!g_shadow.v) {
-        if (!make_target2(&g_shadow, SHADOW, SHADOW, 1, 4, VK_FORMAT_D32_SFLOAT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT)) return 0;
-        for (i = 0; i < 4; i++) if (!(g_layer[i] = view_part(g_shadow.i, VK_FORMAT_D32_SFLOAT, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_VIEW_TYPE_2D, 0, 1, i, 1))) return 0;
+        if (!make_target2(&g_shadow, SHADOW, SHADOW, 1, 5, VK_FORMAT_D32_SFLOAT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT)) return 0;
+        for (i = 0; i < 5; i++) if (!(g_layer[i] = view_part(g_shadow.i, VK_FORMAT_D32_SFLOAT, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_VIEW_TYPE_2D, 0, 1, i, 1))) return 0;
     }
     if (!g_around.v) {
         if (!make_target2(&g_around, AROUND, AROUND, MIPS, 6, HDR, VK_SAMPLE_COUNT_1_BIT, color | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, ca) || !make_target2(&g_around_z, AROUND, AROUND, 1, 6, VK_FORMAT_D32_SFLOAT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT, VK_IMAGE_ASPECT_DEPTH_BIT)
             || !(g_cube = view_part(g_around.i, HDR, ca, VK_IMAGE_VIEW_TYPE_CUBE, 0, MIPS, 0, 6)) || !(g_sides = view_part(g_around.i, HDR, ca, VK_IMAGE_VIEW_TYPE_2D_ARRAY, 0, 1, 0, 6))) return 0;
     }
     for (i = 0; i < STEPS; i++) if (g_step[i]) vkDestroyImageView(g_dev, g_step[i], NULL), g_step[i] = VK_NULL_HANDLE;
-    if (!make_target(&g_light, HDR, SAMPLES, color, ca) || !make_target(&g_behind, HDR, VK_SAMPLE_COUNT_1_BIT, color, ca) || !make_target(&g_picture, HDR, VK_SAMPLE_COUNT_1_BIT, color, ca)
+    if (!make_target(&g_light, HDR, SAMPLES, color, ca) || !make_target(&g_behind, HDR, VK_SAMPLE_COUNT_1_BIT, color, ca) || !make_target(&g_picture, HDR, VK_SAMPLE_COUNT_1_BIT, color, ca) || !make_target(&g_drops, HDR, VK_SAMPLE_COUNT_1_BIT, color, ca)
         || !make_target(&g_depth1, VK_FORMAT_D32_SFLOAT, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_DEPTH_STENCIL_ATTACHMENT_BIT | VK_IMAGE_USAGE_SAMPLED_BIT, VK_IMAGE_ASPECT_DEPTH_BIT)
         || !make_target2(&g_raw, w, h, 1, 1, HDR, VK_SAMPLE_COUNT_1_BIT, store, ca) || !make_target2(&g_effects, w, h, 1, 1, HDR, VK_SAMPLE_COUNT_1_BIT, store, ca) || !make_target2(&g_bloom, w, h, STEPS, 1, HDR, VK_SAMPLE_COUNT_1_BIT, store, ca)) return 0;
     for (i = 0; i < STEPS; i++) if (!(g_step[i] = view_part(g_bloom.i, HDR, ca, VK_IMAGE_VIEW_TYPE_2D, i, 1, 0, 1))) return 0;
     memset(q, 0, sizeof q), memset(in, 0, sizeof in), memset(steps, 0, sizeof steps);
     for (i = 0; i < STEPS; i++) steps[i].imageView = g_step[i], steps[i].imageLayout = ge;
 #define SEEN(k, view, how) in[k].imageView = view, in[k].imageLayout = how
-    SEEN(0, g_shadow.v, ro); in[1].sampler = g_cmp, in[2].sampler = g_clamp; SEEN(3, g_depth1.v, ro); SEEN(4, g_effects.v, ge); SEEN(5, g_behind.v, ro); SEEN(7, g_bloom.v, ge); SEEN(8, g_light.v, ro); SEEN(9, g_raw.v, ge); SEEN(10, g_effects.v, ge); SEEN(12, g_picture.v, ro); SEEN(13, g_raw.v, ge); SEEN(14, g_cube, ro);
-    for (i = 0; i < 15; i++) q[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, q[i].dstSet = g_big, q[i].dstBinding = i, q[i].descriptorCount = i == 11 ? STEPS : 1, q[i].pImageInfo = i == 11 ? steps : &in[i], q[i].pBufferInfo = &b,
+    SEEN(0, g_shadow.v, ro); in[1].sampler = g_cmp, in[2].sampler = g_clamp; SEEN(3, g_depth1.v, ro); SEEN(4, g_effects.v, ge); SEEN(5, g_behind.v, ro); SEEN(7, g_bloom.v, ge); SEEN(8, g_light.v, ro); SEEN(9, g_raw.v, ge); SEEN(10, g_effects.v, ge); SEEN(12, g_picture.v, ro); SEEN(13, g_raw.v, ge); SEEN(14, g_cube, ro); SEEN(15, g_drops.v, ro);
+    for (i = 0; i < 16; i++) q[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, q[i].dstSet = g_big, q[i].dstBinding = i, q[i].descriptorCount = i == 11 ? STEPS : 1, q[i].pImageInfo = i == 11 ? steps : &in[i], q[i].pBufferInfo = &b,
         q[i].descriptorType = i == 1 || i == 2 ? VK_DESCRIPTOR_TYPE_SAMPLER : i == 6 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : i >= 9 && i <= 11 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
-    vkUpdateDescriptorSets(g_dev, 15, q, 0, NULL), g_bigw = g_w, g_bigh = g_h;
+    vkUpdateDescriptorSets(g_dev, 16, q, 0, NULL), g_bigw = g_w, g_bigh = g_h;
     return 1;
 }
 static int swapchain(void)
@@ -414,7 +414,9 @@ static int pipelines(void)
             [P_FX] = {SHADERS(fx2_vs, fx2_ps), &x, 2, 0, 0, 0, 0, HDR, g_mlayout},
             [P_GLASS] = {SHADERS(object2_vs, car_ps), &o, 1, 0, 0, 0, 0, HDR, g_mlayout},
             [P_CAR] = {SHADERS(object2_vs, car_ps), &o, 0, 1, 0, 0, 0, HDR, g_mlayout}, [P_AROUND_GROUND] = {SHADERS(around_ground_vs, around_ground_ps), &g, 0, 1, 1, 0, 0, HDR, g_mlayout, 63},
-            [P_AROUND_OBJECTS] = {SHADERS(around_object_vs, around_object_ps), &o, 0, 1, 1, 0, 0, HDR, g_mlayout, 63}, [P_AROUND_SKY] = {SHADERS(around_sky_vs, around_sky_ps), &none, 0, 0, 1, 0, 0, HDR, g_mlayout, 63}};
+            [P_AROUND_OBJECTS] = {SHADERS(around_object_vs, around_object_ps), &o, 0, 1, 1, 0, 0, HDR, g_mlayout, 63}, [P_AROUND_SKY] = {SHADERS(around_sky_vs, around_sky_ps), &none, 0, 0, 1, 0, 0, HDR, g_mlayout, 63},
+            [P_WET] = {SHADERS(ground2_vs, wet_ps), &g, 2, 0, 0, 0, 0, HDR, g_mlayout}, [P_FX_BEHIND] = {SHADERS(fx2_vs, fx_behind_ps), &x, 2, 0, 1, 1, 0, HDR, g_mlayout},
+            [P_RAIN] = {SHADERS(rain_vs, rain_ps), &none, 2, 0, 0, 0, 0, HDR, g_mlayout}, [P_DROPS] = {SHADERS(drops_vs, drops_ps), &x, 2, 0, 1, 1, 0, HDR, g_mlayout}};
         int i, ok = 1;
         const pipe_kind fx = {SHADERS(fx_vs, fx_ps), &x, 2, 0, 0, 0, 0, FORMAT, g_layout}, menu = {SHADERS(menu_vs, menu_ps), &none, 2, 0, 1, 1, 0, FORMAT, g_flayout};
         const pipe_kind stage[2] = {{SHADERS(stage_vs, stage_ps), &s, 0, 1, 0, 0, 0, FORMAT, g_flayout}, {SHADERS(stage_vs, stage_ps), &s, 2, 0, 0, 0, 0, FORMAT, g_flayout}};
@@ -580,7 +582,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         for (k = 0; k < m.nverts; k++) { float *p = m.vert[k].pos, *c = m.vert[k].centre, r = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) + sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]); d->radius = SDL_max(d->radius, r); }
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat + k]; wr2_mesh_part *p = &m.part[k]; char *dot = strrchr(p->tex, '.');
-            memset(q, 0, sizeof *q), q->leaves = p->leaves, q->cut = p->cut, q->gain = p->lod >= 0 ? 1.7f : 1 /* trees carry no colour of their own */, memcpy(q->diffuse, p->diffuse, 12), q->diffuse[3] = 1;
+            memset(q, 0, sizeof *q), q->leaves = p->leaves, q->cut = p->cut, q->gain = p->lod >= 0 ? 1.7f : 1 /* trees carry no colour of their own */, memcpy(q->diffuse, p->diffuse, 12), q->diffuse[3] = 1, q->damp = s->prop[i][0] == 6 || s->prop[i][0] == 16;       /* here: bends in the wind */
             if (dot) *dot = 0;
             if (!p->tex[0]) continue;
             for (j = 0; j < k && SDL_strcasecmp(m.part[j].tex, p->tex); j++) ;
@@ -761,11 +763,12 @@ static void draw_original(VkCommandBuffer c, const frame_data *f, int sky, int c
     }
     draw_fx(c, g_layout, g_fxpipe, 0, EFFECT_SMOKE, n);
     if (g_nthings) use(c, 4, g_cvert.b, g_mindex.b), draw_cars(c, 0, 0, 1, n);
-    draw_fx(c, g_layout, g_fxpipe, EFFECT_SMOKE, EFFECT_KINDS, n);
+    draw_fx(c, g_layout, g_fxpipe, EFFECT_SMOKE, EFFECT_WATER, n);
     vkCmdEndRendering(c);
 }
 
 /* ---- the modern look */
+static int rains(const draw_view *v) { return v->look & LOOK_RAIN && v->air && (v->air->rain > 0 || v->air->wet > 0); }
 static float len3(const float *a) { return sqrtf(dot(a, a)); }
 /* four shadow maps around the eye, each for a slice of the sight, and the objects that throw shadows into them */
 static void cascades(const draw_view *v, float tan_x, frame_data *f, int sky, int n)
@@ -793,6 +796,12 @@ static void cascades(const draw_view *v, float tan_x, frame_data *f, int sky, in
         for (i = 0; i < 3; i++) f->around_at[i] = g_thing[0].at[i][3] + 9 * g_thing[0].at[i][1];
         for (k = 0; k < 6; k++) { memset(&p[k], 0, sizeof p[k]), p[k].n[k / 2] = k & 1 ? -1.f : 1.f, p[k].d = 1500 - p[k].n[k / 2] * f->around_at[k / 2]; }
         n = gather(f->around_at, p, 6, g_first + 5 * (g_s.nkinds * 4 + 4), (instance *)g_f->inst.map, n);
+    }
+    if (rains(v)) {                                      /* 120 m around, more of it ahead; whole texels */
+        const float r = 1200, deep = 4000, texel = 2 * r / SHADOW, x = floorf((v->eye[0] + v->fwd[0] * 700) / texel) * texel, y = v->eye[1], w = floorf((v->eye[2] + v->fwd[2] * 700) / texel) * texel; plane p[4];
+        memset(p, 0, sizeof p), p[0].n[0] = p[2].n[2] = 1, p[1].n[0] = p[3].n[2] = -1, p[0].d = r - x, p[1].d = r + x, p[2].d = r - w, p[3].d = r + w;
+        f->roof[0] = 1 / r, f->roof[9] = 1 / r, f->roof[6] = 1 / (2 * deep), f->roof[12] = -x / r, f->roof[13] = -w / r, f->roof[14] = .5f - y / (2 * deep), f->roof[15] = 1, f->roof_y[0] = 2 * deep, f->roof_y[1] = y;
+        n = gather(v->eye, p, 4, g_first + 6 * (g_s.nkinds * 4 + 4), (instance *)g_f->inst.map, n);
     }
     f->screen[0] = (float)g_w, f->screen[1] = (float)g_h, f->screen[2] = 1.f / g_w, f->screen[3] = 1.f / g_h, f->sky_picture = g_skypic[sky], f->look = v->look, f->sun_dir[3] = g_low;
 }
@@ -864,6 +873,21 @@ static void draw_grass(VkCommandBuffer c, int pipe, const draw_view *v, const pl
 }
 static void work(VkCommandBuffer c, int pipe, uint32_t a, int w, int h) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, g_mod[pipe]), tell(c, 0, 0, a, 0), vkCmdDispatch(c, (SDL_max(w, 1) + 7) / 8, (SDL_max(h, 1) + 7) / 8, 1); }
 
+/* the drops' shape; their corners lie in clip space already */
+static void draw_glass(VkCommandBuffer c, const draw_view *v)
+{
+    static const int as[6] = {0, 1, 2, 2, 1, 3}; const float wide = (float)g_w / g_h; effect_corner *o; int i, k, n = SDL_clamp(v->ndrops, 0, WEATHER_DROPS); VkDeviceSize zero = 0;
+    if (!g_f->drops.b) g_f->drops = make_buffer(WEATHER_DROPS * 6 * sizeof *o, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1);
+    if (!g_f->drops.b) return;
+    for (o = (effect_corner *)g_f->drops.map, i = 0; i < n; i++) {
+        const weather_drop *d = &v->drop[i]; const float l = hypotf(d->dx, d->dy), a = l > 1e-4f ? d->dx / l : 0, b = l > 1e-4f ? d->dy / l : 1, r = d->r * 1.45f, s = r * (1 + SDL_min(l * 1.2f, .7f));       /* seen only above a certain height, so it is drawn larger; the faster, the longer */
+        for (k = 0; k < 6; k++, o++) {
+            const float x = as[k] & 1 ? r : -r, y = as[k] & 2 ? s : -s;
+            memset(o, 0, sizeof *o), o->pos[0] = (d->x + x * b + y * a) / wide * 2 - 1, o->pos[1] = (d->y - x * a + y * b) * 2 - 1, o->pos[2] = r, o->uv[0] = (float)(as[k] & 1), o->uv[1] = (float)(as[k] >> 1);
+        }
+    }
+    vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_DROPS]), vkCmdBindVertexBuffers(c, 0, 1, &g_f->drops.b, &zero), tell(c, 0, 0, 0, 0), vkCmdDraw(c, n * 6, 1, 0, 0);
+}
 static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data *f, const plane *see, draw_count *n)
 {
     const VkImageAspectFlags ca = VK_IMAGE_ASPECT_COLOR_BIT, da = VK_IMAGE_ASPECT_DEPTH_BIT; const VkImageLayout none = VK_IMAGE_LAYOUT_UNDEFINED, ro = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, co = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, de = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, ge = VK_IMAGE_LAYOUT_GENERAL;
@@ -874,6 +898,7 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     /* 1. shadow maps */
     turn(c, g_shadow.i, da, none, de), z.imageLayout = de, z.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, z.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     for (i = 0; i < 4 && f->look & LOOK_SHADOWS; i++) z.imageView = g_layer[i], draw_into(c, SHADOW, SHADOW, NULL, &z), draw_solid(c, P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, i + 1, n), vkCmdEndRendering(c);
+    if (rains(v)) z.imageView = g_layer[4], draw_into(c, SHADOW, SHADOW, NULL, &z), draw_solid(c, P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, 6, n), vkCmdEndRendering(c);
     turn(c, g_shadow.i, da, de, ro);
     /* 2. depth with one sample, for the effects and the water */
     turn(c, g_depth1.i, da, none, de), z.imageView = g_depth1.v;
@@ -891,17 +916,34 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     draw_objects(c, P_OBJECTS, 0, n), draw_grass(c, P_GRASS, v, see, n);
     if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_CAR]), draw_cars(c, 0, 1, 0, n);
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_SKY]), tell(c, 0, 0, 0, 0), vkCmdDraw(c, 3, 1, 0, 0), vkCmdEndRendering(c);
+    if (rains(v) && g_fx && g_fxfirst[EFFECT_KINDS] > g_fxfirst[EFFECT_SPARK]) {      /* lamps and sparks shall be mirrored too */
+        NEW(VkRenderingAttachmentInfo, b, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
+        turn(c, g_behind.i, ca, co, co), b.imageView = g_behind.v, b.imageLayout = co, b.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, b.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
+        draw_into(c, g_w, g_h, &b, NULL), draw_fx(c, g_mlayout, g_mod[P_FX_BEHIND], EFFECT_SPARK, EFFECT_WATER, n), vkCmdEndRendering(c);
+    }
     /* 5. water, which sees what is behind it and mirrors it */
     turn(c, g_behind.i, ca, co, ro), turn(c, g_light.i, ca, co, co), turn(c, g_picture.i, ca, none, co), a.resolveImageView = g_picture.v, a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, turn(c, g_depth.i, da, de, de), z.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
-    draw_into(c, g_w, g_h, &a, &z), use(c, 0, g_vert.b, g_index.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_WATER]);
+    draw_into(c, g_w, g_h, &a, &z), use(c, 0, g_vert.b, g_index.b);
+    if (rains(v) && v->look & LOOK_REFLECTIONS) {
+        vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_WET]);
+        for (i = 0; i < g_nrun; i++) if (class_of(g_run[i].mat) < 2) tell(c, g_run[i].mat, 0, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
+    }
+    vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_WATER]);
     for (i = 0; i < g_nrun; i++) if (class_of(g_run[i].mat) == 2) tell(c, g_run[i].mat, 0, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
     draw_fx(c, g_mlayout, g_mod[P_FX], 0, EFFECT_SMOKE, n);
     if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_GLASS]), draw_cars(c, 0, 1, 1, n);
     draw_fx(c, g_mlayout, g_mod[P_FX], EFFECT_SMOKE, EFFECT_KINDS, n);
+    if (rains(v) && v->air->rain > 0) {
+        static const int most[3] = {9000, 14000, 5000};
+        for (vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_RAIN]), i = 0; i < 3; i++) { const int k = (int)(most[i] * v->air->rain); tell(c, 0, 0, i, 0), vkCmdDraw(c, 6, k, 0, 0), n->calls++, n->triangles += 2 * k; }
+    }
     vkCmdEndRendering(c), turn(c, g_picture.i, ca, co, ro), turn(c, g_light.i, ca, co, ro), turn(c, g_bloom.i, ca, none, ge);
     /* 6. bloom, then the picture */
     for (i = 0; i < STEPS; i++) work(c, P_DOWN, i, w >> i, h >> i), turn(c, g_bloom.i, ca, ge, ge);
     for (i = STEPS - 2; i >= 0; i--) work(c, P_UP, i, w >> i, h >> i), turn(c, g_bloom.i, ca, ge, ge);
+    turn(c, g_drops.i, ca, none, co);
+    if (f->rain[3] > 0) { NEW(VkRenderingAttachmentInfo, b, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO); b.imageView = g_drops.v, b.imageLayout = co, b.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, b.storeOp = VK_ATTACHMENT_STORE_OP_STORE, draw_into(c, g_w, g_h, &b, NULL), draw_glass(c, v), vkCmdEndRendering(c); }
+    turn(c, g_drops.i, ca, co, ro);
     turn(c, g_flat.i, ca, none, co), a.imageView = g_flat.v, a.resolveMode = VK_RESOLVE_MODE_NONE, a.resolveImageView = VK_NULL_HANDLE, a.loadOp = VK_ATTACHMENT_LOAD_OP_DONT_CARE;
     draw_into(c, g_w, g_h, &a, NULL), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_FINAL]), tell(c, 0, 0, 0, 0), vkCmdDraw(c, 3, 1, 0, 0), vkCmdEndRendering(c);
 }
@@ -1027,7 +1069,13 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         f.right[i] = v->right[i] * tan_x, f.up[i] = v->up[i] * v->tan_y, f.fwd[i] = v->fwd[i];
     }
     f.view_proj[12] = -dot(v->eye, v->right) / tan_x, f.view_proj[13] = -dot(v->eye, v->up) / v->tan_y, f.view_proj[14] = znear, f.view_proj[15] = -dot(v->eye, v->fwd);
-    f.eye[3] = 1 / v->reach, f.right[3] = v->time;
+    f.eye[3] = 1 / v->reach, f.right[3] = v->time, f.wind[0] = 1, f.wind[2] = .3f;
+    if (v->look && v->air) {                             /* what the sky takes away: the sun goes, haze comes and has no colour */
+        const float falls = v->look & LOOK_RAIN ? v->air->rain : 0, wet = v->look & LOOK_RAIN ? v->air->wet : 0, grey = (f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f) * .86f; const float over = SDL_min(falls * 1.6f, 1);
+        f.wind[0] = v->air->wind[0], f.wind[1] = v->air->wind[1], f.wind[2] = v->air->force, f.wind[3] = v->air->blown, f.rain[0] = falls, f.rain[1] = wet, f.rain[2] = over, f.rain[3] = v->look & LOOK_DROPS && v->ndrops > 0 ? 1.f : 0;
+        for (i = 0; i < 3; i++) f.sun_col[i] *= 1 - .62f * over, f.fog_col[i] += (grey * (i == 2 ? 1.05f : 1) - f.fog_col[i]) * over * .85f, f.moves[i] = v->moves[i];
+        f.eye[3] *= 1 + .75f * falls, memcpy(f.rings, v->air->ring, sizeof f.rings);
+    }
     sight(v, tan_x, see), count = n->objects = gather(v->eye, see, 5, g_first, (instance *)g_f->inst.map, 0);
     if (v->look && (g_bigw != g_w || g_bigh != g_h) && (vkDeviceWaitIdle(g_dev), !modern_targets())) { g_lost = 1; return; }
     for (i = 0; i < g_nthings; i++) { instance *t = (instance *)g_f->inst.map + g_s.nobjs * VIEWS + i; memcpy(t->m, g_thing[i].at, sizeof t->m), t->shade = 0; }

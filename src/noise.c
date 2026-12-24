@@ -9,15 +9,31 @@
 #include "noise.h"
 #include "sound.h"
 #include "traffic.h"
+#include "weather.h"
 #define NEAR 75.f                                        /* m */
-enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, AMBIENT = STREET + 2 * TRAFFIC_MOST };
+enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, SHOWER = STREET + 2 * TRAFFIC_MOST, HISS, AMBIENT };
 static struct { float ground, load, tyres, own, other, things, bounces, walls, cars, load_from, load_curve, exhaust, intake_from, intake_curve, intake; } g_loud = {.4f, .5f, 1, .3f, .25f, 1, 1, 1, 1, .3f, .3f, 1.5f, .5f, 2, 1};
 static struct { int id[4], n[8], gear, stage, boost; float wait; } g_car[DRIVE_CARS];
-static int g_skid[3], g_roll[3], g_flap, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready;
-static const wr2_scenery *g_s; static struct { int sample, on; float wait; } *g_around;
+static int g_skid[3], g_roll[3], g_flap, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready, g_shower = -1, g_hiss = -1, g_splash = -1;
+static int g_dry; static const wr2_scenery *g_s; static struct { int sample, on; float wait; } *g_around;
 static float chance(void) { static unsigned x = 2463534242u; x ^= x << 13, x ^= x >> 17, x ^= x << 5; return (x >> 8) / 16777216.f; }
 static float limit(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
+/* the game has no rain to be heard, so it is made here: noise for what falls far away, single drops nearby; a softer noise for wet tyres; a burst for a puddle */
+static void make_water(void)
+{
+    enum { LONG = SOUND_RATE * 4, SHORT = SOUND_RATE / 2, OVER = SOUND_RATE / 4 }; float *b = calloc(LONG + OVER, sizeof *b), a = 0, c = 0, e = 0; int i, k, n;
+    if (!b) return;
+    for (i = 0; i < LONG + OVER; i++) { const float x = chance() * 2 - 1; a += (x - a) * .42f, c += (x - c) * .035f, b[i] = (a - c) * .16f; }
+    for (n = 0; n < 1500; n++) { const float f = .10f + .28f * chance(), l = .05f + .16f * chance() * chance(); const int at = (int)(chance() * (LONG + OVER - 900)); for (k = 0; k < 800; k++) b[at + k] += sinf(k * f * (1 + k * .0004f)) * expf(-k * .009f) * l * fminf(1, k / 12.f); }
+    for (i = 0; i < OVER; i++) { const float t = (float)i / OVER; b[i] = b[i] * sqrtf(t) + b[LONG + i] * sqrtf(1 - t); }       /* its end runs into its start */
+    g_shower = sound_make("own rain", b, LONG);
+    for (a = c = e = 0, i = 0; i < LONG + OVER; i++) { const float x = chance() * 2 - 1; a += (x - a) * .22f, c += (a - c) * .30f, e += (c - e) * .03f, b[i] = (c - e) * .55f; }
+    for (i = 0; i < OVER; i++) { const float t = (float)i / OVER; b[i] = b[i] * sqrtf(t) + b[LONG + i] * sqrtf(1 - t); }
+    g_hiss = sound_make("own wet tyres", b, LONG);
+    for (a = c = 0, i = 0; i < SHORT; i++) { const float t = (float)i / SHORT, x = chance() * 2 - 1; a += (x - a) * (.35f - .28f * t), c += (a - c) * .02f, b[i] = (a - c) * 1.1f * fminf(1, i / 300.f) * powf(1 - t, 2.5f); }
+    g_splash = sound_make("own splash", b, SHORT), free(b);
+}
 static void volumes(const char *game)                    /* SampleVolumes.ini, % */
 {
     static const struct { const char *part, *name; float *to; } what[] = {
@@ -38,7 +54,7 @@ void noise_ready(const char *game, const wr2_scenery *s)
     static const char *const wall[3][2] = {{"Sounds/ko_stein_l", "Sounds/ko_stein_h"}, {"Sounds/ko_metal_l", "Sounds/ko_metal_h"}, {"Sounds/ko_dirt_l", "Sounds/ko_dirt_h"}}, *const shift[3] = {"Motoren2/ge_schd", "Motoren2/ge_scht", "Motoren2/ge_schr"};
     int i; char name[60];
     if (g_ready) return;
-    g_ready = 1, g_s = s, volumes(game);
+    g_ready = 1, g_s = s, volumes(game), make_water();
     g_skid[0] = sound_load("Sounds/rb_asph"), g_skid[1] = sound_load("Sounds/rb_gras"), g_skid[2] = sound_load("Sounds/rb_schot"), g_roll[0] = sound_load("Sounds/ru_asph"), g_roll[1] = sound_load("Sounds/ru_gras"), g_roll[2] = sound_load("Sounds/ru_scho");
     g_flap = sound_load("Sounds/rd_eier"), g_wind = sound_load("Sounds/fa_wind"), g_out = sound_load("Motoren2/ge_ausf"), g_wood = sound_load("Sounds/ko_holz"), g_cone = sound_load("Sounds/ko_pylon"), g_burn = sound_load("Sounds/nb_einse");
     for (i = 0; i < 3; i++) g_shift[i] = sound_load(shift[i]), g_wall[i][0] = sound_load(wall[i][0]), g_wall[i][1] = sound_load(wall[i][1]);
@@ -78,11 +94,25 @@ static void tyres(const drive_noise *q)                  /* only of the car one 
     float skid[3] = {0}, roll[3] = {0}, most = 0, x; const float pitch = .75f + .5f * sqrtf(q->pace / 30); int k;
     for (k = 0; k < 4; k++) if (q->ground[k] >= 0 && q->ground[k] < 3) skid[q->ground[k]] += .25f * q->slide[k], roll[q->ground[k]] += fminf(1, q->pace / (q->ground[k] ? 12.f : 32.f)) * q->weight[k];
     for (k = 0; k < 3; k++) {
-        x = fminf(1, skid[k]) * .75f, sound_keep(SKID + k, g_skid[k], x > .01f ? x * g_loud.tyres : 0, 1, NULL, NULL, 0);
+        x = fminf(1, skid[k]) * .75f * (k ? 1 : 1 - weather_now()->wet), sound_keep(SKID + k, g_skid[k], x > .01f ? x * g_loud.tyres : 0, 1, NULL, NULL, 0);
         x = fminf(1, roll[k]) * .66f, most = fmaxf(most, x), sound_keep(ROLL + k, g_roll[k], x > .01f ? x * g_loud.tyres : 0, pitch, NULL, NULL, 0);
     }
     sound_keep(FLAP, g_flap, q->burst ? 3 * most * g_loud.tyres : 0, pitch, NULL, NULL, 0);
     x = q->pace / 80, sound_keep(WIND, g_wind, fminf(.5f, x * x) * g_loud.ground * g_loud.own, 1, NULL, NULL, 0);
+}
+static void water(int cars, const float *eye, float dt)
+{
+    static float in[DRIVE_CARS], under; const weather *w = weather_now(); drive_wheel o[4]; drive_scrape s[4]; drive_noise q; int i, k; float hiss = 0, at[3];
+    (void)eye, under += ((g_dry ? .25f : 1) - under) * fminf(1, dt * 3);
+    sound_keep(SHOWER, g_shower, w->rain > 0 ? sqrtf(w->rain) * .8f * under : 0, .85f + .15f * w->rain, NULL, NULL, 0);
+    for (i = 0; i < cars; i++) {
+        float pool = 0;
+        if (w->wet <= 0 || drive_wheels(i, o, s) < 0 || !drive_sounds(i, &q)) { in[i] = 0; continue; }
+        for (k = 0; k < 4; k++) if (o[k].touches && o[k].hard) { if (!i) hiss += .25f * w->wet * fminf(1, q.pace / 38); if (o[k].normal[1] > .98f) pool = fmaxf(pool, weather_puddle(o[k].at[0], o[k].at[2])); }
+        if (pool > .3f && in[i] <= 0 && q.pace > 4) { for (k = 0; k < 3; k++) at[k] = q.pos[k] * .1f; sound_once(g_splash, fminf(1, q.pace / 30) * pool * .8f * g_loud.tyres, .8f + .4f * chance(), at, NEAR), in[i] = .28f; }
+        in[i] -= dt;
+    }
+    sound_keep(HISS, g_hiss, hiss * .95f * g_loud.tyres, .8f + .4f * fminf(1, hiss), NULL, NULL, 0);
 }
 static void blows(void)
 {
@@ -126,6 +156,7 @@ static void around(float dt, const float *ear)
         sound_once(g_around[i].sample, s->loud * .8f, s->pitch * (s->how & 2 ? .95f + .1f * chance() : 1), at, 15 * s->radius), g_around[i].wait = s->pause[0] + (s->pause[1] - s->pause[0]) * chance();
     }
 }
+void noise_sheltered(int on) { g_dry = on; }
 void noise_follow(float dt, int cars, const float eye[3], const float right[3])
 {
     static float was[3], vel[3]; float ear[3], at[3], v[3], l = 0; drive_noise q; int i, k;
@@ -141,5 +172,5 @@ void noise_follow(float dt, int cars, const float eye[3], const float right[3])
         g_car[i].boost = q.boost;
         if (!i) tyres(&q);
     }
-    street(), blows(), around(dt, ear);
+    street(), blows(), around(dt, ear), water(cars, eye, dt);
 }

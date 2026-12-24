@@ -47,6 +47,15 @@ int sound_load(const char *file)
     return g_ns++, g_s[g_ns - 1].n > 1 ? g_ns - 1 : -1;
 }
 
+int sound_make(const char *name, const float *data, int n)
+{
+    float *d; int i;
+    if (!g_open || n < 2) return -1;
+    for (i = 0; i < g_ns; i++) if (!strcmp(g_s[i].file, name)) return i;
+    if (g_ns == SAMPLES || strlen(name) >= sizeof g_s->file || !(d = SDL_malloc(((size_t)n + 1) * sizeof *d))) return -1;
+    memcpy(d, data, (size_t)n * sizeof *d), d[n] = d[0], strcpy(g_s[g_ns].file, name), g_s[g_ns].data = d, g_s[g_ns].rate = SOUND_RATE, g_s[g_ns].n = n;
+    return g_ns++;
+}
 static void set(voice *v, int s, float loud, float pitch, const float *at, const float *vel, float near)
 {
     int k;

@@ -9,9 +9,13 @@
 #define SURFACE 32
 #define BLOOM 64
 #define BEACH 256
+#define RAIN 1024
+#define GLASS_DROPS 2048
+#define WAVES 4096
+#define WIND 8192
 #define ON(x) ((look & (x)) != 0)
 
-[[vk::binding(0, 1)]] Texture2DArray<float> shadow_map;
+[[vk::binding(0, 1)]] Texture2DArray<float> shadow_map;          /* the fifth: seen from above, for the rain */
 [[vk::binding(1, 1)]] SamplerComparisonState shadow_smp;
 [[vk::binding(2, 1)]] SamplerState clamp_smp;
 [[vk::binding(3, 1)]] Texture2D<float> depth_map;
@@ -33,6 +37,82 @@ static const float3 S = sun_dir.xyz;
 static const float3 SUN = lerp(luma(lin(2 * sun_col.rgb)), lin(2 * sun_col.rgb), .45) * 1.85;    /* the original adds light in display values: 2 x picture x light */
 static const float3 AIR = lin(fog_col.rgb);
 
+/* ---- the weather (weather.c) */
+[[vk::binding(15, 1)]] Texture2D<float4> drops;          /* the glass before the eye: shape of the drops, the same times their size */
+uint mixed(uint x) { x ^= x >> 16, x *= 0x7feb352d, x ^= x >> 15, x *= 0x846ca68b; return x ^ x >> 16; }
+float corner(int2 c) { return (mixed((uint)c.x * 73856093u ^ (uint)c.y * 19349663u) & 65535) / 65535.; }
+float vnoise(float2 q)
+{
+    float2 i = floor(q), f = q - i; int2 c = int2(i); f = f * f * (3 - 2 * f);
+    return lerp(lerp(corner(c), corner(c + int2(1, 0)), f.x), lerp(corner(c + int2(0, 1)), corner(c + int2(1, 1)), f.x), f.y);
+}
+/* gusts travel with the wind over everything it moves: 0 .. 1. Repeats after 60000 dm, as weather.c counts */
+float gust(float2 q)
+{
+    float along = dot(q, wind.xy) - wind.w, across = dot(q, float2(-wind.y, wind.x));
+    return saturate(.5 + .32 * sin(along * .010471976 + sin(across * .006) * 1.5) + .22 * sin(along * .02356194 + across * .013 + 1.3));
+}
+/* how far something that stands there is bent over at this height */
+float3 bent(float3 p, float3 foot)
+{
+    float h = max(p.y - foot.y, 0), b = min(wind.z * (.2 + gust(foot.xz) + .18 * sin(right.w * 2.1 + foot.x * .1)) * .0011 * h * h, h * .25);
+    return float3(p.x + wind.x * b, p.y - b * b / (2 * h + 1), p.z + wind.y * b);
+}
+/* the highest solid thing above a place, seen from the sky; leaves are not in it */
+bool roof_over(float2 q, out float y)
+{
+    float4 a = mul(float4(q.x, 0, q.y, 1), roof); float2 t = float2(.5 + .5 * a.x, .5 - .5 * a.y); float d;
+    y = -1e6;
+    if (any(t <= 0) || any(t >= 1)) return false;
+    d = shadow_map.Load(int4(int2(t * 2048), 4, 0));
+    if (d <= 0) return false;
+    y = (d - .5) * roof_y.x + roof_y.y;
+    return true;
+}
+float in_rain(float3 p)                                  /* 0 = under a bridge .. 1 = in the open; a car is too low to count */
+{
+    float r = 0, y; int k;
+    for (k = 0; k < 5; k++) { float2 o = k == 4 ? 0 : float2(k & 1 ? 1 : -1, k & 2 ? 1 : -1) * 3.5; r += roof_over(p.xz + o, y) && y > p.y + 22 ? 0 : .2; }
+    return r;
+}
+float puddle(float2 q)                                   /* as weather_puddle() */
+{
+    float from = .80 - .13 * rain.y;
+    return smoothstep(from, from + .10, vnoise(q / 85) * .66 + vnoise(q / 27 + float2(7, 3)) * .34);
+}
+/* rings of falling drops, as a slope; d = how far away */
+float2 drop_rings(float2 q, float d)
+{
+    float2 s = 0; int k; float near_ = saturate(1 - d / 700);
+    if (near_ <= 0 || rain.x <= 0) return 0;
+    for (k = 0; k < 3; k++) {
+        float2 g = q / 4.6 + k * float2(.37, .61); int2 c = int2(floor(g)); uint h = mixed((uint)c.x * 73856093u ^ (uint)c.y * 19349663u ^ (uint)k * 83492791u);
+        float t = right.w * 1.5 + (h & 255) / 255., f = frac(t), l, w; uint h2 = mixed(h + (uint)floor(t)); float2 o;
+        if ((h2 & 255) / 255. > .25 + .75 * rain.x) continue;
+        o = (g - floor(g) - (.3 + .4 * float2(h2 >> 8 & 255, h2 >> 16 & 255) / 255)) * 4.6, l = length(o) + 1e-3, w = l - f * 1.5;
+        s += o / l * sin(w * 9) * exp(-w * w * 14) * (1 - f) * (1 - f);
+    }
+    return s * near_ * near_ * .32;
+}
+/* the waves a wheel sends through a puddle */
+float2 wheel_rings(float2 q)
+{
+    float2 s = 0; int k;
+    for (k = 0; k < 24; k++) if (rings[k].w > 0) {
+        float2 o = q - rings[k].xy; float l = length(o) + 1e-3, t = rings[k].z, w = l - t * 13;
+        if (l < 60) s += o / l * sin(w * 1.5) * exp(-w * w * .10) * exp(-t * 1.7) * rings[k].w;
+    }
+    return s * .5;
+}
+/* x = how wet the ground is, y = how much of a puddle. A slope carries none */
+float2 wet_at(float3 p, float3 n)
+{
+    float w, soft = M.mode == 0 ? .35 : 1;               /* meadow and sand swallow it */
+    if (!ON(RAIN) || rain.y <= 0 || M.mode == 112) return 0;
+    w = rain.y * in_rain(p) * saturate(n.y * 2 - .6);
+    return float2(w * soft, saturate(w * 2 - .6) * smoothstep(.975, .995, n.y) * saturate(puddle(p.xz) * 1.6 - (1 - soft) * 1.1));
+}
+
 /* ---- sky */
 float3 sky_mix(float3 d, float4 cloud)
 {
@@ -40,7 +120,11 @@ float3 sky_mix(float3 d, float4 cloud)
     float3 c = lerp(AIR * 1.15, lerp(float3(.06, .19, .56), float3(.09, .125, .17), saturate(warm * 2)), pow(h, .55));
     float3 k = lin(cloud.rgb) * lin(cloud.rgb) * (2.1 + 1.6 * pow(s, 6)) * lerp(1, SUN / max(luma(SUN), .01), .25);
     c = lerp(c, k, cloud.a * smoothstep(.0, .25, d.y));
-    return c + SUN * (pow(s, 6) * .035 + pow(s, 60) * .14);            /* without the sun itself: mirrors bring their own glint, which knows the shadow */
+    if (rain.z > 0) {                                    /* a closed cover of cloud, darker and lighter, that drifts with the wind */
+        float2 q = d.xz / (h + .16) * 2.2 + wind.w / 6000 * float2(wind.x, wind.y); float g = vnoise(q + 50) * .6 + vnoise(q * 2.7 + 90) * .28 + vnoise(q * 6.1 + 20) * .12;
+        c = lerp(c, AIR * lerp(1.05, lerp(.55, 1.15, smoothstep(.25, .75, g)), smoothstep(0, .3, h)), rain.z);
+    }
+    return c + SUN * (pow(s, 6) * .035 + pow(s, 60) * .14) * (1 - rain.z);            /* without the sun itself: mirrors bring their own glint, which knows the shadow */
 }
 float2 cloud_at(float3 d) { return d.xz / (saturate(d.y) + .12) * .16 + .5; }
 float3 sky_seen(float3 d, float lod) { d.y = max(d.y, .01); return min(sky_mix(d, pictures[sky_picture].SampleLevel(smp, cloud_at(d), lod)), 6); }     /* in a mirror */
@@ -104,7 +188,7 @@ float3 relief(float3 p, float3 n, float h, float strength)
 }
 
 struct gout { float4 pos : SV_Position; float3 p : P; float3 n : N; float2 uv : UV; float4 blend : BLEND; float3 light : L; };
-float4 seen(float3 p) { return draw.pass ? mul(float4(p, 1), cascade[draw.pass - 1]) : mul(float4(p, 1), view_proj); }
+float4 seen(float3 p) { return draw.pass == 6 ? mul(float4(p, 1), roof) : draw.pass ? mul(float4(p, 1), cascade[draw.pass - 1]) : mul(float4(p, 1), view_proj); }
 gout ground2_vs(gin i)
 {
     gout o; o.p = i.p, o.pos = seen(i.p), o.n = i.n.zyx * 2 - 1, o.uv = i.uv, o.blend = i.blend, o.light = i.light.zyx;
@@ -122,7 +206,7 @@ float4 beach_mix(float3 p, float4 blend)
 }
 float4 ground2_ps(gout i) : SV_Target
 {
-    float3 v = i.p - eye.xyz, n = normalize(i.n), g = n, c, l; float z = dot(v, fwd.xyz), alpha = 1, sun, h, rough = .9, f0 = .03; float4 r = ON(BEACH) && M.damp ? beach_mix(i.p, i.blend) : ground_mix(i.p, i.uv, i.blend); float2 e = effect(i.pos, z);
+    float3 v = i.p - eye.xyz, n = normalize(i.n), g = n, c, l; float z = dot(v, fwd.xyz), alpha = 1, sun, h, rough = .9, f0 = .03, wetness = 0; float4 r = ON(BEACH) && M.damp ? beach_mix(i.p, i.blend) : ground_mix(i.p, i.uv, i.blend); float2 e = effect(i.pos, z);
     v = normalize(v);
     if (M.mode == 208) { alpha = saturate((r.a - .5) / max(fwidth(r.a), .001) + .5); if (alpha <= 0) discard; }
     if (M.mode == 240) alpha = r.a;
@@ -137,12 +221,13 @@ float4 ground2_ps(gout i) : SV_Target
     l = l * 1.15 + sky_light(n) * .10 * e.x;
     if (M.mode == 16 || M.mode == 32) rough = lerp(.85, .68, h), f0 = .035;
     if (M.mode == 128 || M.mode == 192 || M.mode == 144) rough = lerp(.85, .35, r.a);
+    { float2 q = wet_at(i.p, g); float w = max(q.x, q.y); c *= lerp(1, lerp(.62, .88, luma(c)), w), c = lerp(c, c * float3(.75, .72, .66), q.y), n = normalize(lerp(n, g, max(q.x * .5, q.y))), rough = lerp(rough, lerp(.42, .08, q.y), w), wetness = w; }        /* water in the pores: darker and smoother */
     c = c * (SUN * saturate(dot(n, S)) * sun + l);
     if (ON(SURFACE)) c += SUN * sun * min(ggx(n, v, rough, f0), .35);
     if (ON(REFLECTIONS)) {
         float3 m = reflect(v, n); float f = pow(1 - saturate(abs(dot(v, n))), 5);
         if (M.mode == 112) c = lerp(c, sky_seen(normalize(m), 2) * (.35 + .65 * saturate(luma(l) * 2)), r.a * (.12 + .75 * f));
-        else c += sky_seen(normalize(m), 6) * f * (1 - rough) * .35 * e.x;
+        else c += sky_seen(normalize(m), 6) * f * (1 - rough) * .35 * e.x * (1 - wetness);          /* the wet one mirrors more than the sky, wet_ps */
     }
     return float4(haze(c, i.p, e.y), alpha);
 }
@@ -154,18 +239,20 @@ oout object_placed(oin i, float3 from, bool sun)       /* seen from there, or fr
     oout o; float3 at = float3(i.m0.w, i.m1.w, i.m2.w), p, n; o.size = 0;
     if (M.leaves) {                                      /* across the sight, or across the sun's rays in the shadow map */
         float3 c = float3(dot(i.centre, i.m0.xyz), dot(i.centre, i.m1.xyz), dot(i.centre, i.m2.xyz)) + at, f = sun ? -S : normalize(c - from), r = normalize(cross(float3(0, 1, 0), f)), u = cross(f, r);
-        float s = length(float3(i.m0.x, i.m1.x, i.m2.x)), wind = sin(right.w * 1.7 + i.centre.x * .2 + at.x) * .03;
-        p = c + ((r + u * wind) * i.p.x + (u - r * wind) * i.p.y + f * i.p.z) * s;
+        float s = length(float3(i.m0.x, i.m1.x, i.m2.x)), sway = sin(right.w * 1.7 + i.centre.x * .2 + at.x) * .03;
+        if (ON(WIND)) c = bent(c, at), sway = (sin(right.w * (1.7 + 2.2 * wind.z) + i.centre.x * .2 + at.x) + .4 * sin(right.w * 5.3 + i.centre.z * .5 + at.z)) * wind.z * (.05 + .13 * gust(c.xz));
+        p = c + ((r + u * sway) * i.p.x + (u - r * sway) * i.p.y + f * i.p.z) * s;
         o.size = length(i.p.xy) * s;
         n = normalize(normalize(c - at - float3(0, i.centre.y * s * .6, 0)) + (r * i.p.x + u * i.p.y) * s * .05 + float3(0, .35, 0));       /* round like the crown */
     } else {
         p = float3(dot(i.p, i.m0.xyz), dot(i.p, i.m1.xyz), dot(i.p, i.m2.xyz)) + at;
+        if (ON(WIND) && M.damp) p = bent(p, at);         /* trunks and palms */
         n = float3(dot(i.n, i.m0.xyz), dot(i.n, i.m1.xyz), dot(i.n, i.m2.xyz));
     }
     o.p = p, o.pos = 0, o.n = n, o.uv = i.uv, o.col = float4(i.col.rgb, i.shade);
     return o;
 }
-oout object2_vs(oin i) { oout o = object_placed(i, eye.xyz, draw.pass != 0); o.pos = seen(o.p); return o; }
+oout object2_vs(oin i) { oout o = object_placed(i, eye.xyz, draw.pass != 0); o.pos = draw.pass == 6 && M.leaves ? float4(0, 0, -1, 1) : seen(o.p); return o; }
 void object_hole_ps(oout i) { if (M.cut) clip(pictures[M.t1].Sample(smp, i.uv).a - .5); }
 float4 object2_ps(oout i) : SV_Target
 {
@@ -181,7 +268,7 @@ float4 object2_ps(oout i) : SV_Target
     } else {
         d = saturate(dot(n, S)), c = c * (SUN * d * sun + l);
         if (ON(SURFACE) && M.gain == 1 && !M.cut) c += SUN * sun * ggx(n, v, .5, .04);
-        if (ON(REFLECTIONS) && M.gain == 1 && !M.cut) c += sky_seen(reflect(v, n), 4) * (.02 + .3 * pow(1 - saturate(-dot(v, n)), 5)) * e.x;
+        if (ON(REFLECTIONS) && M.gain == 1 && !M.cut) c = c * (1 - .3 * rain.y * saturate(n.y + .4)) + sky_seen(reflect(v, n), 4) * (.02 + .04 * rain.y + .3 * pow(1 - saturate(-dot(v, n)), 5)) * e.x;
     }
     return float4(haze(c, i.p, e.y), a);
 }
@@ -202,7 +289,7 @@ float4 around_ground_ps(gout i) : SV_Target
     float4 r = ON(BEACH) && M.damp ? beach_mix(i.p, i.blend) : ground_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
     if (M.mode == 208) clip(r.a - .5);
     if (M.mode == 224) { clip(edge(i.blend.z) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
-    else c = lin(r.rgb) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15);
+    else c = lin(r.rgb) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15) * (1 - .35 * rain.y);
     return float4(far_haze(c, i.p), 1);
 }
 oout around_object_vs(oin i, uint k : SV_ViewID) { oout o = object_placed(i, around_at.xyz, false); o.pos = on_side(o.p, k); return o; }
@@ -257,7 +344,6 @@ float4 car_ps(oout i) : SV_Target
 
 /* ---- grass: every tuft the game has placed becomes a bunch of blades; draw.a = blades, draw.b = pieces of a blade */
 struct bout { float4 pos : SV_Position; float3 p : P; float3 n : N; float3 col : COL; float up : UP; float3 ground : G; };
-uint mixed(uint x) { x ^= x >> 16, x *= 0x7feb352d, x ^= x >> 15, x *= 0x846ca68b; return x ^ x >> 16; }
 bout grass_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
 {
     static const uint corner[6] = {0, 1, 2, 2, 1, 3};
@@ -269,9 +355,10 @@ bout grass_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
     float tall = (kind == 0 ? 4.2 : kind == 1 ? 3.2 : kind == 2 ? 3.4 : 2.4) * (.45 + .75 * r1) * alive, wide = .085 * sqrt(40 / many) * (1 + r4 * .6);
     float2 off = float2(cos(a), sin(a)) * sqrt(r2) * 7.5, lean = float2(cos(a2), sin(a2)) * (.25 + .5 * r4);
     float3 root = t.p + float3(off.x, -dot(off, g.xz) / g.y, off.y), dir = normalize(float3(lean.x, 1.6, lean.y)), p, n, across;
-    float wind = sin(right.w * 1.9 + root.x * .012 + root.z * .02) * .5 + sin(right.w * 4.3 + r0 * 9 + root.x * .1) * .16; bool flower = kind == 2 && blade % 9 == 4;
+    float2 blow = float2(.35, .2) * (sin(right.w * 1.9 + root.x * .012 + root.z * .02) * .5 + sin(right.w * 4.3 + r0 * 9 + root.x * .1) * .16); bool flower = kind == 2 && blade % 9 == 4;
     if (d > 1150 || alive <= 0) { o = (bout)0; o.pos = float4(0, 0, -1, 0); return o; }
-    dir.xz += lean * up * .55 + float2(.35, .2) * wind * up * up;
+    if (ON(WIND)) blow = wind.xy * wind.z * (.12 + 1.15 * gust(root.xz)) * (1 + .3 * sin(right.w * (4 + 5 * wind.z) + r0 * 9 + root.x * .1));
+    dir.xz += lean * up * .55 + blow * up * up;
     p = root + dir * up * tall;
     across = normalize(cross(dir, float3(cos(a), 0, sin(a)))); { float3 f = normalize(p - eye.xyz), b = normalize(cross(dir, f)); across = normalize(lerp(across * sign(dot(across, b) + 1e-4), b, .6)); }
     p += across * side * wide * (flower && up > .8 ? 3 : 1 - up * .9);
@@ -302,7 +389,7 @@ float4 sky2_ps(sout i) : SV_Target
 {
     float3 d = normalize(i.d), c; float2 at = cloud_at(d), e = effect(i.pos, 1e6);
     float4 cloud = pictures[sky_picture].SampleGrad(smp, at, ddx(at), ddy(at));
-    c = sky_mix(d, cloud) + SUN * 24 * smoothstep(.99985, .99996, saturate(dot(d, S))) * (1 - .8 * cloud.a);
+    c = sky_mix(d, cloud) + SUN * 24 * smoothstep(.99985, .99996, saturate(dot(d, S))) * (1 - .8 * cloud.a) * (1 - rain.z);
     c = lerp(c, AIR * 1.1 + SUN * .05, exp(-max(d.y, 0) * 18) * .7);
     if (ON(HAZE)) c += SUN * (.002 + .035 * pow(saturate(dot(d, S)), 5)) * e.y * e.y;
     return float4(c, 1);
@@ -310,10 +397,86 @@ float4 sky2_ps(sout i) : SV_Target
 float reach_of(float2 uv) { return 2 / max(depth_map.SampleLevel(clamp_smp, uv, 0), 1e-7); }                          /* distance along the sight; 2 = near plane */
 float4 to_screen(float3 p) { float4 q = mul(float4(p, 1), view_proj); return float4(.5 + .5 * q.x / q.w, .5 - .5 * q.y / q.w, q.w, q.w); }
 
+/* follow a mirrored sight through the picture: 1 = something is there. blur: how much it is drawn out up and down, as a rough surface does */
+float follow(float3 p, float3 m, float d, float blur, out float3 c)
+{
+    float s = 6 + d * .01, last = 0; int k, j; c = 0;
+    for (k = 0; k < 40; k++) {
+        float4 q = to_screen(p + m * s); float r;
+        if (q.w < 2 || any(q.xy < 0) || any(q.xy > 1)) break;
+        r = reach_of(q.xy);
+        if (r < q.z && q.z - r < (s - last) * 1.2 + 10) {
+            float lo = last, hi = s; float2 b;
+            for (j = 0; j < 5; j++) { float mid = (lo + hi) * .5; q = to_screen(p + m * mid); if (reach_of(q.xy) < q.z) hi = mid; else lo = mid; }
+            b = abs(q.xy - .5) * 2;
+            if (blur > 0) { float w = 0, spread = blur * hi / (hi + d) / length(up.xyz) * .25; for (j = -3; j <= 3; j++) { float g = exp(-j * j * .22); c += min(behind.SampleLevel(clamp_smp, q.xy + float2(j * .12, j) * spread / 3, 0).rgb, 20) * g, w += g; } c /= w; }
+            else c = behind.SampleLevel(clamp_smp, q.xy, 0).rgb;
+            return saturate((1 - max(b.x, b.y)) * 6);
+        }
+        last = s, s *= 1.17;
+    }
+    return 0;
+}
+/* water: long waves that run with the wind and short ones out of the game's own relief, stronger where a gust passes. What is too far to be seen as a wave makes the surface rougher */
+float4 waves_ps(gout i)
+{
+    static const float LONG[5] = {190, 110, 64, 37, 21}, ANGLE[5] = {.1, .55, -.45, 1, -.95};
+    float4 w = float4(i.p, 1); float2 a = float2(dot(w, M.u1), dot(w, M.v1)), uv = i.pos.xy * screen.zw, slope = 0, q = i.p.xz, e; float3 blow = float3(wind.x, 0, wind.y), v = i.p - eye.xyz, n, m, c, sky, below, x, there;
+    float d = length(v), t = right.w, f, z, sun, thick, deep, force = ON(WIND) ? wind.z : .3, g = ON(WIND) ? gust(q) : .5, foot, rest = 0, rough, white, hit, crest; int k;
+    float2 run = float2(dot(blow, M.u1.xyz), dot(blow, M.v1.xyz)) * t;
+    v /= d, z = dot(i.p - eye.xyz, fwd.xyz), e = effect(i.pos, z), thick = max(reach_of(uv) - z, 0) * d / z, deep = thick * max(-v.y, .02);
+    foot = d * length(up.xyz) * 2 * screen.w / sqrt(max(-v.y, .02));
+    for (k = 0; k < 5; k++) {
+        float o = 6.2832 / LONG[k], s, h = sin(ANGLE[k]), l = cos(ANGLE[k]), much = (.012 + .085 * force) * (.55 + .7 * g) * saturate(.15 + deep * 3 / LONG[k]), seen = saturate(1.4 - foot * 4 / LONG[k]); float2 to = float2(wind.x * l - wind.y * h, wind.x * h + wind.y * l);
+        s = o * dot(q, to) - sqrt(98.1 * o) * t + 1.6 * sin(dot(q, float2(-to.y, to.x)) * o * .37 + k * 2.1);
+        slope += to * cos(s) * much * seen, rest += much * much * (1 - seen * seen) * .5;
+    }
+    crest = dot(slope, wind.xy);
+    x = pictures[M.t1].Sample(smp, a - run * 3).xyz + pictures[M.t1].Sample(smp, a * 1.7 - run * 5.5 + .3).xyz + (pictures[M.t1].Sample(smp, float2(a.y, -a.x) * .31 - run * 1.2).xyz - .5) * .5 - 1;
+    x.xy += (pictures[M.t1].Sample(smp, a * 3.7 - run * 9).xy + pictures[M.t1].Sample(smp, float2(-a.y, a.x) * 5.9 + run * 7).xy - 1) * 1.1;
+    slope += x.xy * (.35 + 1.1 * force) * (.55 + .9 * g) * .15 * (.45 + .55 * saturate(deep / 25)), rest += .004 * saturate(foot * .5) * (.4 + force);
+    if (ON(RAIN)) slope += drop_rings(q, d) + (d < 1200 ? wheel_rings(q) : 0);
+    n = normalize(float3(slope.x, 1, slope.y)), rough = clamp(sqrt(.007 + rest * 2.5), .085, .45);
+    sun = sunlit(i.p, float3(0, 1, 0), 1 - edge(i.blend.w)), f = .02 + .98 * pow(1 - saturate(-dot(v, n)), 5) * (1 - rough * .9);
+    m = reflect(v, n), m.y = abs(m.y) + rough * .12, m = normalize(m), sky = sky_seen(m, rough * 6);
+    if (ON(REFLECTIONS)) { hit = follow(i.p, m, d, rough * .5, there), sky = lerp(sky, there, hit); }
+    { float2 b = uv + n.xz * .03 * saturate(200 / d) * saturate(thick / 20); if (reach_of(b) < z) b = uv; else thick = max(reach_of(b) - z, 0) * d / z; below = behind.SampleLevel(clamp_smp, b, 0).rgb; }
+    if (sun > 0 && thick < 120 && d < 1500) {            /* the sun's net of light on a shallow bottom */
+        float3 o = i.p + v * thick; float4 h = float4(o.x + S.x * 6, o.y, o.z + S.z * 6, 1); float2 u = float2(dot(h, M.u1), dot(h, M.v1)) * 1.3; float r = pictures[M.t1].Sample(smp, u - run * 4).x + pictures[M.t1].Sample(smp, float2(-u.y, u.x) * .8 + run * 3).y;
+        below *= 1 + 1.6 * pow(saturate(1 - abs(r - 1) * 2.2), 5) * sun * saturate(luma(SUN) * .4) * saturate(deep / 3) * exp(-thick * .04);
+    }
+    { float3 left = exp(-thick * float3(.30, .115, .085)); c = below * left + float3(.012, .045, .05) * (SUN * .5 * sun + sky_light(float3(0, 1, 0))) * (1 - left); }      /* water swallows red first */
+    c += float3(.01, .055, .045) * SUN * sun * pow(saturate(dot(v, S) * .5 + .5), 4) * saturate(length(slope) * 3);                                        /* light through the crests */
+    c = lerp(c, sky, f) + SUN * sun * min(ggx(n, v, rough, .02), 12);
+    /* foam: where it runs up the shore, and on the crests in a strong wind */
+    hit = vnoise(q * .55 + blow.xz * t * -2) * .5 + vnoise(q * 1.7 + x.xy * 2) * .5;
+    white = smoothstep(.62, .95, (1 - saturate(deep / (2.5 + 6 * force))) * (.72 + .28 * sin(deep * 1.4 + t * 1.1 + hit * 4)) + (hit - .5) * .8) * saturate(.3 + force * 1.2) * saturate(2 - d / 2500);
+    white = max(white, smoothstep(.62, .85, force * .34 + g * .24 + (hit - .5) * .9 - .12 + crest * 1.2) * saturate(force * 2 - .7) * saturate(deep / 30) * saturate(1.6 - d / 5000));
+    c = lerp(c, .75 * (SUN * .8 * sun * saturate(S.y) + sky_light(float3(0, 1, 0)) * lerp(1.3, .8, rain.z)), white * .8);
+    return float4(haze(c, i.p, e.y), edge(i.blend.z) * saturate(thick * .4 + .35 + white));
+}
+/* what the wet ground mirrors, over the finished picture: a film of water shows it drawn out, a puddle like a mirror */
+float4 wet_ps(gout i) : SV_Target
+{
+    float3 v = i.p - eye.xyz, g = normalize(i.n), n, m, sky, there; float d = length(v), f, rough, hit; float2 q, e;
+    if (d > 9000) discard;
+    v /= d, q = wet_at(i.p, g);
+    if (max(q.x, q.y) < .02) discard;
+    if (M.mode == 208 && pictures[M.t1].Sample(smp, i.uv).a < .5) discard;
+    n = g, rough = lerp(.55, .02, q.y);
+    if (q.y > 0) { float2 s = (drop_rings(i.p.xz, d) + (d < 900 ? wheel_rings(i.p.xz) : 0) + (float2(vnoise(i.p.xz * .35 + right.w * 1.3), vnoise(i.p.zx * .35 - right.w * 1.1)) - .5) * .03 * (ON(WIND) ? wind.z * 2 : 1) * saturate(1 - d / 1500)) * q.y; n = normalize(g + float3(s.x, 0, s.y)); }
+    f = .02 + .98 * pow(1 - saturate(-dot(v, n)), 5), f *= lerp(q.x * .55, 1, q.y), e = effect(i.pos, dot(i.p - eye.xyz, fwd.xyz));
+    m = reflect(v, n), m.y = max(m.y, .02), m = normalize(m), sky = sky_seen(m, rough * 6) * lerp(e.x, 1, q.y * .5);
+    if (f > .004) hit = follow(i.p, m, d, rough, there), sky = lerp(sky, there, hit);
+    f *= saturate((9000 - d) / 3000);
+    return float4(haze(sky, i.p, e.y) * f, f);
+}
+
 float4 water_ps(gout i) : SV_Target
 {
     float4 w = float4(i.p, 1); float2 a = float2(dot(w, M.u1), dot(w, M.v1)), uv = i.pos.xy * screen.zw; float3 v = i.p - eye.xyz, n, m, c, sky, below; float d = length(v), t = right.w, f, z, sun, thick; int k; float2 e;
     if (M.mode == 240) return ground2_ps(i);
+    if (ON(WAVES)) return waves_ps(i);
     v /= d, z = dot(i.p - eye.xyz, fwd.xyz), e = effect(i.pos, z);
     m = pictures[M.t1].Sample(smp, a + t * .02).xyz + pictures[M.t1].Sample(smp, a * 1.7 - t * .015).xyz + (pictures[M.t1].Sample(smp, a * .31 + t * .006).xyz - .5) * .5 - 1;
     n = normalize(float3(m.x * .13, 1, m.y * .13));
@@ -407,6 +570,17 @@ float4 final_ps(sout i) : SV_Target
     int2 px = int2(i.pos.xy); float3 c = 0, b; float w = 0, k; int s;
     for (s = 0; s < 4; s++) { float3 x = hdr.Load(px, s).rgb; k = 1 / (1 + luma(x)), c += x * k, w += k; }        /* bright samples must not outweigh an edge */
     c /= w, b = bloom.SampleLevel(clamp_smp, i.pos.xy * screen.zw, 0).rgb;
+    if (ON(GLASS_DROPS) && rain.w > 0) {                 /* a drop is a small lens: the world stands on its head in it */
+        float4 d = drops[px]; float2 g; float r;
+        if (d.x > .02) {
+            r = d.y / d.x * screen.y, g = -float2(drops[px + int2(1, 0)].x - drops[px - int2(1, 0)].x, drops[px + int2(0, 1)].x - drops[px - int2(0, 1)].x) * .5 * r / 1.54;
+            float l = length(g), m = smoothstep(.10, .32, d.x); float2 at; float3 x = 0;
+            g *= min(1, 1.1 / max(l, 1e-3)), l = min(l, 1.1), at = i.pos.xy * screen.zw - g * float2(screen.y * screen.z, 1) * .20;
+            for (s = 0; s < 4; s++) x += min(picture.SampleLevel(clamp_smp, at + (float2(s & 1, s >> 1) - .5) * 3 * screen.zw, 0).rgb, 12) * .25;
+            x = x * (1.02 - .55 * pow(l / 1.1, 3)) + AIR * .30 * smoothstep(.45, 1, -g.y) * m;
+            c = lerp(c, x, m * .95);
+        }
+    }
     if (ON(BLOOM)) c = lerp(c, b, .06);
     c = film(c), c = lerp(luma(c), c, 1.03), c = pow(saturate(c), 1 / 2.2);
     return float4(c + (frac(52.9829 * frac(dot(i.pos.xy, float2(.06711056, .00583715)))) - .5) / 255, 1);
@@ -418,6 +592,13 @@ struct xout { float4 pos : SV_Position; float3 p : P; float2 uv : UV; float4 col
 xout fx2_vs(xin i) { xout o; o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj), o.uv = i.uv, o.col = i.col; return o; }
 float4 fx2_ps(xout i) : SV_Target
 {
+    if (draw.a == 8) {                                   /* water in the air: mist, and with v below 0 .. -1 drops drawn out along their way */
+        float3 w = i.p - eye.xyz; float far_ = dot(w, fwd.xyz), k, r = length(frac(abs(i.uv)) * 2 - 1); float2 h = effect(i.pos, far_); bool mist = i.uv.y >= 0;
+        k = mist ? pow(saturate(1 - r), 1.5) * (.55 + .45 * vnoise(i.uv * 5 + i.col.r * 60)) : saturate(1.6 - r * 1.6);
+        k *= i.col.a * saturate((reach_of(i.pos.xy * screen.zw) - far_) / (mist ? 5 : 1)) * saturate((far_ - 6) / (mist ? 12 : 60));
+        w = (SUN * sunlit(i.p, float3(0, 1, 0), 1) * (.3 + .9 * pow(saturate(dot(normalize(w), S)), 6)) + sky_light(float3(0, 1, 0)) * 1.25 + AIR * .25) * (mist ? .8 : 1.1);
+        return float4(haze(w, i.p, h.y) * k, k);
+    }
     float4 x = i.col; float3 v = i.p - eye.xyz, c, up = float3(0, 1, 0); float z = dot(v, fwd.xyz), sun; float2 e;
     if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);
     c = lin(x.rgb);
@@ -427,3 +608,44 @@ float4 fx2_ps(xout i) : SV_Target
     c *= SUN * sun * (draw.a == 3 ? .5 + .5 * pow(saturate(dot(normalize(v), S)), 4) : saturate(S.y)) + sky_light(up) * (draw.a ? 1 : e.x);
     return float4(haze(c, i.p, e.y) * x.a, x.a);
 }
+/* the same into the picture that water and wet ground mirror, which has no depth of its own: lamps, flames, sparks */
+float4 fx_behind_ps(xout i) : SV_Target { clip(reach_of(i.pos.xy * screen.zw) - dot(i.p - eye.xyz, fwd.xyz) + 1); return fx2_ps(i); }
+
+/* ---- falling rain, without any list: draw.a = 0 near, 1 far, 2 where drops burst on what lies open to the sky */
+struct rout { float4 pos : SV_Position; float2 uv : UV; float2 much : MUCH; float3 p : P; };
+rout rain_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
+{
+    static const uint corner_[6] = {0, 1, 2, 2, 1, 3};
+    static const float3 BOX[3] = {float3(240, 170, 240), float3(900, 420, 900), float3(420, 1, 420)};
+    uint q = corner_[vid], h = mixed(id * 3 + draw.a * 77777 + 1), h2 = mixed(h), h3 = mixed(h2); float3 r = float3(h & 65535, h2 & 65535, h3 & 65535) / 65535., box = BOX[draw.a], p, l, side, v; float t = right.w, pixel = length(up.xyz) * 2 * screen.w, z, w, y; rout o = (rout)0;
+    o.pos = float4(0, 0, -1, 1), o.uv = float2(q & 1 ? 1 : -1, q >> 1);
+    if (draw.a < 2) {
+        v = float3(wind.x, 0, wind.y) * wind.z * (90 + 40 * r.y), v.y = -(72 + 26 * r.x);
+        p = eye.xyz + (frac(r + v * fmod(t, 3600) / box - (eye.xyz + fwd.xyz * box.x * .3) / box) - .5) * box + fwd.xyz * box.x * .3;
+        z = dot(p - eye.xyz, fwd.xyz);
+        if (z < 5 || (roof_over(p.xz, y) && y > p.y)) return o;
+        l = (v - moves.xyz) * (draw.a ? .026 : .013), side = normalize(cross(l, p - eye.xyz)), w = max(draw.a ? .035 : .016, z * pixel * .55);
+        o.much = float2((draw.a ? .030 : .016) / w * (draw.a ? .55 : .8) * saturate((z - 5) / 15) * saturate((box.x * .8 - z) / (box.x * .3)), 0), p += side * o.uv.x * w - l * o.uv.y;
+    } else {
+        float life = .16 + .1 * r.z, k = t / life + r.z * 9, f = frac(k), s; uint n = mixed(h + (uint)floor(k)); float2 c = float2(n & 65535, n >> 16) / 65535.; float3 mid = eye.xyz + fwd.xyz * 170;
+        p = mid, p.xz += (frac(c - mid.xz / box.xz) - .5) * box.xz;
+        if (!roof_over(p.xz, y)) return o;
+        p.y = y, z = dot(p - eye.xyz, fwd.xyz), s = .16 + .34 * f + .16 * r.x;
+        if (z < 8) return o;
+        o.much = float2((1 - f) * .42 * saturate((300 - z) / 200), f), p += normalize(float3(right.x, 0, right.z)) * o.uv.x * s + float3(0, o.uv.y * s, 0);
+    }
+    o.p = p, o.pos = mul(float4(p, 1), view_proj);
+    return o;
+}
+float4 rain_ps(rout i) : SV_Target
+{
+    float a = i.much.x; float3 c = AIR * .85 + sky_light(float3(0, 1, 0)) * .5;
+    if (draw.a < 2) a *= (1 - i.uv.x * i.uv.x) * smoothstep(0, .25, i.uv.y) * smoothstep(1, .5, i.uv.y);
+    else { float r = length(float2(i.uv.x, i.uv.y * (1 + i.much.y))), w = .25 + .7 * i.much.y; a *= saturate(1 - abs(r - w) * 5) * (.4 + .6 * step(.45, frac(atan2(i.uv.y, i.uv.x) * 2.3 + i.much.y))); }
+    return float4(c * a, a);
+}
+
+/* ---- drops on the glass before the eye. First their shape, added up so that neighbours flow together; final_ps looks through them */
+struct dout { float4 pos : SV_Position; float2 uv : UV; float r : R; };
+dout drops_vs(xin i) { dout o; o.pos = float4(i.p.xy, .5, 1), o.uv = i.uv * 2 - 1, o.r = i.p.z; return o; }
+float4 drops_ps(dout i) : SV_Target { float f = saturate(1 - dot(i.uv, i.uv)); f *= f; return float4(f, f * i.r, 0, 0); }

@@ -12,6 +12,7 @@ void sound_play(int which);
 
 /* driving. Places in m, axes as in car.h. at NULL = in the ears; near: up to about there it is loud */
 int  sound_load(const char *file);                       /* "Sounds/..", without .wav; the same file only once. -1 = not there */
+int  sound_make(const char *name, const float *data, int n);         /* one of our own, one channel at SOUND_RATE, copied; its number as from sound_load */
 void sound_ear(const float at[3], const float right[3], const float vel[3]);
 void sound_keep(int n, int sample, float loud, float pitch, const float *at, const float *vel, float near);        /* it goes on like this from now on; loud 0 = no more */
 void sound_once(int sample, float loud, float pitch, const float *at, float near);
