@@ -16,6 +16,21 @@
 static float number(span table, const char *column, int row, const char **lacks) { float f = 0; if (!cell(table, column, row, &f, NULL) && !*lacks) *lacks = column; return f; }
 
 
+/* the simple body: numbers of corners and triangles, three pointers, the box as low, high for x, y, z; corners, triangles, their normals */
+int wr2_read_hull(const char *path, wr2_car_data *d)
+{
+    int n, i, k = 0; uint8_t *b = wr2_load_file(path, &n);
+    if (b && n >= 44 && (d->nhull = i32(b)) > 3 && d->nhull <= 128 && (d->nfaces = i32(b + 4)) > 3 && d->nfaces <= 128 && 44 + 12 * d->nhull + 18 * d->nfaces <= n) {
+        for (k = 1, i = 0; i < 3; i++) memcpy(&d->lo[i], b + 20 + 8 * i, 4), memcpy(&d->hi[i], b + 24 + 8 * i, 4), k &= d->lo[i] > -100 && d->hi[i] < 100 && d->hi[i] - d->lo[i] > 3;
+        memcpy(d->hull, b + 44, 12 * (size_t)d->nhull);
+        for (i = 0; i < 3 * d->nhull; i++) k &= fabsf(d->hull[i / 3][i % 3]) < 200;
+        for (i = 0; i < 3 * d->nfaces; i++) k &= (d->face[i / 3][i % 3] = u16(b + 44 + 12 * d->nhull + 2 * i)) < d->nhull;
+        for (memcpy(d->side, b + 44 + 12 * d->nhull + 6 * d->nfaces, 12 * (size_t)d->nfaces), i = 0; i < d->nfaces; i++) { const float *q = d->side[i]; k &= fabsf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] - 1) < .01f; }
+    }
+    if (!k) d->nhull = d->nfaces = 0;
+    free(b);
+    return k;
+}
 int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy)
 {
     char path[600]; int k, n, i, row, shape, motor, gears, tyre; uint8_t *b; span all, cars, shapes, motors, boxes, tyres, t = {0}; const char *lacks = NULL; float f, id = 0;
@@ -56,14 +71,7 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     { static const char *const own[4] = {"MotorID", "AuspuffID", "SauggeraeuschID", "LastgeraeuschID"}; for (i = 0; i < 4; i++) d->sound[i] = (int)number(motors, own[i], motor, &lacks); }
     d->loud = (int)number(motors, "Lautstaerke", motor, &lacks), d->sound_revs = number(motors, "SampleRate", motor, &lacks);
     for (i = 0; i < 2 && !lacks; i++) if (!(d->radius[i] > 1 && d->radius[i] < 10 && d->width[i] > .3f && d->width[i] < 10 && d->rim[i] > .5f && d->rim[i] < d->radius[i] && fabsf(d->half[i]) < 30 && fabsf(d->z[i]) < 60)) lacks = "a wheel that fits";
-    /* the simple body: numbers of corners and triangles, three pointers, the box as low, high for x, y, z; corners, triangles, their normals */
-    free(b), snprintf(path, sizeof path, "%s/Autos/%s/%s_colli.cob", game, code, code), k = 0;
-    if ((b = wr2_load_file(path, &n)) && n >= 44 && (d->nhull = i32(b)) > 3 && d->nhull <= 64 && (d->nfaces = i32(b + 4)) > 3 && d->nfaces <= 128 && 44 + 12 * d->nhull + 18 * d->nfaces <= n) {
-        for (k = 1, i = 0; i < 3; i++) memcpy(&d->lo[i], b + 20 + 8 * i, 4), memcpy(&d->hi[i], b + 24 + 8 * i, 4), k &= d->lo[i] > -60 && d->hi[i] < 60 && d->hi[i] - d->lo[i] > 3;
-        memcpy(d->hull, b + 44, 12 * (size_t)d->nhull);
-        for (i = 0; i < 3 * d->nfaces; i++) k &= (d->face[i / 3][i % 3] = u16(b + 44 + 12 * d->nhull + 2 * i)) < d->nhull;
-        for (memcpy(d->side, b + 44 + 12 * d->nhull + 6 * d->nfaces, 12 * (size_t)d->nfaces), i = 0; i < d->nfaces; i++) { const float *q = d->side[i]; k &= fabsf(q[0] * q[0] + q[1] * q[1] + q[2] * q[2] - 1) < .01f; }
-    }
+    free(b), b = NULL, snprintf(path, sizeof path, "%s/Autos/%s/%s_colli.cob", game, code, code), k = wr2_read_hull(path, d);
     if (!k) { if (!lacks) snprintf(why, nwhy, "%s is missing or damaged", path); free(b); return 0; }
 out:
     if (lacks) snprintf(why, nwhy, "FrontEnd/WR2.ds has no %s for car %s", !strcmp(lacks, code) ? "entry" : lacks, code);
@@ -228,6 +236,28 @@ int wr2_load_thing(const char *game, const char *name, car *c)
         ok = build(dir, &m, a, 0, none, c, k, &nk, &c->mesh[0]), c->nmeshes = 1;
     }
     free(a), free(t), wr2_free_mesh(&m);
+    if (!ok) car_free(c);
+    return ok;
+}
+/* a car of the traffic: body and one wheel, which serves for all four; paint nothing of it is changed */
+int wr2_load_street_car(const char *game, const char *name, const char *wheel, const wr2_car_data *d, car *c)
+{
+    static const float none[3]; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; const float lift = d->radius[0];
+    memset(c, 0, sizeof *c), snprintf(dir, sizeof dir, "%s/Traffic/%s", game, name), snprintf(c->code, sizeof c->code, "%s", name), snprintf(c->title, sizeof c->title, "%.47s", d->title);
+    for (i = 0; i < 2 && ok; i++) {
+        wr2_mesh m; matter *a = NULL; char *t;
+        snprintf(path, sizeof path, "%s/%s.MTL", dir, i ? wheel : name), t = (char *)wr2_load_file(path, &n);
+        snprintf(path, sizeof path, "%s/%s.MOX", dir, i ? wheel : name);
+        if (!t || !wr2_load_model(path, &m)) { free(t), ok = 0; break; }
+        if ((ok = (a = calloc(m.nparts + 1, sizeof *a)) != NULL)) {
+            for (j = 0; j < m.nparts; j++) matter_of(t, m.part[j].mat, 0, &a[j]);
+            ok = build(dir, &m, a, !i, none, c, k, &nk, &c->mesh[i]), c->nmeshes = i + 1;
+        }
+        for (j = 0; ok && !i && j < c->mesh[0].nverts; j++) c->mesh[0].vert[j].pos[1] += lift;
+        free(a), free(t), wr2_free_mesh(&m);
+    }
+    for (i = 0; i < 4; i++) c->wheel[i].mesh = 1, c->wheel[i].mirrored = i & 1, c->wheel[i].radius = lift, c->wheel[i].at[0] = (i & 1 ? 1 : -1) * d->half[i / 2], c->wheel[i].at[1] = lift, c->wheel[i].at[2] = d->z[i / 2];
+    c->radius = lift, c->npaints = 1;
     if (!ok) car_free(c);
     return ok;
 }

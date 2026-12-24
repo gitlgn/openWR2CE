@@ -42,7 +42,7 @@ static void think(wr2_rival *r, const wr2_track *t, const wr2_other *other, int 
     r->tyre = g_me->car.grip * fminf(1, g_me->car.grip_rear) / 1.2f;     /* the original reckons with the car's own grip and gives it 1.2 times that; without this gift it must reckon with less */
     int i, behind = 0;
     wr2_rival_think(r, &g_me->car, t, other, n, me, go, 1.f / DRIVE_RATE);
-    for (i = 0; i < n; i++) behind += i != me && other[i].spot->laps * t->length + other[i].spot->along < other[me].spot->laps * t->length + other[me].spot->along;
+    for (i = 0; i < n; i++) behind += i != me && !other[i].stranger && other[i].spot->laps * t->length + other[i].spot->along < other[me].spot->laps * t->length + other[me].spot->along;
     if (go) wr2_rival_boost(r, &g_me->car, behind, 1.f / DRIVE_RATE);
 }
 
@@ -85,6 +85,7 @@ static void body(void *who, wr2_phys *c, float dt)
         drive_banged(BANG_WALL, is, c->pos, hard);
     }
     for (o = g_all; o < g_me && !g_me->ghost; o++) if (o->there && !o->ghost && (hard = wr2_phys_crash(c, &g_me->data, &o->car, &o->data)) > 0) g_me->met = fmaxf(g_me->met, hard), o->met = fmaxf(o->met, hard), drive_banged(BANG_CAR, 0, c->pos, hard);
+    if (drive_others && !g_me->ghost && drive_others->meet(c, &g_me->data, a, &hard)) g_me->met = fmaxf(g_me->met, hard), drive_banged(BANG_CAR, 0, a, hard);
 }
 
 static void put(const float at[3], float m[3][3])

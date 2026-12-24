@@ -92,7 +92,43 @@ kinds 4, 8 and 13 have one f32 more, 5 and 11 another 18 bytes (a place, a numbe
 
 A race of the original can switch off 7 and 15; ours always has them.
 
-Traffic: the original loads its cars from `Traffic/<name>/` (`_Object.tpo`, `<name>.mox`, `<name>_r.mox`, `<name>_colli.mox`, `Textures`) and the net of streets from `Traffic/Streets`. The data is there, but not read yet.
+## Traffic (src/wr2streets.c, src/wr2drive/traffic.c)
+
+### `Traffic/Streets/<S>.slt` - which cars
+Text. First line: cars in the scenery, how far they are seen (m), how many models follow, radius in which they appear, radius in which they are solid, 1 = a town (both lanes are equally fast).
+Then a line for each model: folder, times the speed of the street, how much faster it must be to overtake (.2 = 20 %), unused, horn, other sound, how long that lasts (s). HHeimRing and Testcenter have no such file and no traffic.
+
+### `Traffic/Streets/<S>.str` - the net of streets
+Head of 18 bytes: `NRTS`, u16 0x102, u16, five u16 with the numbers of the tables below. The tables follow one after the other, nothing is left. All u16 unless said otherwise, 0xffff = none.
+
+| table | size | what |
+|---|---|---|
+| lanes | 12 | float: how far lane 1 and lane 2 are to the right of the line (dm); flags, 0x2000 = lane 2 is that of the oncoming cars; number of lanes |
+| nodes | 24 | float place, float direction |
+| streets | 36 | one direction from node to node: from, to, first part, parts; float length of the tangent there and here, float length; weight for choosing by chance; flags (1 = a way across a junction); the opposite street, the one before, first of those after it, how many; first yield, how many |
+| parts | 8 | lanes, speed (mm/s), float from where (0 .. 1) |
+| yields | 6 | the street to watch; u32 a bit for each track on which this counts |
+
+A street is a cubic curve through its two nodes with these tangents.
+
+### `Traffic/<name>/_<name>.txt` - a car
+Keys `"#XXXX"` in one line, their values in the next. `REIF` half track front and rear, axles, radius, travel of the springs, name of the wheel's model; `NMKU` torque each 1000 revs; `GETR` most revs, gears, their ratios;
+`GRIP` grip, drag, mass; `LITS` lamps; `SOUN` sound of the engine and its revs. The body is `<name>.mox`, one wheel serves for all four, `<name>_colli.cob` is the simple body (up to 68 corners).
+
+### How they drive, as in the original
+* 10 cars; the menu takes 0, 40, 70 or 100 % of them, a career race has its own number (`Traffic` in MissionRacesDB). One that is more than 220 m from all players appears again at a free place 201 to 220 m away. Only those nearer than 201 m meet walls and cars.
+* Each knows its next ten streets. It drives as fast as street and bends allow, keeps its distance, lets those pass who have the right of way (4 s must lie between them), overtakes on a second lane, and sounds its horn if a player stands in its way or comes towards it.
+* Simple physics of its own: four springs, one engine, automatic gears. Crashes with the players' cars are the same as between those.
+* For the first 10 s of a race the streets around the start are closed.
+
+### Ours
+* A car looks at the rear car in the other lane before it changes. The original has the comparison the wrong way round and changes just when somebody comes.
+* It moves over before the road gets narrow, not after that.
+* Whoever has waited 12 s for others goes on. How its place on the road is found, and when it counts as stuck, is ours too.
+* Opponents drive around the traffic, past oncoming cars always on the right, and go through it for the seconds after they were put back.
+* N.I.C.E. 2 cars meet the traffic as a box.
+* No sirens (an event starts them, which is not found yet), no indicators, no damage to be seen on these cars; they do not knock things over.
+* `tools/traffic.c` lets the traffic drive without a window and counts what goes wrong.
 
 ## Cars
 
@@ -201,7 +237,7 @@ SampleRate = half of the revs at which the first sample was taken.
 * **Blows** against walls from 4 m/s: (v - 3.5) / 30, from 16 m/s the harder sample, by the ground's class (stone, metal, earth), trees wood. Cars from 0.6 m/s: v / 30, at most 0.5, from 12 m/s the harder one, two of each by chance.
   Things from 6 m/s: root of (v - 5) / 50, falling ones from 9 m/s: root of (v - 6) / 100.
 * **Distance:** (n / (d + n))^2, n = 75 m for cars, 15 radii for sounds of the scenery. Left and right: roots of 1/2 -+ angle / 180 degrees.
-* **Ours:** the pitch of what comes or goes is reckoned from the speeds; blows of one car at least 0.15 s apart; N.I.C.E. 2 cars borrow an engine of World Racing 2. Horns, traffic and damaged engines are not to be heard yet.
+* **Ours:** the pitch of what comes or goes is reckoned from the speeds; blows of one car at least 0.15 s apart; N.I.C.E. 2 cars borrow an engine of World Racing 2. The traffic is as loud as the opponents. Damaged engines and sirens are not to be heard yet.
 
 ## Smoke, dust, sparks (src/effects.c)
 
@@ -279,4 +315,4 @@ after the finish a car of World Racing 2 drives on by itself; the result comes f
 * **Series:** `InitCShip` cars, points 30 24 18 12 6 3; the next grid is the last result.
 * **Carried over** by `InitCode`: start place, seconds left as head start or as time limit, the lead at the finish as head start; opponents 10 % weaker.
 * **Head start:** with `LeadPositions` all from that place on start `LeadTime` later, else each place that much after the one before; `LeadMetre` puts the first car so far ahead.
-* **Ours, or not there yet:** traffic does not exist yet. "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
+* **Ours, or not there yet:** "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.

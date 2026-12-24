@@ -88,7 +88,7 @@ static VkPipeline g_mod[P_COUNT]; static VkPipelineLayout g_mlayout; static VkDe
 #define THINGS 256
 #define MIPS 9
 typedef struct { int first, count, mat, nparts; car_part *part; const wr2_mesh_vertex *next /* its corners from now on */; } model;      /* first: its first corner in g_cvert */
-static model g_model[64]; static int g_nmodels, g_nthings, g_ncorners; static wr2_mesh_vertex *g_corner; static draw_thing g_thing[THINGS]; static buffer g_cvert;
+static model g_model[96]; static int g_nmodels, g_nthings, g_ncorners; static wr2_mesh_vertex *g_corner; static draw_thing g_thing[THINGS]; static buffer g_cvert;
 static target g_around, g_around_z; static VkImageView g_cube, g_sides;
 /* the menu */
 #define FLAT 256

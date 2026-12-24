@@ -79,6 +79,16 @@ typedef struct {
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 
+/* others on the road who take no part (traffic.h). The one who drives is pushed and pushes them */
+typedef struct { float pos[3], vel[3], half[2] /* width, length, dm */; int resets; } drive_stranger;
+typedef struct {
+    int (*meet)(wr2_phys *c, const wr2_car_data *d, float at[3], float *hard /* m/s */);       /* 1 = they touched */
+    int (*bump)(loose_car *c, float at[3], float *hard);                                      /* the same for any other physics */
+    int (*list)(drive_stranger *o, int most);
+} drive_strangers;
+void drive_with(const drive_strangers *s);               /* NULL = nobody */
+extern const drive_strangers *drive_others;              /* for the physics */
+
 void drive_between(const drive_pose *a, const drive_pose *b, float t, drive_pose *o);
 void drive_things(const drive_pose *p, const car *c, float at[5][3][4]); /* body, then the wheels: place -> world, for drawing */
 typedef struct { const wr2_node *node; int n, at; float wheel; int stands, backs /* steps so far, left */, hits; } drive_pilot;    /* drives along a track by itself */

@@ -8,8 +8,9 @@
 #include "drive.h"
 #include "noise.h"
 #include "sound.h"
+#include "traffic.h"
 #define NEAR 75.f                                        /* m */
-enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, AMBIENT = EACH * DRIVE_CARS };
+enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, AMBIENT = STREET + 2 * TRAFFIC_MOST };
 static struct { float ground, load, tyres, own, other, things, bounces, walls, cars, load_from, load_curve, exhaust, intake_from, intake_curve, intake; } g_loud = {.4f, .5f, 1, .3f, .25f, 1, 1, 1, 1, .3f, .3f, 1.5f, .5f, 2, 1};
 static struct { int id[4], n[8], gear, stage, boost; float wait; } g_car[DRIVE_CARS];
 static int g_skid[3], g_roll[3], g_flap, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready;
@@ -98,6 +99,17 @@ static void blows(void)
         }
     }
 }
+static void street(void)                                 /* the traffic: an engine and a horn each */
+{
+    static struct { const wr2_traffic_data *d; int engine, horn; } g_street[TRAFFIC_MOST]; int i, k; char name[80]; float at[3];
+    for (i = 0; i < TRAFFIC_MOST; i++) {
+        const wr2_street_car *m; const wr2_traffic_data *d; traffic_view v;
+        if (i >= traffic_cars() || (traffic_look(i, &v), !v.there)) { sound_keep(STREET + 2 * i, 0, 0, 1, NULL, NULL, 0), sound_keep(STREET + 2 * i + 1, 0, 0, 1, NULL, NULL, 0); continue; }
+        if ((d = traffic_facts(i, &m)) != g_street[i].d) g_street[i].d = d, snprintf(name, sizeof name, "Traffic/TRmotoren/%s", d->sound), g_street[i].engine = d->sound[0] ? sound_load(name) : -1, snprintf(name, sizeof name, "Traffic/TRmotoren/%s", m->horn), g_street[i].horn = m->horn[0] ? sound_load(name) : -1;
+        for (k = 0; k < 3; k++) at[k] = v.pose.pos[k] * .1f;
+        sound_keep(STREET + 2 * i, g_street[i].engine, (.5f * v.gas + .5f) * g_loud.other, d->sound_revs > 0 ? v.revs / d->sound_revs : 1, at, v.vel, NEAR), sound_keep(STREET + 2 * i + 1, g_street[i].horn, v.horn * .5f, 1, at, v.vel, NEAR);
+    }
+}
 /* springs, crickets, a town: some go on, others come again and again somewhere around their place */
 static void around(float dt, const float *ear)
 {
@@ -129,5 +141,5 @@ void noise_follow(float dt, int cars, const float eye[3], const float right[3])
         g_car[i].boost = q.boost;
         if (!i) tyres(&q);
     }
-    blows(), around(dt, ear);
+    street(), blows(), around(dt, ear);
 }

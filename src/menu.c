@@ -25,7 +25,7 @@ static struct { char path[48]; int number; } g_pic[200]; static int g_npics;
 static int g_font, g_wide[256];
 static draw_quad g_q[QUADS]; static int g_nq; static float g_scale, g_left; static int g_w, g_h;
 static struct { float x, y, w, h; int act; } g_spot[60]; static int g_nspots;                /* where the mouse finds something */
-enum { R_PAINT, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_GO, RACE_ROWS };
+enum { R_PAINT, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_TRAFFIC, R_GO, RACE_ROWS };
 enum { A_UP = 1, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_PAINT, A_ROW = 100 };
 static float g_mouse[2]; static int g_stick;
 static char g_nice[300], g_shown[32]; static int g_shown_paint = -1, g_paints, g_there /* a car stands on the stage */; static Uint64 g_since /* the choice last changed */, g_turning;
@@ -286,11 +286,11 @@ static void page_race(int scene)
     char t[64]; const int k = track_now();
     frame(T(g_c->laps ? 57 : 128), "Logos/Drive.tga", T(2), scene, NULL);
     snprintf(t, sizeof t, "%s %d", scenery_name(scenery_now()), g_front.track[k].number), text(t, 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
-    snprintf(t, sizeof t, "%d", g_c->car[0] == '@' ? g_c->rivals : 0), stage(170, 134, 280, 132), value(T(26), t, 294, R_RIVALS), strength(t, sizeof t), value(T(214), t, 318, R_STRENGTH), value("Light", light(), 366, R_LIGHT);
+    snprintf(t, sizeof t, "%d", g_c->car[0] == '@' ? g_c->rivals : 0), stage(170, 134, 280, 132), value(T(26), t, 294, R_RIVALS), strength(t, sizeof t), value(T(214), t, 318, R_STRENGTH), value("Light", light(), 366, R_LIGHT), value(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), 390, R_TRAFFIC);
     if (g_c->laps) snprintf(t, sizeof t, "%d", g_c->laps); else snprintf(t, sizeof t, "-");
     value(T(81), t, 342, R_LAPS);
     snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), value("Colour", t, 270, R_PAINT);
-    choice("Colour", 108, R_PAINT), choice(T(26), 140, R_RIVALS), choice(T(214), 172, R_STRENGTH), choice(T(81), 204, R_LAPS), choice("Light", 236, R_LIGHT), choice(T(14), 300, R_GO);
+    choice("Colour", 108, R_PAINT), choice(T(26), 140, R_RIVALS), choice(T(214), 172, R_STRENGTH), choice(T(81), 204, R_LAPS), choice("Light", 236, R_LIGHT), choice(T(1057), 268, R_TRAFFIC), choice(T(14), 300, R_GO);
 }
 static void page_options(int scene)
 {
@@ -505,7 +505,7 @@ void menu_loading(int w, int h) { menu_draw(w, h, 0), g_nq = 0, cover("BGround/T
 static int step(int v, const int *list, int n, int by) { int i = 0, k; for (k = 0; k < n; k++) if (list[k] == v) i = k; return list[(i + by + n) % n]; }
 static int turn(int by)                                  /* left, right */
 {
-    static const int rivals[] = {0, 3, 7}, tank[] = {0, 50, 100}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
+    static const int rivals[] = {0, 3, 7}, busy[] = {0, 40, 70, 100}, tank[] = {0, 50, 100}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
     const int row = g_row[g_page];
     if (g_page == MENU_TRACK) { int i, s = scenery_now(); s = (s - 1 + by + 6) % 6 + 1; for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { set_track(i); break; } }
     else if (g_page == MENU_CAR && g_ncars) { int i = car_now(), k = i; do i = (i + by + g_ncars) % g_ncars; while (i != k && same_group(i, k)); while (i > 0 && same_group(i - 1, i)) i--; set_car(i); }
@@ -514,6 +514,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_RACE && row == R_PAINT) paint(by);
     else if (g_page == MENU_RACE && row == R_RIVALS) g_c->rivals = step(g_c->rivals, rivals, 3, by);
     else if (g_page == MENU_RACE && row == R_LAPS) g_c->laps = step(g_c->laps, laps, 6, by);
+    else if (g_page == MENU_RACE && row == R_TRAFFIC) g_c->traffic = step(g_c->traffic, busy, 4, by);
     else if (g_page == MENU_RACE && row == R_LIGHT) g_c->weather = step(g_c->weather, lights, 3, by);
     else if ((g_page == MENU_RACE && row == R_STRENGTH) || (g_page == MENU_OPTIONS && row == O_STRENGTH)) { g_c->strength = step(g_c->strength, hard, 4, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_EASE) { g_c->ease = step(g_c->ease, ease, 3, by); return MENU_CHANGED; }

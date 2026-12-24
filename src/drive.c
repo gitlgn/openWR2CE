@@ -114,14 +114,33 @@ int drive_where(int car, drive_spot *s)
     memcpy(s->ahead, g_all[car].spot.m[2], 12), s->laps = g_all[car].spot.laps, s->along = g_all[car].spot.along / 10, s->offset = g_all[car].spot.offset / 10, s->lap = g_track.length / 10, s->strength = g_all[car].self ? g_all[car].rival.strength : 0;
     return 1;
 }
+const drive_strangers *drive_others;
+void drive_with(const drive_strangers *s) { drive_others = s; }
+enum { STRANGERS = 16 };
+static int strangers(wr2_other *o)                       /* where they are along the track, reckoned once for all in a step */
+{
+    static wr2_spot spot[STRANGERS]; static int resets[STRANGERS], last = -1, n; static drive_stranger s[STRANGERS]; static const wr2_node *of; int i;
+    if (!drive_others || g_me->safe > 0) return 0;       /* just put back it goes through them */
+    if (g_car <= last || of != g_track.node) for (n = drive_others->list(s, STRANGERS), i = 0; i < n; i++) { if (of != g_track.node || resets[i] != s[i].resets) memset(&spot[i], 0, sizeof *spot), spot[i].at = -1; wr2_track_find(&g_track, s[i].pos, &spot[i]), resets[i] = s[i].resets; }
+    for (last = g_car, of = g_track.node, i = 0; i < n; i++) memset(&o[i], 0, sizeof *o), o[i].spot = &spot[i], o[i].speed = s[i].vel[0] * spot[i].m[2][0] + s[i].vel[1] * spot[i].m[2][1] + s[i].vel[2] * spot[i].m[2][2], memcpy(o[i].half, s[i].half, 8), o[i].stranger = 1;
+    return n;
+}
+static int stranger_near(void)                           /* could it be in one of them? */
+{
+    drive_stranger s[STRANGERS]; loose_car c = {0}; int i, k; float l, d[3]; const int n = drive_others ? drive_others->list(s, STRANGERS) : 0;
+    if (n) g_me->drive->body(&c);
+    for (i = 0; i < n; i++) { for (l = 0, k = 0; k < 3; k++) d[k] = s[i].pos[k] - c.pos[k], l += d[k] * d[k]; if (l < (s[i].half[1] + 26) * (s[i].half[1] + 26)) return 1; }
+    return 0;
+}
 static void think(void)
 {
-    wr2_other o[DRIVE_CARS]; int i, n = 0, me = 0, between = 0; float gap;
+    wr2_other o[DRIVE_CARS + STRANGERS]; int i, n = 0, me = 0, between = 0; float gap;
     if (g_all[0].drive && g_all[0].seen.spot && g_car && g_me->rival.favoured) {
         for (gap = wr2_track_gap(&g_track, &g_all[0].spot, &g_me->spot), i = 1; i < DRIVE_CARS; i++) if (g_all[i].drive && i != g_car) { const float q = wr2_track_gap(&g_track, &g_all[0].spot, &g_all[i].spot); between += q * gap > 0 && fabsf(q) < fabsf(gap); }
         wr2_rival_band(&g_me->rival, gap / 10, between, 1.f / DRIVE_RATE);
     }
     for (i = 0; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].seen.spot) { if (i == g_car) me = n; o[n++] = g_all[i].seen; }
+    n += strangers(o + n);
     g_me->drive->think(&g_me->rival, &g_track, o, n, me, g_me->go);
 }
 void drive_loose(loose *l) { g_loose = l; }
@@ -172,15 +191,24 @@ static void meet_things(void)
     for (k = 0; k < 3; k++) d[0][k] = b.pos[k] - a.pos[k], d[1][k] = b.vel[k] - a.vel[k], d[2][k] = b.spin[k] - a.spin[k];
     g_me->drive->push(d[0], d[1], d[2], b.struck, b.by);
 }
+static void meet_strangers(void)                         /* World Racing 2's cars do this in the middle of their step */
+{
+    loose_car a = {0}, b; float d[3][3], at[3], hard; static const float soft[3]; int k;
+    if (!drive_others || g_me->drive == &drive_wr2 || g_me->safe > 0) return;
+    g_me->drive->body(&a), b = a;
+    if (!drive_others->bump(&b, at, &hard)) return;
+    for (k = 0; k < 3; k++) d[0][k] = b.pos[k] - a.pos[k], d[1][k] = b.vel[k] - a.vel[k], d[2][k] = b.spin[k] - a.spin[k];
+    g_me->drive->push(d[0], d[1], d[2], at, soft), drive_banged(BANG_CAR, 0, at, hard);
+}
 void drive_step(const drive_input *in, drive_pose *p)
 {
     static const drive_input none; int i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
-    if (g_me->drive->ghost) { const int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
+    if (g_me->drive->ghost) { int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0 && g_me->safe < 1) inside |= stranger_near(); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
     else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
     refill();
     if (self) think();
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
-    meet_things(), zones(), drive_look(p), find(), up = p->axis[1][1];
+    meet_strangers(), meet_things(), zones(), drive_look(p), find(), up = p->axis[1][1];
     if (self && (g_me->rival.reset || p->pos[1] < -4000)) {  /* back to the ideal line where it is */
         float at[3], f[3]; const wr2_rival keep = g_me->rival;
         wr2_track_put(&g_track, g_track.node[g_me->spot.at & ~1].along, 1e9f, at, f), drive_place(at, f), g_me->safe = SAFE, g_me->rival = keep, g_me->rival.reset = 0, drive_look(p);

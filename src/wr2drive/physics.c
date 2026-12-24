@@ -184,7 +184,7 @@ float wr2_phys_collide(wr2_phys *c, const wr2_car_data *d, const float (*tri)[3]
 /* ---- two cars. The faces of b are cut off at those of a: the middle of what is left, by area, is where they touch */
 int wr2_phys_overlap(const wr2_phys *a, const wr2_car_data *da, const wr2_phys *b, const wr2_car_data *db, float at[3])
 {
-    float mid[3], corner[2][64][3], side[128][3], sum[3] = {0}, all = 0; int i, j, k, f;
+    float mid[3], corner[2][128][3], side[128][3], sum[3] = {0}, all = 0; int i, j, k, f;
     for (k = 0; k < 3; k++) mid[k] = (a->pos[k] + b->pos[k]) * .5f;
     for (j = 0; j < da->nhull; j++) for (out(a->m, da->hull[j], corner[0][j]), k = 0; k < 3; k++) corner[0][j][k] = corner[0][j][k] + a->pos[k] - mid[k];      /* in this order, see cut() */
     for (j = 0; j < db->nhull; j++) for (out(b->m, db->hull[j], corner[1][j]), k = 0; k < 3; k++) corner[1][j][k] = corner[1][j][k] + b->pos[k] - mid[k];

@@ -17,12 +17,14 @@ typedef struct {                                         /* front, rear where th
     float max_revs, torque[21], torque_step;             /* Nm at 0, 500 .. 10000 a minute */
     float top_speed, to_100;                             /* what the game's list says: km/h, s */
     float lo[3], hi[3];                                  /* box round the simple body for collisions (.cob), then this itself */
-    int nhull, nfaces; float hull[64][3]; uint16_t face[128][3]; float side[128][3] /* outwards, length 1 */;
+    int nhull, nfaces; float hull[128][3]; uint16_t face[128][3]; float side[128][3] /* outwards, length 1 */;
     int offroad;                                         /* made for rough ground: its springs bear more */
     int sound[4] /* numbers of its engine, exhaust, intake and load sounds in Motoren2/ */, loud /* % */; float sound_revs /* half of those at which the first samples were taken */;
 } wr2_car_data;
 
 int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy);       /* code = the name of the folder in Autos */
+int wr2_read_hull(const char *path, wr2_car_data *d);     /* its simple body for collisions, from a .cob: lo to side. 0 = missing or damaged */
+int wr2_load_street_car(const char *game, const char *name, const char *wheel, const wr2_car_data *d, car *c);         /* one of the traffic, see wr2streets.h; 0 = not there */
 int wr2_load_thing(const char *game, const char *name, car *c);           /* from stdstuff: gates, arrows. As a car without wheels; 0 = not there */
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy);
 #endif

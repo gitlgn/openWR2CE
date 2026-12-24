@@ -17,7 +17,7 @@ void  wr2_track_find(const wr2_track *t, const float pos[3], wr2_spot *s);      
 void  wr2_track_put(const wr2_track *t, float along, float offset /* > 1e6 = ideal line */, float pos[3], float forward[3]);
 float wr2_track_gap(const wr2_track *t, const wr2_spot *from, const wr2_spot *to);              /* dm ahead, < 0 = behind; the shorter way round */
 
-typedef struct { const wr2_spot *spot; float speed /* along the track */, half[2] /* width, length, dm */; int ghost; } wr2_other;
+typedef struct { const wr2_spot *spot; float speed /* along the track */, half[2] /* width, length, dm */; int ghost, stranger /* takes no part in the race */; } wr2_other;
 typedef struct {
     float base, strength /* .4 .. 1 */, tyre /* 1 = the grip the original reckons with */; int favoured /* everything as in the original: more grip, rubber band */;
     float limit, demand, brake, gas, tired, slide, blend, target, turn, still, lost, mark; int marked, swerve, side, side_of; float boost, boost_least, boost_wait, boost_late /* s left */; int boosts /* so often since the last fill */; unsigned dice; int may_boost;

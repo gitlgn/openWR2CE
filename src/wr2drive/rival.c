@@ -126,7 +126,7 @@ static float make_way(wr2_rival *r, const wr2_track *t, const wr2_other *o, int 
         gap = wr2_track_gap(t, s, a->spot), len = o[me].half[1] + a->half[1], wide = o[me].half[0] + a->half[0], closing = v - a->speed;
         if (gap < -len - 5 || gap > reach) continue;
         if (gap > len + 20 && gap - len > fmaxf(0, closing) * 10 * 3) continue;          /* not within three seconds */
-        lo[m] = a->spot->offset - wide - room, hi[m++] = a->spot->offset + wide + room;
+        lo[m] = a->stranger && a->speed < -1 ? -1e6f : a->spot->offset - wide - room, hi[m++] = a->spot->offset + wide + room;        /* the traffic that comes towards it stays on its left */
         if (gap < near) near = gap, first = i;
     }
     if (!m) { r->side_of = -1; return 0; }
@@ -139,7 +139,7 @@ static float make_way(wr2_rival *r, const wr2_track *t, const wr2_other *o, int 
         if (cost < best) best = cost, to = x;
     }
     for (i = 0; i < n; i++) {                            /* right in front, or no way past: keep the distance */
-        const wr2_other *a = &o[i]; const float gap = i == me ? -1 : wr2_track_gap(t, s, a->spot), len = o[me].half[1] + a->half[1], wide = o[me].half[0] + a->half[0] + 2, closing = v - a->speed, free_ = (gap - len) * .1f, keep = fminf(7, v / 6 + .5f); float q;
+        const wr2_other *a = &o[i]; const float gap = i == me ? -1 : wr2_track_gap(t, s, a->spot), len = o[me].half[1] + a->half[1], wide = o[me].half[0] + a->half[0] + 2, closing = v - a->speed, free_ = (gap - len) * .1f, keep = fmaxf(a->stranger ? 4.f : 0.f, fminf(7, v / 6 + .5f)); float q;
         if (i == me || a->ghost || gap < len * .7f || gap > reach || (fabsf(a->spot->offset - s->offset) > wide && (to < 1e8f || fabsf(a->spot->offset - want) > wide))) continue;
         if (closing > 0 && (q = closing * closing / (2 * fmaxf(.1f, free_ - keep)) / (strength * r->tyre * G)) >= .7f) brake = fmaxf(brake, q);
         if (free_ < 1.5f) { q = (free_ - keep) / keep, *cap = fminf(*cap, fmaxf(2, a->speed + (q >= 0 ? 5 * q : fmaxf(-1, 2 * q)))); if (q < -.66f) brake = fmaxf(brake, fminf(1, -q - .5f)); }
