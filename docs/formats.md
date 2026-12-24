@@ -318,6 +318,17 @@ Ours, in the modern look only; the original has neither. `LOOK_STEADY` and `LOOK
 * **Motion blur** (menu "Motion blur", `--blur 0|1|2`): the shutter is open for 0, 5 or 10 ms, whatever the frame rate. Smoke, rain and glass move with what is behind them. Dials and menu stay sharp.
 * A picture without a window draws up to 24 frames before it, so that it looks like one while driving.
 
+## Ray tracing (src/rays.hlsl, `ray_trees`, `ray_scene`, `draw_rays`)
+
+Ours, in the modern look only; the original has nothing like it. `LOOK_RAY_SHADOWS`, `LOOK_RAY_LIGHT`, `LOOK_RAY_MIRROR` in `draw.h`; menu "Ray tracing" (off, light and shadows, full), `--rays 0|1|2`. Needs a card with `VK_KHR_ray_query`; without it (or with `OPENWR2CE_NO_RAYS` set) everything else is drawn as before.
+
+* **What the rays see**: one tree of triangles for the solid ground, one for water and what is seen through, one for each kind of object (its nearest form), and for each car one per hinged part, glass apart. A dented car's trees are made anew. A tree of all these is built in every frame. Bunches of leaves turn to whoever looks, so for rays each stands there twice, crosswise. Trees lean in the wind as a whole. The arrows and the ideal line are not of this world and are left out. Grass is left out too.
+* **Shadows**: one ray per pixel to a spot on the sun's disc (a little wider than the real one, much wider under rain cloud), gathered over up to 14 frames, smoothed over neighbours only where there is half shadow. Leaves, haze and what lies beyond 650 m keep the shadow maps.
+* **Light**: one ray for four pixels anywhere into the half room before the surface; what it meets is lit by the sun (with a shadow ray of its own) and the sky. Up to 32 frames, then two rounds over neighbours in the same plane. It takes the place of the light painted into the ground's corners.
+* **Mirrors**: one ray per pixel for paint, glass, lamps and wheels up to 120 m, windows of houses, water and puddles. Water and puddles take what is in the picture first and ask a ray for the rest.
+* A car's corners must be given by the address of the first one: with `firstVertex` alone the driver tried here built the tree from wrong corners, without a word from the validation layer.
+* Cost on a Radeon RX 9070 XT, eight cars, one of them close before the eye: 1920x1080 8.4 ms without, 14.1 full; 3440x1440 13.1 ms without, 15.1 shadows alone, 15.8 light alone, about 18 both, 22 full.
+
 ## Computer drivers
 
 `src/wr2drive/rival.c`, after the original's rules and numbers, read in its code; not compared number by number. A car finds its place on the track; looks ahead point by point for as long as it

@@ -163,12 +163,12 @@ int menu_load(const char *game, const char *nice2, menu_choice *c)
     missions();
     return 1;
 }
-int menu_named(const char *name) { static const char *const n[] = {"main", "track", "car", "race", "options", "career", "mission", "pause", "result", "verdict"}; int i; for (i = 0; i < (int)SDL_arraysize(n); i++) if (!strcmp(name, n[i])) return i; return -1; }
+int menu_named(const char *name) { static const char *const n[] = {"main", "track", "car", "race", "options", "career", "mission", "graphics", "pause", "result", "verdict"}; int i; for (i = 0; i < (int)SDL_arraysize(n); i++) if (!strcmp(name, n[i])) return i; return -1; }
 int menu_page(void) { return g_page; }
 void menu_open(int page)
 {
     if (page == MENU_MISSION && !(g_c && g_c->career && g_c->career->now)) page = MENU_CAREER;
-    if (page == MENU_MISSION) g_mission = g_c->career->now, take_task(1); else if (page >= 0 && page < MENU_PAUSE && page != MENU_OPTIONS && g_c) take_task(0);
+    if (page == MENU_MISSION) g_mission = g_c->career->now, take_task(1); else if (page >= 0 && page < MENU_PAUSE && page != MENU_OPTIONS && page != MENU_GRAPHICS && g_c) take_task(0);
     g_page = page;
     if (page == MENU_PAUSE || page == MENU_RESULT) g_row[page] = 0; else if (page == MENU_RACE) g_row[page] = R_GO;
 }
@@ -193,11 +193,12 @@ static void stage(float x, float y, float w, float h)
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { O_EASE, O_STRENGTH, O_LOOK, O_BLUR, O_GLASS, O_SOUND, O_MUSIC, O_TUNES, O_DIALS, O_ARROWS, O_MAP, O_IDEAL, O_DAMAGE, O_NITRO, OPTION_ROWS };
+enum { G_FULL, G_LOOK, G_RAYS, G_BLUR, G_GLASS, GRAPHICS_ROWS };
+enum { O_EASE, O_STRENGTH, O_GRAPHICS, O_SOUND, O_MUSIC, O_TUNES, O_DIALS, O_ARROWS, O_MAP, O_IDEAL, O_DAMAGE, O_NITRO, OPTION_ROWS };
 static const int g_main[] = {9 /* career */, 57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
 enum { M_CAREER, M_RACE, M_JOYRIDE, M_OPTIONS, M_EXIT, MAIN_ROWS };
 static const float g_main_y[] = {108, 144, 180, 252, 324}, g_pause_y[] = {108, 144, 216, 288};
-static int rows(void) { return g_page == MENU_MAIN ? MAIN_ROWS : g_page == MENU_PAUSE ? 4 : g_page == MENU_RACE ? RACE_ROWS : g_page == MENU_OPTIONS ? OPTION_ROWS : g_page == MENU_RESULT ? 2 : 0; }
+static int rows(void) { return g_page == MENU_MAIN ? MAIN_ROWS : g_page == MENU_PAUSE ? 4 : g_page == MENU_RACE ? RACE_ROWS : g_page == MENU_OPTIONS ? OPTION_ROWS : g_page == MENU_GRAPHICS ? GRAPHICS_ROWS : g_page == MENU_RESULT ? 2 : 0; }
 
 /* the frame of all pages but the first look: circle, headline, what the two buttons do */
 static void frame(const char *head, const char *icon, const char *ok, int scene, const char *behind)
@@ -294,7 +295,7 @@ static void page_race(int scene)
     snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), value("Colour", t, 267, R_PAINT);
     choice("Colour", 108, R_PAINT), choice(T(26), 140, R_RIVALS), choice(T(214), 172, R_STRENGTH), choice(T(81), 204, R_LAPS), choice("Light", 236, R_LIGHT), choice("Rain", 268, R_RAIN), choice(T(1057), 300, R_TRAFFIC), choice(T(14), 332, R_GO);
 }
-static void option(const char *label, const char *now, int row) { value(label, now, 179 + 16.9f * row, row), choice(label, 98 + 22.4f * row, row); }
+static void option(const char *label, const char *now, int row) { value(label, now, 179 + 19.7f * row, row), choice(label, 98 + 26.f * row, row); }
 static const char *tunes(void)
 {
     const int w = g_c->tunes & music_found();
@@ -312,10 +313,15 @@ static void page_options(int scene)
 {
     char t[64];
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
-    option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), strength(t, sizeof t), option(T(214), t, O_STRENGTH), option("Graphics", g_c->modern ? "Modern" : "Original", O_LOOK), option("Motion blur", g_c->blur ? g_c->blur > 1 ? "Strong" : "Light" : "Off", O_BLUR), option("Lens drops", g_c->glass ? "On" : "Off", O_GLASS);
+    option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), strength(t, sizeof t), option(T(214), t, O_STRENGTH), option("Graphics", "...", O_GRAPHICS);
     snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Dials", g_c->dials ? "On" : "Off", O_DIALS);
     option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), O_ARROWS), option(T(379), g_c->map ? "On" : "Off", O_MAP), option(T(469), g_c->ideal ? "On" : "Off", O_IDEAL);
     option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
+}
+static void page_graphics(int scene)
+{
+    frame("Graphics", "Logos/GameControl.tga", T(2), scene, NULL);
+    option("Full screen", g_c->full ? "On" : "Off", G_FULL), option("Picture", g_c->modern ? "Modern" : "Original", G_LOOK), option("Ray tracing", g_c->rays < 0 ? "Not on this card" : g_c->rays ? g_c->rays > 1 ? "Full" : "Light, shadows" : "Off", G_RAYS), option("Motion blur", g_c->blur ? g_c->blur > 1 ? "Strong" : "Light" : "Off", G_BLUR), option("Lens drops", g_c->glass ? "On" : "Off", G_GLASS);
 }
 static const char *clock_of(float s, char *t, int size) { if (s > 0) snprintf(t, size, "%d:%05.2f", (int)(s / 60), fmodf(floorf(s * 100) / 100, 60)); else snprintf(t, size, "-:--.--"); return t; }
 static void page_result(int scene)
@@ -526,6 +532,7 @@ int menu_draw(int w, int h, int scene)
     case MENU_CAR: page_car(scene); break;
     case MENU_RACE: page_race(scene); break;
     case MENU_OPTIONS: page_options(scene); break;
+    case MENU_GRAPHICS: page_graphics(scene); break;
     case MENU_RESULT: page_result(scene); break;
     case MENU_CAREER: page_career(scene); break;
     case MENU_MISSION: page_mission(scene); break;
@@ -551,12 +558,14 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_RACE && row == R_LAPS) g_c->laps = step(g_c->laps, laps, 6, by);
     else if (g_page == MENU_RACE && row == R_TRAFFIC) g_c->traffic = step(g_c->traffic, busy, 4, by);
     else if (g_page == MENU_RACE && row == R_RAIN) { g_c->rain = (g_c->rain + by + WEATHER_RAINS) % WEATHER_RAINS; return MENU_CHANGED; }
-    else if (g_page == MENU_OPTIONS && row == O_BLUR) { g_c->blur = (g_c->blur + by + 3) % 3; return MENU_CHANGED; }
-    else if (g_page == MENU_OPTIONS && row == O_GLASS) { g_c->glass = !g_c->glass; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row == G_FULL) { g_c->full = !g_c->full; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row == G_RAYS) { if (g_c->rays < 0) return 0; g_c->rays = (g_c->rays + by + 3) % 3; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row == G_BLUR) { g_c->blur = (g_c->blur + by + 3) % 3; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row == G_GLASS) { g_c->glass = !g_c->glass; return MENU_CHANGED; }
     else if (g_page == MENU_RACE && row == R_LIGHT) g_c->weather = step(g_c->weather, lights, 3, by);
     else if ((g_page == MENU_RACE && row == R_STRENGTH) || (g_page == MENU_OPTIONS && row == O_STRENGTH)) { g_c->strength = step(g_c->strength, hard, 4, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_EASE) { g_c->ease = step(g_c->ease, ease, 3, by); return MENU_CHANGED; }
-    else if (g_page == MENU_OPTIONS && row == O_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row == G_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_DIALS) { g_c->dials = !g_c->dials; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_ARROWS) { static const int how[] = {GUIDE_OFF, GUIDE_ARCADE, GUIDE_CLASSIC}; g_c->arrows = step(g_c->arrows, how, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_MAP) { g_c->map = !g_c->map; return MENU_CHANGED; }
@@ -593,7 +602,8 @@ static int ok(void)
     case MENU_TRACK: menu_open(MENU_CAR); break;
     case MENU_CAR: if (g_ncars) menu_open(MENU_RACE); break;
     case MENU_RACE: if (row == R_GO) return MENU_GO; return turn(1);
-    case MENU_OPTIONS: return turn(1);
+    case MENU_OPTIONS: if (row != O_GRAPHICS) return turn(1); menu_open(MENU_GRAPHICS); break;
+    case MENU_GRAPHICS: return turn(1);
     case MENU_PAUSE:
         if (row == 2) { g_from = MENU_PAUSE, menu_open(MENU_OPTIONS); break; }
         return row == 0 ? MENU_ON : row == 1 ? MENU_AGAIN : MENU_RETIRE;
@@ -610,6 +620,7 @@ static int back(void)
     case MENU_VERDICT: return MENU_RETIRE;
     case MENU_CAREER: menu_open(MENU_MAIN); break;
     case MENU_MISSION: menu_open(MENU_CAREER); break;
+    case MENU_GRAPHICS: g_page = MENU_OPTIONS; break;
     case MENU_OPTIONS: g_page = g_from; break;           /* the pause keeps its line */
     case MENU_TRACK: menu_open(MENU_MAIN); break;
     case MENU_CAR: menu_open(MENU_TRACK); break;

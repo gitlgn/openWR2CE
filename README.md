@@ -32,6 +32,8 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3m | music: WR2's, the soundtracks of N.I.C.E. 2 and N.I.C.E. 1 (game folder or Steam) and one's own (`MyMusic`), chosen in the options (`src/music.c`, `tools/music.c`) | done |
 | 3n | car lamps in the modern look: glowing glass, beams, shadows, mirrored on wet ground (`src/lamps.c`) | done |
 | 3o | the modern look adds up its frames: quiet edges, less glitter in fences and grass; motion blur, off, light or strong | done |
+| 3p | ray tracing: shadows that grow soft with distance, light from other things, true mirror images in paint, glass and water; off, light and shadows, or full; only on cards that can | done |
+| 3q | the whole screen: Alt+Enter, F11 or the menu | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
