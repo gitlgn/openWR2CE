@@ -5,6 +5,7 @@
 #define PLACED(n, at, u, v) placed(n, at, u, v, p)
 float4 placed(uint n, float2 at, float4 u, float4 v, float3 p);
 #include "scene.hlsli"
+#define NEAR 1.2                                         /* dm, as znear in draw_vulkan.c: a driver sits close to the windscreen */
 #define SHADOWS 1
 #define OCCLUSION 2
 #define HAZE 4
@@ -722,7 +723,7 @@ float4 sky2_ps(sout i) : SV_Target
     if (ON(HAZE)) c += SUN * (.002 + .035 * pow(saturate(dot(d, S)), 5)) * e.y * e.y;
     return float4(c, 1);
 }
-float reach_of(float2 uv) { return 2 / max(depth_map.SampleLevel(clamp_smp, uv, 0), 1e-7); }                          /* distance along the sight; 2 = near plane */
+float reach_of(float2 uv) { return NEAR / max(depth_map.SampleLevel(clamp_smp, uv, 0), 1e-7); }                       /* distance along the sight */
 float4 to_screen(float3 p) { float4 q = mul(float4(p, 1), view_proj); return float4(.5 + .5 * q.x / q.w, .5 - .5 * q.y / q.w, q.w, q.w); }
 
 /* follow a mirrored sight through the picture: 1 = something is there. blur: how much it is drawn out up and down, as a rough surface does */
@@ -846,7 +847,7 @@ float4 water_ps(gout i) : SV_Target
 /* ---- effects at half size */
 float3 place_at(int2 px, out float z)
 {
-    float2 uv = (px * 2 + 1) * screen.zw; float d = depth_map[min(px * 2, int2(screen.xy) - 1)]; z = 2 / max(d, 1e-6);
+    float2 uv = (px * 2 + 1) * screen.zw; float d = depth_map[min(px * 2, int2(screen.xy) - 1)]; z = NEAR / max(d, 1e-6);
     return eye.xyz + (fwd.xyz + right.xyz * (uv.x * 2 - 1) + up.xyz * (1 - uv.y * 2)) * z;
 }
 [numthreads(8, 8, 1)] void effects_cs(uint3 id : SV_DispatchThreadID)
@@ -927,7 +928,7 @@ float3 crisp(int2 p)
 }
 float4 moves_ps(sout i) : SV_Target
 {
-    float2 uv = i.pos.xy * screen.zw - jitter.xy; float d = depth_map[int2(i.pos.xy)], z = 2 / max(d, 1e-7); float3 q = (fwd.xyz + right.xyz * (uv.x * 2 - 1) + up.xyz * (1 - uv.y * 2)) * z + was_at.xyz * (d > 0);
+    float2 uv = i.pos.xy * screen.zw - jitter.xy; float d = depth_map[int2(i.pos.xy)], z = NEAR / max(d, 1e-7); float3 q = (fwd.xyz + right.xyz * (uv.x * 2 - 1) + up.xyz * (1 - uv.y * 2)) * z + was_at.xyz * (d > 0);
     return float4(was_at.w > 0 && dot(q, was_fwd.xyz) > .1 ? uv - onto(q, was_right.xyz, was_up.xyz, was_fwd.xyz) : 0, min(z, 6e4), clamp(dot(q, was_fwd.xyz), 0, 6e4));
 }
 struct win { oin i; [[vk::location(9)]] float4 w0 : W0; [[vk::location(10)]] float4 w1 : W1; [[vk::location(11)]] float4 w2 : W2; };
@@ -941,7 +942,7 @@ wout moved_vs(win w)
 float4 moved_ps(wout i) : SV_Target
 {
     float z = dot(i.p, fwd.xyz);
-    clip(2 / max(depth_map[int2(i.pos.xy)], 1e-7) * 1.004 + .1 - z);
+    clip(NEAR / max(depth_map[int2(i.pos.xy)], 1e-7) * 1.004 + .1 - z);
     if (M.cut) clip(PICTURE(M.t1).Sample(smp, i.uv).a - .5);
     return float4(dot(i.q, was_fwd.xyz) > .1 ? onto(i.p, right.xyz / dot(right.xyz, right.xyz), up.xyz / dot(up.xyz, up.xyz), fwd.xyz) - onto(i.q, was_right.xyz, was_up.xyz, was_fwd.xyz) : 0, z, max(dot(i.q, was_fwd.xyz), 0));
 }

@@ -105,10 +105,22 @@ static void put(const float at[3], float m[3][3])
     for (k = 0; k < 3; k++) p[k] = at[k] + m[1][k] * g_me->lift;
     wr2_phys_stand(&g_me->car, p, m[0], m[1], m[2]), g_me->scrapes = 0;
 }
+/* gears by hand. The original refuses nothing; ours: a gear that would tear the engine apart, and reverse at speed, do not go in */
+static void hand(wr2_phys *c, const drive_input *in)
+{
+    c->by_itself = !in || !in->by_hand, c->self_reverse = !in || in->by_hand < 2;
+    if (!in) return;
+    if (!in->by_hand) { if (c->gear < 1 && c->reversing != 1) c->gear = 1; return; }
+    if (in->shift < 0) {
+        const float v = (c->vel[0] * c->m[0][2] + c->vel[1] * c->m[1][2] + c->vel[2] * c->m[2][2]) / (c->radius[c->drive != 1] * .1f) * 9.5492966f;
+        if (c->gear > 1 ? v * c->ratio[c->gear] > c->top_revs * 1.08f : c->gear == 0 && v > 300) return;
+    }
+    if (in->shift) wr2_phys_shift(c, in->shift);
+}
 static int step(const drive_input *in)
 {
     const wr2_phys *c = &g_me->car; const one *o; int k, ok = 1;
-    g_me->met = 0;
+    g_me->met = 0, hand(&g_me->car, in);
     if (in) g_me->car.boost = in->nitro && g_me->car.nitro > 0, wr2_phys_driver(&g_me->car, in->steer, fmaxf(0, in->pedal), fmaxf(0, -in->pedal), in->handbrake);
     memset(g_me->car.air, 0, sizeof g_me->car.air), g_me->car.nscrapes = 0;
     for (o = g_all; o < g_all + DRIVE_CARS; o++) if (o->there && o != g_me && !o->ghost && !g_me->ghost) wr2_phys_wake(&g_me->car, &o->car, g_me->favour > 1 ? .5f : 1);       /* the original's cars with more grip have half of it */

@@ -1,0 +1,83 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - see camera.h */
+#include <math.h>
+#include <string.h>
+#include "camera.h"
+#define TAN 0.52f                                        /* half the picture's height, at a stand */
+static struct { float head[3], bonnet[3], bumper[3], tail[3]; int inside; } g_seat;
+static struct { float yaw, y, turn, was[3], vel[3], tilt[2][3], look; int view, behind; } g;
+static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2] - a[2] * b[1], o[1] = a[2] * b[0] - a[0] * b[2], o[2] = a[0] * b[1] - a[1] * b[0]; }
+static void unit(float *a) { const float l = fmaxf(sqrtf(dot(a, a)), 1e-6f); a[0] /= l, a[1] /= l, a[2] /= l; }
+static float limit(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
+
+/* the files know no driver: the windscreen says where he sits. What is glass and above the middle of the body are the windows */
+void camera_car(const car *c)
+{
+    const car_mesh *m = &c->mesh[0]; float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}, a[3] = {1e9f, 1e9f, 1e9f}, b[3] = {-1e9f, -1e9f, -1e9f}; int i, k, n = 0;
+    memset(&g_seat, 0, sizeof g_seat);
+    if (!c->nmeshes || !m->nverts) return;
+    for (i = 0; i < m->nverts; i++) for (k = 0; k < 3; k++) lo[k] = fminf(lo[k], m->vert[i].pos[k]), hi[k] = fmaxf(hi[k], m->vert[i].pos[k]);
+    for (i = 0; i < m->nparts; i++) if (m->part[i].surface == SURFACE_GLASS) for (k = m->part[i].first; k < m->part[i].first + m->part[i].count && k < m->nverts; k++) {
+        const float *v = m->vert[k].pos; int j;
+        if (v[1] < lo[1] + .5f * (hi[1] - lo[1])) continue;                                   /* the lamps' glass */
+        for (n++, j = 0; j < 3; j++) a[j] = fminf(a[j], v[j]), b[j] = fmaxf(b[j], v[j]);
+    }
+    if (n < 6 || b[1] - a[1] < 1.5f) a[0] = lo[0], a[1] = lo[1] + .6f * (hi[1] - lo[1]), a[2] = lo[2] * .4f, b[0] = hi[0], b[1] = hi[1], b[2] = hi[2] * .35f;
+    g_seat.head[0] = lo[0] * .36f, g_seat.head[1] = a[1] + (b[1] - a[1]) * .62f, g_seat.head[2] = fmaxf(b[2] - 11, (a[2] + b[2]) * .5f), g_seat.inside = 1;
+    g_seat.bonnet[1] = a[1] + (b[1] - a[1]) * .45f, g_seat.bonnet[2] = b[2] + 1.5f;
+    g_seat.bumper[1] = lo[1] + (hi[1] - lo[1]) * .36f, g_seat.bumper[2] = hi[2] + 1;
+    if (c->eyes && (c->eye[0] != 0 || c->eye[2] != 0)) memcpy(g_seat.head, c->eye, 12), g_seat.head[1] = limit(g_seat.head[1], a[1] + .4f * (b[1] - a[1]), a[1] + .68f * (b[1] - a[1]));     /* half of them have no such place; some would sit in the roof */
+    if (c->eyes) g_seat.bonnet[1] = c->eye[3], g_seat.bonnet[2] = c->eye[4], g_seat.bumper[1] = c->eye[5];      /* World Racing 2 knows it for each car */
+    g_seat.tail[1] = lo[1] + (hi[1] - lo[1]) * .8f, g_seat.tail[2] = lo[2] - 1;
+}
+int camera_can(int view) { return view < VIEW_INSIDE || g_seat.inside; }
+void camera_axes(float yaw, float pitch, camera_look *o)
+{
+    o->fwd[0] = sinf(yaw) * cosf(pitch), o->fwd[1] = sinf(pitch), o->fwd[2] = cosf(yaw) * cosf(pitch);
+    o->right[0] = cosf(yaw), o->right[1] = 0, o->right[2] = -sinf(yaw);
+    o->up[0] = -sinf(yaw) * sinf(pitch), o->up[1] = cosf(pitch), o->up[2] = -cosf(yaw) * sinf(pitch);
+}
+/* the head holds against half of the car's nodding and rolling, and looks a little into the bend */
+static void seated(const drive_pose *p, float dt, int view, int behind, const float turned[2], camera_look *o)
+{
+    const float *at = behind ? g_seat.tail : view == VIEW_INSIDE ? g_seat.head : view == VIEW_BONNET ? g_seat.bonnet : g_seat.bumper, k_ = dt < 0 ? 1 : 1 - expf(-dt * 3), hold = view == VIEW_INSIDE ? .5f : .25f; float f[3], r[3], u[3], yaw, x; int k;
+    for (k = 0; k < 3; k++) g.tilt[0][k] += (p->axis[1][k] - g.tilt[0][k]) * k_, g.tilt[1][k] += (p->axis[2][k] - g.tilt[1][k]) * k_;
+    for (k = 0; k < 3; k++) f[k] = p->axis[2][k], u[k] = p->axis[1][k];
+    if (p->axis[1][1] > .5f) for (f[1] += (g.tilt[1][1] - f[1]) * hold, k = 0; k < 3; k++) u[k] += (g.tilt[0][k] - u[k]) * hold;
+    for (k = 0; k < 3; k++) o->eye[k] = p->pos[k] + p->axis[0][k] * at[0] + p->axis[1][k] * at[1] + p->axis[2][k] * at[2];
+    unit(f), cross(u, f, r), unit(r), cross(f, r, u);
+    x = view == VIEW_INSIDE && !behind ? limit(p->steer * .45f, -.22f, .22f) * limit(p->pace / 6, 0, 1) : 0, g.look = dt < 0 ? x : g.look + (x - g.look) * (1 - expf(-dt * 5));
+    yaw = turned[0] + g.look + (behind ? 3.14159265f : 0);
+    for (k = 0; k < 3; k++) o->fwd[k] = f[k] * cosf(yaw) + r[k] * sinf(yaw), o->right[k] = r[k] * cosf(yaw) - f[k] * sinf(yaw);
+    x = view == VIEW_INSIDE ? -.05f - turned[1] : -turned[1];
+    for (k = 0; k < 3; k++) f[k] = o->fwd[k], o->fwd[k] = f[k] * cosf(x) + u[k] * sinf(x), o->up[k] = u[k] * cosf(x) - f[k] * sinf(x);
+}
+void camera_follow(const drive_pose *p, float dt, int view, int behind, const float turned[2], const ground *ground_, const water *water_, camera_look *o)
+{
+    const float heading = atan2f(p->axis[2][0], p->axis[2][2]), fast = limit(p->pace / 75, 0, 1), q = dt < 0 ? 1 : 1 - expf(-dt * 12), k_ = dt < 0 ? 1 : 1 - expf(-dt * 5); float want, slide = 0, a[3], b[3], far_, high, l = 0, yaw, pitch; ground_hit h; int i;
+    if (dt < 0 || view != g.view || behind != g.behind) { if (dt < 0) g.yaw = heading, g.y = p->pos[1], memset(g.vel, 0, sizeof g.vel), g.turn = 0; g.view = view, g.behind = behind, g.look = 0, memcpy(g.tilt[0], p->axis[1], 12), memcpy(g.tilt[1], p->axis[2], 12); }
+    else if (dt > 0) for (i = 0; i < 3; i++) g.vel[i] += ((p->pos[i] - g.was[i]) / dt * .1f - g.vel[i]) * (1 - expf(-dt * 10));
+    memcpy(g.was, p->pos, 12);
+    o->tan_y = TAN * (1 + (view < VIEW_INSIDE ? .15f : .10f) * fast * fast) * (view == VIEW_INSIDE ? 1.25f : 1);          /* the world rushes by */
+    if (p->axis[1][1] > .2f) g.yaw += remainderf(heading - g.yaw, 6.2831853f) * k_;            /* not while it rolls over */
+    g.y += (p->pos[1] - g.y) * q;
+    if (view >= VIEW_INSIDE) { seated(p, dt, view, behind, turned, o); return; }
+    for (i = 0; i < 3; i += 2) l += g.vel[i] * g.vel[i];
+    if (l > 64 && p->speed > 5) slide = limit(remainderf(atan2f(g.vel[0], g.vel[2]) - heading, 6.2831853f), -.6f, .6f) * .35f;         /* in a drift one looks where it goes */
+    g.turn += (slide - g.turn) * (dt < 0 ? 1 : 1 - expf(-dt * 3)), far_ = (60 + fminf(fabsf(p->speed), 60) * .25f) * (view == VIEW_NEAR ? .7f : 1), high = view == VIEW_NEAR ? 6.5f : 9;
+    want = g.yaw + g.turn + turned[0] + (behind ? 3.14159265f : 0);
+    memcpy(a, p->pos, 12), a[1] = limit(g.y, a[1] - 6, a[1] + 6) + (view == VIEW_NEAR ? 9 : 11);
+    b[0] = a[0] - sinf(want) * far_ * cosf(turned[1]), b[2] = a[2] - cosf(want) * far_ * cosf(turned[1]), b[1] = a[1] + high + far_ * sinf(turned[1]);
+    if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING) for (i = 0; i < 3; i++) b[i] = a[i] + (b[i] - a[i]) * h.t * .9f;
+    memcpy(o->eye, b, 12), b[1] -= 6;
+    if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) o->eye[1] = a[1] + (b[1] - a[1]) * h.t + 6;        /* not into a slope behind the car */
+    { float level, up = -1e9f; water_splash s; int t; const water_swim *w = drive_swims(0, &s, &t); if (w && w->in) up = w->level; if (water_ && water_over(water_, ground_, o->eye, &level)) up = fmaxf(up, level); if (o->eye[1] < up + 5) o->eye[1] = up + 5; }      /* as in the original it stays above the water */
+    yaw = atan2f(a[0] - o->eye[0], a[2] - o->eye[2]), pitch = atan2f(a[1] - 1 - o->eye[1], hypotf(a[0] - o->eye[0], a[2] - o->eye[2])), camera_axes(yaw, pitch, o);
+}
+void camera_watch(const float eye[3], const float at[3], float dt, camera_look *o)
+{
+    static float yaw, pitch, zoom; const float x = at[0] - eye[0], y = at[1] + 5 - eye[1], z = at[2] - eye[2], far_ = sqrtf(x * x + y * y + z * z), a = atan2f(x, z), b = atan2f(y, hypotf(x, z)), k = dt < 0 ? 1 : 1 - expf(-dt * 9), t = limit(42 / fmaxf(far_, 1), .06f, .6f);
+    yaw += remainderf(a - yaw, 6.2831853f) * k, pitch += (b - pitch) * k, zoom = dt < 0 ? t : zoom + (t - zoom) * (1 - expf(-dt * 3));       /* whoever holds it follows a little late */
+    memcpy(o->eye, eye, 12), o->tan_y = zoom, camera_axes(yaw, pitch, o);
+}

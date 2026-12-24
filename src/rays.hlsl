@@ -17,7 +17,7 @@ float3 around_axis(float3 a, float2 u, float wide)       /* within so wide a dis
 }
 float3 spot(int2 px, int step, out float z)              /* the place that a pixel shows */
 {
-    float2 uv = (px * step + .5 * step) * screen.zw - jitter.xy; int2 at = min(px * step, int2(screen.xy) - 1); z = 2 / max(depth_map[at], 1e-6);
+    float2 uv = (px * step + .5 * step) * screen.zw - jitter.xy; int2 at = min(px * step, int2(screen.xy) - 1); z = NEAR / max(depth_map[at], 1e-6);
     if (step > 1) uv = (at + .5) * screen.zw - jitter.xy;
     return (fwd.xyz + right.xyz * (uv.x * 2 - 1) + up.xyz * (1 - uv.y * 2)) * z;       /* from the eye */
 }

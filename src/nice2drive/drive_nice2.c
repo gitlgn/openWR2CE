@@ -211,8 +211,17 @@ static void pedals(const drive_input *in)
     s = F(F(x * 0.3 + w * 0.6) * F(1.0 / (q * q + 1.0)) / (3.0 - c)), s *= F((n2_f32(car + 0x140) - n2_f32(car + 0x14c)) / 25.775);
     n2_put_f32(car + 0x174, fmax(-0.8, fmin(0.8, s)));
     n2_put_f32(car + 0x2b8, 0.5), n2_put_f32(car + 0x2c0, in->handbrake ? -0.5 : 0.5);
-    if (p < 0 && turn == -1 && n2_i16(car + 0x220) != -1) turn = 1, n2_put_i16(car + 0x220, -1);
-    if (p == 0 && !(D(0x8e) >= 0.5)) { if (turn == 1) n2_put_i16(car + 0x220, 1); turn = -1; }
+    {   /* gears by hand, that game's rule; not one that would tear the engine apart: ours */
+        static int was; const int by = in->by_hand, gear = n2_i16(car + 0x220), next = gear + in->shift;
+        n2_put_u32(0x4d3e3c, by ? 0x10000 : 0x10100);
+        if (was && !by && gear < 1 && turn != 1) n2_put_i16(car + 0x220, 1);
+        if (by && in->shift && next >= -1 && next <= n2_i16(car + 0x222) && (!(D(0x14d) >= 0.9) || !gear) && !(next == -1 && D(VEL) * D(ROT + 2) + D(VEL + 1) * D(ROT + 5) + D(VEL + 2) * D(ROT + 8) > 5)) n2_put_i16(car + 0x220, (int16_t)next), n2_put_f32(car + 0x274, 0.5f), n2_put_u32(car + 0x244, 0), turn = 0;
+        if ((was = by) == 2) turn = 0;
+    }
+    if (in->by_hand == 2) ;
+    else if (p < 0 && turn == -1 && n2_i16(car + 0x220) != -1) turn = 1, n2_put_i16(car + 0x220, -1);
+    if (in->by_hand == 2) ;
+    else if (p == 0 && !(D(0x8e) >= 0.5)) { if (turn == 1) n2_put_i16(car + 0x220, 1); turn = -1; }
     else if (turn == -1) turn = 0;
     n2_put_i16(car + 0x3d8, (int16_t)turn);
     if (turn == 1) p = -p;

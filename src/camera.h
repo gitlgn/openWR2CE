@@ -1,0 +1,16 @@
+/* SPDX-License-Identifier: GPL-3.0-or-later
+ * openWR2CE - where one looks from while driving (docs/formats.md, "Views"). Knows no graphics. */
+#ifndef CAMERA_H
+#define CAMERA_H
+#include "car.h"
+#include "drive.h"
+enum { VIEW_FAR, VIEW_NEAR, VIEW_INSIDE, VIEW_BONNET, VIEW_BUMPER, VIEW_COUNT };
+typedef struct { float eye[3], right[3], up[3], fwd[3], tan_y; } camera_look;
+void camera_car(const car *c);                           /* measures it: where the driver's head is, the windscreen, the bumper */
+int  camera_can(int view);                               /* does this car have it? */
+/* dt < 0 = at once, after a jump. turned: how far one looks aside and down, rad. step < 0 = a fixed distance */
+void camera_follow(const drive_pose *p, float dt, int view, int behind /* look back */, const float turned[2], const ground *g, const water *w, camera_look *o);
+/* beside the track: from there onto the car, as television does */
+void camera_watch(const float eye[3], const float at[3], float dt, camera_look *o);
+void camera_axes(float yaw, float pitch, camera_look *o);
+#endif

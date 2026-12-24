@@ -9,6 +9,8 @@
 #include "draw.h"
 #include "folders.h"
 #include "gates.h"
+#include "camera.h"
+#include "controls.h"
 #include "menu.h"
 #include "nice2.h"
 #include "sound.h"
@@ -163,12 +165,12 @@ int menu_load(const char *game, const char *nice2, menu_choice *c)
     missions();
     return 1;
 }
-int menu_named(const char *name) { static const char *const n[] = {"main", "track", "car", "race", "options", "career", "mission", "graphics", "pause", "result", "verdict"}; int i; for (i = 0; i < (int)SDL_arraysize(n); i++) if (!strcmp(name, n[i])) return i; return -1; }
+int menu_named(const char *name) { static const char *const n[] = {"main", "track", "car", "race", "options", "career", "mission", "graphics", "display", "controls", "steering", "pause", "result", "verdict"}; int i; for (i = 0; i < (int)SDL_arraysize(n); i++) if (!strcmp(name, n[i])) return i; return -1; }
 int menu_page(void) { return g_page; }
 void menu_open(int page)
 {
     if (page == MENU_MISSION && !(g_c && g_c->career && g_c->career->now)) page = MENU_CAREER;
-    if (page == MENU_MISSION) g_mission = g_c->career->now, take_task(1); else if (page >= 0 && page < MENU_PAUSE && page != MENU_OPTIONS && page != MENU_GRAPHICS && g_c) take_task(0);
+    if (page == MENU_MISSION) g_mission = g_c->career->now, take_task(1); else if (page >= 0 && page < MENU_PAUSE && page != MENU_OPTIONS && !(page >= MENU_GRAPHICS && page <= MENU_STEERING) && g_c) take_task(0);
     g_page = page;
     if (page == MENU_PAUSE || page == MENU_RESULT) g_row[page] = 0; else if (page == MENU_RACE) g_row[page] = R_GO;
 }
@@ -195,11 +197,15 @@ static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paint
 /* ---- pages */
 enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_BLUR, G_GLASS, GRAPHICS_ROWS };
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}};
-enum { O_EASE, O_STRENGTH, O_GRAPHICS, O_SOUND, O_MUSIC, O_TUNES, O_DIALS, O_ARROWS, O_MAP, O_IDEAL, O_DAMAGE, O_NITRO, OPTION_ROWS };
+enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_NITRO, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_MUSIC, O_TUNES, OPTION_ROWS };
+enum { D_VIEW, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, DISPLAY_ROWS };
+enum { S_RUMBLE, S_FORCE, S_TURN, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
+#define CONTROL_ROWS (DO_COUNT + 1)                      /* the device, then what it does */
+static int g_device; static const char *const g_devices[BY_COUNT] = {"Keyboard", "Keyboard 2", "Gamepad", "Wheel"}, *const g_does[DO_COUNT] = {"Left", "Right", "Accelerate", "Brake", "Handbrake", "Nitro", "Gear up", "Gear down", "Next view", "Look back", "Back on road", "Pause"};
 static const int g_main[] = {9 /* career */, 57 /* single race */, 128 /* joyride */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 20 /* restart */, 5, 21 /* retire */};
 enum { M_CAREER, M_RACE, M_JOYRIDE, M_OPTIONS, M_EXIT, MAIN_ROWS };
 static const float g_main_y[] = {108, 144, 180, 252, 324}, g_pause_y[] = {108, 144, 216, 288};
-static int rows(void) { return g_page == MENU_MAIN ? MAIN_ROWS : g_page == MENU_PAUSE ? 4 : g_page == MENU_RACE ? RACE_ROWS : g_page == MENU_OPTIONS ? OPTION_ROWS : g_page == MENU_GRAPHICS ? GRAPHICS_ROWS : g_page == MENU_RESULT ? 2 : 0; }
+static int rows(void) { return g_page == MENU_MAIN ? MAIN_ROWS : g_page == MENU_PAUSE ? 4 : g_page == MENU_RACE ? RACE_ROWS : g_page == MENU_OPTIONS ? OPTION_ROWS : g_page == MENU_GRAPHICS ? GRAPHICS_ROWS : g_page == MENU_DISPLAY ? DISPLAY_ROWS : g_page == MENU_CONTROLS ? CONTROL_ROWS : g_page == MENU_STEERING ? STEERING_ROWS : g_page == MENU_RESULT ? 2 : 0; }
 
 /* the frame of all pages but the first look: circle, headline, what the two buttons do */
 static void frame(const char *head, const char *icon, const char *ok, int scene, const char *behind)
@@ -296,7 +302,7 @@ static void page_race(int scene)
     snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), value("Colour", t, 267, R_PAINT);
     choice("Colour", 108, R_PAINT), choice(T(26), 140, R_RIVALS), choice(T(214), 172, R_STRENGTH), choice(T(81), 204, R_LAPS), choice("Light", 236, R_LIGHT), choice("Rain", 268, R_RAIN), choice(T(1057), 300, R_TRAFFIC), choice(T(14), 332, R_GO);
 }
-static void option(const char *label, const char *now, int row) { value(label, now, 179 + 19.7f * row, row), choice(label, 98 + 26.f * row, row); }
+static void option(const char *label, const char *now, int row) { const int n = rows(); const float k = n > 12 ? 12.f / n : 1; value(label, now, 179 + 19.7f * k * row, row), choice(label, 98 + 26 * k * row, row); }
 static const char *tunes(void)
 {
     const int w = g_c->tunes & music_found();
@@ -314,10 +320,31 @@ static void page_options(int scene)
 {
     char t[64];
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
-    option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), strength(t, sizeof t), option(T(214), t, O_STRENGTH), option("Graphics", "...", O_GRAPHICS);
-    snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Dials", g_c->dials ? "On" : "Off", O_DIALS);
-    option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), O_ARROWS), option(T(379), g_c->map ? "On" : "Off", O_MAP), option(T(469), g_c->ideal ? "On" : "Off", O_IDEAL);
+    option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), option("Gearbox", g_c->gears == 2 ? "Manual + reverse" : g_c->gears ? "Manual" : "Automatic", O_GEARS), strength(t, sizeof t), option(T(214), t, O_STRENGTH);
     option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
+    option("Controls", "...", O_CONTROLS), option("Steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
+    snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES);
+}
+static void page_display(int scene)
+{
+    static const char *const view[VIEW_COUNT] = {"Far", "Near", "Driver", "Bonnet", "Bumper"};
+    frame("Display", "Logos/GameControl.tga", T(2), scene, NULL);
+    option("View", view[SDL_clamp(g_c->view, 0, VIEW_COUNT - 1)], D_VIEW), option("Dials", g_c->dials ? "On" : "Off", D_DIALS), option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), D_ARROWS);
+    option(T(379), g_c->map ? "On" : "Off", D_MAP), option(T(469), g_c->ideal ? "On" : "Off", D_IDEAL);
+}
+static void page_controls(int scene)
+{
+    char t[48]; int i;
+    frame("Controls", "Logos/GameControl.tga", controls_listening() ? "Press it" : T(2), scene, NULL);
+    snprintf(t, sizeof t, "%s%s", g_devices[g_device], controls_has(g_device) ? "" : " (none)"), option("Device", t, 0);
+    for (i = 0; i < DO_COUNT; i++) option(g_does[i], controls_listening() == i + 1 ? "..." : controls_name(i, g_device), i + 1);
+}
+static void page_steering(int scene)
+{
+    static const char *const stick[3] = {"Direct", "Medium", "Fine"}; char t[32];
+    frame("Steering", "Logos/GameControl.tga", T(2), scene, NULL);
+    snprintf(t, sizeof t, "%d %%", g_controls.rumble), option("Pad rumble", g_controls.rumble ? t : "Off", S_RUMBLE), snprintf(t, sizeof t, "%d %%", g_controls.force), option("Wheel force", g_controls.force ? t : "Off", S_FORCE);
+    snprintf(t, sizeof t, "%d", g_controls.turn * 2), option("Wheel degrees", t, S_TURN), option("Pad stick", stick[g_controls.stick], S_STICK), option("Keys", g_controls.keys ? "Gentle" : "Direct", S_KEYS), option("Standard", "All controls", S_STANDARD);
 }
 static void page_graphics(int scene)
 {
@@ -538,6 +565,9 @@ int menu_draw(int w, int h, int scene)
     case MENU_RACE: page_race(scene); break;
     case MENU_OPTIONS: page_options(scene); break;
     case MENU_GRAPHICS: page_graphics(scene); break;
+    case MENU_DISPLAY: page_display(scene); break;
+    case MENU_CONTROLS: page_controls(scene); break;
+    case MENU_STEERING: page_steering(scene); break;
     case MENU_RESULT: page_result(scene); break;
     case MENU_CAREER: page_career(scene); break;
     case MENU_MISSION: page_mission(scene); break;
@@ -573,10 +603,18 @@ static int turn(int by)                                  /* left, right */
     else if ((g_page == MENU_RACE && row == R_STRENGTH) || (g_page == MENU_OPTIONS && row == O_STRENGTH)) { g_c->strength = step(g_c->strength, hard, 4, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_EASE) { g_c->ease = step(g_c->ease, ease, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }
-    else if (g_page == MENU_OPTIONS && row == O_DIALS) { g_c->dials = !g_c->dials; return MENU_CHANGED; }
-    else if (g_page == MENU_OPTIONS && row == O_ARROWS) { static const int how[] = {GUIDE_OFF, GUIDE_ARCADE, GUIDE_CLASSIC}; g_c->arrows = step(g_c->arrows, how, 3, by); return MENU_CHANGED; }
-    else if (g_page == MENU_OPTIONS && row == O_MAP) { g_c->map = !g_c->map; return MENU_CHANGED; }
-    else if (g_page == MENU_OPTIONS && row == O_IDEAL) { g_c->ideal = !g_c->ideal; return MENU_CHANGED; }
+    else if (g_page == MENU_DISPLAY) {
+        static const int how[] = {GUIDE_OFF, GUIDE_ARCADE, GUIDE_CLASSIC};
+        if (row == D_VIEW) g_c->view = (g_c->view + by + VIEW_COUNT) % VIEW_COUNT; else if (row == D_DIALS) g_c->dials = !g_c->dials; else if (row == D_ARROWS) g_c->arrows = step(g_c->arrows, how, 3, by); else if (row == D_MAP) g_c->map = !g_c->map; else g_c->ideal = !g_c->ideal;
+        return MENU_CHANGED;
+    }
+    else if (g_page == MENU_CONTROLS) g_device = (g_device + by + BY_COUNT) % BY_COUNT;
+    else if (g_page == MENU_STEERING) {
+        static const int much[] = {0, 25, 50, 75, 100}, pull[] = {-100, -60, -30, 0, 30, 60, 100}, turn_[] = {90, 135, 180, 270, 360, 450};
+        if (row == S_RUMBLE) g_controls.rumble = step(g_controls.rumble, much, 5, by); else if (row == S_FORCE) g_controls.force = step(g_controls.force, pull, 7, by); else if (row == S_TURN) g_controls.turn = step(g_controls.turn, turn_, 6, by); else if (row == S_STICK) g_controls.stick = (g_controls.stick + by + 3) % 3; else if (row == S_KEYS) g_controls.keys = !g_controls.keys; else return MENU_STAY;
+        return MENU_CHANGED;
+    }
+    else if (g_page == MENU_OPTIONS && row == O_GEARS) { g_c->gears = (g_c->gears + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_NITRO) { g_c->nitro = step(g_c->nitro, tank, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_DAMAGE) { g_c->damage = (g_c->damage + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_MUSIC) { g_c->music = step(g_c->music, loud, 5, by), music_volume(g_c->music); return MENU_CHANGED; }
@@ -609,7 +647,10 @@ static int ok(void)
     case MENU_TRACK: menu_open(MENU_CAR); break;
     case MENU_CAR: if (g_ncars) menu_open(MENU_RACE); break;
     case MENU_RACE: if (row == R_GO) return MENU_GO; return turn(1);
-    case MENU_OPTIONS: if (row != O_GRAPHICS) return turn(1); menu_open(MENU_GRAPHICS); break;
+    case MENU_OPTIONS: if (row < O_CONTROLS || row > O_GRAPHICS) return turn(1); menu_open(row == O_CONTROLS ? MENU_CONTROLS : row == O_STEERING ? MENU_STEERING : row == O_DISPLAY ? MENU_DISPLAY : MENU_GRAPHICS); break;
+    case MENU_CONTROLS: if (row) controls_listen(row - 1, g_device); else return turn(1); break;
+    case MENU_STEERING: if (row == S_STANDARD) { controls_standard(); return MENU_CHANGED; } return turn(1);
+    case MENU_DISPLAY:
     case MENU_GRAPHICS: return turn(1);
     case MENU_PAUSE:
         if (row == 2) { g_from = MENU_PAUSE, menu_open(MENU_OPTIONS); break; }
@@ -627,7 +668,7 @@ static int back(void)
     case MENU_VERDICT: return MENU_RETIRE;
     case MENU_CAREER: menu_open(MENU_MAIN); break;
     case MENU_MISSION: menu_open(MENU_CAREER); break;
-    case MENU_GRAPHICS: g_page = MENU_OPTIONS; break;
+    case MENU_GRAPHICS: case MENU_DISPLAY: case MENU_CONTROLS: case MENU_STEERING: g_page = MENU_OPTIONS; break;
     case MENU_OPTIONS: g_page = g_from; break;           /* the pause keeps its line */
     case MENU_TRACK: menu_open(MENU_MAIN); break;
     case MENU_CAR: menu_open(MENU_TRACK); break;

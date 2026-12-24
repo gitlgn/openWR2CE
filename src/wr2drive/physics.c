@@ -49,7 +49,7 @@ void wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease)
     c->top_revs = i ? i * c->torque_step : d->max_revs;
     c->clutch_most = 2 * most, c->flywheel = most * .5f / 1000, c->engine_brake = most * .9f / 1500;
     for (i = 0; i < 16; i++) if (c->torque[i] > 0) c->torque[i] += i * c->torque_step * (c->engine_brake / RPM);     /* the table is meant without what the engine itself holds back */
-    c->by_itself = 1, c->falls = 1, c->doubled = 1;
+    c->by_itself = c->self_reverse = 1, c->falls = 1, c->doubled = 1;
 }
 void wr2_phys_ease(wr2_phys *c, const wr2_car_data *d, float ease) { wr2_phys n; wr2_phys_setup(&n, d, ease), memcpy(c, &n, offsetof(wr2_phys, want_steer)); }      /* only what the car is, not how it moves */
 void wr2_phys_stand(wr2_phys *c, const float pos[3], const float right[3], const float up[3], const float forward[3])
@@ -265,6 +265,15 @@ static int other_gear(const wr2_phys *c, int by)         /* the next one that st
     return g > 0 && g <= c->gears ? g : 0;
 }
 static void change(wr2_phys *c, int gear, float wait) { c->gear = gear, c->shift_wait = wait, c->clutch = 0, c->shift_cut = .5f; if (c->hurt.bad_gearbox > 0) c->shift_cut += wr2_damage_chance(&c->hurt) * c->hurt.bad_gearbox * 3; }
+/* by hand, as the original does it: at any speed, nothing is refused; between reverse, neutral and first the drive is not cut */
+int wr2_phys_shift(wr2_phys *c, int by)
+{
+    const int next = by < 0 && c->gear < 2 ? c->gear - 1 : by > 0 && c->gear < 0 ? 0 : other_gear(c, by); const float wait = c->shift_wait;
+    if (next < -1 || next == c->gear || (!next && c->gear > 1) || (!next && by > 0 && c->gear >= 0)) return 0;
+    if (by < 0 && c->gear < 2) c->gear = next, c->clutch = 0, c->shift_cut = 0; else { change(c, next, wait); if (next == 1) c->shift_cut -= .5f; }
+    c->reversing = 0;
+    return 1;
+}
 static void gearbox(wr2_phys *c, float dt)
 {
     float revs = driven_revs(c), lim = fmaxf(1500, c->top_revs * .33f), at = revs * ratio(c, c->gear), want; int i, any = 0, next;
@@ -557,7 +566,7 @@ void wr2_phys_driver(wr2_phys *c, float steer, float gas, float brake, int handb
     c->want_steer = limit(limit((1 - fabsf(x)) * slide_now * .66f, -.2f, .2f) + most * x, -.6f, .6f);
     /* the brake becomes reverse if pressed anew at a stand */
     gas = limit(gas, 0, 1), brake = limit(brake, 0, 1), c->handbrake = handbrake ? 1.f : 0.f;
-    if (c->by_itself) {
+    if (c->self_reverse) {
         if (c->reversing == 1) { if (forward > -.5f && brake < .05f) c->gear = 1, c->reversing = 0; }
         else {
             if (brake < .05f && forward > -.5f) c->reversing = -1;

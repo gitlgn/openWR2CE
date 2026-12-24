@@ -1239,9 +1239,9 @@ static void remember_frame(const draw_view *v, float tan_x, frame_data *f)
 {
     float d[3], far_ = 0, dt = v->time - g_wastime; int i, k; const float *now[3]; now[0] = v->right, now[1] = v->up, now[2] = v->fwd;
     for (i = 0; i < 3; i++) d[i] = v->eye[i] - g_waseye[i], far_ += d[i] * d[i];
-    if (far_ > 100 * 100 || dot(v->fwd, g_wasaxis[2]) < .8f || g_wastan != v->tan_y) g_history = 0;             /* another place: a new start */
+    if (far_ > 100 * 100 || dot(v->fwd, g_wasaxis[2]) < .8f || fabsf(g_wastan / v->tan_y - 1) > .1f) g_history = 0;             /* another place: a new start */
     if (!g_history) g_wobble = 0;
-    for (i = 0; i < 3 && g_history; i++) f->was_at[i] = d[i], f->was_right[i] = g_wasaxis[0][i] / tan_x, f->was_up[i] = g_wasaxis[1][i] / v->tan_y, f->was_fwd[i] = g_wasaxis[2][i];
+    for (i = 0; i < 3 && g_history; i++) f->was_at[i] = d[i], f->was_right[i] = g_wasaxis[0][i] / (tan_x * g_wastan / v->tan_y), f->was_up[i] = g_wasaxis[1][i] / g_wastan, f->was_fwd[i] = g_wasaxis[2][i];
     f->was_at[3] = (float)(g_history > 0), f->jitter[2] = SDL_min(v->shutter / SDL_clamp(dt, .001f, .1f), 1.2f);
     if (v->look & LOOK_STEADY) {
         float x = .5f + g_wobble * .7548776662f, y = .5f + g_wobble * .5698402910f; x -= floorf(x) + .5f, y -= floorf(y) + .5f, g_wobble = (g_wobble + 1) % 64;
@@ -1512,7 +1512,7 @@ void draw_inner(float part) { g_inner = SDL_clamp(part, .4f, 1.f); }
 void draw_frame(const draw_view *v, int sky, draw_count *n)
 {
     draw_view able = *v;
-    frame_data f = {0}; const wr2_sky *k = &g_s.sky[sky]; float tan_x = v->tan_y * g_w / g_h, znear = 2; int i, count; uint32_t q; VkCommandBuffer c; plane see[5];
+    frame_data f = {0}; const wr2_sky *k = &g_s.sky[sky]; float tan_x = v->tan_y * g_w / g_h, znear = v->look == LOOK_ORIGINAL ? 2 : 1.2f /* NEAR */; int i, count; uint32_t q; VkCommandBuffer c; plane see[5];
     memset(n, 0, sizeof *n);
     if (g_lost) return;
     if (!g_rays) able.look &= ~LOOK_RAYS;

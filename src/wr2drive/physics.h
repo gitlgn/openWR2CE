@@ -20,7 +20,7 @@ struct wr2_phys {
     int drive /* 0 rear, 1 front, 2 all */, gears; float lock, ratio[9] /* reverse, 0, 1st .. */;
     float torque[22], torque_step, top_revs, clutch_most, flywheel, engine_brake;
     /* what the driver wants */
-    float want_steer /* rad, to the right */, gas, brake, handbrake; int by_itself /* changes gears */, traction /* control */;
+    float want_steer /* rad, to the right */, gas, brake, handbrake; int by_itself /* changes gears */, self_reverse /* the brake becomes reverse */, traction /* control */;
     /* how it is */
     float pos[3], m[3][3] /* columns right, up, forward */, vel[3], spin[3] /* about right, up and, the other way round, forward */;
     float old_pos[3], old_m[3][3];
@@ -38,6 +38,7 @@ void  wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease /* 0 .. 1, t
 void  wr2_phys_ease(wr2_phys *c, const wr2_car_data *d, float ease);                           /* another place of the slider while it drives */
 void  wr2_phys_stand(wr2_phys *c, const float pos[3], const float right[3], const float up[3], const float forward[3]);
 void  wr2_phys_driver(wr2_phys *c, float steer, float gas, float brake, int handbrake);        /* -1 .. 1, 0 .. 1 */
+int   wr2_phys_shift(wr2_phys *c, int by);                                                     /* gears by hand: 1 up, -1 down. 0 = there is none */
 void  wr2_phys_wake(wr2_phys *c, const wr2_phys *lead, float share);                            /* before a step, after air = 0: what another car drags along; for each of them */
 void  wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who);
 void  wr2_phys_wear(wr2_phys *c, float dt);                                                    /* after each step: what wears down, heats up and breaks. Nothing while hurt.on is 0 */

@@ -48,6 +48,11 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     if (cell(cars, "HerstellerName", row, NULL, &t)) utf8(d->title, 32, t);
     if (cell(cars, "CarName", row, NULL, &t)) { char name[48]; utf8(name, sizeof name, t); if (!strncmp(name, d->title, strlen(d->title))) d->title[0] = 0;       /* some names begin with the maker */
         snprintf(d->title + strlen(d->title), sizeof d->title - strlen(d->title), "%s%s", d->title[0] ? " " : "", name); }
+    {   /* a car may lack them */
+        static const char *const from[7] = {"CockpitKameraXpos", "CockpitKameraHoehe", "CockpitKameraEntfernung", "MhaubenKameraHoehe", "MhaubenKameraEntfernung", "InnenKameraHoehe", "VerfolgerKameraEntfernung"}; const char *none = NULL;
+        for (i = 0; i < 7; i++) if (!(fabsf(d->eye[i] = number(shapes, from[i], shape, &none)) < 100)) d->eye[i] = 0;
+        d->eyes = !none && d->eye[1] > 0 && d->eye[3] > 0 && d->eye[5] > 0;
+    }
     d->half[0] = number(shapes, "Pos-Vorderreifen-Spur", shape, &lacks), d->half[1] = number(shapes, "Pos-Hinterreifen-Spur", shape, &lacks);
     d->z[0] = number(shapes, "Pos-Vorderreifen-Z-Achse", shape, &lacks), d->z[1] = number(shapes, "Pos-Hinterrreifen-Z-Achse", shape, &lacks);
     for (i = 0; i < 2; i++) {
@@ -292,6 +297,7 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
     if (!code[0] || strlen(code) >= sizeof c->code || strpbrk(code, "/\\:.")) { snprintf(why, nwhy, "no car %s", code); return 0; }
     if (!wr2_car_facts(game, code, &f, why, nwhy)) return 0;
     snprintf(dir, sizeof dir, "%s/Autos/%s", game, code), snprintf(c->code, sizeof c->code, "%s", code), snprintf(c->title, sizeof c->title, "%.47s", f.title);
+    memcpy(c->eye, f.eye, sizeof c->eye), c->eyes = f.eyes;
     c->radius = f.radius[0], lift = (f.radius[0] + f.radius[1]) / 2 - f.wheel_y;
     for (i = 0; i < 5 && ok; i++) {
         wr2_mesh m; matter *a; char *t;
@@ -313,6 +319,7 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
         if (ok && !i) for (memcpy(c->paint, coat, 12), c->max_revs = f.max_revs, c->nspots = wr2_load_spots(path, c->spot, 48), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift, c->spot[j].part = of && c->spot[j].part >= 0 && c->spot[j].part < m.njoints ? of[c->spot[j].part] - 1 : -1;
         free(a), free(t), free(of), of = NULL, wr2_free_mesh(&m);
     }
+    c->eye[1] += lift, c->eye[3] += lift, c->eye[5] += lift;
     for (i = 0; i < 4; i++) c->wheel[i].mesh = i + 1, c->wheel[i].radius = f.radius[i / 2], c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.radius[i / 2] - f.out, c->wheel[i].at[2] = f.z[i / 2];
     if (!ok) car_free(c);
     return ok;

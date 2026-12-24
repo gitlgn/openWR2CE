@@ -12,7 +12,7 @@
 #include "wr2drive/rival.h"
 #define DRIVE_CARS 8
 #define DRIVE_RATE 60                                    /* steps a second */
-typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int handbrake, nitro; } drive_input;
+typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int handbrake, nitro, by_hand /* gears: 0 change by themselves, 1 by hand, but the brake becomes reverse, 2 all by hand */, shift /* 1 up, -1 down: in this step */, reset /* back onto the road first */; } drive_input;
 typedef struct {
     float nitro /* left, 0 .. 1 */; int boost /* it burns */, brakes;
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;

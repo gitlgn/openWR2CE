@@ -41,11 +41,11 @@ Rows 1 to 4 are built since the opponents came (2026-12-23), outside a career; t
 | 6 | career (R) | stuck at 29, 33, 71 %, jumps to 100 %; first place and points both needed; strict order | clear conditions on screen, several races to choose from |
 | 7 | endless wait (R) | "No Escape": opponents start up to 20 minutes later, the race does not end | end the race when it is decided |
 | 8 | oncoming traffic (R) | appears right behind bends | density to choose, none in blind bends |
-| 9 | keyboard (R) | full lock at once, scrubs off speed | gentler steering for keys |
-| 10 | automatic gearbox (R) | shifts to and fro | our own shifting as a choice |
-| 11 | controls (R) | pad not found, keys hard to change, wheels | SDL3 pads; keys, pads and wheels to be set in the game |
+| 9 | keyboard (R) | full lock at once, scrubs off speed | gentler steering for keys (done) |
+| 10 | automatic gearbox (R) | shifts to and fro | gears by hand as a choice (done); our own automatic later |
+| 11 | controls (R) | pad not found, keys hard to change, wheels | keys, pads and wheels set in the game (done) |
 | 12 | playing together (R) | online and LAN are missing in the Champion Edition | LAN as in opennice |
-| 13 | view (R) | no cockpit | later |
+| 13 | view (R) | no cockpit | driver, bonnet, bumper (done) |
 | 14 | sound (R) | music and crash sounds | own music folder |
 
 Already better here: runs on Linux without extra software, any picture size, modern look, cars no longer hang on or slip through guard rails.

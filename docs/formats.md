@@ -400,6 +400,26 @@ Ours, in the modern look only; the original has morning, day and evening. Light 
 * **High beam**: at night the player's car has it, 270 m instead of 90; it is dipped by itself while an opponent or somebody of the traffic is ahead within 160 m. Other cars always drive dipped.
 * Cost at 3440x1440: Miami 7.5 to 11.2 ms without rays, 13.2 to 17.1 ms with full rays; Italy the same as by day.
 
+## Controls (src/controls.c, src/feel.c)
+The original: dead zone 10 %, keys reach full lock within an eighth of a second at any speed; pad and keys are squared, a joystick is s^1.2, a steering wheel
+(.3 s + .6 s |s|) / (1 + (v / 30 m/s)^2) without any help. Gas and brake are squared. A gamepad's heavy motor follows bumps and hits (dies away by 1.5 a second), the light one the
+tyres' slip (2 a second). A wheel gets the front tyres' aligning force through the curve of the tyres (t^0.3, less beyond the grip), minus .1 x the yaw rate, and a sine of 10 Hz for bumps.
+Ours: everything can be bound anew for keys (two sets), gamepad and wheel, kept in openwr2ce.ini (a key = its scancode; 0x1000 | button, 0x2000 | axis << 2 | whole range << 1 | lower end, 0x3000 | hat << 4 | bit).
+Keys turn the wheel gradually, "Gentle" the slower the faster the car goes. A wheel is turned back through the squaring, so its degrees and those of the front wheels go together.
+Rumble also reaches the triggers (sliding under the brake, spinning under gas); the wheel gets a force that grows with the front tyres' angle, is greatest at 5 degrees and falls when they slide.
+
+## Gears by hand (`wr2_phys_shift`, `hand` in drive_wr2.c)
+The original: two switches, the gearbox and "the brake becomes reverse". By hand the engine's part of `gearbox()` stays the same, only the choice of the gear is left out. A change cuts the drive for a quarter of a second,
+not so into first from below or among first, neutral and reverse downwards; lost gears are skipped. Nothing is refused. Ours: a gear that would turn the engine 8 % over its limit, and reverse above walking pace, do not go in.
+N.I.C.E. 2's cars: that game's own rule (gear at 0x220, clutch 0, cut .5; not while its launch control holds), with the same two limits.
+
+## Views (src/camera.c)
+The original (one key goes round): bumper, chase 1, chase 2, driver, bonnet; looking back is held. Places in WR2.ds, `_3DCarsDB`, dm from the car: `CockpitKameraXpos` / `Hoehe` / `Entfernung`, `MhaubenKameraHoehe` / `Entfernung`,
+`InnenKameraHoehe` (that is the bumper, above the front axle), `VerfolgerKameraEntfernung` / `Hoehe`. About half of the cars have no driver's place (all 0): there it comes from the windows, .62 of their height, 11 dm behind the front end of
+the glass, and no place may be higher than .68 of the windows. Zoom .9, for the driver .7 (= wider). At speed and with nitro the picture widens by up to a quarter.
+Ours: far and near follow a little behind and look into a drift; the driver's head holds half against nodding and rolling and looks slightly into the bend; right stick or mouse look around.
+The picture widens with speed only in the modern look. The near plane is 1.2 dm there, 2 dm in the original look.
+
 ## Computer drivers
 
 `src/wr2drive/rival.c`, after the original's rules and numbers, read in its code; not compared number by number. A car finds its place on the track; looks ahead point by point for as long as it

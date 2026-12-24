@@ -7,11 +7,11 @@
 #include "career.h"
 #include "guide.h"
 #include "weather.h"
-enum { MENU_CLOSED = -1, MENU_MAIN, MENU_TRACK, MENU_CAR, MENU_RACE, MENU_OPTIONS, MENU_CAREER, MENU_MISSION, MENU_GRAPHICS /* of the options */, MENU_PAUSE /* from here on something is behind it */, MENU_RESULT, MENU_VERDICT };
+enum { MENU_CLOSED = -1, MENU_MAIN, MENU_TRACK, MENU_CAR, MENU_RACE, MENU_OPTIONS, MENU_CAREER, MENU_MISSION, MENU_GRAPHICS /* these four of the options */, MENU_DISPLAY, MENU_CONTROLS, MENU_STEERING, MENU_PAUSE /* from here on something is behind it */, MENU_RESULT, MENU_VERDICT };
 enum { MENU_STAY, MENU_CHANGED /* one of the settings */, MENU_GO /* load and drive */, MENU_ON /* close, drive on */, MENU_AGAIN /* from the start */, MENU_RETIRE, MENU_SETTLE /* the career takes the result */, MENU_QUIT };
 typedef struct {
     char scenery[32], car[32] /* @ before one of World Racing 2 */; int paint, track, weather /* 1..3 */, rivals, laps /* 0 = no race, just drive */;
-    int full /* the whole screen */, ease, strength, modern, sound /* % */, dials, damage /* 0 off, 1 as in the original, 2 strong */, nitro /* % */, traffic /* % */, arrows /* GUIDE_ */, map, ideal, music /* % */, tunes /* MUSIC_ */, rain /* WEATHER_ */, glass /* drops on it */, rays /* ray tracing: 0 off, 1 shadows and light, 2 mirrors too, -1 = the card cannot */, blur /* what moves fast is drawn out: 0 off, 1 a little, 2 much */, inner /* %, of the width and height the modern look is reckoned in */, off /* LOOK_ bits that are switched off */;                         /* settings: 0 simulation .. 100 arcade; %, 0 = as in the original; the look */
+    int full /* the whole screen */, ease, strength, modern, sound /* % */, dials, damage /* 0 off, 1 as in the original, 2 strong */, nitro /* % */, traffic /* % */, arrows /* GUIDE_ */, map, ideal, music /* % */, tunes /* MUSIC_ */, rain /* WEATHER_ */, glass /* drops on it */, rays /* ray tracing: 0 off, 1 shadows and light, 2 mirrors too, -1 = the card cannot */, blur /* what moves fast is drawn out: 0 off, 1 a little, 2 much */, inner /* %, of the width and height the modern look is reckoned in */, off /* LOOK_ bits that are switched off */, view /* VIEW_ of camera.h */, gears /* 0 by themselves, 1 by hand, 2 reverse too */;                         /* settings: 0 simulation .. 100 arcade; %, 0 = as in the original; the look */
     career *career; int task /* what is chosen is the next race of its mission under way */, changed /* it has to be written */;
 } menu_choice;
 typedef struct { const char *name; float time, best; /* s, 0 = none */ } menu_line;

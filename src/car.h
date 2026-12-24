@@ -17,6 +17,7 @@ typedef struct {
     car_mesh mesh[5];                                    /* the body first, then the wheels there are */
     car_wheel wheel[4];                                  /* front left, front right, rear left, rear right */
     float paint[3], max_revs;
+    float eye[7]; int eyes;                              /* where its game looks from: driver x y z, bonnet y z, bumper y, behind it z; eyes 0 = says nothing */
     wr2_point spot[48]; int nspots;                       /* its lamps and exhausts; part = joint or -1 */
     car_joint joint[CAR_JOINTS]; int njoints;
 } car;
