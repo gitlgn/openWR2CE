@@ -31,6 +31,7 @@ struct wr2_phys {
     int gear /* -1 .. */, touching /* a bit for each wheel */, slips[4] /* 1 spins, 2 locked */, reversing; float air[3] /* how the air around it moves, m/s: behind others */, tow /* how much of that goes its way */;
     float nitro /* left, 1 = 13 s of it */; int boost /* it burns now; the driver's, taken back when there is none left */;
     wr2_damage hurt;
+    int nscrapes; struct { float at[3], hard[3], normal[3], along[3]; } scrape[4];      /* where the body met something hard in this step, world: how much that changed its speed, m/s as the damage counts it, and how it slides along there */
 };
 
 void  wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease /* 0 .. 1, the game's slider between simulation and arcade */);

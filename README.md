@@ -11,7 +11,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 2a | Vulkan and SDL3 instead of Direct3D, so that it also runs on Linux | done; on Linux checked with pictures of Mesa's software renderer, not yet on a real card |
 | 2b | modern picture, before / after | done for all sceneries; fine tuning later, together with weather effects |
 | 3a | a N.I.C.E. 2 car on the road, with light, shadow and mirroring paint | done, all 47 cars |
-| 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | done, usable for now. No dust yet |
+| 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | done, usable for now |
 | 3c 1 | WR2's own cars on the road, with their paints and all their driving values | done, all 90 cars |
 | 3c 2 | WR2's own physics for its cars, compared with the original piece by piece | done; N.I.C.E. 2 cars keep opennice's. No water |
 | 3c 3 | automatic drives of all WR2 cars against their listed top speed and acceleration (`tools/wr2speed.c`) | done: the list holds for the game's slider at simulation; 67 of 89 cars within 4 % and 8 %, the others miss it in the original too |
@@ -22,8 +22,9 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3d | the menu, after WR2's own: its pictures, letters and texts are read from the installed game | done: race or free drive, track, car, opponents, options, pause, the car in 3D with its colours, sounds. |
 | 3e | a race: countdown, laps, times, places, finish, result; rev counter | done |
 | 3f | the career: all 73 missions with the original's rules, ways of gates, championships, head starts | done, drift points included |
-| 3g | damage: wear, crashes, what they do to the driving, dents, scratches, symbols; can be switched off (`src/wr2drive/damage.c`, `src/dents.c`) | done; no smoke, loose doors or pit stops yet |
+| 3g | damage: wear, crashes, what they do to the driving, dents, scratches, symbols; can be switched off (`src/wr2drive/damage.c`, `src/dents.c`) | done; no loose doors or pit stops yet |
 | 3h | sound while driving: engines, gears, tyres, wind, blows, things, the scenery's birds, bells and springs (`src/noise.c`, `src/sound.c`) | done; N.I.C.E. 2 cars borrow an engine |
+| 3i | smoke, dust, stones, sparks, marks of the tyres, flames from the exhaust (`src/effects.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.

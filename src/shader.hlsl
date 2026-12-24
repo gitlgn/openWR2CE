@@ -36,6 +36,18 @@ float4 ground_ps(gout i) : SV_Target
     return float4(haze(r.rgb, i.p), alpha);
 }
 
+/* smoke, dust, sparks, tyre marks: draw.material = the picture, draw.a = what it is (EFFECT_). Colours come out multiplied with their alpha */
+struct xin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float2 uv : TEXCOORD; [[vk::location(2)]] float4 col : COLOR; };
+struct xout { float4 pos : SV_Position; float3 p : P; float2 uv : UV; float4 col : COLOR; };
+xout fx_vs(xin i) { xout o; o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj), o.uv = i.uv, o.col = i.col; return o; }
+float4 fx_ps(xout i) : SV_Target
+{
+    float4 x = i.col; float d = length(i.p - eye.xyz) * eye.w;
+    if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);
+    if (draw.a >= 4) return float4(x.rgb * x.a * exp(-d * d), 0);                        /* gives light */
+    return float4(haze(x.rgb, i.p) * x.a, x.a);
+}
+
 struct oout { float4 pos : SV_Position; float3 p : P; float3 n : N; float2 uv : UV; float4 col : COLOR; };
 oout object_vs(oin i)
 {

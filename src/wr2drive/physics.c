@@ -80,9 +80,10 @@ static void speed_at(const wr2_phys *c, const float *w, const float *lever, floa
 static void lever_of(const wr2_phys *c, const float *at, float *r) { int k; out(c->m, c->centre, r); for (k = 0; k < 3; k++) r[k] = (at[k] - r[k]) * .1f; }
 
 /* a blow for the damage: how much the car's speed changes, m/s; the original counts it ten times, a mere scrape fifty times */
-static void blow(wr2_phys *c, const float *at, const float *change, float times_, const float *along)
+static void blow(wr2_phys *c, const float *at, const float *change, float times_, const float *along, const float *normal)
 {
-    float a[3], v[3], s[3], x[3]; int k;
+    float a[3], v[3], s[3], x[3]; int i, k;
+    if (normal && c->nscrapes < 4) for (i = c->nscrapes++, k = 0; k < 3; k++) c->scrape[i].at[k] = c->pos[k] + at[k], c->scrape[i].hard[k] = change[k] * times_, c->scrape[i].normal[k] = normal[k], c->scrape[i].along[k] = along[k];
     if (c->hurt.on) { for (k = 0; k < 3; k++) axis(c->m, k, x), a[k] = dot(at, x), v[k] = dot(change, x) * times_, s[k] = dot(along, x); wr2_damage_hit(&c->hurt, a, v, s); }
 }
 /* Searches two forces of 0.1 s: along the normal, until the point no longer goes into the thing, and to the side, until it no longer
@@ -110,7 +111,7 @@ float wr2_phys_bounce(wr2_phys *c, const float at[3], const float normal[3])
     if (!(sqrtf(x) > .1f)) return 0;
     x = apart(v, before);
     for (n = dot(before, normal), k = 0; k < 3; k++) w[k] = v[k] - before[k], spin[k] = before[k] - n * normal[k];
-    blow(c, at, w, x > .2f * sqrtf(dot(before, before)) ? 10.f : 50.f, spin);
+    blow(c, at, w, x > .2f * sqrtf(dot(before, before)) ? 10.f : 50.f, spin, normal);
     return x;
 }
 
@@ -237,7 +238,7 @@ float wr2_phys_crash(wr2_phys *a, const wr2_car_data *da, wr2_phys *b, const wr2
         for (i = 0; i < 2; i++) for (k = 0; k < 3; k++) force[i][k] = (float)(force[i][k] * much);
     }
     for (i = 0; i < 2; i++) wr2_phys_push(c[i], 1, (const float (*)[3])one[i], (const float (*)[3])force[i], .1f);
-    for (i = 0; i < 2; i++) { for (k = 0; k < 3; k++) va[k] = force[i][k] / c[i]->mass; blow(c[i], one[i], va, 1, none); }       /* N x 0.1 s / kg x 10 */
+    for (i = 0; i < 2; i++) { for (k = 0; k < 3; k++) va[k] = force[i][k] / c[i]->mass; blow(c[i], one[i], va, 1, none, NULL); }       /* N x 0.1 s / kg x 10 */
     return met;
 }
 

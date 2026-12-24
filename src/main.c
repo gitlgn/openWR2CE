@@ -148,6 +148,45 @@ static int things_of(const drive_pose *p, const car *c, const int *model, draw_t
     for (drive_things(p, c, at), i = 0; i < 5; i++) { g[i].model = model[i ? c->wheel[i - 1].mesh : 0], memcpy(g[i].at, at[i], sizeof g[i].at); if (gone) for (k = 0; k < 9; k++) g[i].at[k / 3][k % 3] = 0; }
     return 5;
 }
+/* ---- what the cars leave behind */
+static int g_fxpic[EFFECT_KINDS]; static wr2_mesh g_flame;
+static void effect_pictures(void)
+{
+    static const char *const name[EFFECT_KINDS] = {[EFFECT_MARK] = "skid1", [EFFECT_STONE] = "stone", [EFFECT_SMOKE] = "particle1", [EFFECT_SPARK] = "spark", [EFFECT_FLAME] = "Textures/flame"}; char path[400]; int i; wr2_picture p;
+    for (i = 0; i < EFFECT_KINDS; i++) if (name[i]) { snprintf(path, sizeof path, "%s/stdstuff/%s.ptx", g_folder, name[i]); if (wr2_load_picture(path, &p)) g_fxpic[i] = draw_texture(&p), wr2_free_picture(&p); }
+    snprintf(path, sizeof path, "%s/stdstuff/flame.MOX", g_folder);
+    if (!wr2_load_model(path, &g_flame)) memset(&g_flame, 0, sizeof g_flame);
+}
+static void spot_at(const drive_pose *p, const wr2_point *s, float size, float at[3][4])          /* place on it -> world */
+{
+    int i, k, r;
+    for (r = 0; r < 3; r++) for (at[r][3] = p->pos[r], k = 0; k < 3; k++) for (at[r][3] += p->axis[k][r] * s->at[k], at[r][k] = 0, i = 0; i < 3; i++) at[r][k] += p->axis[i][r] * s->m[k][i] * size;
+}
+static void traces(void)                                 /* after each step */
+{
+    static int burst[DRIVE_CARS], gear[DRIVE_CARS]; const float dt = 1.f / DRIVE_RATE; int i, j, k, n;
+    for (i = 0; i <= g_rivals; i++) {
+        const car *c = i ? &g_other[i - 1] : &g_car; const drive_pose *p = i ? &g_poses[i - 1][1] : &g_pose[1]; const wr2_damage *h = drive_damage(i); drive_wheel w[4]; drive_scrape s[4]; float at[3][4], a[3], b[3];
+        if ((n = drive_wheels(i, w, s)) < 0) continue;
+        effects_wheels(i, w, dt);
+        for (j = 0; j < n; j++) effects_scrape(i, &s[j], c->paint, dt);
+        for (j = 0; j < 4; j++) if (w[j].burst && !(burst[i] >> j & 1)) { for (k = 0; k < 3; k++) a[k] = p->axis[0][k] * (j & 1 ? 1 : -1), b[k] = p->axis[2][k]; effects_burst(w[j].at, a, b, p->speed); }
+        for (burst[i] = 0, j = 0; j < 4; j++) burst[i] |= w[j].burst << j;
+        if (h && h->motor > 90) for (j = 0; j < c->nspots; j++) if (c->spot[j].kind == (p->pace > 5 ? 1 : 16)) { spot_at(p, &c->spot[j], 1, at); for (k = 0; k < 3; k++) a[k] = at[k][3]; effects_engine(i, a, h, dt); break; }
+        effects_exhaust(i, p->boost, c->max_revs > 0 ? p->rpm / c->max_revs : 0, p->gear != gear[i], dt), gear[i] = p->gear;
+    }
+    effects_step(dt);
+}
+static void show_effects(const draw_view *v)
+{
+    drive_pose q; int first[EFFECT_KINDS + 1], i, j; float at[3][4];
+    for (i = 0; i <= g_rivals; i++) {
+        const car *c = i ? &g_other[i - 1] : &g_car;
+        drive_between(i ? &g_poses[i - 1][0] : &g_pose[0], i ? &g_poses[i - 1][1] : &g_pose[1], g_rest, &q);
+        for (j = 0; j < c->nspots; j++) if (c->spot[j].kind == 1) spot_at(&q, &c->spot[j], 1, at), effects_flame(i, &g_flame, c->spot[j].size, (const float (*)[4])at, v->eye);
+    }
+    { const effect_corner *o = effects_show(v->eye, v->right, v->up, (g_rest - 1) / DRIVE_RATE, first); draw_effects(o, first, g_fxpic); }
+}
 static void show_car(const drive_pose *p)
 {
     draw_thing g[5 * DRIVE_CARS + 3]; drive_pose q; int i, n = things_of(p, &g_car, g_model, g);
@@ -303,6 +342,7 @@ static void step_all(const drive_input *in)              /* one step: this car f
     for (i = 0; i <= g_rivals; i++) { drive_pose *p = i ? g_poses[i - 1] : g_pose; p[0] = p[1], drive_who(i), drive_step(i ? NULL : in, &p[1]); }
     bodywork(), drive_who(0), g_race.on && g_race.car[0].there ? (void)(g_drift.state = 0, g_drift.points = 0) : drifts(), g_seconds = fmodf(g_seconds + 1.f / DRIVE_RATE, 3600);
     if (g_race.on && !g_race.car[0].there && drive_damage(0) && drive_damage(0)->dead) race_lost(&g_race), sound_play(SOUND_SELECT);
+    traces();
     if (g_race.on) referee();
 }
 static int place_of(int *lap)                            /* in the race; 0 = there is none */
@@ -356,7 +396,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     for (i = 1; i <= g_rivals; i++) drive_who(i), drive_go(0);
     for (drive_who(0), free(way), g_go = 0, i = 0; i < DRIVE_RATE / 2; i++) step_all(&none);          /* until all stand on their springs */
     for (i = 0; i < g_rivals; i++) g_poses[i][0] = g_poses[i][1];
-    mend(1), g_seconds = 0;
+    mend(1), g_seconds = 0, effects_clear();
     if (g_laps && (way || g_ngates)) race_start(&g_race, g_rivals + 1, g_laps, late);
     if (g_race.on && g_ngates) {                         /* on a track the first gate is the line, which lies behind the grid; its seconds count at once */
         race_gates(&g_race, g_gate, g_ngates, r->open, r->mode >= 4 ? r->total / 10.f : -1);
@@ -499,6 +539,7 @@ int main(int argc, char **argv)
     if (code[0] && !take_car(&g_car, g_model)) return stop(quiet, "the car does not fit into the graphics card");
     if (rivals && code[0]) g_rivals = g_on ? career_rivals() : find_rivals(code, rivals);
     if (g_on && (g_task.r.open || g_task.r.mode >= 4)) gate_models();
+    effect_pictures();
     if (!draw_scenery(g_folder, &s, &grass, &missing)) return stop(quiet, "the scenery does not fit into the graphics card");
     free(grass.tuft), free(grass.cell);
     if (!s.nskies) return stop(quiet, "the scenery has no sky");
@@ -520,7 +561,7 @@ int main(int argc, char **argv)
         tape(NULL, NULL, 0, 0), free(way), printf("driven %d s: at %.0f %.0f %.0f, %.0f km/h, gear %d, put back %d times\n", pilot, g_pose[1].pos[0], g_pose[1].pos[1], g_pose[1].pos[2], g_pose[1].speed * 3.6f, g_pose[1].gear, g_pose[1].resets - 1);
         if (g_on) printf("career: %s, gate %d of %d, clock %.1f, %.0f m, %d times fast, %d drifts %d points, over %d\n", s.name, g_race.at, g_ngates, g_race.left, g_did.way, g_did.fast, g_drift.count, g_drift.total, settled());
     }
-    if (driving) { if (g_loose) loose_show(g_loose, 1); show_car(&g_pose[1]); if (!placed) { if (!pilot && !blind) chase(&g_pose[1], -1, &v, &yaw, &pitch); } }
+    if (driving) { g_rest = 1; if (g_loose) loose_show(g_loose, 1); show_car(&g_pose[1]); if (!placed) { if (!pilot && !blind) chase(&g_pose[1], -1, &v, &yaw, &pitch); } }
     if (shot) {
         view_from(&v, yaw, pitch);
         if (bench) {
@@ -532,6 +573,7 @@ int main(int argc, char **argv)
         { menu_show q; if (driving) fill(&q, 1);
         if (driving && g_race.on) { static char t[600]; int n = 0; for (i = 0; i < q.nlines; i++) n += snprintf(t + n, sizeof t - n, "%d. %.40s %.2f best %.2f\n", i + 1, q.line[i].name, q.line[i].time, q.line[i].best); printf("race: %.2f s, count %d, lap %d, place %d\n%s", g_race.time, q.count, q.lap, q.place, t); }
         if (page >= MENU_PAUSE) { menu_result(&q); if (page == MENU_VERDICT && g_on) settle(); else menu_open(page); menu_draw(w, h, 1); } else if (driving && (g_race.on || blind) && menu_load(g_folder, g_nice2, &m)) menu_drive(w, h, &q); }
+        if (driving) show_effects(&v);
         draw_frame(&v, sky, &c), printf("at %.0f %.0f %.0f %.3f %.3f: %d triangles, %d objects, %d calls\n", v.eye[0], v.eye[1], v.eye[2], yaw, pitch, c.triangles, c.objects, c.calls);
         return draw_picture(shot) ? 0 : stop(1, "picture not written");
     }
@@ -632,6 +674,7 @@ start:      cmd[n] = NULL, next = -1;
         sound_hold(menu_page() >= 0), noise_follow(dt, driving ? g_rivals + 1 : 0, v.eye, v.right);
         if (g_race.on && settled() && menu_page() < 0 && menu_load(g_folder, g_nice2, &m)) { menu_show q; fill(&q, 1), g_race.on = 0, menu_result(&q), menu_open(MENU_RESULT); }
         if (menu_page() >= 0) menu_draw(w, h, 1); else if (driving) { menu_show q; fill(&q, 0), menu_drive(w, h, &q); }
+        if (driving) show_effects(&v); else { static const int none[EFFECT_KINDS + 1]; draw_effects(NULL, none, g_fxpic); }
         draw_frame(&v, sky, &c), frames++, seconds += dt, gpu = c.gpu_ms;
         if (picture) { char p[64]; SDL_DateTime d; SDL_Time now; picture = 0, SDL_GetCurrentTime(&now), SDL_TimeToDateTime(now, &d, true), snprintf(p, sizeof p, "shot-%02d%02d%02d.bmp", d.hour, d.minute, d.second), draw_picture(p); }
         else if (!draw_show()) return stop(0, "the graphics card is lost");

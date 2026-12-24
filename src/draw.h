@@ -3,6 +3,7 @@
 #ifndef DRAW_H
 #define DRAW_H
 #include "car.h"
+#include "effects.h"
 enum { LOOK_ORIGINAL = 0, LOOK_SHADOWS = 1, LOOK_OCCLUSION = 2, LOOK_HAZE = 4, LOOK_REFLECTIONS = 8, LOOK_GRASS = 16, LOOK_SURFACE = 32, LOOK_BLOOM = 64, LOOK_BEACH = 256, LOOK_MIRROR = 512 /* cars mirror what is around them, else only the sky */, LOOK_MODERN = 1023 /* 128 = HDR light alone */ };
 typedef struct { float eye[3], right[3], up[3], fwd[3], tan_y, reach /* dm of clear sight */, time; int look; } draw_view;
 typedef struct { int triangles, objects, calls; double gpu_ms /* of an earlier frame; 0 = not known yet */; } draw_count;
@@ -21,6 +22,7 @@ int  draw_stage(const car *c);                                            /* thi
 void draw_stage_from(float turn, float down);                             /* degrees: from its nose to the right, from above */
 void draw_over(const draw_quad *q, int n);                                /* flat, over the next frame; must stay there until then */
 void draw_plain(void);                                                    /* a black frame with the quads alone, without any scenery; followed like draw_frame */
+void draw_effects(const effect_corner *v, const int first[EFFECT_KINDS + 1], const int picture[EFFECT_KINDS]);        /* over the next frame, from effects_show; pictures from draw_texture */
 void draw_things(const draw_thing *t, int n);                             /* stay until the next call; the first is what the mirrored surroundings are taken around */
 int  draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing);  /* takes over all it needs; 0 = failed */
 void draw_frame(const draw_view *v, int sky, draw_count *n);              /* must be followed by one of the next two */

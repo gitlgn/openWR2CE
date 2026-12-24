@@ -273,4 +273,24 @@ static void noise(drive_noise *q)
     along = q->pace > 3 ? asinf(fminf(1, fabsf(side) / q->pace)) * 57.3f : 0, along = fmaxf(0, fminf(1, (along - 8) / 14));
     for (i = 0; i < 4; i++) q->ground[i] = g_kind[i] < 0 || g_kind[i] > 4 ? -1 : as[g_kind[i]], q->slide[i] = q->ground[i] < 0 ? 0 : along, q->weight[i] = q->ground[i] < 0 ? 0 : .25f;
 }
-const drive_physics drive_nice2 = {.start = start, .place = place, .step = step, .look = look, .body = as_body, .push = push, .noise = noise};
+/* its own marks and dust are not in use: the same rules as for the cars of World Racing 2, from what is known of the wheels */
+static int wheels(drive_wheel w[4], drive_scrape s[4])
+{
+    static float was[4]; const uint32_t car = CAR; float a[3][3], pos[3], vel[3]; int i, k; drive_noise q;
+    (void)s, noise(&q), axes(car, a[0], a[1], a[2]);
+    for (k = 0; k < 3; k++) pos[k] = (float)D(POS + k), vel[k] = (float)D(VEL + k);
+    for (i = 0; i < 4; i++) {
+        drive_wheel *o = &w[i]; const float steer = i < 2 ? (float)D(0x5f) : 0, r = (float)D(WHEEL_RADIUS), x = i & 1 ? g_hi[0] - 1 : g_lo[0] + 1, z = i < 2 ? g_hi[2] - 8 : g_lo[2] + 8; float from[3], to[3], l, turned = remainderf(g_turn[i] - was[i], 6.2831853f) * DRIVE_RATE; ground_hit h;
+        was[i] = g_turn[i];
+        if (g_kind[i] < 0) continue;
+        for (k = 0; k < 3; k++) from[k] = pos[k] + a[0][k] * x + a[2][k] * z + a[1][k] * r * 2, to[k] = from[k] - a[1][k] * r * 4;
+        if (!ground_ray(g_ground, from, to, &h) || h.object >= 0) continue;
+        for (k = 0; k < 3; k++) o->at[k] = from[k] + (to[k] - from[k]) * h.t, o->normal[k] = h.normal[k], o->ahead[k] = a[2][k] * cosf(steer) + a[0][k] * sinf(steer);
+        for (l = o->ahead[0] * h.normal[0] + o->ahead[1] * h.normal[1] + o->ahead[2] * h.normal[2], k = 0; k < 3; k++) o->ahead[k] -= l * h.normal[k];
+        o->side[0] = o->normal[1] * o->ahead[2] - o->normal[2] * o->ahead[1], o->side[1] = o->normal[2] * o->ahead[0] - o->normal[0] * o->ahead[2], o->side[2] = o->normal[0] * o->ahead[1] - o->normal[1] * o->ahead[0];
+        for (k = 0; k < 3; k++) o->slip[0] += vel[k] * o->side[k], o->slip[1] += vel[k] * o->ahead[k];
+        o->slip[1] -= turned * r * .1f, o->touches = 1, o->surface = h.surface, o->tex = h.tex, o->width = 2, o->slide = fmaxf(q.slide[i], fmaxf(0, fminf(1, (fabsf(o->slip[1]) - 3) / 5))), o->spins = o->slide > .8f;
+    }
+    return 0;
+}
+const drive_physics drive_nice2 = {.wheels = wheels, .start = start, .place = place, .step = step, .look = look, .body = as_body, .push = push, .noise = noise};

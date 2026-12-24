@@ -16,7 +16,7 @@ typedef struct { char name[32]; int kind; float pos[3], angle, size, m[9]; uint1
 typedef struct { float pos[3], along /* the track so far, dm */, radius /* m, > 0 to the right, 0 straight */, m[9] /* columns right, up, forward */, ideal /* line, to the right of pos */, along_ideal; int16_t left, right /* borders, cm */, tunnel, island /* half its width, cm */; uint8_t speed[2] /* at most, at least, m/s; 0 and 255 = none */, v[2]; } wr2_node;
 #pragma pack(pop)
 
-typedef struct { char name[64]; float grip, grip_rear /* 1 = asphalt */, roll /* holds the wheels back */; int air /* "NoKoli": nothing meets it */, marks /* a tyre leaves its marks there */, sounds /* rolling: 0 like asphalt, 1 grass, 2 gravel, else nothing */, made_of /* hitting it: 0 stone, 1 metal, 2 earth */; } wr2_surface;
+typedef struct { char name[64]; float grip, grip_rear /* 1 = asphalt */, roll /* holds the wheels back */; int air /* "NoKoli": nothing meets it */, marks /* 1 = hard: a sliding tyre leaves black marks and gets hot, 2 = soft: each tyre leaves its trace */; float dust /* 1 = all of it flies */; int sounds /* rolling: 0 like asphalt, 1 grass, 2 gravel, else nothing */, made_of /* hitting it: 0 stone, 1 metal, 2 earth */; } wr2_surface;
 typedef struct { float pos[3]; char name[32] /* of a file in Sounds/ */; float loud, pitch, radius /* m */; int how /* bit 0 = once and again, with a pause, else without end; bit 1 = its pitch varies a little */; float pause[2] /* s, from .. to */; } wr2_sound;
 typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3]; } wr2_sky;
 
@@ -31,7 +31,7 @@ typedef struct {
     float sun[3];                                        /* towards the sun */
     wr2_sky sky[32];
     wr2_sound *sound; int nsounds;
-    wr2_surface *surface; uint16_t surface_of[256];      /* kinds of ground, and which one each texture is */
+    wr2_surface *surface; uint16_t surface_of[256]; uint8_t mean[256][3];           /* kinds of ground, and which one each texture is */
 } wr2_scenery;
 
 typedef struct { float pos[3], normal[3], uv[2], centre[3], colour[4]; } wr2_mesh_vertex;       /* centre: leaves only */
@@ -52,6 +52,9 @@ void wr2_smaller(wr2_picture *p);                        /* makes the smaller si
 void wr2_free_picture(wr2_picture *p);
 int  wr2_load_scenery(const char *game, const char *name, int weather, wr2_scenery *s, char *why, int nwhy);
 int  wr2_load_object(const wr2_scenery *s, int kind, wr2_mesh *m);
+int  wr2_mean_colour(const wr2_picture *p, uint8_t rgb[3]);              /* of the whole picture; 0 = empty */
+typedef struct { int kind /* 1 exhaust, 2 headlight, 3 tail light, 4 reversing light, 5 left and 6 right indicator, 16 engine */; float size[2]; uint8_t colour[4] /* r g b, how much */; float m[3][3] /* rows right, up, forward */, at[3]; } wr2_point;
+int  wr2_load_spots(const char *path, wr2_point *o, int most);            /* where on a model lamps and exhausts are: how many */
 int  wr2_load_model(const char *path, wr2_mesh *m);      /* a .mox alone, without its materials */
 void wr2_free_mesh(wr2_mesh *m);
 int  wr2_load_grass(const wr2_scenery *s, int weather, int density /* 1..4 */, wr2_grass *g);         /* needs the vertices of s */

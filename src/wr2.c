@@ -116,6 +116,22 @@ int wr2_load_picture(const char *path, wr2_picture *p)
     free(b);
     return p->levels > 0;
 }
+int wr2_mean_colour(const wr2_picture *p, uint8_t rgb[3])
+{
+    uint32_t sum[3] = {0}, n = 0; const int l = p->levels - 1; int i, k;
+    if (l < 0) return 0;
+    if (p->kind == 4) for (i = 0; i + 4 <= p->size[l]; i += 4, n++) for (k = 0; k < 3; k++) sum[k] += p->data[l][i + 2 - k];
+    else for (i = p->kind == 3 ? 8 : 0; i + 8 <= p->size[l]; i += p->kind == 3 ? 16 : 8) {       /* each corner of the palette as often as it is used */
+        const uint8_t *b = p->data[l] + i; const int a = u16(b), d = u16(b + 2), x[3] = {a >> 11, a >> 5 & 63, a & 31}, y[3] = {d >> 11, d >> 5 & 63, d & 31}; const uint32_t bits = (uint32_t)i32(b + 4); int j;
+        for (j = 0; j < 16; j++) {
+            const int q = bits >> 2 * j & 3, four = p->kind == 3 || a > d, w = q == 0 ? 6 : q == 1 ? 0 : four ? q == 2 ? 4 : 2 : 3;
+            if (q == 3 && !four) continue;
+            for (n++, k = 0; k < 3; k++) sum[k] += (uint32_t)((x[k] * w + y[k] * (6 - w)) * 255 / (6 * (k == 1 ? 63 : 31)));
+        }
+    }
+    for (k = 0; k < 3; k++) rgb[k] = (uint8_t)(n ? sum[k] / n : 0);
+    return n > 0;
+}
 void wr2_smaller(wr2_picture *p)                         /* BGRA: all smaller sizes after the first */
 {
     int w = p->w, h = p->h, x, y, k, c;
@@ -199,7 +215,7 @@ int wr2_load_scenery(const char *game, const char *name, int weather, wr2_scener
     for (o += lights, i = 0; i < s->nsurfaces; i++, o += 156) {
         wr2_surface *q = &s->surface[i];
         snprintf(q->name, sizeof q->name, "%.63s", (const char *)b + o);
-        q->grip = (int16_t)u16(b + o + 66) * .01f, q->grip_rear = (int16_t)u16(b + o + 68) * .01f, q->roll = (int16_t)u16(b + o + 70) * .01f, q->air = u16(b + o + 140) != 0, q->marks = u16(b + o + 74) >> 1 & 1, q->sounds = (int16_t)u16(b + o + 72), q->made_of = (int16_t)u16(b + o + 142);
+        q->grip = (int16_t)u16(b + o + 66) * .01f, q->grip_rear = (int16_t)u16(b + o + 68) * .01f, q->roll = (int16_t)u16(b + o + 70) * .01f, q->air = u16(b + o + 140) != 0, q->marks = u16(b + o + 74) & 3, q->dust = (int16_t)u16(b + o + 64) * .01f, q->sounds = (int16_t)u16(b + o + 72), q->made_of = (int16_t)u16(b + o + 142);
     }
     for (i = 0; i < 256; i++) s->surface_of[i] = u16(b + o + 2 * i);
     o += 512, s->nsounds = i32(b + 60);
@@ -233,6 +249,14 @@ int wr2_load_scenery(const char *game, const char *name, int weather, wr2_scener
     s->sun[1] = 1;
     if ((b = load(path, &n))) { if (n >= 64) for (i = 0; i < 3; i++) s->sun[i] = f32(b + 48 + 4 * i); free(b); }
     snprintf(path, sizeof path, "%s/V%d/%s.sky", s->folder, weather, name), load_sky(s, path);
+    for (i = 0; i < 256; i++) {                          /* the colour of dust and marks */
+        const wr2_surface *q = s->surface_of[i] < s->nsurfaces ? &s->surface[s->surface_of[i]] : NULL; wr2_picture p;
+        s->mean[i][0] = s->mean[i][1] = s->mean[i][2] = 128;
+        if (i >= s->ntex || !q || (q->dust <= 0 && !(q->marks & 2))) continue;
+        snprintf(path, sizeof path, "%s/All/Textures/%.31s.ptx", s->folder, s->tex[i]);
+        if (wr2_load_picture(path, &p)) wr2_mean_colour(&p, s->mean[i]);
+        wr2_free_picture(&p);
+    }
     return 1;
 bad:
     free(b), free(v), free(x);
@@ -318,6 +342,22 @@ static int load_mox(const uint8_t *b, int n, const char *mtl, wr2_mesh *m)
     }
     free(w), free(moved);
     return 1;
+}
+
+int wr2_load_spots(const char *path, wr2_point *o, int most)
+{
+    int n, i, k, c, got = 0; int64_t at; uint8_t *b = load(path, &n);
+    if (!b) return 0;
+    if (n >= 32 && !memcmp(b, "!XOM", 4) && u16(b + 6) != 1) {
+        for (at = 32, i = 0; i < 5; i++) { static const int size[5] = {40, 6, 24, 336, 196}; const int q = i32(b + 8 + 4 * i); at = q < 0 || at < 0 ? -1 : at + (int64_t)size[i] * q; }
+        for (i = 0; at >= 32 && i < i32(b + 28) && got < most && at + 88 <= n; i++, at += 88) {
+            const uint8_t *q = b + at; wr2_point *s = &o[got++];
+            s->kind = i32(q), s->size[0] = f32(q + 4), s->size[1] = f32(q + 8), s->colour[0] = q[18], s->colour[1] = q[17], s->colour[2] = q[16], s->colour[3] = q[19];
+            for (k = 0; k < 3; k++) for (s->at[k] = f32(q + 72 + 4 * k), c = 0; c < 3; c++) s->m[k][c] = f32(q + 24 + 16 * k + 4 * c);
+        }
+    }
+    free(b);
+    return got;
 }
 
 void wr2_free_mesh(wr2_mesh *m) { free(m->vert), free(m->index), free(m->part), memset(m, 0, sizeof *m); }

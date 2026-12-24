@@ -118,6 +118,19 @@ int drive_sounds(int car, drive_noise *q)
     drive_who(car), g_me->drive->noise(q), drive_who(was);
     return 1;
 }
+int drive_wheels(int car, drive_wheel w[4], drive_scrape s[4])
+{
+    const int was = g_car; int i, k, n;
+    memset(w, 0, 4 * sizeof *w);
+    if (!g_all[car].drive || !g_ground) return -1;
+    drive_who(car), n = g_me->drive->wheels(w, s), drive_who(was);
+    for (i = 0; i < 4; i++) {
+        const wr2_scenery *c = ground_scenery(g_ground); const wr2_surface *q = w[i].touches && w[i].surface >= 0 && w[i].surface < c->nsurfaces ? &c->surface[w[i].surface] : NULL;
+        w[i].hard = q ? q->marks & 1 : 1, w[i].soft = q && q->marks & 2, w[i].stones = q && q->sounds == 2, w[i].dust = q ? q->dust : 0;
+        for (k = 0; k < 3; k++) w[i].colour[k] = w[i].tex >= 0 && w[i].tex < 256 ? c->mean[w[i].tex][k] / 255.f : .5f;
+    }
+    return n;
+}
 static drive_bang g_bang[32]; static int g_nbangs; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS];
 float drive_calm(int car) { return g_calm[car]; }
 void drive_banged(int what, int kind, const float at[3], float hard)

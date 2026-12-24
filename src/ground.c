@@ -142,16 +142,16 @@ static int meets(const float *a, const float *d, const float *p, const float *q,
     *t = at, *u = uu, *v = vv;
     return 1;
 }
-static int material_at(const ground *g, int tri, float u, float v, int *surface)
+static int material_at(const ground *g, int tri, float u, float v, int *surface, int *tex)
 {
     const wr2_material *m = &g->s->mat[g->mat[tri]]; const uint32_t *x = g->s->index + 3 * (size_t)tri; int mode = m->mode & 0xf0, layer = 0, i, kind; float w[2];
-    *surface = -1;
+    *surface = *tex = -1;
     if (mode == 208) return GROUND_THING;
     for (i = 0; i < 2; i++) { const wr2_vertex *a = &g->s->vert[x[0]], *b = &g->s->vert[x[1]], *c = &g->s->vert[x[2]]; int q = i ? 0 : 2; w[i] = (a->blend[q] * (1 - u - v) + b->blend[q] * u + c->blend[q] * v) / 255.f; }
     if (mode == 0 && w[0] > .5f) layer = 1;
     if ((mode == 0 || mode == 16) && w[1] > .5f) layer = 2;
     if (m->tex[layer] < 256 && g->s->surface_of[m->tex[layer]] < g->s->nsurfaces) *surface = g->s->surface_of[m->tex[layer]];
-    kind = m->tex[layer] < g->s->ntex ? g->tex[m->tex[layer]] : -1;
+    *tex = m->tex[layer], kind = m->tex[layer] < g->s->ntex ? g->tex[m->tex[layer]] : -1;
     return kind >= 0 ? kind : mode == 0 ? GROUND_GRASS : GROUND_ROAD;
 }
 static int found(const ground *g, const float *d, float t, const float *best, int tri, int thing, float bu, float bv, ground_hit *h)
@@ -162,8 +162,8 @@ static int found(const ground *g, const float *d, float t, const float *best, in
     if (!(l > 0)) return 0;
     if (best[0] * d[0] + best[1] * d[1] + best[2] * d[2] > 0) l = -l;
     for (h->t = t, k = 0; k < 3; k++) h->normal[k] = best[k] / l;
-    h->object = thing, h->mat = tri >= 0 ? g->mat[tri] : -1, h->surface = -1;
-    h->kind = tri >= 0 ? material_at(g, tri, bu, bv, &h->surface) : GROUND_THING;
+    h->object = thing, h->mat = tri >= 0 ? g->mat[tri] : -1, h->surface = h->tex = -1;
+    h->kind = tri >= 0 ? material_at(g, tri, bu, bv, &h->surface, &h->tex) : GROUND_THING;
     return 1;
 }
 int ground_ray(const ground *g, const float a[3], const float b[3], ground_hit *h)

@@ -14,6 +14,8 @@ typedef struct {
     wr2_picture picture[32];
     car_mesh mesh[5];                                    /* the body first, then the wheels there are */
     car_wheel wheel[4];                                  /* front left, front right, rear left, rear right */
+    float paint[3], max_revs;
+    wr2_point spot[48]; int nspots;                       /* its lamps and exhausts */
 } car;
 void car_free(car *c);
 #endif

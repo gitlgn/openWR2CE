@@ -143,7 +143,7 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
 * **Dents:** above 40, all corners nearer than d / 120 (4 .. 10 dm) move along the blow, with a ripple, at most 1.1 dm between the axles, 1.5 dm outside. **Scratches:** `Scratch.ptx` beside each car's pictures, laid out like its
   own; how much of it shows grows with d and the speed along the wall.
 * **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone.
-* **Ours:** damage from the start of a race on; R repairs when no race is on; no repair in the pits yet; loose doors, broken lamps and smoke are missing. The dice that shake the sheet's normals depend on the place, not on chance.
+* **Ours:** damage from the start of a race on; R repairs when no race is on; no repair in the pits yet; loose doors and broken lamps are missing. The dice that shake the sheet's normals depend on the place, not on chance.
   N.I.C.E. 2 cars do not break.
 
 ## Slipstream (`wr2_phys_wake`)
@@ -157,7 +157,7 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
 * A full tank burns for 13.3 s (0.075 a second). The race says how full it is: column `Nitro` of `MissionRacesDB` in %, 0 = none; single races take it from the options. Each new lap but the last fills it up again, half a tank a second, for two seconds.
 * While it burns: full throttle whatever the pedal says; the engine's torque times 3, reaching to 1.2 times the revs; the clutch holds and the flywheel weighs three times as much; no traction control; above the first gear all wheels are driven, in every car. The engine heats up (`DAM_TEMP_NITRO` times). A stuttering engine puts it out.
 * Computer drivers: 2 to 10 s at a time, above the first gear, with full throttle and little steering, when the next 50 m leave a tenth of the grip to spare and the engine is not hot; at most 15 times with a filling. Then they wait 1 to 3 s and one more for each car behind them.
-* Compared with the original: 4600 steps of cars with every kind of drive, the same. Ours: the bar over the dials, keys, no flame yet. Cars of N.I.C.E. 2 have none.
+* Compared with the original: 4600 steps of cars with every kind of drive, the same. Ours: the bar over the dials, keys. Cars of N.I.C.E. 2 have none.
 
 ## Drift points (src/drift.c)
 
@@ -180,6 +180,18 @@ SampleRate = half of the revs at which the first sample was taken.
   Things from 6 m/s: root of (v - 5) / 50, falling ones from 9 m/s: root of (v - 6) / 100.
 * **Distance:** (n / (d + n))^2, n = 75 m for cars, 15 radii for sounds of the scenery. Left and right: roots of 1/2 -+ angle / 180 degrees.
 * **Ours:** the pitch of what comes or goes is reckoned from the speeds; blows of one car at least 0.15 s apart; N.I.C.E. 2 cars borrow an engine of World Racing 2. Horns, traffic and damaged engines are not to be heard yet.
+
+## Smoke, dust, sparks (src/effects.c)
+
+* **Pieces of smoke and dust** (`particle1.ptx`, at most 2048): they start at any angle and turn up to 0.63 rad/s; they slow down: way = ln(1 + 5 t) / 5 * speed. With f = age / life: size = (sqrt(f) * growth + 1) * size, opacity = 0.66 (1 - f^2), fading out closer than 3 m to the eye. Size, growth and life at most 15.
+* **A tyre smokes** on hard ground while it spins or is locked and its strength, min(0.7, (slide - 0.4) * 1.67), is over 0.65. It has a clock of 0 to 4 s that runs on while it smokes and back when not; the pieces grow and last with it.
+* **Dust**: each kind of ground has a share in % (`u16` at +64 of its record: sand 100, earth 80, grass 20 to 50, asphalt 0). Pieces a second = m/s the tyre slides over the ground * share * 3, in the mean colour of the ground's picture there. Rolling alone raises none. Ground that sounds like gravel (kind 2) throws stones as well, from 2 m/s on.
+* **Marks**: `u16` at +74, 2 bits: 1 = hard, black when slide is over 0.5; 2 = soft, always a quarter of the ground's colour halved. A strip of up to 4096 pieces of at most 8 dm. Only hard ground heats tyres.
+* **Scraping**: sparks a second = |change of speed along the wall's normal| * speed along the wall, from 0.5 m/s, and half as many bits in the car's colour.
+* **An engine over 90 % broken** smokes the more the worse it is, from the exhaust while driving, else from the bonnet. A tyre that bursts throws ten black bits.
+* **Flames**: `flame.MOX`, its first part burns with nitro (grows 2/s, then flickers between 0.75 and 1; dies 4/s), its second pops at each change of gear from half the revs on (8/s up, 16/s down). An exhaust's two sizes are the most it is wide and its length; 0 = no flame. Added light, clear at the rim. `nitro.MOX` is not this flame but the bottle that marks a place to fill up.
+* **Where lamps and exhausts are**: behind the parts of a `.mox` (their number is the 7th in its head), 88 bytes each: `i32` kind (1 exhaust, 2 headlight, 3 tail and brake light, 4 reversing light, 5 left and 6 right indicator, 16 engine), `f32` two sizes and one unknown, colour b g r a at +16, `i32` flags, a 4x4 matrix at +24.
+* **Ours**: soft edges, light and shadow on smoke in the modern look; a spark is one drawn-out dot instead of eight; the wheels of N.I.C.E. 2 cars leave the same traces, their places taken from the body's box. Rain drops and the lamps are missing.
 
 ## Computer drivers
 

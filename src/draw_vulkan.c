@@ -46,7 +46,7 @@ typedef struct { VkDeviceMemory m; VkDeviceSize size, used; uint32_t type; int i
 typedef struct { int nparts, base, first, mat; wr2_mesh_part *part; float radius; } mesh;    /* base: its first vertex, first: its first index */
 typedef struct { int first, count, mat; } run;
 typedef struct { float n[3], d; } plane;                  /* inside: n . p + d > 0 */
-typedef struct { VkCommandPool pool; VkCommandBuffer c; VkFence done; VkSemaphore got; buffer data, inst, shape; VkDescriptorSet set; int timed; } frame;
+typedef struct { VkCommandPool pool; VkCommandBuffer c; VkFence done; VkSemaphore got; buffer data, inst, shape, fx; VkDescriptorSet set; int timed; } frame;
 
 static VkInstance g_vk;
 static VkPhysicalDevice g_gpu;
@@ -81,7 +81,7 @@ static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
 #define HDR VK_FORMAT_R16G16B16A16_SFLOAT
 #define SHADOW 2048
 #define STEPS 6                                          /* of the bloom */
-enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_GLASS, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_COUNT };
+enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_GLASS, P_FX, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_COUNT };
 static VkPipeline g_mod[P_COUNT]; static VkPipelineLayout g_mlayout; static VkDescriptorSetLayout g_mset; static VkDescriptorSet g_big; static VkSampler g_cmp, g_clamp;
 #define VIEWS 6                                          /* the eye, four shadow maps, the surroundings of the car */
 #define AROUND 512
@@ -387,15 +387,18 @@ static VkPipeline compute(const uint32_t *cs, size_t n)
     vkDestroyShaderModule(g_dev, s, NULL);
     return p;
 }
+static VkPipeline g_fxpipe; static const effect_corner *g_fx; static int g_fxfirst[EFFECT_KINDS + 1], g_fxpicture[EFFECT_KINDS];
 static int pipelines(void)
 {
+    static const VkVertexInputBindingDescription xb = {0, sizeof(effect_corner), VK_VERTEX_INPUT_RATE_VERTEX}; static const VkVertexInputAttributeDescription xa[] = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32_SFLOAT, 12}, {2, 0, VK_FORMAT_R8G8B8A8_UNORM, 20}};
     static const VkVertexInputBindingDescription gb[] = {{0, sizeof(wr2_vertex), VK_VERTEX_INPUT_RATE_VERTEX}}, ob[] = {{0, sizeof(wr2_mesh_vertex), VK_VERTEX_INPUT_RATE_VERTEX}, {1, sizeof(instance), VK_VERTEX_INPUT_RATE_INSTANCE}};
     static const VkVertexInputAttributeDescription ga[] = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R8G8B8A8_UNORM, 12}, {2, 0, VK_FORMAT_R32G32_SFLOAT, 16}, {3, 0, VK_FORMAT_R8G8B8A8_UNORM, 24}, {4, 0, VK_FORMAT_R8G8B8A8_UNORM, 28}},
         oa[] = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32G32B32_SFLOAT, 12}, {2, 0, VK_FORMAT_R32G32_SFLOAT, 24}, {3, 0, VK_FORMAT_R32G32B32_SFLOAT, 32}, {4, 0, VK_FORMAT_R32G32B32A32_SFLOAT, 44},
                 {5, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 0}, {6, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 16}, {7, 1, VK_FORMAT_R32G32B32A32_SFLOAT, 32}, {8, 1, VK_FORMAT_R32_SFLOAT, 48}};
-    NEW(VkPipelineVertexInputStateCreateInfo, g, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO); NEW(VkPipelineVertexInputStateCreateInfo, o, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO); VkPipelineVertexInputStateCreateInfo s; NEW(VkPipelineVertexInputStateCreateInfo, none, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO);
+    NEW(VkPipelineVertexInputStateCreateInfo, g, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO); NEW(VkPipelineVertexInputStateCreateInfo, o, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO); VkPipelineVertexInputStateCreateInfo s, x; NEW(VkPipelineVertexInputStateCreateInfo, none, VK_STRUCTURE_TYPE_PIPELINE_VERTEX_INPUT_STATE_CREATE_INFO);
     g.vertexBindingDescriptionCount = COUNT(gb), g.pVertexBindingDescriptions = gb, g.vertexAttributeDescriptionCount = COUNT(ga), g.pVertexAttributeDescriptions = ga;
-    s = o, s.vertexBindingDescriptionCount = 1, s.pVertexBindingDescriptions = ob, s.vertexAttributeDescriptionCount = 5, s.pVertexAttributeDescriptions = oa;
+    x = s = o, x.vertexBindingDescriptionCount = 1, x.pVertexBindingDescriptions = &xb, x.vertexAttributeDescriptionCount = COUNT(xa), x.pVertexAttributeDescriptions = xa;
+    s.vertexBindingDescriptionCount = 1, s.pVertexBindingDescriptions = ob, s.vertexAttributeDescriptionCount = 5, s.pVertexAttributeDescriptions = oa;
     o.vertexBindingDescriptionCount = COUNT(ob), o.pVertexBindingDescriptions = ob, o.vertexAttributeDescriptionCount = COUNT(oa), o.pVertexAttributeDescriptions = oa;
     {
         const pipe_kind k[5] = {{SHADERS(ground_vs, ground_ps), &g, 0, 1, 0, 0, 0, FORMAT, g_layout}, {SHADERS(object_vs, object_ps), &o, 0, 1, 0, 0, 0, FORMAT, g_layout},
@@ -408,14 +411,15 @@ static int pipelines(void)
             [P_GROUND] = {SHADERS(ground2_vs, ground2_ps), &g, 0, 1, 0, 0, 0, HDR, g_mlayout}, [P_OBJECTS] = {SHADERS(object2_vs, object2_ps), &o, 0, 1, 0, 0, 0, HDR, g_mlayout},
             [P_GRASS] = {SHADERS(grass_vs, grass_ps), &none, 0, 1, 0, 0, 0, HDR, g_mlayout}, [P_SKY] = {SHADERS(sky2_vs, sky2_ps), &none, 0, 0, 0, 0, 0, HDR, g_mlayout},
             [P_WATER] = {SHADERS(ground2_vs, water_ps), &g, 1, 0, 0, 0, 0, HDR, g_mlayout}, [P_FINAL] = {SHADERS(sky2_vs, final_ps), &none, 0, 0, 1, 1, 0, FORMAT, g_mlayout},
+            [P_FX] = {SHADERS(fx2_vs, fx2_ps), &x, 2, 0, 0, 0, 0, HDR, g_mlayout},
             [P_GLASS] = {SHADERS(object2_vs, car_ps), &o, 1, 0, 0, 0, 0, HDR, g_mlayout},
             [P_CAR] = {SHADERS(object2_vs, car_ps), &o, 0, 1, 0, 0, 0, HDR, g_mlayout}, [P_AROUND_GROUND] = {SHADERS(around_ground_vs, around_ground_ps), &g, 0, 1, 1, 0, 0, HDR, g_mlayout, 63},
             [P_AROUND_OBJECTS] = {SHADERS(around_object_vs, around_object_ps), &o, 0, 1, 1, 0, 0, HDR, g_mlayout, 63}, [P_AROUND_SKY] = {SHADERS(around_sky_vs, around_sky_ps), &none, 0, 0, 1, 0, 0, HDR, g_mlayout, 63}};
         int i, ok = 1;
-        const pipe_kind menu = {SHADERS(menu_vs, menu_ps), &none, 2, 0, 1, 1, 0, FORMAT, g_flayout};
+        const pipe_kind fx = {SHADERS(fx_vs, fx_ps), &x, 2, 0, 0, 0, 0, FORMAT, g_layout}, menu = {SHADERS(menu_vs, menu_ps), &none, 2, 0, 1, 1, 0, FORMAT, g_flayout};
         const pipe_kind stage[2] = {{SHADERS(stage_vs, stage_ps), &s, 0, 1, 0, 0, 0, FORMAT, g_flayout}, {SHADERS(stage_vs, stage_ps), &s, 2, 0, 0, 0, 0, FORMAT, g_flayout}};
         for (i = 0; i < 5; i++) ok &= (g_pipe[i] = pipeline(k[i])) != VK_NULL_HANDLE;
-        ok &= (g_fpipe = pipeline(menu)) != VK_NULL_HANDLE && (g_spipe[0] = pipeline(stage[0])) != VK_NULL_HANDLE && (g_spipe[1] = pipeline(stage[1])) != VK_NULL_HANDLE;
+        ok &= (g_fxpipe = pipeline(fx)) != VK_NULL_HANDLE && (g_fpipe = pipeline(menu)) != VK_NULL_HANDLE && (g_spipe[0] = pipeline(stage[0])) != VK_NULL_HANDLE && (g_spipe[1] = pipeline(stage[1])) != VK_NULL_HANDLE;
         for (i = 0; i < P_EFFECTS; i++) ok &= (g_mod[i] = pipeline(m[i])) != VK_NULL_HANDLE;
         g_mod[P_EFFECTS] = compute(effects_cs, sizeof effects_cs), g_mod[P_SMOOTH] = compute(smooth_cs, sizeof smooth_cs), g_mod[P_DOWN] = compute(down_cs, sizeof down_cs), g_mod[P_UP] = compute(up_cs, sizeof up_cs);
         for (i = P_EFFECTS; i < P_COUNT; i++) ok &= g_mod[i] != VK_NULL_HANDLE;
@@ -709,6 +713,20 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_c
     vkCmdSetCullMode(c, VK_CULL_MODE_NONE);
 }
 
+typedef struct { uint32_t material, pass, a, b; } push;
+void draw_effects(const effect_corner *v, const int first[EFFECT_KINDS + 1], const int picture[EFFECT_KINDS]) { g_fx = v, memcpy(g_fxfirst, first, sizeof g_fxfirst), memcpy(g_fxpicture, picture, sizeof g_fxpicture); }
+/* smoke, sparks, tyre marks: from .. to */
+static void draw_fx(VkCommandBuffer c, VkPipelineLayout l, VkPipeline p, int from, int to, draw_count *n)
+{
+    VkDeviceSize o = 0; int k;
+    if (!g_fx || g_fxfirst[to] <= g_fxfirst[from] || !g_f->fx.b) return;
+    vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, p), vkCmdBindVertexBuffers(c, 0, 1, &g_f->fx.b, &o);
+    for (k = from; k < to; k++) {
+        const int m = g_fxfirst[k + 1] - g_fxfirst[k]; push q = {0};
+        if (m <= 0) continue;
+        q.material = (uint32_t)g_fxpicture[k], q.a = k, vkCmdPushConstants(c, l, STAGES, 0, sizeof q, &q), vkCmdDraw(c, m, 1, g_fxfirst[k], 0), n->calls++, n->triangles += m / 3;
+    }
+}
 static void draw_original(VkCommandBuffer c, const frame_data *f, int sky, int count, draw_count *n)
 {
     int i, j, l;
@@ -741,7 +759,9 @@ static void draw_original(VkCommandBuffer c, const frame_data *f, int sky, int c
         for (i = 0; i < g_nrun; i++) if ((class_of(g_run[i].mat) == 2) == j) name(c, g_run[i].mat), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
         if (!j) use(c, 2, VK_NULL_HANDLE, VK_NULL_HANDLE), name(c, g_skymat + sky), vkCmdDraw(c, 3, 1, 0, 0);
     }
+    draw_fx(c, g_layout, g_fxpipe, 0, EFFECT_SMOKE, n);
     if (g_nthings) use(c, 4, g_cvert.b, g_mindex.b), draw_cars(c, 0, 0, 1, n);
+    draw_fx(c, g_layout, g_fxpipe, EFFECT_SMOKE, EFFECT_KINDS, n);
     vkCmdEndRendering(c);
 }
 
@@ -776,7 +796,6 @@ static void cascades(const draw_view *v, float tan_x, frame_data *f, int sky, in
     }
     f->screen[0] = (float)g_w, f->screen[1] = (float)g_h, f->screen[2] = 1.f / g_w, f->screen[3] = 1.f / g_h, f->sky_picture = g_skypic[sky], f->look = v->look, f->sun_dir[3] = g_low;
 }
-typedef struct { uint32_t material, pass, a, b; } push;
 static void tell(VkCommandBuffer c, uint32_t material, uint32_t pass, uint32_t a, uint32_t b) { push p; p.material = material, p.pass = pass, p.a = a, p.b = b; vkCmdPushConstants(c, g_mlayout, STAGES, 0, sizeof p, &p); }
 /* whole change of use of a picture; there are few of them, so they need not be exact */
 static void turn(VkCommandBuffer c, VkImage i, VkImageAspectFlags a, VkImageLayout from, VkImageLayout to)
@@ -876,7 +895,9 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     turn(c, g_behind.i, ca, co, ro), turn(c, g_light.i, ca, co, co), turn(c, g_picture.i, ca, none, co), a.resolveImageView = g_picture.v, a.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD, turn(c, g_depth.i, da, de, de), z.loadOp = VK_ATTACHMENT_LOAD_OP_LOAD;
     draw_into(c, g_w, g_h, &a, &z), use(c, 0, g_vert.b, g_index.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_WATER]);
     for (i = 0; i < g_nrun; i++) if (class_of(g_run[i].mat) == 2) tell(c, g_run[i].mat, 0, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
+    draw_fx(c, g_mlayout, g_mod[P_FX], 0, EFFECT_SMOKE, n);
     if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_GLASS]), draw_cars(c, 0, 1, 1, n);
+    draw_fx(c, g_mlayout, g_mod[P_FX], EFFECT_SMOKE, EFFECT_KINDS, n);
     vkCmdEndRendering(c), turn(c, g_picture.i, ca, co, ro), turn(c, g_light.i, ca, co, ro), turn(c, g_bloom.i, ca, none, ge);
     /* 6. bloom, then the picture */
     for (i = 0; i < STEPS; i++) work(c, P_DOWN, i, w >> i, h >> i), turn(c, g_bloom.i, ca, ge, ge);
@@ -1012,6 +1033,10 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
     for (i = 0; i < g_nthings; i++) { instance *t = (instance *)g_f->inst.map + g_s.nobjs * VIEWS + i; memcpy(t->m, g_thing[i].at, sizeof t->m), t->shade = 0; }
     if (v->look) cascades(v, tan_x, &f, sky, count);
     memcpy(g_f->data.map, &f, sizeof f);
+    if (g_fx && g_fxfirst[EFFECT_KINDS] > 0) {
+        if (!g_f->fx.b) g_f->fx = make_buffer(EFFECT_CORNERS * sizeof(effect_corner), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1);
+        if (g_f->fx.b) memcpy(g_f->fx.map, g_fx, (size_t)g_fxfirst[EFFECT_KINDS] * sizeof *g_fx);
+    }
 
 
     if (!begin(g_f->pool, c)) { g_lost = 1; return; }

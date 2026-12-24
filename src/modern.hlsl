@@ -411,3 +411,19 @@ float4 final_ps(sout i) : SV_Target
     c = film(c), c = lerp(luma(c), c, 1.03), c = pow(saturate(c), 1 / 2.2);
     return float4(c + (frac(52.9829 * frac(dot(i.pos.xy, float2(.06711056, .00583715)))) - .5) / 255, 1);
 }
+
+/* ---- smoke, dust, sparks, tyre marks: as in shader.hlsl, but lit, in the shadow or not, and without an edge where smoke meets the ground */
+struct xin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float2 uv : TEXCOORD; [[vk::location(2)]] float4 col : COLOR; };
+struct xout { float4 pos : SV_Position; float3 p : P; float2 uv : UV; float4 col : COLOR; };
+xout fx2_vs(xin i) { xout o; o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj), o.uv = i.uv, o.col = i.col; return o; }
+float4 fx2_ps(xout i) : SV_Target
+{
+    float4 x = i.col; float3 v = i.p - eye.xyz, c, up = float3(0, 1, 0); float z = dot(v, fwd.xyz), sun; float2 e;
+    if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);
+    c = lin(x.rgb);
+    if (draw.a >= 4) return float4(c * x.a * (draw.a == 4 ? 14 : 5) * exp(-length(v) * eye.w), 0);
+    if (draw.a == 3) x.a *= saturate((reach_of(i.pos.xy * screen.zw) - z) / 6);
+    e = effect(i.pos, z), sun = sunlit(i.p, up, 1);
+    c *= SUN * sun * (draw.a == 3 ? .5 + .5 * pow(saturate(dot(normalize(v), S)), 4) : saturate(S.y)) + sky_light(up) * (draw.a ? 1 : e.x);
+    return float4(haze(c, i.p, e.y) * x.a, x.a);
+}

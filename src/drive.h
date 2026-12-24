@@ -43,6 +43,11 @@ typedef struct {                                         /* for the ear */
     int gear, runs, burst, boost /* nitro burns */, sound[4] /* numbers of engine, exhaust, intake, load */, ground[4] /* as wr2_surface.sounds, -1 = in the air */;
 } drive_noise;
 int  drive_sounds(int car, drive_noise *q);                               /* 0 = there is no such car */
+typedef struct {                                         /* a tyre, for the eye */
+    int touches, spins, burst, surface, tex /* see ground_hit */, hard, soft, stones; float at[3] /* where it touches, world */, normal[3], side[3], ahead[3] /* its axes on the ground */, slip[2] /* m/s over the ground, to its side and ahead */, slide /* 0 .. 1 */, width /* dm */, dust, colour[3] /* of the ground */;
+} drive_wheel;
+typedef struct { float at[3], hard[3] /* how much it changed its speed, m/s */, normal[3], along[3] /* m/s */; } drive_scrape;
+int  drive_wheels(int car, drive_wheel w[4], drive_scrape s[4]);         /* of the last step; how many scrapes, -1 = there is no such car */
 float drive_calm(int car);                                                /* s since it hit a wall or a car */
 enum { BANG_WALL, BANG_CAR, BANG_KICK /* a thing by a car */, BANG_FALL /* a thing onto something */ };
 typedef struct { int what, kind /* wall: wr2_surface.made_of or 3 = wood; a thing: its kind of object */; float at[3], hard /* m/s */; } drive_bang;
@@ -66,6 +71,7 @@ typedef struct {
     const wr2_damage *(*damage)(int set);                /* -1 = just look, else as new and 0 = nothing breaks. NULL = knows none */
     void (*noise)(drive_noise *q);
     float *(*nitro)(void);                               /* its tank, 0 .. 1. NULL = has none */
+    int  (*wheels)(drive_wheel w[4], drive_scrape s[4]); /* all but what the surface says */
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 

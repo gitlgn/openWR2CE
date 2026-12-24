@@ -8,7 +8,7 @@
 #include "../drive.h"
 #include "../wr2.h"
 
-typedef struct { wr2_phys car; wr2_car_data data; float hold[4] /* the ground's grip */, lift /* the body's origin over the road */, met, favour /* times the grip */; int kind[4], sounds[4], scrapes, there, ghost; ground_hit touch; } one;
+typedef struct { wr2_phys car; wr2_car_data data; float hold[4] /* the ground's grip */, lift /* the body's origin over the road */, met, favour /* times the grip */; int kind[4], sounds[4], surface[4], tex[4], scrapes, there, ghost; ground_hit touch; } one;
 static one g_all[DRIVE_CARS], *g_me = g_all; static float g_ease = .5f; static const ground *g_ground;
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -57,7 +57,7 @@ static int ask(void *who, int wheel, const float from[3], const float to[3], wr2
         gone += h.t * l;
         if (h.object < 0 && x > .25f && gone > 6) {      /* neither a wall beside the wheel nor a ceiling over it; and only the ground itself carries, as in the original */
             const wr2_surface *s = h.surface >= 0 ? &ground_scenery(g_ground)->surface[h.surface] : NULL;
-            memcpy(t->normal, h.normal, 12), t->grip = s ? wheel < 2 ? s->grip : s->grip_rear : 1, t->roll = s ? s->roll : 0, t->marks = s && s->marks, g_me->kind[wheel] = h.kind, g_me->sounds[wheel] = s ? s->sounds : 0, g_me->hold[wheel] = t->grip;
+            memcpy(t->normal, h.normal, 12), t->grip = s ? wheel < 2 ? s->grip : s->grip_rear : 1, t->roll = s ? s->roll : 0, t->marks = s && s->marks & 1, g_me->surface[wheel] = h.surface, g_me->tex[wheel] = h.tex, g_me->kind[wheel] = h.kind, g_me->sounds[wheel] = s ? s->sounds : 0, g_me->hold[wheel] = t->grip;
             return 1;
         }
         for (k = 0; k < 3; k++) a[k] = t->point[k] + (to[k] - from[k]) / all * .05f;
@@ -98,7 +98,7 @@ static int step(const drive_input *in)
     const wr2_phys *c = &g_me->car; const one *o; int k, ok = 1;
     g_me->met = 0;
     if (in) g_me->car.boost = in->nitro && g_me->car.nitro > 0, wr2_phys_driver(&g_me->car, in->steer, fmaxf(0, in->pedal), fmaxf(0, -in->pedal), in->handbrake);
-    memset(g_me->car.air, 0, sizeof g_me->car.air);
+    memset(g_me->car.air, 0, sizeof g_me->car.air), g_me->car.nscrapes = 0;
     for (o = g_all; o < g_all + DRIVE_CARS; o++) if (o->there && o != g_me && !o->ghost && !g_me->ghost) wr2_phys_wake(&g_me->car, &o->car, g_me->favour > 1 ? .5f : 1);       /* the original's cars with more grip have half of it */
     wr2_phys_step(&g_me->car, 1.f / DRIVE_RATE, ask, body, NULL), wr2_phys_wear(&g_me->car, 1.f / DRIVE_RATE);
     for (k = 0; k < 3; k++) ok &= fabsf(c->pos[k]) < 1e5f && fabsf(c->vel[k]) < 1e3f && fabsf(c->spin[k]) < 1e3f;
@@ -141,4 +141,20 @@ static void noise(drive_noise *q)
     for (i = 0; i < 4; i++) q->ground[i] = c->touching >> i & 1 ? g_me->sounds[i] : -1, q->slide[i] = c->touching >> i & 1 ? c->hurt.slide[i] : 0, q->weight[i] = c->load[i] / (c->mass * 9.81f), hold = c->touching >> i & 1 ? fminf(hold, g_me->hold[i]) : hold;
     q->boost = c->boost, q->grip = c->grip * (hold < 9 ? hold : 1);
 }
-const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro};
+static int wheels(drive_wheel w[4], drive_scrape s[4])
+{
+    const wr2_phys *c = &g_me->car; int i, k; float f[3], r[3], l;
+    for (i = 0; i < 4; i++) {
+        drive_wheel *o = &w[i]; const float turn = i < 2 ? c->steer : 0;
+        o->touches = (c->touching >> i & 1) && g_me->kind[i] >= 0, o->width = g_me->data.width[i / 2], o->slide = c->hurt.slide[i], o->spins = c->slips[i] == 1, o->burst = c->hurt.burst >> i & 1, o->surface = g_me->surface[i], o->tex = g_me->tex[i];
+        memcpy(o->at, c->last[i], 12), memcpy(o->normal, c->normal[i], 12);
+        for (k = 0; k < 3; k++) f[k] = c->m[k][2] * cosf(turn) + c->m[k][0] * sinf(turn);
+        for (l = dot(f, o->normal), k = 0; k < 3; k++) f[k] -= l * o->normal[k];
+        for (l = fmaxf(1e-3f, sqrtf(dot(f, f))), k = 0; k < 3; k++) f[k] /= l;
+        r[0] = o->normal[1] * f[2] - o->normal[2] * f[1], r[1] = o->normal[2] * f[0] - o->normal[0] * f[2], r[2] = o->normal[0] * f[1] - o->normal[1] * f[0];
+        memcpy(o->ahead, f, 12), memcpy(o->side, r, 12), o->slip[0] = dot(c->wheel_vel[i], r), o->slip[1] = dot(c->wheel_vel[i], f) - c->radius[i / 2] * .1f * c->wheel[i];
+    }
+    for (i = 0; i < c->nscrapes; i++) memcpy(s[i].at, c->scrape[i].at, 12), memcpy(s[i].hard, c->scrape[i].hard, 12), memcpy(s[i].normal, c->scrape[i].normal, 12), memcpy(s[i].along, c->scrape[i].along, 12);
+    return c->nscrapes;
+}
+const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro, wheels};

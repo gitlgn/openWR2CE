@@ -254,6 +254,7 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
         if (ok) ok = build(dir, &m, a, !i, coat, c, k, &nk, &c->mesh[i]), c->nmeshes = i + 1;
         if (!ok) snprintf(why, nwhy, "no memory for the car");
         for (j = 0; ok && !i && j < c->mesh[0].nverts; j++) c->mesh[0].vert[j].pos[1] += lift;
+        if (ok && !i) for (memcpy(c->paint, coat, 12), c->max_revs = f.max_revs, c->nspots = wr2_load_spots(path, c->spot, 48), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift;
         free(a), free(t), wr2_free_mesh(&m);
     }
     for (i = 0; i < 4; i++) c->wheel[i].mesh = i + 1, c->wheel[i].radius = f.radius[i / 2], c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.radius[i / 2] - f.out, c->wheel[i].at[2] = f.z[i / 2];
