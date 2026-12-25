@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - driving a car. Behind this stand two physics: opennice's for the cars of N.I.C.E. 2 (nice2drive/), World Racing 2's own for its cars (wr2drive/).
- * Steps of the same length; the program draws in between. Car 0 can be of either game, all others are of World Racing 2. Axes as in car.h: columns right, up, forward. */
+ * Steps of the same length; the program draws in between. Each car can be of either game. Axes as in car.h: columns right, up, forward. */
 #ifndef DRIVE_H
 #define DRIVE_H
 #include "car.h"
@@ -36,7 +36,7 @@ const water_swim *drive_swims(int car, water_splash *s, int *touches /* 0 no, 1 
 void drive_hurt(float motor);                                           /* for pictures: the engine of the car of drive_who is that broken, percent */
 int  drive_washed(int car);                                              /* a zone washes it just now */
 void drive_loose(loose *l);                                              /* what the car can knock over; NULL = nothing. Moves on with each step */
-/* a race on a track. Only cars of World Racing 2 can drive themselves */
+/* a race on a track */
 int  drive_track(const wr2_node *node, int n);                           /* as from wr2_load_track, copied; NULL = none. 0 = failed */
 void drive_grid(int place, float further /* m */);                       /* onto the grid, 0 = in front */
 void drive_self(float strength /* .4 .. 1; 0 = no more */, int favoured /* as in the original: 1.2 times the grip and a rubber band to car 0 */);
@@ -91,6 +91,7 @@ typedef struct {
     void (*spell)(const drive_spell *s);                 /* after each step. NULL = feels none */
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
+float drive_nice2_to_100(const char *game, const char *code);            /* s from a stand on the level, tried out; 0 = no such car */
 
 /* others on the road who take no part (traffic.h). The one who drives is pushed and pushes them */
 typedef struct { float pos[3], vel[3], half[2] /* width, length, dm */; int resets; } drive_stranger;

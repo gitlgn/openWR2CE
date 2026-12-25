@@ -1,5 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - see traffic.h. Own code after the original's rules and numbers; what differs is said in docs/formats.md. */
+#include "box.h"
 #include "../traffic.h"
 #include <math.h>
 #include <stdio.h>
@@ -460,20 +461,12 @@ static int meet(wr2_phys *c, const wr2_car_data *d, float at[3], float *hard)
     for (*hard = 0, i = 0; i < g_cars; i++) if (m = &g_car[i], m->there && m->solid && apart(c->pos, m->c.pos) < 200 && (h = wr2_phys_crash(c, d, &m->c, &m->d->body)) > 0) { met = 1, m->shock = 1; if (m->siren <= 0 && h > 1) m->siren = g_net.model[m->model].siren_for; if (h > *hard) *hard = h, memcpy(at, c->pos, 12); }
     return met;
 }
-static int bump(loose_car *b, float at[3], float *hard)
+static int bump(loose_car *b, float at[3], float *hard)  /* N.I.C.E. 2's cars are a box */
 {
-    static wr2_car_data d; wr2_phys c; int i, k, met;
-    memset(&c, 0, sizeof c), d.nhull = 8, d.nfaces = 12, c.mass = b->mass, memcpy(c.inertia, b->inertia, 12), memcpy(c.pos, b->pos, 12), memcpy(c.old_pos, b->pos, 12), memcpy(c.vel, b->vel, 12), c.centre[1] = (b->lo[1] + b->hi[1]) * .5f;        /* N.I.C.E. 2 counts from the ground below the car, a push must not have that as its lever */
-    for (i = 0; i < 8; i++) for (k = 0; k < 3; k++) d.hull[i][k] = i >> k & 1 ? b->hi[k] : b->lo[k];
-    for (i = 0; i < 12; i++) {                           /* two for each side of the box */
-        const int x = i / 4, y = (x + 1) % 3, z = (x + 2) % 3, up = i >> 1 & 1, one = up << x;
-        d.face[i][0] = (uint16_t)one, d.face[i][1] = (uint16_t)(one | (i & 1 ? 1 << z | 1 << y : 1 << y)), d.face[i][2] = (uint16_t)(one | (i & 1 ? 1 << z : 1 << y | 1 << z));
-        for (k = 0; k < 3; k++) d.side[i][k] = k == x ? up ? 1.f : -1.f : 0;
-    }
-    for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) c.m[k][i] = c.old_m[k][i] = b->axis[i][k];
-    for (i = 0; i < 3; i++) c.spin[i] = dot(b->axis[i], b->spin) * (i == 2 ? -1 : 1);
-    if (!(met = meet(&c, &d, at, hard))) return 0;
-    for (memcpy(b->pos, c.pos, 12), memcpy(b->vel, c.vel, 12), k = 0; k < 3; k++) b->spin[k] = c.m[k][0] * c.spin[0] + c.m[k][1] * c.spin[1] - c.m[k][2] * c.spin[2];
+    static wr2_car_data d; wr2_phys c;
+    wr2_box_from(&c, &d, b);
+    if (!meet(&c, &d, at, hard)) return 0;
+    wr2_box_to(b, &c);
     return 1;
 }
 static int list(drive_stranger *o, int most)

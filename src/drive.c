@@ -3,6 +3,7 @@
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
+#include "wr2drive/box.h"
 #include "drive.h"
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -227,6 +228,27 @@ static void meet_strangers(void)                         /* World Racing 2's car
     for (k = 0; k < 3; k++) d[0][k] = b.pos[k] - a.pos[k], d[1][k] = b.vel[k] - a.vel[k], d[2][k] = b.spin[k] - a.spin[k];
     g_me->drive->push(d[0], d[1], d[2], at, soft), drive_banged(BANG_CAR, 0, at, hard);
 }
+/* two cars of which one or both are of N.I.C.E. 2: as boxes, by the rule of World Racing 2. As there each car meets those with a smaller number */
+static void meet_cars(void)
+{
+    static wr2_car_data d[2]; static const float none[3]; const int me = g_car; int i, k, n;
+    for (i = 0; i < me && g_all[me].safe <= 0; i++) {
+        loose_car was[2] = {0}, b; wr2_phys c[2]; float hard, at[3], l = 0;
+        if (!g_all[i].drive || g_all[i].safe > 0 || (g_all[i].drive == &drive_wr2 && g_all[me].drive == &drive_wr2)) continue;
+        for (n = 0; n < 2; n++) drive_who(n ? i : me), g_me->drive->body(&was[n]);
+        for (k = 0; k < 3; k++) at[k] = (was[0].pos[k] + was[1].pos[k]) / 2, l += (was[0].pos[k] - was[1].pos[k]) * (was[0].pos[k] - was[1].pos[k]);
+        if (l > 150 * 150) continue;
+        for (n = 0; n < 2; n++) wr2_box_from(&c[n], &d[n], &was[n]);
+        if ((hard = wr2_phys_crash(&c[0], &d[0], &c[1], &d[1])) <= 0) continue;
+        for (n = 0; n < 2; n++) {
+            float move[3], vel[3], spin[3], blow[3];
+            for (b = was[n], wr2_box_to(&b, &c[n]), k = 0; k < 3; k++) move[k] = b.pos[k] - was[n].pos[k], vel[k] = b.vel[k] - was[n].vel[k], spin[k] = b.spin[k] - was[n].spin[k], blow[k] = vel[k] / 4;
+            drive_who(n ? i : me), g_me->drive->push(move, vel, spin, at, hard > 1 ? blow : none);
+        }
+        drive_who(me), drive_banged(BANG_CAR, 0, at, hard);
+    }
+    drive_who(me);
+}
 static void swim(int touching)
 {
     static const float none[3]; loose_car a = {0}, b; float dv[3], spin[3], fall; const wr2_damage *h = g_me->drive->damage ? g_me->drive->damage(-1) : NULL; int k;
@@ -260,7 +282,7 @@ void drive_step(const drive_input *in, drive_pose *p)
         if (drive_where(g_car, &q) && now.axis[2][0] * q.ahead[0] + now.axis[2][2] * q.ahead[2] > .3f && g_me->spot.offset > g_me->spot.left - 50 && g_me->spot.offset < g_me->spot.right + 50) g_me->drive->aid(&g_me->rival, &g_track, &g_me->spot, in->aid > 1);
     }
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
-    meet_strangers(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
+    meet_strangers(), meet_cars(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
     if (g_lively && g_me->drowned > 2.5f) { if (self) g_me->rival.reset = 1; else { drive_back(), drive_look(p); return; } }       /* fetched out */
     if (self && (g_me->rival.reset || p->pos[1] < -4000)) {  /* back to the ideal line where it is */
         float at[3], f[3]; const wr2_rival keep = g_me->rival;

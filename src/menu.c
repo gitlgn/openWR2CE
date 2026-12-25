@@ -434,10 +434,10 @@ static void page_race(int scene)
     frame(T(g_c->way ? 544 : g_c->laps ? 57 : 128), "Logos/Drive.tga", T(2), scene, NULL);
     text(track_name(k, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
     {
-        const int race = g_c->laps && !g_c->way, others = g_c->car[0] == '@' && !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock && others; int r = 0; char how[32];
+        const int race = g_c->laps && !g_c->way, others = !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock && others; int r = 0; char how[32];
         stage(170, 130, 280, 118), snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
 #define SET(label, now, row) (value(label, now, 246 + 16.2f * r, row), choice(label, 98 + 26.f * r, row), r++)
-        SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Race type", !race ? "-" : knock ? "Knock-out" : "Laps", R_KIND), snprintf(t, sizeof t, "%d", others), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
+        SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Race type", !race ? "-" : knock ? "Knock-out" : "Laps", R_KIND), snprintf(t, sizeof t, others && g_nice[0] && g_c->others ? "%d %s" : "%d", others, g_c->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
         snprintf(t, sizeof t, race ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(T(14), 98 + 26.f * r + 8, R_GO);
 #undef SET
     }
@@ -829,7 +829,7 @@ void menu_loading(int w, int h) { menu_draw(w, h, 0), g_nq = 0, cover("BGround/T
 static int step(int v, const int *list, int n, int by) { int i = 0, k; for (k = 0; k < n; k++) if (list[k] == v) i = k; return list[(i + by + n) % n]; }
 static int turn(int by)                                  /* left, right */
 {
-    static const int rivals[] = {0, 3, 7}, busy[] = {0, 40, 70, 100}, tank[] = {0, 50, 100}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3, 4 /* night */}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
+    static const int busy[] = {0, 40, 70, 100}, tank[] = {0, 50, 100}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3, 4 /* night */}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
     const int row = g_row[g_page];
     if (g_page == MENU_TRACK) { int i, s = scenery_now(); s = (s - 1 + by + 6 + g_nlands) % (6 + g_nlands) + 1; for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { set_track(i); break; } }
     else if (g_page == MENU_CAR && g_ncars) { int i = car_now(), k = i; do i = (i + by + g_ncars) % g_ncars; while (i != k && same_group(i, k)); while (i > 0 && same_group(i - 1, i)) i--; set_car(i); }
@@ -838,7 +838,11 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_RACE && row == R_PAINT) paint(by);
     else if (g_page == MENU_RACE && (row == R_RIMS || row == R_VINYL)) { change(row - R_RIMS, by); return MENU_CHANGED; }
     else if (g_page == MENU_RACE && row == R_KIND) { if (g_c->laps && !g_c->way) { g_c->knock = !g_c->knock; if (g_c->knock && !g_c->rivals) g_c->rivals = 3; } }
-    else if (g_page == MENU_RACE && row == R_RIVALS) g_c->rivals = step(g_c->rivals, rivals, 3, by);
+    else if (g_page == MENU_RACE && row == R_RIVALS) {             /* 0, 3 and 7 of each game, then of both */
+        int at = g_c->rivals ? 1 + (g_c->rivals > 3) + 2 * (g_nice[0] ? g_c->others : 0) : 0; const int n = g_nice[0] ? 7 : 3;
+        at = (at + by + n) % n, g_c->rivals = !at ? 0 : at & 1 ? 3 : 7;
+        if (at) g_c->others = (at - 1) / 2;
+    }
     else if (g_page == MENU_RACE && row == R_LAPS) g_c->laps = step(g_c->laps, laps, 6, by);
     else if (g_page == MENU_RACE && row == R_TRAFFIC) g_c->traffic = step(g_c->traffic, busy, 4, by);
     else if (g_page == MENU_RACE && row == R_RAIN) { g_c->rain = (g_c->rain + by + WEATHER_RAINS) % WEATHER_RAINS; return MENU_CHANGED; }

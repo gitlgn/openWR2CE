@@ -553,6 +553,16 @@ The player's end is the race's end. Races of the career have mode 7 for it. Ours
 * The 15 opponents (`DriversDB`: name, colour, plate, its text) wear their own. Which one drives in which race is ours: it follows from the track. Their colours are not used yet.
 * Ours: umlauts are written out, accents dropped (the original shows `?`).
 
+## Opponents of N.I.C.E. 2 (src/nice2drive/drive_nice2.c, main.c)
+All of this is ours; in the original the two games know nothing of each other.
+* Race page, "Number of Opponents": 3 or 7 of World Racing 2, of N.I.C.E. 2, or mixed (by turns); `--others 0..2`, kept in `openwr2ce.ini`. A car of N.I.C.E. 2 has opponents now too. The career keeps its own.
+* Each car drives with the physics of its own game. That of N.I.C.E. 2 works on fixed addresses, so each of its cars gets a block of memory of its own in which it is the only car.
+* The driver is that of World Racing 2 (`rival.c`): it is shown a car with the place, speed and wheels of the N.I.C.E. 2 car, and what it wants becomes pedals. N.I.C.E. 2's own drivers know only its tracks.
+* The driver reckons with 1.8 times the grip of ordinary tyres. With 1 they were 25 % slower than World Racing 2's cars on the same track, with 2.3 a tenth faster on some.
+* Which cars: those that reach 100 km/h about as soon as the player's. N.I.C.E. 2's files have no such number, so each car is tried out on a level plain while loading.
+* Two cars of which at least one is of N.I.C.E. 2 meet as boxes (`src/wr2drive/box.h`), by the rule of World Racing 2's crash. Two of World Racing 2 meet as before.
+* They have no damage, no nitro and drag no air along: N.I.C.E. 2's physics as we have it knows none of that.
+
 ## Tracks of N.I.C.E. 2 (src/n2track.c, src/world.c)
 Formats: opennice's documentation. A scenery whose name begins with `n2_` is one of these (`--scenery n2_Austria1`); track 1 as it is, 2 reversed, 3 mirrored, 4 both. Check: `tools/n2track.c`.
 * 1 unit = 1 dm in both games. The road points become the nodes of a `.trk`, so opponents, laps, arrows and map work as on WR2's tracks.
