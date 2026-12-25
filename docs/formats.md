@@ -392,7 +392,7 @@ Ours, in the modern look only; the original look stays as it was, without rain:
   second of an hour, from one number and the time the race will take about (its length at 35 m/s), so a replay has the same weather; the number, the kind and the switch below stand in the replay (`film_start.weather`, bits 4 - 23; older replays: 0 = nobody said). "Coming": dry, rain after 25 to 45 % of the race, light first.
   "Clearing": the other way round after 20 to 35 %. "Changing": by lot, the first time after 20 to 45 %. Cloud comes up to 40 s before the rain, and takes sun and colours with it; the wind freshens. Key N changes it at any time.
 * **Wet road "Slippery"** (switch, off at the start = as in the original; `drive_holds`, `--wet 1`): a soaked road holds .75 of a dry one with road tyres (rain tyres: see "Set-up"), soft ground .85, less wet in proportion; in a puddle from 50 km/h on up to 45 % less again, on level road only. Under a roof it is dry. For the cars of N.I.C.E. it is the average of the four wheels.
-  The computer drivers and the brake assist reckon with .75 and brake earlier; street traffic does not care. Not in the career, whose goals are made for a dry road, and not in the original look, which shows no rain. Changed during a drive, the replay ends there.
+  The computer drivers and the brake assist reckon with .75 and brake earlier; street traffic reckons with the grip of road tyres on the wet road (`traffic_wet`): it brakes earlier and holds less. Not in the career, whose goals are made for a dry road, and not in the original look, which shows no rain. Changed during a drive, the replay ends there.
 * **One wind** for everything: a direction that turns slowly, a strength that rises with the rain, gusts that travel over the land. Trees, bushes, grass, waves, falling rain and spray follow it. Loose things and cars do not.
 * **Water**: five waves that run with the wind, small ones from the game's own picture; lower where it is shallow, so that a pond stays calm. It mirrors the surroundings, swallows red first, foams at the shore and, in a strong wind, on the crests; drops make rings on it. It cannot be driven in.
 * **Wet ground**: darker, mirrors sky, surroundings and lamps. Puddles stand where a pattern over the land says so (`weather_puddle`, the same sums as `puddle` in modern.hlsl: change both) and only on flat ground. What has a roof stays dry: a view from above, 240 m wide, says what lies under the sky.
@@ -533,6 +533,14 @@ Our own:
 * Opponents have the player's grip, not 1.2 times it, and reckon with that. They have the full slipstream, not half of it. The rubber band is off. The original's grip, half slipstream and rubber band come with the strength "as in the original".
 * Getting past others is simpler: each car ahead takes a strip of the road, the driver keeps to the nearest free place, else behind.
 * The opponents are the cars closest to the player's in 0-100 time and top speed. They start when the player does.
+* On tracks of TracksDB's `TrackType` 4 (off the road: Italy and Hawaii 15, 16, 31, 32, test centre 16, 31, 32) only off-road cars (RaceClass 4) are chosen, whatever the player drives: road cars do not get up the rock steps. The career keeps its own choice.
+  `TrackType`: 1 road, 3 partly unpaved, 4 off the road; 2 stands at four tracks only (Egypt 9 and 25, Hawaii 14 and 30), its meaning is unknown.
+* The ideal line and the border for overtaking go around things of 300 kg and more that do not give way (`around_things` in src/drive.c): on six ways of Egypt three parked buses of 8.5 t stand up to 0.9 m in the way of a car on the line.
+  Tracks without an ideal line in the file (off the road) take the middle; there it keeps 1.5 m from the borders, which leave out trees and rocks.
+* Islands in the road are passed on the side where the ideal line passes them, and looked for further ahead (3 s and 2 m). By where the car was at that moment it turned back in front of the island.
+* Over a long jump the points of the track hang in the air. Who falls short of it is put down behind the gap, the player's reset too. Hawaii 1 asks for about 175 km/h at the ramp, more than some cars reach at all.
+  Tracks 17 to 32 are 1 to 16 the other way round, in the original's table too; there some jumps go up (Egypt 25, 32) and no car makes them.
+* Who is put back at the same place again comes down 20 m further, then 40 m and so on.
 
 ## Showing the way (src/guide.c)
 

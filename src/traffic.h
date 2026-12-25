@@ -19,6 +19,7 @@ int  traffic_cars(void);
 const wr2_traffic_data *traffic_facts(int car, const wr2_street_car **model);
 void traffic_start(const ground *g, int track, const traffic_racer *r, int n);       /* puts them on the streets; g must stay */
 void traffic_step(const traffic_racer *r, int n);       /* 1 / DRIVE_RATE s, after the players' cars */
+void traffic_wet(float wet);                             /* ours: how wet the road is, 0 .. 1: they brake earlier and hold less, on road tyres. < 0 = makes no difference, as in the original */
 extern const drive_strangers traffic_strangers;          /* for drive_with: the players' cars and they push each other, opponents drive around them */
 void traffic_breaks(int on);                             /* ours: they get dents, and one that has had too much stays where it is. From the next time a car is put on the street */
 const wr2_damage *traffic_damage(int car);

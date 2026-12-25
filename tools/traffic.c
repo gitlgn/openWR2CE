@@ -1,8 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * Checks the traffic of World Racing 2 without a window: reads the streets and cars of all sceneries and lets the traffic drive around a player
  * who follows a track at a steady speed.
- * cc -O2 -Isrc tools/traffic.c src/wr2drive/traffic.c src/wr2streets.c src/wr2drive/physics.c src/wr2drive/damage.c src/wr2car.c src/nice2.c src/finer.c src/wr2.c src/ground.c src/loose.c -lm
- * traffic <game folder> [seconds] [km/h] [scenery] */
+ * cc -O2 -Isrc tools/traffic.c src/wr2drive/traffic.c src/wr2streets.c src/wr2drive/physics.c src/wr2drive/damage.c src/wr2car.c src/nice2.c src/finer.c src/wr2.c src/ground.c src/loose.c src/setup.c src/world.c src/n2track.c src/nice1/*.c src/nice2drive/*.c -lm
+ * traffic <game folder> [seconds] [km/h] [scenery] [how wet the road is, 0 .. 1] */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -12,6 +12,7 @@
 int main(int argc, char **argv)
 {
     static const char *const all[] = {"Egypten", "Hawaii", "Italien", "Miami", "HHeimRing", "Testcenter"}; int i, j, k, n, bad = 0; const float seconds = argc > 2 ? (float)atof(argv[2]) : 60, speed = argc > 3 ? (float)atof(argv[3]) / 3.6f : 20;
+    if (argc > 5) traffic_wet((float)atof(argv[5]));
     if (argc < 2) return 1;
     for (i = 0; i < 6; i++) {
         wr2_scenery s; char why[600]; ground *g; wr2_node *way; traffic_racer r = {{0}}; int cars, at = 0, steps, slept = 0, flipped = 0, off = 0, count = 0, passed = 0, waits = 0, beams = 0, hits = 0, signs[4] = {0}, sirens = 0; int seen[TRAFFIC_MOST] = {0}; float before[TRAFFIC_MOST] = {0}, gone = 0, v = 0, worst = 0, sum_side = 0, over = 0;

@@ -12,7 +12,7 @@ static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS], g_clear[DRIVE_CARS][2];
-static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; } g_all[DRIVE_CARS], *g_me = g_all;
+static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; } g_all[DRIVE_CARS], *g_me = g_all;
 
 static float g_wet, (*g_pool)(float, float, float); static struct { int count, roof; } g_dry[DRIVE_CARS];
 static struct { int want /* TYRES_ */, rain, on; } g_tyres[DRIVE_CARS];
@@ -117,7 +117,40 @@ static void again(int at)                                /* a car that needs hel
     { const wr2_damage *h = g_me->drive->damage ? g_me->drive->damage(-1) : NULL; if (h && h->dead) drive_repair(); }      /* a fall there is not the end, as in that game */
     put_at(g_me->fails > 2 ? past(at + 8) : stands(at));
 }
-void drive_back(void) { if (g_help.n && g_me->spot.at >= 0) { again(g_me->spot.at); return; } { float p[3], f[3]; memcpy(p, g_me->good[3].pos, 12), memcpy(f, g_me->good[3].forward, 12), drive_place(p, f), g_me->safe = SAFE; } }
+/* Ours: over a long jump the points of the track hang in the air. Whoever has fallen short of it is put down behind it, not in the gap */
+static int in_the_air(int at)
+{
+    const wr2_node *a = &g_track.node[at % g_track.n]; float from[3], to[3]; ground_hit h;
+    memcpy(from, a->pos, 12), memcpy(to, a->pos, 12), from[1] += 15, to[1] -= 60;
+    return !ground_ray(g_ground, from, to, &h);
+}
+static int fell_short(void)
+{
+    loose_car b; int k; const wr2_spot *s = &g_me->spot; float d = 0;
+    if (!g_track.n || g_help.n || s->at < 0) return 0;
+    for (g_me->drive->body(&b), k = 0; k < 3; k++) d += (b.pos[k] - s->pos[k]) * s->m[1][k];
+    return d < -60 && fabsf(s->offset) < 600;
+}
+static int solid_from(int at) { int i; for (i = 0; i < g_track.n; i++) if (!in_the_air(at + i) && !in_the_air(at + i + 1) && !in_the_air(at + i + 2)) return (at + i + 2) % g_track.n; return at; }
+static int gap_at(int at) { return in_the_air(at) || in_the_air(at + 1) || in_the_air(at + g_track.n - 1); }
+static int gap_near(int at) { int i; for (i = -40; i <= 0; i++) if (in_the_air((at + i + g_track.n) % g_track.n)) return 1; return 0; }       /* fell into it, and may have got on below the road behind it */
+/* Ours: whoever fails at the same place for the second time is put down 20 m further, then 40 .. and not there again for ever */
+static int further(int at)
+{
+    const wr2_track *t = &g_track; float far = t->node[at].along - (g_me->failed_at < t->n ? t->node[g_me->failed_at].along : 0); int i;
+    far = fabsf(far - t->length * floorf(far / t->length + .5f));
+    if (g_me->fails && far < 200.f * (g_me->fails + 1)) g_me->fails++; else { g_me->fails = 1, g_me->failed_at = at; return at; }
+    for (far = 0, i = 0; i < t->n && far < 200.f * (g_me->fails - 1); i++) { const int b = (at + 1) % t->n; const float d = t->node[b].along - t->node[at].along; far += d < 0 ? d + t->length : d, at = b; }
+    return at;
+}
+static int behind_gap(void)
+{
+    float p[3], f[3]; const wr2_rival keep = g_me->rival; int to;
+    if (!g_track.n || g_help.n || g_me->spot.at < 0 || !(gap_at(g_me->spot.at) || (fell_short() && gap_near(g_me->spot.at)))) return 0;
+    to = solid_from(g_me->spot.at), wr2_track_put(&g_track, g_track.node[to].along, 1e9f, p, f), drive_place(p, f), g_me->safe = SAFE, g_me->rival = keep, g_me->rival.reset = 0;
+    return 1;
+}
+void drive_back(void) { if (g_help.n && g_me->spot.at >= 0) { again(g_me->spot.at); return; } if (behind_gap()) return; { float p[3], f[3]; memcpy(p, g_me->good[3].pos, 12), memcpy(f, g_me->good[3].forward, 12), drive_place(p, f), g_me->safe = SAFE; } }
 void drive_look(drive_pose *p) { memset(p, 0, sizeof *p), g_me->drive->look(p), p->resets = g_me->resets, p->safe = g_me->safe, p->loop = looping(); }
 
 /* ---- the race */
@@ -128,6 +161,72 @@ static void find(void)                                   /* where on the track, 
     g_me->drive->body(&b), wr2_track_find(&g_track, b.pos, &g_me->spot);
     g_me->seen.spot = &g_me->spot, g_me->seen.speed = dot(b.vel, g_me->spot.m[2]), g_me->seen.half[0] = (b.hi[0] - b.lo[0]) / 2, g_me->seen.half[1] = (b.hi[2] - b.lo[2]) / 2, g_me->seen.ghost = g_me->safe > 0;
 }
+/* Ours: three parked buses in Egypt stand up to 0.9 m in the way of a car on the ideal line. So the line, and the border for overtaking, go around whatever is too heavy to be pushed aside */
+#define HEAVY 300.f                                      /* kg */
+#define LINE_ROOM 24.f                                   /* dm from the thing to the middle of the car */
+#define LINE_EASE 900.f                                  /* dm: over so much it moves aside and back */
+#define LINE_NEAR 15.f                                  /* dm from a border to the middle of the car, off the road */
+#define LINE_BUSH 250.f                                  /* dm: there it moves aside over so much */
+#define LINE_SHUT 300.f                                  /* dm before and after it nobody overtakes on that side */
+/* the line stays below edge (above it if low) from first to last, dm from the point base; it goes there and back over so much */
+static void aside(float *limit, int low, float base, float first, float last, float edge, float ease)
+{
+    const wr2_track *t = &g_track; int i;
+    for (i = 0; i < t->n; i++) {
+        float along = t->node[i].along - base, off, w; const float line = t->node[i].ideal;
+        along -= t->length * floorf(along / t->length + .5f), off = fmaxf(0, fmaxf(first - along, along - last));
+        if (off >= ease || (low ? edge <= line : edge >= line)) continue;
+        w = 1 - off / ease, w = w * w * (3 - 2 * w), w = line + (edge - line) * w;
+        limit[i] = low ? fmaxf(limit[i], w) : fminf(limit[i], w);
+    }
+}
+static void around_things(void)
+{
+    static float c[64][3]; wr2_track *t = &g_track; float *right, *left; int from = 0, i, k, n, lined = 0;
+    if (g_help.n || !(right = malloc((size_t)t->n * 2 * sizeof *right))) return;
+    for (left = right + t->n, i = 0; i < t->n; i++) right[i] = 1e9f, left[i] = -1e9f, lined |= fabsf(t->node[i].ideal) > .5f;
+    if (!lined) for (i = 0; i < t->n; i++) {             /* off the road there is none in the file: the middle, trees and rocks in it; but the borders say where those are */
+        const float lo = t->node[i].left * .1f, hi = t->node[i].right * .1f, room = fminf(LINE_NEAR, (hi - lo) / 2);
+        if (hi - room < 0) aside(right, 0, t->node[i].along, -30, 30, hi - room, LINE_BUSH);
+        if (lo + room > 0) aside(left, 1, t->node[i].along, -30, 30, lo + room, LINE_BUSH);
+    }
+    while (g_loose && (n = loose_heavy(g_loose, &from, HEAVY, c, 64))) {
+        wr2_spot s; float lo = 1e9f, hi = -1e9f, first = 1e9f, last = -1e9f, base, best = 1e18f; int at = -1;
+        for (i = 0; i < t->n; i++) { float d[3], q; for (k = 0; k < 3; k++) d[k] = c[0][k] - t->node[i].pos[k]; if ((q = dot(d, d)) < best) best = q, at = i; }
+        if (best > 400.f * 400) continue;
+        for (base = t->node[at].along, i = 0; i < n; i++) {
+            float d[3], along;
+            memset(&s, 0, sizeof s), s.at = at, wr2_track_find(t, c[i], &s);
+            for (k = 0; k < 3; k++) d[k] = c[i][k] - s.pos[k];
+            if (fabsf(dot(d, s.m[1])) > 60) break;       /* on a bridge, or below one */
+            along = s.along - base, along -= t->length * floorf(along / t->length + .5f);
+            lo = fminf(lo, s.offset), hi = fmaxf(hi, s.offset), first = fminf(first, along), last = fmaxf(last, along);
+        }
+        if (i < n || lo * hi <= 0) continue;             /* right across the middle: no way to tell on which side */
+        aside(lo > 0 ? right : left, lo <= 0, base, first - 60, last + 60, lo > 0 ? lo - LINE_ROOM : hi + LINE_ROOM, LINE_EASE);
+        for (i = 0; i < t->n; i++) {
+            float along = t->node[i].along - base;
+            along -= t->length * floorf(along / t->length + .5f);
+            if (along < first - 60 - LINE_SHUT || along > last + 60 + LINE_SHUT) continue;
+            if (lo > 0) t->node[i].right = (int16_t)fminf(t->node[i].right, fmaxf(0, (lo - 16) * 10)); else t->node[i].left = (int16_t)fmaxf(t->node[i].left, fminf(0, (hi + 16) * 10));
+        }
+    }
+    for (i = 0; i < t->n; i++) {
+        float to = left[i] > right[i] ? (left[i] + right[i]) / 2 : fminf(right[i], fmaxf(left[i], t->node[i].ideal));
+        right[i] = to - t->node[i].ideal, t->node[i].ideal = to;
+    }
+    for (i = 0; i < t->n; i++) {                         /* so it bends otherwise than the file says */
+        const int b = (i + t->n - 1) % t->n, a = (i + 1) % t->n; float h0 = t->node[i].along - t->node[b].along, h1 = t->node[a].along - t->node[i].along, k;
+        if (!right[b] && !right[i] && !right[a]) continue;
+        h0 += h0 < 0 ? t->length : 0, h1 += h1 < 0 ? t->length : 0;
+        if (h0 < 1 || h1 < 1) continue;
+        k = (t->radius[i] ? 1 / t->radius[i] : 0) + 20 * ((right[a] - right[i]) / h1 - (right[i] - right[b]) / h0) / (h0 + h1), t->radius[i] = fabsf(k) > 1e-4f ? 1 / k : 0;
+    }
+    t->radius[t->n] = t->radius[0];
+    t->node[t->n].ideal = t->node[0].ideal, t->node[t->n].left = t->node[0].left, t->node[t->n].right = t->node[0].right;
+    free(right);
+}
+void drive_line(wr2_node *node, int n) { int i; if (g_track.n && n == g_track.n + 1) for (i = 0; i < n; i++) node[i].ideal = g_track.node[i].ideal; }
 int drive_track(const wr2_node *node, int n)
 {
     int i, was = g_car;
@@ -135,6 +234,7 @@ int drive_track(const wr2_node *node, int n)
     for (i = 0; i < DRIVE_CARS; i++) g_all[i].spot.at = -1, g_all[i].spot.laps = 0;
     if (!node) return 1;
     if (!wr2_track_make(&g_track, node, n)) return 0;
+    around_things();
     for (i = 0; i < DRIVE_CARS; i++) if (g_all[i].drive) drive_who(i), find();
     drive_who(was);
     return 1;
@@ -465,10 +565,12 @@ void drive_step(const drive_input *in, drive_pose *p)
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
     hexed(), ride(self ? NULL : in), meet_strangers(), meet_cars(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
     if (g_lively && g_me->drowned > 2.5f) { if (self) g_me->rival.reset = 1; else { drive_back(), drive_look(p); return; } }       /* fetched out */
+    if (self) { g_me->below = p->touching && !g_help.n && ((fell_short() && gap_near(g_me->spot.at)) || (p->pace < 3 && g_me->go && g_track.n && gap_at(g_me->spot.at))) ? g_me->below + 1.f / DRIVE_RATE : 0; if (g_me->below > 1) g_me->below = 0, g_me->rival.reset = 1; }
     if (self && (g_me->rival.reset || p->pos[1] < -4000)) {  /* back to the ideal line where it is */
         float at[3], f[3]; const wr2_rival keep = g_me->rival;
         if (g_help.n && g_me->spot.at >= 0) { again(g_me->spot.at), drive_look(p); return; }
-        wr2_track_put(&g_track, g_track.node[g_me->spot.at & ~1].along, 1e9f, at, f), drive_place(at, f), g_me->safe = SAFE, g_me->rival = keep, g_me->rival.reset = 0, drive_look(p);
+        if (behind_gap()) { drive_look(p); return; }
+        wr2_track_put(&g_track, g_track.node[further(g_me->spot.at & ~1)].along, 1e9f, at, f), drive_place(at, f), g_me->safe = SAFE, g_me->rival = keep, g_me->rival.reset = 0, drive_look(p);
     }
     if (self) return;
     if (p->pos[1] < -4000) { drive_back(), drive_look(p); return; }       /* out of the world */

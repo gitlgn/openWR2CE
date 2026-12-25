@@ -105,7 +105,7 @@ static void look_ahead(wr2_rival *r, const wr2_phys *c, const wr2_track *t, cons
         if (a->speed[0] && a->speed[0] < 255) corner = fminf(corner, a->speed[0]);
         if (a->speed[1] && a->speed[1] < 255) corner = fmaxf(corner, a->speed[1]), r->tired = 0;
         if (gone < 10) r->limit = fminf(r->limit, corner);
-        if (a->island > 0 && gone < 2 * v + 10 && a->island * .1f > *island) *island = a->island * .1f, *side = a->ideal;
+        if (a->island > 0 && gone < 3 * v + 20 && a->island * .1f > *island) { if (!*island) *side = a->ideal; *island = a->island * .1f; }
         spare = fmaxf(0, stop - turn);
         if (gone <= 50 && spare < .1f * c->grip * G) r->may_boost = 0;      /* a bend that needs all the grip */
         r->haste = fmaxf(r->haste, u / (corner + .001f)), r->looked = j;
@@ -197,7 +197,10 @@ void wr2_rival_think(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_ot
     if (!(c->touching & 15)) { c->gas = c->brake = 0; return; }
 
     r->swerve = 0, look_ahead(r, c, t, s, power, &island, &side);
-    if (island > 0 && fabsf(s->ideal) < island) r->swerve = 1, r->target = (fabsf(s->offset) > 2 ? s->offset : side) >= 0 ? island + 2 + other[me].half[0] : -island - 2 - other[me].half[0];
+    if (island > 0 && fabsf(side) >= island * .9f) {     /* ours: on the side where the line passes it, unless it is beside it already. By where the car is now, as below, it would turn back to the line right in front of it */
+        const float way = (s->island > 0 ? s->offset : side) < 0 ? -1.f : 1.f, clear = island + 2 + other[me].half[0];
+        if (way * s->ideal < clear || way * s->offset < clear) r->swerve = 1, r->target = way * fmaxf(clear, way * s->ideal);
+    } else if (island > 0 && fabsf(s->ideal) < island) r->swerve = 1, r->target = (fabsf(s->offset) > 2 ? s->offset : side) >= 0 ? island + 2 + other[me].half[0] : -island - 2 - other[me].half[0];
     need = make_way(r, t, other, n, me, v, power, &cap), c->want_steer = steering(r, c, t, s, dt);
 
     if (r->demand > (r->brake > .25f ? .25f : .98f)) brake = r->demand;

@@ -2,6 +2,7 @@
  * openWR2CE - see traffic.h. Own code after the original's rules and numbers; what differs is said in docs/formats.md. */
 #include "box.h"
 #include "../traffic.h"
+#include "../setup.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -160,7 +161,9 @@ void traffic_start(const ground *g, int track, const traffic_racer *r, int n)
 }
 
 /* ---- what it sees */
-static float reach(const mover *m) { return m->d->body.grip * G * .65f; }     /* m/s2: what it brakes and turns with */
+static float g_holds = 1;
+void traffic_wet(float wet) { g_holds = wet < 0 ? 1 : tyres_hold(0, 1, wet); }
+static float reach(const mover *m) { return m->d->body.grip * g_holds * G * .65f; }     /* m/s2: what it brakes and turns with */
 static float speed_ahead(const mover *m)                 /* the slowest it may drive in twice its way to stop */
 {
     const float a = reach(m), v = m->c.power, far = fmaxf(200, v * v / a * 10), pace = g_net.model[m->model].pace; float gone = 0, t = m->t, least = 1000; int i;
@@ -275,7 +278,7 @@ static float side_wanted(const mover *m)                 /* ours: where the road
 }
 static void steering(mover *m)
 {
-    const wr2_phys *c = &m->c; float p[3], d[3], b[3], f[3], r[3], s, x, v, w, want, off, bend, len, turn = 0, yaw, e, y; const float *z = m->d->body.z, hold = m->d->body.grip * G;
+    const wr2_phys *c = &m->c; float p[3], d[3], b[3], f[3], r[3], s, x, v, w, want, off, bend, len, turn = 0, yaw, e, y; const float *z = m->d->body.z, hold = m->d->body.grip * g_holds * G;
     wr2_street_at(&g_net, m->way[0], limit(m->t, 0, 1), p, d, b), len = fmaxf(1e-3f, sqrtf(dot(d, d)));
     want = side_wanted(m), x = 30 * DT, m->aim += limit(want - m->aim, -x, x);
     axis(c, 2, f), axis(c, 0, r), s = dot(d, r) / len, x = dot(d, f) / len;
@@ -329,7 +332,7 @@ static void speed_at(const wr2_phys *c, const float *r /* m, from the middle */,
 static void drive(int me)
 {
     static ground_piece near[4000]; static float tri[4000][3][3];
-    mover *m = &g_car[me]; wr2_phys *c = &m->c; const wr2_traffic_data *d = m->d; const wr2_car_data *b = &d->body; const float up = b->radius[0], grip = b->grip;
+    mover *m = &g_car[me]; wr2_phys *c = &m->c; const wr2_traffic_data *d = m->d; const wr2_car_data *b = &d->body; const float up = b->radius[0], grip = b->grip * g_holds;
     float hub[4][3], push[4][3], fore[4][3], side[4][3], lever[4][3], normal[4][3], was[4], mid[3], u[3], f[3], v, x, over = 0, sum = 0, rear, now, all; int i, k, n, part, touch = 0;
     memset(push, 0, sizeof push);
     if ((v = sqrtf(dot(c->vel, c->vel))) > .001f) for (x = fminf(v, DT / c->mass * v * b->drag * v * .6f) / v, k = 0; k < 3; k++) c->vel[k] -= c->vel[k] * x;

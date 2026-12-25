@@ -607,6 +607,14 @@ static int take_rival(int at, const char *code, int paint)              /* 1; 0 
     return take_car(&g_other[at], g_other_model[at]) ? 1 : -1;
 }
 static int g_alike;                                      /* the next opponents are of the car's own class, as far as there are any */
+static int g_rough;                                      /* ours: the track leads over rocks (kind 4 of the original's table): only cars for that get through, whatever the player drives */
+static int rough(const char *scenery, int track, menu_choice *m)
+{
+    const wr2_front *f; int i;
+    if (!track || !menu_load(g_folder, g_nice2, m)) return 0;
+    for (f = menu_front(), i = 0; i < f->ntracks; i++) if (!f->track[i].way && f->track[i].number == track && f->track[i].scenery > 0 && f->track[i].scenery < 7 && !SDL_strcasecmp(front_scenery[f->track[i].scenery], scenery)) return f->track[i].kind == 4;
+    return 0;
+}
 /* across the games: 1 = made for racing, 2 = road, 4 = off the road, 9 = buses, lorries, karts and the like; how: 0 = only that game's own number */
 static int class_of(int nice, const char *code, int own, int both)
 {
@@ -619,7 +627,7 @@ static int find_wr2(const char *code, int want)
     char dir[600], why[300]; folders l; int i, k, got = 0; wr2_car_data mine, d; float *off;
     if (code[0] != '@' || !wr2_car_facts(g_folder, code + 1, &mine, why, sizeof why)) return 0;
     snprintf(dir, sizeof dir, "%s/Autos", g_folder), l = folders_in(dir), off = SDL_calloc((size_t)l.n + 1, sizeof *off);
-    for (i = 0; off && i < l.n; i++) off[i] = strlen(l.name[i]) + 2 < sizeof g_other_code[0] && SDL_strcasecmp(l.name[i], code + 1) && wr2_car_facts(g_folder, l.name[i], &d, why, sizeof why) ? fabsf(logf(d.to_100 / mine.to_100)) + fabsf(logf(d.top_speed / mine.top_speed)) + (g_alike && d.klass != mine.klass ? OTHER_CLASS : 0) : 1e9f;
+    for (i = 0; off && i < l.n; i++) off[i] = strlen(l.name[i]) + 2 < sizeof g_other_code[0] && SDL_strcasecmp(l.name[i], code + 1) && wr2_car_facts(g_folder, l.name[i], &d, why, sizeof why) ? fabsf(logf(d.to_100 / mine.to_100)) + fabsf(logf(d.top_speed / mine.top_speed)) + ((g_rough || g_alike) && d.klass != (g_rough ? 4 : mine.klass) ? OTHER_CLASS : 0) : 1e9f;
     while (l.n && off && got < want) {
         for (k = 0, i = 1; i < l.n; i++) if (off[i] < off[k]) k = i;
         if (!(off[k] < 1e8f)) break;
@@ -650,7 +658,7 @@ static int find_rivals(const char *code, int want, int others)
             float s;
             if (strlen(l.name[i]) + 2 >= sizeof c->code || (k != own && !SDL_strcasecmp(l.name[i], code + own))) continue;
             s = k ? drive_nice2_to_100(g_nice2, l.name[i]) : wr2_car_facts(g_folder, l.name[i], &d, why, sizeof why) ? d.to_100 : 0;
-            if (s > 0) snprintf(c[n].code, sizeof c->code, "%s", l.name[i]), c[n].nice = k, c[n].off = fabsf(logf(s / mine)), c[n].off += g_alike && class_of(k, l.name[i], k ? 0 : d.klass, k == own) != (k == own ? k2 : k1) ? OTHER_CLASS : 0, n++;
+            if (s > 0) snprintf(c[n].code, sizeof c->code, "%s", l.name[i]), c[n].nice = k, c[n].off = fabsf(logf(s / mine)), c[n].off += g_rough ? class_of(k, l.name[i], k ? 0 : d.klass, 1) == 4 ? 0 : OTHER_CLASS : g_alike && class_of(k, l.name[i], k ? 0 : d.klass, k == own) != (k == own ? k2 : k1) ? OTHER_CLASS : 0, n++;
         }
         SDL_free(l.name);
     }
@@ -995,7 +1003,7 @@ static void sky_step(void)
 {
     float o[3] = {0};
     if (g_slick) weather_at(&g_felt, sky_clock(), o);
-    drive_wet(g_slick ? o[1] : -1, weather_puddle_in), g_sky_step++;
+    drive_wet(g_slick ? o[1] : -1, weather_puddle_in), traffic_wet(g_slick ? o[1] : -1), g_sky_step++;
 }
 static void step_all(const drive_input *in)              /* one step: this car first, then the others in their order */
 {
@@ -1100,7 +1108,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     if (!r || !r->open) {                                /* also when just driving about; the track itself may be missing then */
         int nodes = 0, nbends, nboards; wr2_node *t = world_track(s, weather, track, &nodes); wr2_bend *bend; wr2_board *board;
         nboards = t && !s->game ? wr2_load_boards(s, weather, track, nodes, &bend, &nbends, &board) : 0;
-        if (t) guide_track(t, nodes, nboards ? bend : NULL, nboards ? nbends : 0, nboards ? board : NULL, nboards);
+        if (t) drive_line(t, nodes), guide_track(t, nodes, nboards ? bend : NULL, nboards ? nbends : 0, nboards ? board : NULL, nboards);
         if (nboards) free(bend), free(board);
         free(t);
     }
@@ -1561,7 +1569,7 @@ int main(int argc, char **argv)
     if (code[0] && code[0] != '@' && g_frail) dents_split(&g_car, 2.5f);        /* few corners: nothing would bend */
     if (code[0] && !take_car(&g_car, g_model)) return stop(quiet, "the car does not fit into the graphics card");
     if (rivals && code[0]) g_npeople = wr2_load_drivers(g_folder, g_people, (int)SDL_arraysize(g_people)), g_people_from = g_cup ? 0 : track * 3;
-    if (rivals && code[0]) g_rivals = g_on ? (g_alike = 0, career_rivals()) : (g_alike = g_last.alike, find_rivals(code, rivals, g_last.others));
+    if (rivals && code[0]) g_rivals = g_on ? (g_alike = 0, career_rivals()) : (g_alike = g_last.alike, g_rough = rough(scen, track, &m), find_rivals(code, rivals, g_last.others));
     if (rivals && code[0] && !g_rivals && !g_on) { static const char lone[] = "No opponents: their cars could not be read from the folder Autos of World Racing 2."; fprintf(stderr, "%s\n", lone); if (!quiet) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "openWR2CE", lone, win); }
     if (g_film.file) places_from(film_from()->things); else if (g_cup && g_rivals) series_grid(&g_series, g_rivals + 1, g_places);
     if (code[0]) take_arms();
@@ -1585,7 +1593,7 @@ int main(int argc, char **argv)
     if (driving && shot && soil > 0) for (i = 0; i <= g_rivals; i++) effects_soil(i, soil * .01f);
     if (driving && shot && sick > 0) drive_who(0), drive_hurt(sick);
     if (driving && (pilot || blind) && shot) {
-        int n, k; wr2_node *way = g_on && g_task.r.open ? gates_line(g_gate, g_ngates, &n) : world_track(&s, weather, track, &n); drive_pilot d; drive_input in = {0};
+        int n, k; wr2_node *way = g_on && g_task.r.open ? gates_line(g_gate, g_ngates, &n) : world_track(&s, weather, track, &n); drive_pilot d; drive_input in = {0}; if (way && !(g_on && g_task.r.open)) drive_line(way, n);
         if (!way) return stop(quiet, "no such track");
         for (drive_pilot_start(&d, way, n, &g_pose[1]), k = 0; k < pilot * DRIVE_RATE; k++) (g_self > 0 ? (void)0 : drive_pilot_think(&d, &g_pose[1], &in)), live(&in), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch), air(1.f / DRIVE_RATE, &v, (float)w / h, 1), v.time += 1.f / DRIVE_RATE, tape(wav, &v, yaw, pitch), k > pilot * DRIVE_RATE - 1 - g_lead && k < pilot * DRIVE_RATE - 1 && !blind ? before(&v, yaw, pitch, sky) : (void)0;
         if (ram > 0) for (i = 0; i < g_street; i++) {       /* 15 m before a car of the traffic, towards it */

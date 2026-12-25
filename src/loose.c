@@ -89,6 +89,16 @@ void loose_free(loose *l) { if (l) free(l->t), free(l->body), free(l); }
 
 static void origin(const thing *t, float *o) { int i, k; for (k = 0; k < 3; k++) for (o[k] = t->pos[k], i = 0; i < 3; i++) o[k] -= t->m[i][k] * t->com[i]; }
 static void corner(const thing *t, int i, float *o) { int j, k; for (k = 0; k < 3; k++) for (o[k] = t->pos[k], j = 0; j < 3; j++) o[k] += t->m[j][k] * (t->body->p[i][j] * t->size - t->com[j]); }
+int loose_heavy(const loose *l, int *from, float least, float (*at)[3], int most)
+{
+    while (*from >= 0 && *from < l->n) {
+        const thing *t = &l->t[(*from)++]; int i;
+        if (t->mass < least || t->state || t->body->n > most) continue;
+        for (i = 0; i < t->body->n; i++) corner(t, i, at[i]);
+        return t->body->n;
+    }
+    return 0;
+}
 /* the thing's faces are cut off at those of the car; the middle of what is left, by area, is where they touch */
 static int touches(const thing *t, const loose_car *c, float at[3])
 {
