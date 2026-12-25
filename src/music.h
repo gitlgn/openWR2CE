@@ -9,4 +9,19 @@ void music_choose(int which);                            /* MUSIC_...; one that 
 void music_volume(int percent);                          /* 0 = nothing is read either */
 void music_mix(float *stereo, int frames, int wait);     /* adds to it, SOUND_RATE; wait: for tests that are faster than the clock */
 void music_close(void);
+
+/* ---- the player: the pieces by index, sorted by source, then title; an index that is not there = "", 0, nothing */
+int         music_count(void);
+const char *music_title(int i);                          /* from the file name, without its ending and leading number */
+int         music_from(int i);                           /* MUSIC_... */
+void        music_allow(int i, int on);                  /* the choice by lot takes allowed ones of the chosen source; all off = as if all were on */
+int         music_allowed(int i);
+int         music_write(char *to, int size);             /* a line for each piece that is off ("wr2 name.wma"); its length, 0 = no room or none off */
+void        music_read(const char *text);                /* replaces what is off; pieces that are not there now are kept */
+int         music_now(void);                             /* what is heard, -1 = nothing */
+void        music_play(int i);                           /* now, even if its source is not chosen; ends a pause */
+void        music_skip(int by);                          /* > 0: the next by lot, < 0: that many back in a short history; ends a pause */
+void        music_pause(int on);
+void        music_time(float *at, float *length);        /* seconds; length 0 = not known */
+void        music_duck(float to);                        /* the volume goes softly to this share (0 .. 1), back at 1 */
 #endif

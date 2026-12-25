@@ -7,14 +7,25 @@
 #define SHOTS ARMS_SHOTS
 #define LINED .2f                                        /* aside / ahead: so far from the middle a target may be */
 #define SIGHT 1000.f
-enum { OIL, EMP, SHRINK, STEERING, MOTOR, BRAKES, TURBO, CARRERA, GROUND, SLICER, REPAIR, SPELLS };
-static const signed char load_[ARMS] = {100, 5, 5, 100, 5, 10, 8, 4, 30, 5, 5, 5, 0, 5, 0, 5, 5, 5, 5, 5, 8, 0};         /* the guns: in twos, see below */
-static const signed char spell_of[ARMS] = {-1, -1, -1, -1, SLICER, -1, -1, -1, -1, REPAIR, CARRERA, GROUND, -1, SHRINK, -1, -1, STEERING, MOTOR, BRAKES, TURBO, -1, -1};
-static const float lasts[SPELLS] = {5, 5, 15, 7, 10, 15, 5, 5, 5, 5, 7};
-static const char *const name[ARMS] = {"Gatling gun", "Oil", "Nails", "Nail gun", "Slicer", "Mines", "Missile", "EMP missile", "Grenades", "Tyre repair", "On rails", "Ground effect", "", "Shrink", "", "Bungee", "Steering swap", "Engine jam", "Brake jam", "Turbo boost", "Missile control", ""};
+/* N.I.C.E. 1's: opennice game/n1arms.c */
+#define BALL_LOADS 5
+#define BALL_LIFE 20.f                                   /* s on the road */
+#define BALL_ACROSS 74.f                                 /* half a load's size across and along the way it was dropped */
+#define BALL_ALONG 46.f
+#define BALL_BEHIND 70.f                                 /* so far behind the car's middle it falls */
+#define BALL_GRIP .25f                                   /* what the tyres can still do, for a second after touching them */
+#define KNOCK 2.f                                        /* m/s in one step: no tyre does that */
+#define GLANCE .92f                                      /* the speed kept when the deflector turns a car */
+#define SCRAPE .5f                                       /* s: the hits of one glance count once */
+enum { OIL, EMP, SHRINK, STEERING, MOTOR, BRAKES, TURBO, CARRERA, GROUND, SLICER, REPAIR, BALLS, SPELLS };
+static const signed char load_[ARMS_ALL] = {100, 5, 5, 100, 5, 10, 8, 4, 30, 5, 5, 5, 0, 5, 0, 5, 5, 5, 5, 5, 8, 0, 0, 0};         /* the guns: in twos, see below */
+static const signed char spell_of[ARMS_ALL] = {-1, -1, -1, -1, SLICER, -1, -1, -1, -1, REPAIR, CARRERA, GROUND, -1, SHRINK, -1, -1, STEERING, MOTOR, BRAKES, TURBO, -1, -1, -1, -1};
+static const float lasts[SPELLS] = {5, 5, 15, 7, 10, 15, 5, 5, 5, 5, 7, 1};
+static const char *const name[ARMS_ALL] = {"Gatling gun", "Oil", "Nails", "Nail gun", "Slicer", "Mines", "Missile", "EMP missile", "Grenades", "Tyre repair", "On rails", "Ground effect", "", "Shrink", "", "Bungee", "Steering swap", "Engine jam", "Brake jam", "Turbo boost", "Missile control", "", "Ball bearings", "Deflector"};
 typedef struct { int kind /* ARM_ + 1, 0 = free */, by, target, uses; float pos[3], vel[3], axis[3][3], age, left; } shot;
-typedef struct { int self, arm, count[ARMS], held, trigger, turn; float again; int grudge[ARMS_BODIES]; float cool, delay, tick; int plan, rounds, aim; } owner;
-static struct { const ground *g; int on, racers, n, streets, hunt; float from, time, lap, half; unsigned dice; owner o[DRIVE_CARS]; float spell[ARMS_BODIES][SPELLS]; drive_hex hex[ARMS_BODIES]; int hexed[ARMS_BODIES], by[ARMS_BODIES]; float since[ARMS_BODIES]; shot s[SHOTS]; arms_body b[ARMS_BODIES]; arms_hit hit[64]; int nhits; arms_news news[64]; int nnews; } g;
+typedef struct { int self, arm, count[ARMS_ALL] /* -1 = it has not got it */, full[ARMS_ALL], held, trigger, turn; float again; int grudge[ARMS_BODIES]; float cool, delay, tick; int plan, rounds, aim;
+    int deflect, seen, struck /* a weapon moved it in the last step */; float glance /* s */, wait /* s until the computer may drop balls */, vel[3], pos[3]; /* of the step before */ } owner;
+static struct { const ground *g; int on, n1, racers, n, streets, hunt; float from, time, lap, half; unsigned dice; owner o[DRIVE_CARS]; float spell[ARMS_BODIES][SPELLS]; drive_hex hex[ARMS_BODIES]; int hexed[ARMS_BODIES], by[ARMS_BODIES]; float since[ARMS_BODIES]; shot s[SHOTS]; arms_body b[ARMS_BODIES]; arms_hit hit[64]; int nhits; arms_news news[64]; int nnews; } g;
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static int roll(int n) { g.dice ^= g.dice << 13, g.dice ^= g.dice >> 17, g.dice ^= g.dice << 5; return (int)((g.dice >> 4) % (unsigned)n); }
@@ -30,17 +41,40 @@ static arms_hit *strike(int body, int by, int what, const float *at)
 static void mind(int a, int b, int more) { int *x; if (a < 0 || a >= g.racers || b < 0) return; x = &g.o[a].grudge[b], *x += more, *x = *x < -20 ? -20 : *x > 50 ? 50 : *x; }
 static void blame(int victim, int by, int more, int less) { mind(victim, by, more), mind(by, victim, -less); }
 int  arms_on(void) { return g.on; }
+void arms_n1(int on, unsigned seed)
+{
+    int i;
+    g.n1 = on != 0;
+    for (i = 0; i < DRIVE_CARS; i++) { owner *o = &g.o[i]; o->count[ARM_BALLS] = o->full[ARM_BALLS] = on ? BALL_LOADS : 0, o->deflect = on ? 5 + (int)(((seed >> (i * 3 % 30)) ^ (unsigned)(i * 5)) % 6u) : 0; }
+}
+void arms_load(int car, const int *shots)
+{
+    owner *o; int k;
+    if (car < 0 || car >= DRIVE_CARS || !shots) return;
+    for (o = &g.o[car], k = 0; k < ARMS_ALL; k++) { const int n = (k < ARMS && !load_[k]) || shots[k] < 0 ? -1 : shots[k] > 9999 ? 9999 : shots[k], most = k == ARM_BALLS ? BALL_LOADS : k < ARMS ? load_[k] * (k == ARM_GATLING || k == ARM_NAILGUN ? 2 : 1) : 0; o->count[k] = n, o->full[k] = n < 0 ? 0 : n > most ? n : most; }
+    o->deflect = o->count[ARM_DEFLECTOR] > 0 ? o->count[ARM_DEFLECTOR] : 0;
+    if (o->count[ARM_BALLS] > 0 || o->deflect) g.n1 = 1;                 /* the others have nothing of the two unless they were given it */
+    if (o->count[ARM_DEFLECTOR] > 0) o->count[ARM_DEFLECTOR] = 0;        /* not a thing to hold in the hands */
+    o->full[ARM_DEFLECTOR] = 0, o->glance = 0, o->plan = -1, o->trigger = o->held = o->turn = 0;
+    for (k = 0; k < ARMS_ALL && o->count[o->arm] <= 0; k++) o->arm = k;
+    if (o->count[o->arm] <= 0) o->arm = 0;
+}
+void arms_left(int car, int *shots)
+{
+    int k;
+    for (k = 0; shots && k < ARMS_ALL; k++) shots[k] = car < 0 || car >= DRIVE_CARS ? -1 : k == ARM_DEFLECTOR && g.o[car].count[k] >= 0 ? g.o[car].deflect : g.o[car].count[k];
+}
 void arms_stop(void) { g.on = g.nhits = g.nnews = g.n = 0, memset(g.s, 0, sizeof g.s), memset(g.spell, 0, sizeof g.spell), memset(g.hexed, 0, sizeof g.hexed); }
 void arms_start(const ground *gr, int racers, float from, int streets, int hunt)
 {
     int i, k;
     memset(&g, 0, sizeof g), g.g = gr, g.on = 1, g.racers = racers, g.from = from, g.streets = streets, g.hunt = hunt, g.dice = 2463534242u, g.half = 1;
-    for (i = 0; i < DRIVE_CARS; i++) for (g.o[i].plan = -1, g.o[i].cool = .3f * i, k = 0; k < ARMS; k++) g.o[i].count[k] = load_[k] * (k == ARM_GATLING || k == ARM_NAILGUN ? 2 : 1);
+    for (i = 0; i < DRIVE_CARS; i++) for (g.o[i].plan = -1, g.o[i].cool = .3f * i, g.o[i].wait = 3.f + (float)(i * 7 % 10) /* before the first balls fall */, k = 0; k < ARMS; k++) g.o[i].count[k] = g.o[i].full[k] = load_[k] * (k == ARM_GATLING || k == ARM_NAILGUN ? 2 : 1);
     for (i = 0; i < ARMS_BODIES; i++) g.by[i] = -1;
 }
 void arms_self(int car, int on) { g.o[car].self = on; }
-void arms_give(int car, int arm) { if (arm >= 0 && arm < ARMS && load_[arm]) g.o[car].arm = arm; }
-const char *arms_name(int arm) { return arm >= 0 && arm < ARMS ? name[arm] : ""; }
+void arms_give(int car, int arm) { if (arm >= 0 && arm < ARMS_ALL && (load_[arm] || (arm == ARM_BALLS && g.n1))) g.o[car].arm = arm; }
+const char *arms_name(int arm) { return arm >= 0 && arm < ARMS_ALL ? name[arm] : ""; }
 int  arms_struck(int body) { return g.since[body] < 10 ? g.by[body] : -1; }
 int  arms_hits(const arms_hit **h) { *h = g.hit; return g.nhits; }
 int  arms_told(const arms_news **q) { *q = g.news; return g.nnews; }
@@ -105,11 +139,16 @@ static shot *fresh(int kind, int me)
     s = &g.s[at], memset(s, 0, sizeof *s), s->kind = kind + 1, s->by = me, s->target = -1, memcpy(s->axis, g.b[me].axis, sizeof s->axis);
     return s;
 }
-static int drop(int kind, int me, float left)            /* onto the ground under the car */
+static int drop(int kind, int me, float left, float behind)            /* onto the ground under the car, or so far behind it */
 {
     const arms_body *b = &g.b[me]; ground_hit h; float a[3], e[3], l; shot *s; int k;
-    for (up_from(b, 5, a), k = 0; k < 3; k++) e[k] = a[k] - b->axis[1][k] * 25;
-    if (!g.g || !ground_ray(g.g, a, e, &h) || h.object >= 0) return 0;
+    for (up_from(b, 5, a), k = 0; k < 3; k++) a[k] -= b->axis[2][k] * behind, e[k] = a[k] - b->axis[1][k] * 25;
+    if (!g.g || !ground_ray(g.g, a, e, &h) || h.object >= 0) {
+        if (kind != ARM_BALLS) return 0;
+        s = fresh(kind, me), s->left = left;             /* nothing under that place (there they fall at the car's height) */
+        for (k = 0; k < 3; k++) s->pos[k] = b->pos[k] - b->axis[2][k] * behind;
+        return 1;
+    }
     s = fresh(kind, me), s->left = left;
     for (k = 0; k < 3; k++) s->axis[1][k] = h.normal[k], s->pos[k] = a[k] + (e[k] - a[k]) * h.t + h.normal[k] * .3f;
     for (l = dot(s->axis[2], h.normal), k = 0; k < 3; k++) s->axis[2][k] -= l * h.normal[k];
@@ -127,9 +166,10 @@ static int use(int me, int arm, int aim)                 /* 0 = it cannot be don
         if (arm == ARM_NAILGUN) { for (k = 0; k < 3; k++) s->axis[2][k] += (roll(256) - 128) * .00025f; unit(s->axis[2]); }
         for (k = 0; k < 3; k++) s->pos[k] += b->axis[2][k] * b->hi[2], s->vel[k] = 300 * s->axis[2][k];
         break;
-    case ARM_OIL: if (!drop(arm, me, 90)) return 0; break;
-    case ARM_NAILS: if (!drop(arm, me, 30)) return 0; break;
-    case ARM_MINE: if (!drop(arm, me, 1e9f)) return 0; break;
+    case ARM_OIL: if (!drop(arm, me, 90, 0)) return 0; break;
+    case ARM_NAILS: if (!drop(arm, me, 30, 0)) return 0; break;
+    case ARM_MINE: if (!drop(arm, me, 1e9f, 0)) return 0; break;
+    case ARM_BALLS: if (!drop(arm, me, BALL_LIFE, BALL_BEHIND)) return 0; break;
     case ARM_MISSILE: case ARM_EMP: for (s = fresh(arm, me), s->target = aim, s->left = aim < 0 ? 7.f : 20.f, up_from(b, 6, s->pos), k = 0; k < 3; k++) s->vel[k] = b->vel[k] + 10 * b->axis[2][k]; break;
     case ARM_GRENADE: for (s = fresh(arm, me), s->left = 10, up_from(b, 4, s->pos), k = 0; k < 3; k++) s->vel[k] = b->vel[k] + 30 * b->axis[2][k] + 3 * b->axis[1][k]; break;
     case ARM_REPAIR: if (!b->flat) return 0; /* fall through */
@@ -151,7 +191,7 @@ static int use(int me, int arm, int aim)                 /* 0 = it cannot be don
     o->count[arm]--, tell(ARMS_FIRE, arm, me, b->pos);
     return 1;
 }
-static void turn(owner *o, int by) { int i; for (i = 0; i < ARMS; i++) { o->arm = (o->arm + by + ARMS) % ARMS; if (o->count[o->arm] > 0) return; } }
+static void turn(owner *o, int by) { int i; for (i = 0; i < ARMS_ALL; i++) { o->arm = (o->arm + by + ARMS_ALL) % ARMS_ALL; if (o->count[o->arm] > 0) return; } }
 static void hands(int i, float dt)
 {
     owner *o = &g.o[i]; const int gun = o->arm == ARM_GATLING || o->arm == ARM_NAILGUN;
@@ -229,13 +269,53 @@ static void think(int me, float dt)
     if (o->cool <= 0) plan(me);
 }
 
+/* ---- N.I.C.E. 1's */
+static int alone(int me, float reach)                    /* no other car near: what hit it was no car */
+{
+    int i, k;
+    for (i = 0; i < g.n; i++) if (i != me && g.b[i].there) { float l = 0; for (k = 0; k < 3; k++) l += (g.b[i].pos[k] - g.b[me].pos[k]) * (g.b[i].pos[k] - g.b[me].pos[k]); if (l < reach * reach) return 0; }
+    return 1;
+}
+/* a blow from the side while no car is near: it glances off along the barrier, or along the road if that is known. Head on there is no glancing */
+static void deflect(int me, float dt)
+{
+    owner *o = &g.o[me]; const arms_body *b = &g.b[me]; float d[2], f[2], v[3], kick, s, l, was = 0; int k; arms_hit *h;
+    memcpy(v, b->vel, 12), o->glance = fmaxf(0, o->glance - dt);
+    for (k = 0; k < 3; k++) was += (b->pos[k] - o->pos[k]) * (b->pos[k] - o->pos[k]);
+    d[0] = b->vel[0] - o->vel[0], d[1] = b->vel[2] - o->vel[2], kick = sqrtf(d[0] * d[0] + d[1] * d[1]), s = sqrtf(o->vel[0] * o->vel[0] + o->vel[2] * o->vel[2]);
+    if (o->seen && !o->struck && kick >= KNOCK && dot(v, v) > 1 && was < 50 * 50 && s >= 20 && (o->deflect > 0 || o->glance > 0) && alone(me, 60)) {      /* slow: it simply hit something; at a standstill or far off: it was put back */
+        l = sqrtf(b->road[0] * b->road[0] + b->road[2] * b->road[2]);
+        if (l > 1e-3f) f[0] = b->road[0] / l, f[1] = b->road[2] / l;
+        else f[0] = o->vel[0] / s, f[1] = o->vel[2] / s;              /* the way it went */
+        if (o->vel[0] * f[0] + o->vel[2] * f[1] < 0) f[0] = -f[0], f[1] = -f[1];     /* it drives the other way round */
+        if ((d[0] * f[0] + d[1] * f[1]) / kick >= -.8f && b->axis[1][1] > .8f) {      /* not head on, not in a loop */
+            if (!(l > 1e-3f)) { const float m = sqrtf(v[0] * v[0] + v[2] * v[2]); if (m > 1) f[0] = v[0] / m, f[1] = v[2] / m; }       /* the road not known: where the blow has turned it */
+            h = strike(me, -1, ARM_DEFLECTOR, b->pos), v[0] = f[0] * s * GLANCE, v[2] = f[1] * s * GLANCE, h->dv[0] = v[0] - b->vel[0], h->dv[2] = v[2] - b->vel[2];
+            tell(ARMS_SPARK, ARM_DEFLECTOR, me, b->pos);
+            if (o->glance <= 0) o->deflect--;
+            o->glance = SCRAPE;
+        }
+    }
+    memcpy(o->vel, v, 12), memcpy(o->pos, b->pos, 12), o->seen = b->there;
+}
+static void behind(int me, float dt)                     /* a computer driver drops a load on one close behind */
+{
+    owner *o = &g.o[me]; const arms_body *b = &g.b[me]; int i;
+    if (g.time < g.from || b->out || b->finished || !b->there || o->count[ARM_BALLS] <= 0) return;
+    if ((o->wait = fmaxf(0, o->wait - dt)) > 0) return;
+    for (i = 0; i < g.racers && i < g.n; i++) if (i != me && g.b[i].there && !g.b[i].out) {
+        const float d = gap(me, i);
+        if (d < -20 && d >= -165) { if (use(me, ARM_BALLS, -1)) o->wait = 4; return; }
+    }
+}
+
 /* ---- each step */
 static void fly(shot *s, float dt)
 {
     float to[3], nose[3], normal[3] = {0, 1, 0}, t = 2, wall = 2, at[3], l; ground_hit h; int i, k, him; const int kind = s->kind - 1, rocket = kind == ARM_MISSILE || kind == ARM_EMP;
     s->age += dt;
     if ((s->left -= dt) <= 0) { s->kind = 0; return; }
-    if (kind == ARM_OIL || kind == ARM_NAILS) return;                                                                   /* the wheels find them */
+    if (kind == ARM_OIL || kind == ARM_NAILS || kind == ARM_BALLS) return;                                                                   /* the wheels find them */
     if (kind == ARM_MINE) {
         for (k = 0; k < 3; k++) to[k] = s->pos[k] + s->axis[1][k] * 12;
         him = first(s->pos, to, 0, s->age < 1.5f ? s->by : -1, &t, normal);
@@ -285,6 +365,13 @@ static void patches(int i)                               /* oil and nails under 
     const arms_body *b = &g.b[i]; int j, w, k;
     for (j = 0; j < SHOTS; j++) {
         shot *s = &g.s[j]; const int oil = s->kind == ARM_OIL + 1;
+        if (s->kind == ARM_BALLS + 1) {                  /* an oval across the way it was dropped: whoever's middle is on it slides */
+            float d[3], x, z;
+            for (k = 0; k < 3; k++) d[k] = b->pos[k] - s->pos[k];
+            x = dot(d, s->axis[0]) / BALL_ACROSS, z = dot(d, s->axis[2]) / BALL_ALONG;
+            if (x * x + z * z < 1 && fabsf(dot(d, s->axis[1])) < 15) { if (g.spell[i][BALLS] <= 0) g.by[i] = s->by, g.since[i] = 0; g.spell[i][BALLS] = lasts[BALLS]; }
+            continue;
+        }
         if ((!oil && s->kind != ARM_NAILS + 1) || (s->by == i && s->age < 1)) continue;
         if (fabsf(s->pos[0] - b->pos[0]) > 60 || fabsf(s->pos[2] - b->pos[2]) > 60) continue;
         for (w = 0; w < 4; w++) {
@@ -327,6 +414,7 @@ static void hexes(int i)
     for (*h = none, g.hexed[i] = 0, k = 0; k < SPELLS; k++) g.hexed[i] |= t[k] > 0 && k != SLICER && k != REPAIR;
     if (t[OIL] > 0) h->grip = .1f;
     if (t[GROUND] > 0) h->grip *= 2, h->down = 19.62f;
+    if (t[BALLS] > 0) h->grip = fminf(h->grip, BALL_GRIP);
     if (t[STEERING] > 0) h->steer = -1;
     if (t[MOTOR] > 0) h->gas = .1f;
     if (t[SHRINK] > 0) h->gas *= .5f;
@@ -353,11 +441,13 @@ void arms_step(const arms_body *b, int n, float time, float lap, float dt)
         if (g.spell[i][REPAIR] > 0 && g.spell[i][REPAIR] <= dt) strike(i, -1, ARM_REPAIR, g.b[i].pos)->mends = 1;
         for (k = 0; k < SPELLS; k++) g.spell[i][k] = fmaxf(0, g.spell[i][k] - dt);
     }
+    if (g.n1) for (i = 0; i < g.racers && i < n; i++) { deflect(i, dt); if (g.o[i].self) behind(i, dt); }
     for (i = 0; i < g.racers && i < n; i++) { if (g.o[i].self) think(i, dt); hands(i, dt); }
     for (i = 0; i < SHOTS; i++) if (g.s[i].kind) fly(&g.s[i], dt);
     for (i = 0; i < n; i++) if (g.b[i].there) patches(i);
     for (i = 0; i < g.racers && i < n; i++) if (g.spell[i][SLICER] > 0) slice(i);
     for (i = 0; i < n; i++) hexes(i);
+    if (g.n1) for (i = 0; i < g.racers && i < n; i++) for (g.o[i].struck = 0, k = 0; k < g.nhits; k++) if (g.hit[k].body == i) g.o[i].struck = 1;      /* what weapons, or the deflector itself, do to it is not the barrier's doing */
 }
 int arms_shots(arms_shot *o, int most)
 {
@@ -368,7 +458,7 @@ int arms_shots(arms_shot *o, int most)
 void arms_look(int car, arms_view *v)
 {
     const owner *o = &g.o[car]; const int a = o->arm, s = spell_of[a];
-    memset(v, 0, sizeof *v), v->arm = a, v->count = o->count[a], v->full = load_[a] * (a == ARM_GATLING || a == ARM_NAILGUN ? 2 : 1), v->wait = g.time < g.from ? (int)ceilf(g.from - g.time) : 0;
+    memset(v, 0, sizeof *v), v->arm = a, v->count = o->count[a] > 0 ? o->count[a] : 0, v->full = o->full[a], v->deflector = o->deflect, v->wait = g.time < g.from ? (int)ceilf(g.from - g.time) : 0;
     v->busy = s >= SLICER - 2 && g.spell[car][s] > 0, v->aims = aims(a) || a == ARM_GATLING || a == ARM_NAILGUN || a == ARM_GRENADE, v->target = g.n ? target(car, a) : -1, v->chased = chaser(car) >= 0;
     if (v->target >= 0) middle(&g.b[v->target], v->at);
 }

@@ -232,6 +232,7 @@ static buffer upload(const void *p, size_t n, VkBufferUsageFlags use)
     }
     return b;
 }
+static void drop_target(target *t); static int make_target2(target *t, int w, int h, int levels, int layers, VkFormat f, VkSampleCountFlagBits samples, VkImageUsageFlags use, VkImageAspectFlags a);
 static VkFormat format_of(const wr2_picture *p) { return p->kind == 1 ? VK_FORMAT_BC1_RGBA_UNORM_BLOCK : p->kind == 3 ? VK_FORMAT_BC3_UNORM_BLOCK : VK_FORMAT_B8G8R8A8_UNORM; }
 static VkDeviceSize weight(const wr2_picture *p) { VkDeviceSize all = 0; int k; for (k = 0; k < p->levels; k++) all += (p->size[k] + 15) & ~15; return all; }
 static void copy_in(VkImage i, const wr2_picture *p)     /* after up_room(weight(p)) */
@@ -262,6 +263,27 @@ int draw_menu_picture(const wr2_picture *p)
     if (g_nfpic >= FLAT || !(i = add_picture(p))) return 0;
     g_npic--, g_fpic[g_nfpic] = g_pic[i];                /* has its own array: that of the scenery is already with the card */
     return g_nfpic++;
+}
+/* one more than frames are under way: the one written is no longer looked at */
+int draw_menu_film(const void *bgra, int w, int h)
+{
+    static target t[3]; static int number[3], now, tw, th; wr2_picture p = {0}; int i;
+    if (!bgra || w != tw || h != th) {
+        if (t[0].i) up_send(), vkDeviceWaitIdle(g_dev);
+        for (i = 0; i < 3; i++) { if (number[i]) g_fpic[number[i]] = g_fpic[0]; drop_target(&t[i]); }
+        tw = th = 0, g_fold[0] = g_fold[1] = 0;
+        if (!bgra || w < 1 || h < 1 || w > 4096 || h > 4096) return 0;
+        for (i = 0; i < 3; i++) {
+            if (!number[i]) { if (g_nfpic >= FLAT) return 0; number[i] = g_nfpic++, g_fpic[number[i]] = g_fpic[0]; }
+            if (!make_target2(&t[i], w, h, 1, 1, VK_FORMAT_B8G8R8A8_UNORM, VK_SAMPLE_COUNT_1_BIT, VK_IMAGE_USAGE_SAMPLED_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, VK_IMAGE_ASPECT_COLOR_BIT)) return 0;
+        }
+        tw = w, th = h;
+    }
+    now = (now + 1) % 3, p.w = w, p.h = h, p.levels = 1, p.kind = 4, p.data[0] = (uint8_t *)bgra, p.size[0] = w * h * 4;
+    if ((VkDeviceSize)p.size[0] > STAGE || !up_room(p.size[0])) return 0;
+    copy_in(t[now].i, &p);
+    if (g_fpic[number[now]].imageView != t[now].v) g_fpic[number[now]].imageView = t[now].v, g_fpic[number[now]].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, g_fold[0] = g_fold[1] = 0;
+    return number[now];
 }
 /* pictures of the scenery that shall become finer */
 static struct { int pic, w, h, levels; } g_coarse[1024]; static int g_ncoarse;
@@ -889,6 +911,15 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         if (done) continue;
         mat[i].tex[2] = 0;
         if (world_picture(s, s->mat[i].tex[0], &p)) { if (night_windows(&p, &q)) mat[i].tex[2] = add_picture(&q), wr2_free_picture(&q); wr2_free_picture(&p); }
+    }
+    if (s->game == 2 && (!SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "N1", 2) || !SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "R1", 2))) for (i = 0; i < s->nmats; i++) {      /* its houses have a second picture for the night; posters and road signs without one stay as by day there */
+        const int t = s->mat[i].tex[0]; char name[40]; wr2_mesh_part part = {0}; wr2_picture p;
+        if (t >= s->ntex || s->tex[t][0] == '#' || !SDL_strncasecmp(s->tex[t], "N1ROAD", 6)) continue;
+        for (k = 0; k < i && !(mat[k].damp == 3 && s->mat[k].tex[0] == t); k++) ;
+        if (k < i) { mat[i].tex[2] = mat[k].tex[2], mat[i].damp = 3; continue; }
+        snprintf(name, sizeof name, "%.31sN", s->tex[t]), snprintf(part.tex, sizeof part.tex, "%s", name);
+        if (world_object_picture(s, &part, &p)) { if ((k = take_picture(p, 1))) mat[i].tex[2] = k, mat[i].damp = 3; }
+        else if (!SDL_strncasecmp(s->tex[t], "werbung", 7) || !SDL_strcasecmp(s->tex[t], "signs")) mat[i].tex[2] = tex[t], mat[i].damp = 3;
     }
     g_skymat = nmat, nmat += s->nskies;
     for (i = 0; i < s->nskies; i++) snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].sky), mat[g_skymat + i].tex[0] = g_skypic[i] = picture(path, 0);

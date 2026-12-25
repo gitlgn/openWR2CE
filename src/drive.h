@@ -53,6 +53,18 @@ void drive_nice2_breaks(int on);                         /* N.I.C.E. 2's cars ca
 int  drive_spared(void);                                  /* this car just fell out of a loop or into a gap: a wreck there loses no race, it is mended and put back */
 void drive_grid(int place, float further /* m */);                       /* onto the grid, 0 = in front */
 void drive_self(float strength /* .4 .. 1; 0 = no more */, int favoured /* as in the original: 1.2 times the grip and a rubber band to car 0 */);
+void drive_nice2_parts(const int part[5]);               /* right after drive_start of a car of N.I.C.E. 2, before drive_tune: levels 0 .. 5 of engine, tyres, brakes, suspension, body, as bought in its career */
+void drive_nice2_times(const float by[5]);              /* or so many times what it is as built: engine, tyres, brakes, springs, body (parts of N.I.C.E. 1) */
+/* N.I.C.E. 2's rule for its pits (opennice engine/race_ai.c n2_pit_stop), once a step while a car stands (slower than .3 m/s) in them. part: engine, tyres, brakes, body, springs,
+ * gearbox, %; never better than 30. stood: s since it stopped there. 1 = burst tyres are whole again */
+static inline int n2pits_mend(float part[6], float stood, float dt)
+{
+    static const float rate[6] = {.1f, .1f, .1f, .08f, .1f, .1f}; int i;
+    for (i = 0; i < 6; i++) if (part[i] > 30) part[i] -= (part[i] - 30) * rate[i] * dt;
+    return stood > 2;
+}
+void drive_spare(int back);                              /* the car of drive_who: 0 = what is broken now is kept, 1 = it is again as it was then (a barrier deflector) */
+void drive_worn(const float part[6]);                   /* after drive_repair: what is broken from the start, % (engine, tyres, brakes, springs, body, gearbox); nothing if the car cannot break */
 void drive_nitro(float full /* 0 .. 1 */, int slowly /* within two seconds */);         /* so much in the tank */
 void drive_go(int go);                                                   /* 0 = this one waits for the start */
 typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;

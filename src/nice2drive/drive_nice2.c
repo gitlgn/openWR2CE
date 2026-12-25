@@ -82,7 +82,7 @@ static void blow(const double at[3] /* dm, world, from its place */, const doubl
 void n2_car_damage(uint32_t car, double wx, double wy, double wz, double fx, double fy, double fz) { const double at[3] = {wx, wy, wz}, dv[3] = {fx, fy, fz}; if (car == CAR) blow(at, dv); }
 static void struck(double hard)                          /* the first part of 0x439a30, for blows that do not come from its own physics */
 {
-    static const int idx[5] = {0x145, 0x14c, 0x147, 0x146, 0x14d}, most[5] = {30, 50, 10, 10, 40}; const uint32_t car = CAR; const double x = hard * hard / 100 * .003; int i;
+    static const int idx[5] = {0x145, 0x14c, 0x147, 0x146, 0x14d}, most[5] = {30, 50, 10, 10, 40}; const uint32_t car = CAR; const double x = hard * hard / 100 * .003 / (1 + .2 * n2_i16(0x4c5b7eu)); int i;
     if (!g_me->hurt.on || !(hard > 4) || !(hard < 1e4)) return;
     for (SET(0x149, D(0x149) + x), i = 0; i < 5; i++) SET(idx[i], D(idx[i]) + x * (n2_rand() % most[i] * .01));
     parts_out(), g_me->hurt.time -= 1.f / DRIVE_RATE;
@@ -260,6 +260,27 @@ static int start(const ground *g, const char *game, const char *code, char *why,
     return 1;
 }
 
+/* 0x4253c0 with the levels of the original's garage, as opennice has it (engine/world.c) */
+static void parts(const int p[5], const float by[4])     /* by: engine, tyres, brakes, springs */
+{
+    const uint32_t C = CAR, T = TYPE; double k, most = 0; int j;
+    if (!g_memory) return;
+    for (j = 0; j < 5; j++) n2_put_i16(0x4c5b76u + 2 * (uint32_t)j, (int16_t)p[j]);        /* the body's is read when something hits it */
+    n2_put_f32(C + 0x188, n2_f32(T + 0x128) * n2_f32(0x4ab848) / by[3]);
+    for (j = 0; j < 3; j++) { static const int to[3] = {0x264, 0x254, 0x258}, from[3] = {0x1d0, 0x12c, 0x130}; n2_put_f32(C + to[j], n2_f32(T + from[j]) * by[1]); }
+    n2_put_f32(C + 0x268, by[2] * n2_f32(T + 0x1d4));
+    k = F(n2_i16(T + 0x1f8) * 0.01);
+    for (j = 0; j < 16; j++) { const double v = F(k * by[0] * n2_f32(T + 0xbc + 4 * j)); n2_put_f32(C + 0x1c0 + 4 * j, v); if (v > most) most = v; }
+    n2_put_f32(C + 0x25c, most * 1.5), n2_put_f32(C + 0x260, 2.0 * (20160.0 / (most + 50.0)));
+    n2_put_f32(C + 0x184, F(n2_f32(T + 0x124) * F(by[1] * n2_f32(0x4ab848)))), n2_put_f32(C + 0x404, sqrt(n2_f32(C + 0x184)));
+}
+void drive_nice2_parts(const int part[5])
+{
+    static const float table[12] = {1.0f, 1.08f, 1.12f, 1.16f, 1.18f, 1.2f, 1.0f, 1.2f, 1.3f, 1.4f, 1.45f, 1.5f}; int j, p[5];
+    for (j = 0; j < 5; j++) p[j] = part[j] < 0 ? 0 : part[j] > 5 ? 5 : part[j];
+    parts(p, (const float[4]){table[p[0]], table[p[1]], table[p[2]], table[6 + p[3]]});
+}
+void drive_nice2_times(const float by[5]) { const int body = (int)((by[4] - 1) / .2f + .5f); parts((const int[5]){0, 0, 0, 0, body < 0 ? 0 : body > 5 ? 5 : body}, by); }
 static void tune(const setup *s)                         /* as 0x4253c0 does it, with its limits */
 {
     const uint32_t C = CAR; uint32_t j; const float ratio = setup_times(s, SET_GEARS);

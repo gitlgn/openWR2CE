@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "drive.h"
+#include "n2ambient.h"
 #include "noise.h"
 #include "sound.h"
 #include "traffic.h"
@@ -180,6 +181,28 @@ static void around(float dt, const float *ear)
         sound_once(g_around[i].sample, s->loud * .8f, s->pitch * (s->how & 2 ? .95f + .1f * chance() : 1), at, 15 * s->radius), g_around[i].wait = s->pause[0] + (s->pause[1] - s->pause[0]) * chance();
     }
 }
+/* the same of N.I.C.E. 2, which has its own rules */
+static n2ambient *g_far; static int g_heard[N2AMBIENT_MOST];
+void noise_track(const char *nice2, const char *level, int track)
+{
+    char name[96]; int i;
+    for (i = 0; g_far && i < N2AMBIENT_CHANNELS && AMBIENT + i < SOUND_KEPT; i++) sound_keep(AMBIENT + i, 0, 0, 1, NULL, NULL, 0);
+    n2ambient_free(g_far), g_far = NULL;
+    if (!g_ready || !level || !nice2 || !nice2[0] || !(g_far = n2ambient_load(nice2, level, track))) return;
+    for (i = 0; i < g_far->nwaves; i++) snprintf(name, sizeof name, "nice2/%s", g_far->wave[i].file), g_heard[i] = g_far->wave[i].n > 0 ? sound_make(name, g_far->wave[i].data, g_far->wave[i].n) : -1;
+}
+static void far_away(float dt, const float *eye, const float *right)
+{
+    static n2ambient_heard h[N2AMBIENT_CHANNELS]; int i, k, n;
+    if (!g_far) return;
+    for (n = n2ambient_step(g_far, eye, right, dt, h, N2AMBIENT_CHANNELS, NULL), i = 0; i < n; i++) {
+        float at[3]; const int s = h[i].wave >= 0 ? g_heard[h[i].wave] : -1;
+        if (s < 0) continue;
+        for (k = 0; k < 3; k++) at[k] = h[i].placed ? h[i].at[k] * .1f : eye[k] * .1f + right[k] * h[i].pan;
+        if (h[i].once) sound_once(s, h[i].loud * .8f, h[i].pitch, at, 1e6f);         /* the distance is reckoned in already */
+        else if (AMBIENT + h[i].channel < SOUND_KEPT) sound_keep(AMBIENT + h[i].channel, s, h[i].loud * .8f, h[i].pitch, at, NULL, 1e6f);
+    }
+}
 static int g_arm[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
 void noise_arms(const char *nice2)
 {
@@ -199,7 +222,7 @@ void noise_arm(int what, int kind, const float at_[3], int mine)
 {
     enum { FIRE, BOOM, SPARK, BOUNCE, ZAP, TICK, CUT, WARN }; const float at[3] = {at_[0] * .1f, at_[1] * .1f, at_[2] * .1f}; int s = what;          /* as ARMS_ in arms.h */
     if (what == TICK && !mine) return;
-    if (what == FIRE) s = kind == 0 || kind == 3 ? 0 : kind == 6 || kind == 7 ? 8 : kind == 8 ? 9 : kind == 1 ? 10 : kind == 2 || kind == 5 ? 11 : 5;
+    if (what == FIRE) s = kind == 0 || kind == 3 ? 0 : kind == 6 || kind == 7 ? 8 : kind == 8 ? 9 : kind == 1 ? 10 : kind == 2 || kind == 5 || kind == 22 ? 11 : 5;
     sound_once(g_arm[s], (s == 0 ? .35f : s == BOOM ? 1 : .6f) * g_loud.cars, s ? 1 : .95f + .1f * chance(), what == TICK ? NULL : at, s == BOOM ? 30.f : 12.f);
 }
 void noise_chased(int on, float dt) { static float left; if (!on) left = 0; else if ((left -= dt) <= 0) left = .5f, sound_once(g_arm[7], .5f * g_loud.cars, 1, NULL, 1); }
@@ -226,5 +249,5 @@ void noise_follow(float dt, int cars, const float eye[3], const float right[3])
         }
     }
     if (cars < 1) sound_keep(HORN, 0, 0, 1, NULL, NULL, 0);
-    street(), blows(), around(dt, ear), wet(cars, eye, dt);
+    street(), blows(), around(dt, ear), far_away(dt, eye, right), wet(cars, eye, dt);
 }

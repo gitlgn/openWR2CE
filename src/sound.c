@@ -118,6 +118,18 @@ static float passed(const sample *s, double at, float step)
     for (i = 0; i < n; i++) { double a = at + (double)step * i / n; int k; if (a >= s->n) a = fmod(a, s->n); k = (int)a, x += s->data[k] + (s->data[k + 1] - s->data[k]) * (float)(a - k); }
     return x / n;
 }
+void sound_instead(int which, const float *data, int n, int rate)
+{
+    static int first[SOUNDS], kept; static float b[SOUND_RATE]; char name[64]; int i, k, m;
+    if (!g_open || which < 0 || which >= SOUNDS) return;
+    if (!kept) memcpy(first, g_own, sizeof first), kept = 1;
+    if (!data || n < 2 || rate < 1000) { g_own[which] = first[which]; return; }
+    for (m = (int)SDL_min((Sint64)n * SOUND_RATE / rate, SOUND_RATE), i = 0; i < m; i++) { const double at = (double)i * rate / SOUND_RATE; k = SDL_min((int)at, n - 2), b[i] = data[k] + (data[k + 1] - data[k]) * (float)(at - k); }
+    snprintf(name, sizeof name, "menu/%d/%d/%d", which, n, (int)(data[n / 3] * 1e6f));
+    if ((i = sound_make(name, b, m)) >= 0) g_own[which] = i;
+}
+static void (*g_beside)(float *, int);
+void sound_beside(void (*mix_)(float *, int)) { if (g_open) SDL_LockMutex(g_lock), g_beside = mix_, SDL_UnlockMutex(g_lock); }
 static void mix(float *out, int n)
 {
     int i, j;
@@ -138,6 +150,7 @@ static void mix(float *out, int n)
         }
     }
     music_mix(out, n, !g_card);
+    if (g_beside) g_beside(out, n);
     for (i = 0; i < 2 * n; i++) { const float x = fabsf(out[i]); if (x > .7f) out[i] = (out[i] < 0 ? -1 : 1) * (.7f + .3f * tanhf((x - .7f) / .3f)); }        /* never beyond 1, without a crack */
 }
 void sound_mix(float *stereo, int frames)

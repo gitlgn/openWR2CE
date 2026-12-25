@@ -441,6 +441,7 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
     }
     col *= l;
     if (part.kind == 2 && m.mode == 2) { float f = .045 + .7 * pow(1 - saturate(-dot(d, n)), 5); col = lerp(col, sky_seen(reflect(d, n), 3) * (n.y * .5 + .5), f); }
+    if (part.kind == 0 && m.damp == 3 && night.x > 0) col += lin(layer(m.t3, c.uv, scale).rgb) * night.x * .5;
     if (part.kind == 0 && m.mode == 112 && night.x > 0) { float2 u = c.t[1] - c.t[0], w = c.t[2] - c.t[0]; float q = u.x * w.y - u.y * w.x; q = abs(q) < 1e-9 ? 0 : 1 / q; col += window_light(m.t3, c.uv, at, (e1 * w.y - e2 * u.y) * q, (e2 * u.x - e1 * w.x) * q, luma(layer(m.t1, c.uv, scale).rgb), scale); }
     return sharp ? far_haze(col, at) : col;
 }
@@ -475,7 +476,7 @@ float4 ground2_ps(gout i) : SV_Target
             at_ = lerp(at_, i.p + s, k ? .6 : 1), uv_ = lerp(uv_, i.uv + (det > 1e-12 ? ((a * yy - b * xy) * ux + (b * xx - a * xy) * uy) / det : 0), k ? .6 : 1);
         }
     }
-    r = ON(BEACH) && M.damp ? beach_mix(i.p, i.blend) : ground_mix(at_, uv_, i.blend);
+    r = ON(BEACH) && M.damp == 1 ? beach_mix(i.p, i.blend) : ground_mix(at_, uv_, i.blend);
     if (M.mode == 208) { alpha = saturate((r.a - .5) / max(fwidth(r.a), .001) + .5); if (alpha <= 0) discard; }
     if (M.mode == 240) alpha = r.a;
     if (dot(g, v) > .2) g = -g;                          /* seen from behind */
@@ -505,6 +506,7 @@ float4 ground2_ps(gout i) : SV_Target
         if (M.mode == 112) c = lerp(c, sky_seen(normalize(m), 2) * (.35 + .65 * saturate(luma(l) * 2)), r.a * (.12 + .75 * f));
         else c += sky_seen(normalize(m), 6) * f * (1 - rough) * .35 * e.x * (1 - wetness);          /* the wet one mirrors more than the sky, wet_ps */
     }
+    if (M.damp == 3 && night.x > 0) c += lin(PICTURE(M.t3).Sample(smp, i.uv).rgb) * night.x * .5;    /* N.I.C.E. 1: its own picture of the place by night, lit windows and all */
     if (M.mode == 112 && night.x > 0) {                  /* somebody is at home */
         float3 px = ddx(i.p), py = ddy(i.p); float2 ux = ddx(i.uv), uy = ddy(i.uv); float q = ux.x * uy.y - ux.y * uy.x; q = abs(q) < 1e-12 ? 0 : 1 / q;
         c += window_light(M.t3, i.uv, i.p, (px * uy.y - py * ux.y) * q, (py * ux.x - px * uy.x) * q, h, max(length(ux), length(uy)));
@@ -570,7 +572,7 @@ gout around_ground_vs(gin i, uint k : SV_ViewID)
 }
 float4 around_ground_ps(gout i) : SV_Target
 {
-    float4 r = ON(BEACH) && M.damp ? beach_mix(i.p, i.blend) : ground_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
+    float4 r = ON(BEACH) && M.damp == 1 ? beach_mix(i.p, i.blend) : ground_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
     if (M.mode == 208) clip(r.a - .5);
     if (M.mode == 224) { clip(edge(i.blend.z) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
     else c = lin(r.rgb) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15) * (1 - .35 * rain.y);

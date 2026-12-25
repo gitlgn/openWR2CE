@@ -4,7 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "armshape.h"
-#define CORNERS 6000
+#define CORNERS 6000                                     /* the ball bearings take 4320 */
 static wr2_mesh_vertex *g_v; static int g_n, g_from; static car_part g_part[8]; static int g_parts;
 static void corner(const float *p, const float *n) { wr2_mesh_vertex *v; int k; if (g_n >= CORNERS) return; v = &g_v[g_n++], memset(v, 0, sizeof *v); for (k = 0; k < 3; k++) v->pos[k] = p[k], v->normal[k] = n[k], v->colour[k] = 1; v->colour[3] = 1; }
 static void face(const float *a, const float *b, const float *c)
@@ -54,6 +54,14 @@ int arms_shape(int kind, car *c)
             face(p[0], p[2], p[1]);
         }
         part(.012f, .011f, .012f, SURFACE_GLOSS);
+        break;
+    case ARM_BALLS:                                      /* silver balls lying still, an oval across the way (x) */
+        for (i = 0; i < 180; i++) {
+            const float a = 6.2831853f * any(i + 40), r = sqrtf(any(i + 700)), x = cosf(a) * r * 72, z = sinf(a) * r * 44, q = .9f + .5f * any(i + 1100);
+            const float p[6][3] = {{x + q, q, z}, {x, q, z + q}, {x - q, q, z}, {x, q, z - q}, {x, 2 * q, z}, {x, 0, z}};
+            for (k = 0; k < 4; k++) face(p[4], p[(k + 1) % 4], p[k]), face(p[5], p[k], p[(k + 1) % 4]);
+        }
+        part(.78f, .79f, .82f, SURFACE_GLOSS);
         break;
     case ARM_NAILS:
         for (i = 0; i < 110; i++) {

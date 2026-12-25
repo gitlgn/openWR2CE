@@ -14,6 +14,9 @@ static struct { film_start from; film_step *step; int n, room, stopped; } g;
 enum { HAND = 1, NITRO = 2, BY_HAND = 4 /* two bits */, UP = 16, DOWN = 32, RESET = 64 };
 enum { AID = 1 /* two bits */, LOOSE = 4, PLUS = 8, HORN = 16, FLASH = 32, SIGNS = 64 /* two bits */ };
 
+static campaign_race g_race;
+void film_race_is(const campaign_race *r) { g_race = *r; }
+const campaign_race *film_race(void) { return &g_race; }
 void film_begin(const film_start *s) { g.from = *s, g.n = g.stopped = 0; }
 void film_stop(void) { g.stopped = 1; }
 int  film_length(void) { return g.n; }
@@ -52,6 +55,7 @@ int film_save(const char *path)
     const int32_t head[3] = {0x46325257, FILM_VERSION, (int32_t)sizeof g.from}, n = g.n; FILE *f = g.n ? fopen(path, "wb") : NULL; int ok;
     if (!f) return 0;
     ok = fwrite(head, sizeof head, 1, f) == 1 && fwrite(&g.from, sizeof g.from, 1, f) == 1 && fwrite(&n, 4, 1, f) == 1 && fwrite(g.step, sizeof *g.step, (size_t)n, f) == (size_t)n;
+    if (g.from.on == 3) { const int32_t size = sizeof g_race; ok = ok && fwrite(&size, 4, 1, f) == 1 && fwrite(&g_race, sizeof g_race, 1, f) == 1; }
     if (fclose(f) || !ok) { remove(path); return 0; }
     return 1;
 }
@@ -67,19 +71,20 @@ static int race_fits(front_race *r)
 }
 int film_load(const char *path, char *why, int nwhy)
 {
-    FILE *f = fopen(path, "rb"); int32_t head[3], n; film_start s; film_step *q = NULL; setup q_; int i, ok = 0;
+    FILE *f = fopen(path, "rb"); int32_t head[3], n; film_start s; static campaign_race r; film_step *q = NULL; setup q_; int i, ok = 0;
     if (!f) { snprintf(why, nwhy, "%s is missing", path); return 0; }
     if (fread(head, sizeof head, 1, f) == 1 && head[0] == 0x46325257 && head[1] == FILM_VERSION && head[2] == (int32_t)sizeof s && fread(&s, sizeof s, 1, f) == 1 && fread(&n, 4, 1, f) == 1 && in(n, 1, FILM_MOST) && (q = malloc((size_t)n * sizeof *q)))
         ok = fread(q, sizeof *q, (size_t)n, f) == (size_t)n;
+    if (ok && s.on == 3) { int32_t size = 0; ok = fread(&size, 4, 1, f) == 1 && size == (int32_t)sizeof r && fread(&r, sizeof r, 1, f) == 1 && campaign_fits(&r); }
     fclose(f);
     if (ok) {
         s.scenery[31] = s.car[31] = 0;
         ok = s.scenery[0] && s.car[0] && !strpbrk(s.scenery, "/\\:.") && !strpbrk(s.car, "/\\:.") && in(s.paint, 0, 99) && in(s.track, 1, 32) && in(s.weather & 15, 1, 4) && in(s.weather, 0, 0xffffff) && in(s.weather >> 4 & 7, 0, WEATHER_RAINS) && in(s.laps, 0, 99) && in(s.rivals, 0, DRIVE_CARS - 1) && in(s.nitro, 0, 100) && in(s.traffic, 0, 100) && in(s.there, 0, 0x7ffffff) && setup_from(&q_, s.there >> 1) && in(s.ease, 0, 100) && in(s.strength, 0, 100) && in(s.damage, 0, 2);
-        ok = ok && in(s.on, 0, 2) && in(s.things, 0, 0x3fffffff) && in(s.things & 7, 0, 5) && in(s.knock, 0, 5) && (!s.on || race_fits(&s.race));
+        ok = ok && in(s.on, 0, 3) && in(s.things, 0, 0x3fffffff) && in(s.things & 7, 0, 5) && in(s.knock, 0, 5) && (!s.on || s.on == 3 || race_fits(&s.race));
         for (i = 0; i < 3; i++) ok &= fabsf(s.at[i]) < 1e5f && fabsf(s.ahead[i]) < 1.1f;
     }
     if (!ok) { free(q), snprintf(why, nwhy, "%s is damaged or of another version", path); return 0; }
-    free(g.step), g.step = q, g.n = g.room = n, g.from = s, g.stopped = 1;
+    free(g.step), g.step = q, g.n = g.room = n, g.from = s, g.stopped = 1; if (s.on == 3) g_race = r;
     return 1;
 }
 

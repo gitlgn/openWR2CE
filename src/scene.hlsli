@@ -34,7 +34,7 @@ struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */
     int mode, leaves, cut; float gain;
     float4 diffuse;
-    uint t1, t2, t3, damp;                               /* numbers of the pictures; damp: layer 1 is the dark sand of the shore */
+    uint t1, t2, t3, damp;                               /* numbers of the pictures; damp: 1 = layer 1 is the dark sand of the shore, 3 = t3 is the place by night (N.I.C.E. 1) */
 };
 [[vk::binding(1)]] StructuredBuffer<material> materials;
 [[vk::binding(2)]] SamplerState smp;

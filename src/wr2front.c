@@ -68,12 +68,12 @@ static void career_tables(span all, span cars, span shapes, wr2_front *f, span *
 
 int wr2_load_front(const char *game, wr2_front *f)
 {
-    static const char *const names[] = {"", "", "Deutsch", "English", "French", "Spanish", "Italian"};
-    char path[600]; uint8_t *b, *script = NULL, *t; int n, i, k, m, lang = 3, ok = 0; span all, x, cars, shapes, motors, *a, *e; float *v;
+    static const char *const names[] = {"", "English", "", "Deutsch", "French", "Spanish", "Italian"};
+    char path[600]; uint8_t *b, *script = NULL, *t; int n, i, k, m, lang = 1, ok = 0; span all, x, cars, shapes, motors, *a, *e; float *v;
     memset(f, 0, sizeof *f);
     for (i = 0; i < FRONT_TEXTS; i++) f->text[i] = (char *)"";
     snprintf(path, sizeof path, "%s/WR2-Configs/Language/Language.wr2", game);
-    if ((t = wr2_load_file(path, &n))) { all.b = t, all.n = n; float w[2]; if (piece(all, "NDTBVAEn", "Language", &x) && cells(x, "Language", NULL, w, 2) == 2 && w[1] >= 2 && w[1] <= 6) lang = (int)w[1]; free(t); }
+    if ((t = wr2_load_file(path, &n))) { all.b = t, all.n = n; float w[2]; if (piece(all, "NDTBVAEn", "Language", &x) && cells(x, "Language", NULL, w, 2) == 2 && w[1] >= 1 && w[1] <= 6 && w[1] != 2) lang = (int)w[1]; free(t); }
     snprintf(path, sizeof path, "%s/FrontEnd/WR2.ds", game);
     if (!(b = wr2_load_file(path, &n))) return 0;
     all.b = b, all.n = n, a = calloc(ROWS, sizeof *a), e = calloc(ROWS, sizeof *e), v = calloc(16 * ROWS, sizeof *v);
