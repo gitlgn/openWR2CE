@@ -42,6 +42,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3v | tricks with points: overtaking, two wheels, jumps, several at once (`src/tricks.c`, `tools/tricks.c`); driving mirror; mph | done |
 | 3w | banners and beacons of each track, aircraft, balloons, ships and tractors that move (`src/movers.c`, `src/wr2extra.c`, `tools/extra.c`); knock-out races; ways of gates outside the career; signs over pits and nitro; warning before jumps | done |
 | 3x | brake assist, traction control, all wheels driven as switches; horn, flashing headlights, indicators, warning lights | done |
+| 3y | number plates with own text, player's name, opponents with their names and plates (`src/plate.c`, `tools/plate.c`); statistics, money, cars and tracks to be bought as a switch, off at the start (`src/profile.c`, `tools/profile.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.

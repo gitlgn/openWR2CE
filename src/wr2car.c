@@ -2,6 +2,7 @@
  * openWR2CE - reads the cars of World Racing 2. */
 #define _CRT_SECURE_NO_WARNINGS
 #include "wr2car.h"
+#include "plate.h"
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -177,6 +178,19 @@ static int picture(const char *dir, const char *tex, const float *coat, car *c, 
     return i;
 }
 
+/* ---- the number plate: what is drawn instead of the empty one */
+static int g_plate; static char g_plate_text[4 * PLATE_CHARS + 8]; static const char *g_plate_game;
+void wr2_plate(int id, const char *text) { g_plate = id, snprintf(g_plate_text, sizeof g_plate_text, "%s", text ? text : ""); }
+static int plate(car *c, known *k, int *nk)
+{
+    int i;
+    for (i = 0; i < *nk; i++) if (!strcmp(k[i].name, "*plate")) return k[i].at;
+    if (*nk == 32 || c->npictures == 32) return -1;
+    i = plate_make(g_plate_game, g_plate, g_plate_text, &c->picture[c->npictures]) ? c->npictures++ : -1;
+    snprintf(k[*nk].name, sizeof k->name, "*plate"), k[(*nk)++].at = i;
+    return i;
+}
+
 /* ---- meshes */
 static int tyre_part(const char *tex) { return !_strnicmp(tex, "reifen", 6) || !_strnicmp(tex, "profi", 5); }
 /* The wheels come in a few sizes; the tables say how large tyre and rim of this car are. */
@@ -207,7 +221,7 @@ static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float 
     if (!(o->vert = malloc(((size_t)m->nindex + 1) * sizeof *o->vert)) || !(o->part = calloc(m->nparts + 1, sizeof *o->part))) { free(o->vert), o->vert = NULL; return 0; }
     for (i = 0; i < m->nparts; i++) {
         const wr2_mesh_part *p = &m->part[i]; const matter *t = &a[i]; car_part *d = &o->part[o->nparts]; int paint = body && t->textured >= 3 && t->tex[0]; float ca = cosf(t->angle), sa = sinf(t->angle);
-        if (!p->count || !_strnicmp(p->node, "nplate_us", 9)) continue;              /* the plate for America lies in the same place */
+        if (!p->count || !_strnicmp(p->node, plate_american(g_plate) ? "nplate_eu" : "nplate_us", 9)) continue;              /* both lie in the same place */
         memset(d, 0, sizeof *d), d->joint = joint && p->joint < m->njoints ? joint[p->joint] : 0, d->picture = t->tex[0] ? picture(dir, t->tex, paint ? coat : NULL, c, k, nk) : -1;
         for (j = 0; j < 3; j++) { float v = 2 * t->diffuse[j] + .7f * t->second[j]; d->colour[j] = paint ? 1 : v > 1 ? 1 : v; }       /* the game lights with 2 x */
         if (!body && tyre_part(t->tex)) d->surface = SURFACE_TYRE;
@@ -217,6 +231,7 @@ static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float 
         else d->surface = paint ? SURFACE_PAINT : t->shine & 5 ? t->tex[0] ? SURFACE_LAMP : SURFACE_PAINT : t->shine ? SURFACE_PAINT : body ? SURFACE_DULL : SURFACE_GLOSS;
         if (paint && d->surface == SURFACE_PAINT) d->scratch = picture(dir, "scratch", NULL, c, k, nk) + 1;
         if (body && t->textured >= 3) d->dirt = picture(dir, "dirt", NULL, c, k, nk) + 1;
+        if (body && g_plate && t->textured && !_strnicmp(t->tex, "noplate", 7) && (q = plate(c, k, nk)) >= 0) d->picture = q, d->surface = SURFACE_GLOSS, d->colour[0] = d->colour[1] = d->colour[2] = 1;
         d->first = o->nverts;
         for (j = 0; j < p->count; j++) {
             wr2_mesh_vertex *v = &o->vert[o->nverts++]; float x, y, l;
@@ -293,7 +308,7 @@ static void boxes(car *c, float lift)
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
     static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; float coat[3] = {.5f, .5f, .5f}, lift; int *of = NULL;
-    memset(c, 0, sizeof *c);
+    memset(c, 0, sizeof *c), g_plate_game = game;
     if (!code[0] || strlen(code) >= sizeof c->code || strpbrk(code, "/\\:.")) { snprintf(why, nwhy, "no car %s", code); return 0; }
     if (!wr2_car_facts(game, code, &f, why, nwhy)) return 0;
     snprintf(dir, sizeof dir, "%s/Autos/%s", game, code), snprintf(c->code, sizeof c->code, "%s", code), snprintf(c->title, sizeof c->title, "%.47s", f.title);

@@ -27,5 +27,6 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
 int wr2_read_hull(const char *path, wr2_car_data *d);     /* its simple body for collisions, from a .cob: lo to side. 0 = missing or damaged */
 int wr2_load_street_car(const char *game, const char *name, const char *wheel, const wr2_car_data *d, car *c);         /* one of the traffic, see wr2streets.h; 0 = not there */
 int wr2_load_thing(const char *game, const char *name, car *c);           /* from stdstuff: gates, arrows. As a car without wheels; 0 = not there */
+void wr2_plate(int id, const char *text);                 /* the number plate of all cars loaded from now on: plate.h; 0 = without one, as at the start */
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy);
 #endif

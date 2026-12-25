@@ -547,6 +547,17 @@ after the finish a car of World Racing 2 drives on by itself; the result comes f
 As in the original: whoever is last drops out when crossing the line, for the first time after one lap; so L laps cost L cars. Who is out stands still, has no time and is placed behind all others, the first one out last.
 The player's end is the race's end. Races of the career have mode 7 for it. Ours: the same in a single race ("Race type"), as many laps as opponents.
 
+## Number plates (`stdstuff/Plate01..12.tga`, `platefont1.TGA`; src/plate.c)
+* 256 x 64. The font is 32 high, 59 letters from `!` to `[` (drawn as "..."), without cells: each run of columns with ink is one. A space is 8 wide. The text is centred in a field of the plate, squeezed if it is longer; its ink darkens towards black.
+* It takes the place of the picture `noplate.tga`. A car has parts `nplate_eu_*` and `nplate_us_*` in the same place, the plate decides which is drawn (1, 5, 6, 9 are European). 86 of the 90 cars have one.
+* The 15 opponents (`DriversDB`: name, colour, plate, its text) wear their own. Which one drives in which race is ours: it follows from the track. Their colours are not used yet.
+* Ours: umlauts are written out, accents dropped (the original shows `?`).
+
+## The player (src/profile.c, `openwr2ce-player.txt` beside the program)
+* As in the original: score rows (place 30/24/18/12/6/3 in single races, lead, best lap, drifts, overtaking, two wheels 100 a second, jumps 1 a metre, combinations), all but the experience is money too. Prices: car `Score` / 10, track metres / 10, rims and vinyls 100. A race that was given up brings nothing.
+* Ours: everything is free at the start, "Cars, tracks: To be bought" switches the original's shop on. N.I.C.E. 2 cars and ways of gates cost nothing. The lead (share of the race in first place, %) and the best lap (12, 10, 8, 4, 2, 0 by its rank) are inferred from the ranges, not read.
+* Not built: what is taken off for driving errors, fair play and discipline; renting; titles.
+
 ## Start light (`stdstuff/startampel/`)
 
 `Ampel`, `traeger_l`, `traeger_m`, `traeger_r`, each `.MOX` and `.MTL`, their textures there too. In the original:

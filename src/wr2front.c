@@ -111,6 +111,7 @@ int wr2_load_front(const char *game, wr2_front *f)
             if (!(t = wr2_load_file(path, &k))) continue;
             free(t), utf8(c->maker, sizeof c->maker, maker[i]), utf8(c->title, sizeof c->title, e[i]), c->top = (int)V(2)[i], c->kg = (int)V(3)[i], c->to_100 = V(4)[i];
             for (j = 0; j < 6; j++) { int *const to[] = {&c->kw, &c->hp, &c->ccm, &c->power_at, &c->torque, &c->torque_at}; float w; char num[24]; if (g < 0) break; if (cell(motors, want[j], g, &w, NULL)) *to[j] = (int)w; else if (cell(motors, want[j], g, NULL, &code)) utf8(num, sizeof num, code), *to[j] = whole(num); }
+            { float w; if (cell(cars, "Score", i, &w, NULL) && w > 0 && w < 1e7f) c->score = (int)w; }
             f->ncars++;
         }
     }
@@ -118,4 +119,22 @@ int wr2_load_front(const char *game, wr2_front *f)
 out:
     free(b), free(script), free(a), free(e), free(v);
     return ok;
+}
+int wr2_load_drivers(const char *game, front_driver *d, int room)
+{
+    char path[600]; uint8_t *b; int n, i, got = 0; span all, x, *a, *e; float *v;
+    snprintf(path, sizeof path, "%s/FrontEnd/WR2.ds", game);
+    if (!(b = wr2_load_file(path, &n))) return 0;
+    all.b = b, all.n = n, a = calloc(ROWS, sizeof *a), e = calloc(ROWS, sizeof *e), v = calloc(2 * ROWS, sizeof *v);
+    if (a && e && v && piece(all, "NDTBVAEn", "DriversDB", &x)) {
+        n = cells(x, "Name", a, NULL, ROWS), cells(x, "PlateText", e, NULL, ROWS), cells(x, "ColorID", NULL, v, ROWS), cells(x, "PlateID", NULL, v + ROWS, ROWS);
+        for (i = 1; i < n && got < room; i++) {
+            front_driver *w = &d[got]; const float id = v[ROWS + i];
+            if (a[i].n < 1 || a[i].n > 20 || !(id >= 1 && id <= 12)) continue;
+            memset(w, 0, sizeof *w), utf8(w->name, sizeof w->name, a[i]), w->plate = (int)id, w->colour = v[i] >= 0 && v[i] < 99 ? (int)v[i] : 0, got++;
+            if (e[i].n > 0 && e[i].n < (int)sizeof w->plate_text) utf8(w->plate_text, sizeof w->plate_text, e[i]);
+        }
+    }
+    free(b), free(a), free(e), free(v);
+    return got;
 }

@@ -6,7 +6,8 @@
 #define FRONT_MISSIONS 80
 #define FRONT_RACES 160
 typedef struct { int scenery /* 1 .. 6, front_scenery */, number, metres, direction /* 1 clockwise, 2 against it */; char map[40] /* its picture, below FrontEnd/Daten */; int way /* it is a way of gates: that of this race in race[] */; } front_track;
-typedef struct { char code[32], maker[32], title[64]; int kw, hp, power_at, ccm, torque, torque_at, top, kg; float to_100; } front_car;
+typedef struct { char code[32], maker[32], title[64]; int kw, hp, power_at, ccm, torque, torque_at, top, kg, score /* the shop's price is made of it */; float to_100; } front_car;
+typedef struct { char name[24], plate_text[16]; int colour, plate /* 1 .. 12 */; } front_driver;
 /* the career, both from 1 on; texts by their number, times in 1/10 s, 0 = not asked. What the numbers do: career.c */
 typedef struct { int name, points /* needed */, races, after /* the mission that opens it, 0 = the points */, event, cash, series /* cars in its championship */, failed, gold, silver, bronze; } front_mission;
 typedef struct {
@@ -16,4 +17,5 @@ typedef struct {
 typedef struct { char *text[FRONT_TEXTS]; int ntracks, ncars, nmissions, nraces; front_track track[256]; front_car car[160]; front_mission mission[FRONT_MISSIONS]; front_race race[FRONT_RACES]; } wr2_front;
 extern const char *const front_scenery[7];               /* the folder in Scenarios; [0] = none */
 int wr2_load_front(const char *game, wr2_front *f);      /* 0 = failed. Texts in UTF-8, never NULL; cars by maker and name */
+int wr2_load_drivers(const char *game, front_driver *d, int room);       /* the opponents by name; how many */
 #endif
