@@ -27,6 +27,8 @@ struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so
     float4 night;            /* x: 0 day, 1 night */
     float4 stars[3];         /* the axes of the turning sky */
     float4 whole;            /* as screen, but of the finished picture: the frames may be smaller */
+    float4 eyes;             /* x: a picture darker than this lets the eye open, log2, y: s since the last frame, < 0 = look anew, z: so many times brighter, w: 1 = the eye adapts */
+    float4 lens;             /* x: sharp at this distance, y: radius of a far point's disc x that, pixels, z: the largest one */
 };
 struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */

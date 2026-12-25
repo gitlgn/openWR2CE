@@ -25,6 +25,7 @@ int  controls_hit(int what);                             /* since the last poll 
 float controls_value(int what);                          /* 0 .. 1 */
 float controls_steer(void);                              /* -1 left .. 1 */
 void controls_look(float *aside, float *up);             /* right stick, -1 .. 1 */
+void controls_walk(float go[3]);                         /* left stick and triggers: ahead, aside, up, -1 .. 1 */
 int  controls_used(const SDL_Event *e);                  /* does this key do something while driving? */
 int  controls_as_key(SDL_Event *e);                      /* for the menu: a button of the wheel becomes an arrow, Return or Backspace. 1 = it is one now */
 void controls_shake(float low, float high, float left, float right);     /* gamepad: heavy and light motor, those in the triggers; 0 .. 1 */

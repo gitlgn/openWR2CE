@@ -43,7 +43,7 @@ INSTANCE_CALLS(DECLARE) SURFACE_CALLS(DECLARE) DEVICE_CALLS(DECLARE) SHOW_CALLS(
 #define TILES_X 32
 #define TILES_Y 18
 typedef struct { float view_proj[16], eye[4], sun_dir[4], sun_col[4], ambient[4], fog_col[4], right[4], up[4], fwd[4];
-    float cascade[4][16], cascade_end[4], cascade_texel[4], screen[4]; uint32_t sky_picture, look, grass_picture, spare; float around_at[4], wind[4], rain[4], moves[4], roof[16], roof_y[4], rings[WEATHER_RINGS][4], lamps[LAMPS][4][4]; uint32_t tiles[TILES_X * TILES_Y][4]; float lamp_views[LAMP_VIEWS][16], was_at[4], was_right[4], was_up[4], was_fwd[4], jitter[4], night[4], stars[3][4], whole[4]; } frame_data;
+    float cascade[4][16], cascade_end[4], cascade_texel[4], screen[4]; uint32_t sky_picture, look, grass_picture, spare; float around_at[4], wind[4], rain[4], moves[4], roof[16], roof_y[4], rings[WEATHER_RINGS][4], lamps[LAMPS][4][4]; uint32_t tiles[TILES_X * TILES_Y][4]; float lamp_views[LAMP_VIEWS][16], was_at[4], was_right[4], was_up[4], was_fwd[4], jitter[4], night[4], stars[3][4], whole[4], eyes[4], lens[4]; } frame_data;
 typedef struct { float layer[6][4]; int mode, leaves, cut; float gain, diffuse[4]; uint32_t tex[3], damp; } material;
 typedef struct { float m[3][4], shade; } instance;
 typedef struct { VkBuffer b; char *map; } buffer;
@@ -87,7 +87,7 @@ static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
 #define HDR VK_FORMAT_R16G16B16A16_SFLOAT
 #define SHADOW 2048
 #define STEPS 6                                          /* of the bloom */
-enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_GLASS, P_FX, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_WET, P_FX_BEHIND, P_RAIN, P_DROPS, P_BEAMS, P_MOVES, P_MOVED, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_MERGE, P_STEADY, P_TILES, P_BLUR,
+enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_GLASS, P_FX, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_WET, P_FX_BEHIND, P_RAIN, P_DROPS, P_BEAMS, P_MOVES, P_MOVED, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_MERGE, P_STEADY, P_TILES, P_BLUR, P_LENS, P_EYES,
     P_RAY_GROUND, P_RAY_CAR, P_RAY_GLASS, P_RAY_WATER, P_RAY_WET, P_SUN_TRACE, P_SUN_CALM, P_SUN_SMOOTH, P_LIGHT_TRACE, P_LIGHT_CALM, P_LIGHT_SMOOTH /* from P_RAY_GROUND on only with g_rays */, P_COUNT };
 static VkPipeline g_mod[P_COUNT]; static VkPipelineLayout g_mlayout; static VkDescriptorSetLayout g_mset; static VkDescriptorSet g_big; static VkSampler g_cmp, g_clamp;
 #define VIEWS (8 + LAMP_VIEWS)                                          /* the eye, four shadow maps, the surroundings of the car, from above for the rain, from headlights, the driving mirror */
@@ -107,6 +107,7 @@ static target g_mview, g_mcolor, g_mdepth; static draw_view g_back; static int g
 typedef struct { float view[4], lens[4], colour[4]; uint32_t picture, surface, cut; } turned;
 static target g_sview, g_scolor, g_sdepth, g_spic[KEPT]; static int g_sw, g_sh, g_nspart, g_scorners; static struct { int first, count; turned look; } g_spart[256]; static buffer g_svert; static int g_sroom; static float g_sfrom[2] = {35, 10}, g_slong, g_shigh; static VkPipeline g_spipe[2];
 static target g_shadow, g_light, g_behind, g_picture, g_depth1, g_raw, g_effects, g_bloom, g_drops, g_moves, g_wasmoves, g_now, g_steady, g_past, g_tiles, g_blurred; static VkImageView g_layer[5 + LAMP_VIEWS], g_step[STEPS]; static int g_bigw, g_bigh, g_bigrw;
+static buffer g_eyes; static int g_awake /* g_eyes holds something */, g_lensed /* frames of this very view in g_blurred */;
 static int g_history /* frames in g_past, 0 = nothing of use */; static float g_waseye[3], g_wasaxis[3][3], g_wastan, g_wastime; static unsigned g_wobble;
 static float g_old[DRAW_IDS][3][4]; static unsigned g_oldat[DRAW_IDS], g_drawings = 1; static uint8_t g_moved[THINGS];        /* where each thing was */
 
@@ -315,12 +316,13 @@ static int flat_layout(void)                             /* needs g_clamp */
 /* pictures of the modern look, made when it is first asked for and when the size has changed; the card must be idle */
 static int modern_layout(void)
 {
-    enum { MOST = 50 }; const int N = g_rays ? 50 : 49 /* the last is the tree of all */; VkDescriptorSetLayoutBinding b[MOST]; VkDescriptorBindingFlags bf[MOST]; VkDescriptorPoolSize size[5] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 26}, {VK_DESCRIPTOR_TYPE_SAMPLER, 2}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 13 + STEPS}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 7}, {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1}}; int i; VkPushConstantRange push = {STAGES, 0, 16}; VkDescriptorSetLayout l[2]; VkDescriptorPool pool;
+    enum { MOST = 51 }; const int N = g_rays ? 51 : 50 /* 49 is the tree of all, 50 what the eye is used to */; VkDescriptorSetLayoutBinding b[MOST]; VkDescriptorBindingFlags bf[MOST]; VkDescriptorPoolSize size[5] = {{VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE, 26}, {VK_DESCRIPTOR_TYPE_SAMPLER, 2}, {VK_DESCRIPTOR_TYPE_STORAGE_IMAGE, 13 + STEPS}, {VK_DESCRIPTOR_TYPE_STORAGE_BUFFER, 8}, {VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR, 1}}; int i; VkPushConstantRange push = {STAGES, 0, 16}; VkDescriptorSetLayout l[2]; VkDescriptorPool pool;
     NEW(VkDescriptorSetLayoutBindingFlagsCreateInfo, fl, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_BINDING_FLAGS_CREATE_INFO); NEW(VkDescriptorSetLayoutCreateInfo, c, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_LAYOUT_CREATE_INFO); NEW(VkPipelineLayoutCreateInfo, pl, VK_STRUCTURE_TYPE_PIPELINE_LAYOUT_CREATE_INFO);
     NEW(VkDescriptorPoolCreateInfo, dp, VK_STRUCTURE_TYPE_DESCRIPTOR_POOL_CREATE_INFO); NEW(VkDescriptorSetAllocateInfo, da, VK_STRUCTURE_TYPE_DESCRIPTOR_SET_ALLOCATE_INFO); NEW(VkSamplerCreateInfo, s, VK_STRUCTURE_TYPE_SAMPLER_CREATE_INFO);
     memset(b, 0, sizeof b);
     for (i = 0; i < N; i++) b[i].binding = i, b[i].descriptorCount = i == 11 ? STEPS : 1, b[i].stageFlags = STAGES, bf[i] = VK_DESCRIPTOR_BINDING_PARTIALLY_BOUND_BIT,
-        b[i].descriptorType = i == 49 ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR : i == 1 || i == 2 ? VK_DESCRIPTOR_TYPE_SAMPLER : i == 6 || (i >= 27 && i < 33) ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : (i >= 9 && i <= 11) || (i >= 22 && i < 26) || i >= 42 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+        b[i].descriptorType = i == 49 ? VK_DESCRIPTOR_TYPE_ACCELERATION_STRUCTURE_KHR : i == 50 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : i == 1 || i == 2 ? VK_DESCRIPTOR_TYPE_SAMPLER : i == 6 || (i >= 27 && i < 33) ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : (i >= 9 && i <= 11) || (i >= 22 && i < 26) || i >= 42 ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
+    if (!g_rays) b[49].binding = 50, b[49].descriptorType = VK_DESCRIPTOR_TYPE_STORAGE_BUFFER;
     fl.bindingCount = N, fl.pBindingFlags = bf, c.pNext = &fl, c.bindingCount = N, c.pBindings = b;
     if (vkCreateDescriptorSetLayout(g_dev, &c, NULL, &g_mset)) return 0;
     l[0] = g_set, l[1] = g_mset, pl.setLayoutCount = 2, pl.pSetLayouts = l, pl.pushConstantRangeCount = 1, pl.pPushConstantRanges = &push, dp.maxSets = 1, dp.poolSizeCount = g_rays ? 5 : 4, dp.pPoolSizes = size;
@@ -353,7 +355,7 @@ static int modern_targets(void)
         for (i = 0; i < 4; i++) if (!make_inner(full[i], HDR, VK_SAMPLE_COUNT_1_BIT, store | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, ca)) return 0;
         for (i = 0; i < 5; i++) if (!make_target2(half[i], w, h, 1, 1, HDR, VK_SAMPLE_COUNT_1_BIT, store | VK_IMAGE_USAGE_TRANSFER_SRC_BIT | VK_IMAGE_USAGE_TRANSFER_DST_BIT, ca)) return 0;
     }
-    g_history = g_ray_history = 0;
+    g_history = g_ray_history = g_lensed = 0;
     for (i = 0; i < STEPS; i++) if (!(g_step[i] = view_part(g_bloom.i, HDR, ca, VK_IMAGE_VIEW_TYPE_2D, i, 1, 0, 1))) return 0;
     memset(q, 0, sizeof q), memset(in, 0, sizeof in), memset(steps, 0, sizeof steps);
     for (i = 0; i < STEPS; i++) steps[i].imageView = g_step[i], steps[i].imageLayout = ge;
@@ -363,6 +365,11 @@ static int modern_targets(void)
     for (i = 0; i < 27; i++) q[i].sType = VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET, q[i].dstSet = g_big, q[i].dstBinding = i, q[i].descriptorCount = i == 11 ? STEPS : 1, q[i].pImageInfo = i == 11 ? steps : &in[i], q[i].pBufferInfo = &b,
         q[i].descriptorType = i == 1 || i == 2 ? VK_DESCRIPTOR_TYPE_SAMPLER : i == 6 ? VK_DESCRIPTOR_TYPE_STORAGE_BUFFER : (i >= 9 && i <= 11) || (i >= 22 && i < 26) ? VK_DESCRIPTOR_TYPE_STORAGE_IMAGE : VK_DESCRIPTOR_TYPE_SAMPLED_IMAGE;
     vkUpdateDescriptorSets(g_dev, 27, q, 0, NULL);
+    if (!g_eyes.b) {
+        VkDescriptorBufferInfo e = {0};
+        if (!(g_eyes = make_buffer(16, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT, 1)).b) return 0;
+        memset(g_eyes.map, 0, 16), e.buffer = g_eyes.b, e.range = VK_WHOLE_SIZE, q[6].dstBinding = 50, q[6].pBufferInfo = &e, vkUpdateDescriptorSets(g_dev, 1, &q[6], 0, NULL);
+    }
     if (g_rays) {
         const target *seen_[9]; const VkBuffer buf[6] = {g_rparts.b, g_vert.b, g_index.b, g_mvert.b, g_mindex.b, g_cvert.b}; VkDescriptorBufferInfo bi[6]; VkWriteDescriptorSet w[23]; VkDescriptorImageInfo im[16]; NEW(VkWriteDescriptorSetAccelerationStructureKHR, wa, VK_STRUCTURE_TYPE_WRITE_DESCRIPTOR_SET_ACCELERATION_STRUCTURE_KHR);
         seen_[0] = &g_sun_map, seen_[1] = &g_light_map, seen_[2] = &g_sun_raw, seen_[3] = &g_sun_acc, seen_[4] = &g_sun_past, seen_[5] = &g_light_raw, seen_[6] = &g_light_acc, seen_[7] = &g_light_past, seen_[8] = &g_light_pong;
@@ -546,7 +553,7 @@ static int pipelines(void)
         ok &= (g_fxpipe = pipeline(fx)) != VK_NULL_HANDLE && (g_fpipe = pipeline(menu)) != VK_NULL_HANDLE && (g_spipe[0] = pipeline(stage[0])) != VK_NULL_HANDLE && (g_spipe[1] = pipeline(stage[1])) != VK_NULL_HANDLE;
         for (i = 0; i < P_EFFECTS; i++) ok &= (g_mod[i] = pipeline(m[i])) != VK_NULL_HANDLE;
         g_mod[P_EFFECTS] = compute(effects_cs, sizeof effects_cs), g_mod[P_SMOOTH] = compute(smooth_cs, sizeof smooth_cs), g_mod[P_DOWN] = compute(down_cs, sizeof down_cs), g_mod[P_UP] = compute(up_cs, sizeof up_cs);
-        g_mod[P_MERGE] = compute(merge_cs, sizeof merge_cs), g_mod[P_STEADY] = compute(steady_cs, sizeof steady_cs), g_mod[P_TILES] = compute(tiles_cs, sizeof tiles_cs), g_mod[P_BLUR] = compute(blur_cs, sizeof blur_cs);
+        g_mod[P_MERGE] = compute(merge_cs, sizeof merge_cs), g_mod[P_STEADY] = compute(steady_cs, sizeof steady_cs), g_mod[P_TILES] = compute(tiles_cs, sizeof tiles_cs), g_mod[P_BLUR] = compute(blur_cs, sizeof blur_cs), g_mod[P_LENS] = compute(lens_cs, sizeof lens_cs), g_mod[P_EYES] = compute(eyes_cs, sizeof eyes_cs);
         if (g_rays) {
             const pipe_kind r[5] = {{SHADERS(ground2_vs, ground_ray_ps), &g, 0, 1, 0, 0, 0, HDR, g_mlayout}, {SHADERS(object2_vs, car_ray_ps), &o, 0, 1, 0, 0, 0, HDR, g_mlayout}, {SHADERS(object2_vs, car_ray_ps), &o, 1, 0, 0, 0, 0, HDR, g_mlayout},
                                     {SHADERS(ground2_vs, water_ray_ps), &g, 1, 0, 0, 0, 0, HDR, g_mlayout}, {SHADERS(ground2_vs, wet_ray_ps), &g, 2, 0, 0, 0, 0, HDR, g_mlayout}};
@@ -1244,12 +1251,30 @@ static void draw_grass(VkCommandBuffer c, int pipe, const draw_view *v, const pl
 }
 static void work(VkCommandBuffer c, int pipe, uint32_t a, int w, int h) { vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_COMPUTE, g_mod[pipe]), tell(c, 0, 0, a, 0), vkCmdDispatch(c, (SDL_max(w, 1) + 7) / 8, (SDL_max(h, 1) + 7) / 8, 1); }
 
+void draw_eyes(float now[2]) { now[0] = now[1] = 0; if (g_eyes.b) memcpy(now, g_eyes.map + 8, 4), memcpy(now + 1, g_eyes.map + 4, 4); }
+/* what one step of reckoning has written into a buffer is there for the next ones */
+static void written(VkCommandBuffer c)
+{
+    NEW(VkMemoryBarrier2, m, VK_STRUCTURE_TYPE_MEMORY_BARRIER_2); NEW(VkDependencyInfo, d, VK_STRUCTURE_TYPE_DEPENDENCY_INFO);
+    d.memoryBarrierCount = 1, d.pMemoryBarriers = &m, m.srcStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT, m.srcAccessMask = VK_ACCESS_2_SHADER_WRITE_BIT, m.dstStageMask = VK_PIPELINE_STAGE_2_COMPUTE_SHADER_BIT | VK_PIPELINE_STAGE_2_FRAGMENT_SHADER_BIT | VK_PIPELINE_STAGE_2_HOST_BIT, m.dstAccessMask = VK_ACCESS_2_SHADER_READ_BIT | VK_ACCESS_2_SHADER_WRITE_BIT | VK_ACCESS_2_HOST_READ_BIT, vkCmdPipelineBarrier2(c, &d);
+}
+/* the lens of a photo: 1 = there is one. Whatever changes in the view begins its picture anew */
+static int through_lens(const draw_view *v, frame_data *f)
+{
+    static float was[15]; float now[15];
+    f->eyes[2] = v->gain > 0 ? v->gain : 1;
+    if (!(v->wide > 0 && v->focus > 1)) return g_lensed = 0;
+    memcpy(now, v->eye, 12), memcpy(now + 3, v->right, 12), memcpy(now + 6, v->up, 12), memcpy(now + 9, v->fwd, 12), now[12] = v->tan_y, now[13] = v->focus, now[14] = v->wide;
+    if (memcmp(now, was, sizeof now)) g_lensed = 0, memcpy(was, now, sizeof was);
+    f->lens[0] = v->focus, f->lens[1] = v->wide * .5f / v->tan_y * g_h * .5f, f->lens[2] = SDL_max(g_h * .035f, 2);
+    return 1;
+}
 /* what the last frame saw, and by how much this one is moved: less than half a pixel, somewhere else each time */
 static void remember_frame(const draw_view *v, float tan_x, frame_data *f)
 {
     float d[3], far_ = 0, dt = v->time - g_wastime; int i, k; const float *now[3]; now[0] = v->right, now[1] = v->up, now[2] = v->fwd;
     for (i = 0; i < 3; i++) d[i] = v->eye[i] - g_waseye[i], far_ += d[i] * d[i];
-    if (far_ > 100 * 100 || dot(v->fwd, g_wasaxis[2]) < .8f || fabsf(g_wastan / v->tan_y - 1) > .1f) g_history = 0;             /* another place: a new start */
+    if (far_ > 100 * 100 || dot(v->fwd, g_wasaxis[2]) < .8f || fabsf(g_wastan / v->tan_y - 1) > .1f) g_history = g_awake = 0;   /* another place: a new start */
     if (!g_history) g_wobble = 0;
     for (i = 0; i < 3 && g_history; i++) f->was_at[i] = d[i], f->was_right[i] = g_wasaxis[0][i] / (tan_x * g_wastan / v->tan_y), f->was_up[i] = g_wasaxis[1][i] / g_wastan, f->was_fwd[i] = g_wasaxis[2][i];
     f->was_at[3] = (float)(g_history > 0), f->jitter[2] = SDL_min(v->shutter / SDL_clamp(dt, .001f, .1f), 1.2f);
@@ -1394,7 +1419,8 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
         r.srcSubresource.aspectMask = r.dstSubresource.aspectMask = ca, r.srcSubresource.layerCount = r.dstSubresource.layerCount = 1, r.extent.width = g_w, r.extent.height = g_h, r.extent.depth = 1;
         vkCmdCopyImage(c, g_steady.i, ge, g_past.i, ge, 1, &r), turn(c, g_past.i, ca, ge, ge), r.extent.width = g_rw, r.extent.height = g_rh;
         turn(c, g_moves.i, ca, ro, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL), vkCmdCopyImage(c, g_moves.i, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, g_wasmoves.i, ge, 1, &r), turn(c, g_moves.i, ca, VK_IMAGE_LAYOUT_TRANSFER_SRC_OPTIMAL, ro), turn(c, g_wasmoves.i, ca, ge, ge);
-        if (f->look & LOOK_BLUR && f->was_at[3] > 0) {
+        if (f->lens[0] > 0) out = 2, turn(c, g_blurred.i, ca, g_lensed ? ge : none, ge), work(c, P_LENS, SDL_min(g_lensed, 127), g_w, g_h), turn(c, g_blurred.i, ca, ge, ge), g_lensed++;
+        else if (f->look & LOOK_BLUR && f->was_at[3] > 0) {
             out = 2, turn(c, g_tiles.i, ca, none, ge), work(c, P_TILES, tile, (g_rw + tile - 1) / tile, (g_rh + tile - 1) / tile), turn(c, g_tiles.i, ca, ge, ge);
             turn(c, g_blurred.i, ca, none, ge), work(c, P_BLUR, tile, g_w, g_h), turn(c, g_blurred.i, ca, ge, ge);
         }
@@ -1402,6 +1428,7 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     } else g_history = 0;
     /* 6. bloom, then the picture */
     for (i = 0; i < STEPS; i++) work(c, P_DOWN, i | out << 8, w >> i, h >> i), turn(c, g_bloom.i, ca, ge, ge);
+    if (f->look & LOOK_EYES) written(c), work(c, P_EYES, 0, 1, 1), written(c), g_awake = 1; else g_awake = 0;
     for (i = STEPS - 2; i >= 0; i--) work(c, P_UP, i, w >> i, h >> i), turn(c, g_bloom.i, ca, ge, ge);
     turn(c, g_drops.i, ca, none, co);
     if (f->rain[3] > 0) { NEW(VkRenderingAttachmentInfo, b, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO); b.imageView = g_drops.v, b.imageLayout = co, b.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, b.storeOp = VK_ATTACHMENT_STORE_OP_STORE, draw_into(c, g_w, g_h, &b, NULL), draw_glass(c, v), vkCmdEndRendering(c); }
@@ -1562,6 +1589,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
     memset(n, 0, sizeof *n);
     if (g_lost) return;
     if (!g_rays) able.look &= ~LOOK_RAYS;
+    if (able.look && able.wide > 0) able.look |= LOOK_STEADY;
     v = &able, f.spare = g_drawings;
     q = 2 * (g_nframe & 1), g_f = &g_frames[g_nframe++ & 1], c = g_f->c;
     if (!up_send() || vkWaitForFences(g_dev, 1, &g_f->done, VK_TRUE, UINT64_MAX)) { g_lost = 1; return; }
@@ -1605,7 +1633,9 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
     if (v->look && (g_bigw != g_w || g_bigh != g_h || g_bigrw != g_rw) && (vkDeviceWaitIdle(g_dev), !modern_targets())) { g_lost = 1; return; }
     for (i = 0; i < g_nthings; i++) { instance *t = (instance *)g_f->inst.map + g_s.nobjs * VIEWS + i; memcpy(t->m, g_thing[i].at, sizeof t->m), t->shade = 0; }
     listed = count;
-    if (v->look) listed = cascades(v, tan_x, &f, sky, count), remember_frame(v, tan_x, &f); else g_history = 0;
+    if (v->look) {
+        listed = cascades(v, tan_x, &f, sky, count), remember_frame(v, tan_x, &f), through_lens(v, &f), f.eyes[0] = -4 - 3 * f.night[0] - .8f * f.rain[2] * (1 - f.night[0]) /* measured in all sceneries: the open is brighter than that, all tunnels are darker */, f.eyes[1] = g_awake ? SDL_clamp(v->passed, 0, .25f) : -1;
+    } else g_history = g_awake = g_lensed = 0;
     memcpy(g_f->data.map, &f, sizeof f);
     if (g_fx && g_fxfirst[EFFECT_KINDS] > 0) {
         if (!g_f->fx.b) g_f->fx = make_buffer(EFFECT_CORNERS * sizeof(effect_corner), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1);

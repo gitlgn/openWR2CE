@@ -72,12 +72,15 @@ Gamepad: left stick, triggers, A handbrake, X nitro, Y back on the road, RB and 
 Steering wheel (tested without one so far): set up as Logitech's G920, it pulls with the front tyres. All of this can be changed under Options, Controls and Steering; if the wheel pulls the wrong way, take a negative force.
 
 Replays: from the pause and after a race, kept ones in the main menu. Space pauses, left and right wind by 10 s, up and down change the speed, Tab the view (television, round the car, or as when driving), C the car, Esc ends. They lie in `replays`, the best laps for the ghost car in `ghosts`, both beside the program.
+The gap to the best lap and the time of each third of a lap stand beside the clock (Options, Display).
+
+Photo mode: F8 or the pause, also in a replay. W A S D, Q E move, Shift is faster, mouse button held looks, left and right choose zoom, blur, focus, light or tilt, up and down change it, F focuses on the car, Enter keeps the picture in `pictures`, H hides the text, Esc ends.
 
 Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V light, N rain (off, light, heavy; modern graphics only), B drops on the glass, H sky, G original / modern graphics, T next
 track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. `--music 0..100` sets the music's loudness, `--tunes` which soundtracks play (1 World Racing 2, 2 N.I.C.E. 2, 4 N.I.C.E. 1, 8 MyMusic, added up). `--damage 0..2`: off, as in the original, strong (the start value). Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
 with it measures the graphics card.
 
 The program starts with the original look, later with the one used last. `--look modern`, the options or G: light in HDR, real shadows, ambient occlusion, haze with beams of
-light, mirroring water and windows, blades of grass where the game has its tufts, relief, bloom, damp instead of black sand on Hawaii's beaches. Cars mirror their surroundings. Wind moves trees, grass and waves; it can rain, with puddles that mirror and splash and drops on the glass. Car lamps light the road and throw shadows. The frames add up to a steady picture, and what moves fast is blurred (options). Each can be had alone, see `src/draw.h`.
+light, mirroring water and windows, blades of grass where the game has its tufts, relief, bloom, damp instead of black sand on Hawaii's beaches. Cars mirror their surroundings. Wind moves trees, grass and waves; it can rain, with puddles that mirror and splash and drops on the glass. Car lamps light the road and throw shadows. The frames add up to a steady picture, and what moves fast is blurred (options). The eye gets used to a tunnel and is dazzled at its exit. Each can be had alone, see `src/draw.h`.
 
 GPL-3.0-or-later. World Racing 2 is a trademark of its owners; this project has nothing to do with them.

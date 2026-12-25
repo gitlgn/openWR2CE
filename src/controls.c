@@ -173,6 +173,12 @@ float controls_steer(void)
     x = held(BY_PAD, DO_RIGHT, none) - held(BY_PAD, DO_LEFT, none);
     return x < 0 ? -powf(-x, curve[g_controls.stick]) : powf(x, curve[g_controls.stick]);
 }
+void controls_walk(float go[3])
+{
+    static const SDL_GamepadAxis a[4] = {SDL_GAMEPAD_AXIS_LEFTY, SDL_GAMEPAD_AXIS_LEFTX, SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, SDL_GAMEPAD_AXIS_LEFT_TRIGGER}; float v[4]; int k;
+    for (k = 0; k < 4; k++) { const float x = g_pad ? SDL_GetGamepadAxis(g_pad, a[k]) / 32767.f : 0, y = SDL_clamp((fabsf(x) - .15f) / .8f, 0.f, 1.f); v[k] = x < 0 ? -y : y; }
+    go[0] = -v[0], go[1] = v[1], go[2] = v[2] - v[3];
+}
 void controls_look(float *aside, float *up)
 {
     float a[2]; int k;

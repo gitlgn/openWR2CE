@@ -470,6 +470,19 @@ Ours, the original has none. The best lap on a closed track is kept for each sce
 It drives along as a pale see-through car that nothing touches, gone when it is close to the eye; the time beside the clock is how far one is behind it (red) or ahead (green). Options, Display: off, when alone (start value), always.
 Modern look only; in the original look there is only the time.
 
+### Gap to the best lap, thirds of a lap (`ghosts`, `third` in src/main.c)
+Ours. The gap is shown with opponents and without the ghost car too (Options, Display, "Gap to best lap"; `--gap 0`). It is reckoned in every step, for the search goes on from the last place found.
+At each third of the lap: its time for 4 s, below it what this third alone won or lost = gap now less gap at the third before; the last one from the two lap times. Without a best lap only the time. Shown only: it never reaches the drive. Not on ways of gates, not in replays.
+
+## Photo mode (src/photo.c, `photo_open`, `photo_view` in src/main.c)
+Ours. F8 or the pause, in a drive or a replay: the world stands still, a free camera that ground and walls stop. Left and right choose zoom, blur, focus, light, tilt; up and down change them.
+Blur = `lens_cs`: 64 looks per frame on the disc a lens of this width makes of a point, added up over the frames; what is sharp and near does not run into what is behind it. Only in the modern look. The picture goes to `pictures` as PNG (BMP where SDL is older than 3.4), without the text.
+Tests: `--photo <lens dm> <tan of half the height's angle, 0 = as is> <focus dm, 0 = car>`.
+
+## Eyes that adapt (`eyes_cs`, `LOOK_EYES`)
+Ours. The picture's mean brightness (log2, from bloom's fifth step) against a threshold: -4 by day, -4.8 under rain, -7 by night. Only what is darker is made brighter, by .8 of what it lacks, at most 1.1 stops; open scenery stays as it was, so night stays night.
+Going dark takes about a second, going bright half of it: a tunnel's exit dazzles for a moment. Measured: Italien 1 open x 1.00, its tunnel x 1.8 to 2.1, by night x 1.46.
+
 The page Records (ours) reads the fastest lap on each track out of these files; Enter drives there again with the same car.
 
 ## Computer drivers

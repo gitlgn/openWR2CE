@@ -22,6 +22,7 @@ float4 placed(uint n, float2 at, float4 u, float4 v, float3 p);
 #define NATURAL 8388608
 #define FINE 16777216
 #define RELIEF 33554432
+#define EYES 67108864
 #define ON(x) ((look & (x)) != 0)
 
 [[vk::binding(0, 1)]] Texture2DArray<float> shadow_map;          /* the fifth: seen from above, for the rain */
@@ -918,6 +919,10 @@ float4 beams_ps(sout i) : SV_Target
 [[vk::binding(23, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> steady_out;
 [[vk::binding(24, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> tiles_out;
 [[vk::binding(25, 1)]] [[vk::image_format("rgba16f")]] RWTexture2D<float4> blurred_out;
+[[vk::binding(50, 1)]] StructuredBuffer<float4> eyes_now;             /* x: how far the eye is open, log2, y: so many times brighter, z: how bright the frame was, log2 */
+[[vk::binding(50, 1)]] RWStructuredBuffer<float4> eyes_out;
+/* a number that is none would stay in the frames added up, and spread */
+bool sound(float3 c) { return all(c > -1e5) && all(c < 1e5); }
 float3 tame(float3 c) { return c / (1 + luma(c)); }      /* bright spots count less */
 float3 untame(float3 c) { return c / max(1 - luma(c), 1e-3); }
 float2 onto(float3 q, float3 r, float3 u, float3 f) { float z = max(dot(q, f), .1); return float2(.5 + .5 * dot(q, r) / z, .5 - .5 * dot(q, u) / z); }
@@ -956,7 +961,7 @@ float4 moved_ps(wout i) : SV_Target
     float3 c = 0; float w = 0, k; int s;
     if (any(id.xy >= uint2(screen.xy))) return;
     for (s = 0; s < 4; s++) { float3 x = hdr.Load(id.xy, s).rgb; k = 1 / (1 + luma(x)), c += x * k, w += k; }
-    now_out[id.xy] = float4(c / w, 1);
+    c /= w, now_out[id.xy] = float4(sound(c) ? c : 0, 1);
 }
 float3 past_at(float2 uv, out float n)                   /* a bicubic look in five: a plain one would blur the picture a little more each frame */
 {
@@ -997,7 +1002,7 @@ float3 rgb(float3 c) { return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z
     h -= m, k = max(max(abs(h.x) / dev.x, abs(h.y) / dev.y), abs(h.z) / dev.z), h = m + h / max(k, 1);              /* what no neighbour looks like is no longer there */
     new_ = saturate(abs(luma(tame(picture[px].rgb)) - luma(tame(behind[px].rgb))) * 6 - .1) * .35;          /* smoke, rain, water: they have no motion of their own here */
     n = min(n + sure, small ? 24 : 16), w = max(sure / n, max(new_, .06 + .14 * saturate(length(near_.xy * screen.xy) / 16)) * (small ? sure : 1)), n = k > 3 ? min(n, 6) : n;
-    steady_out[to] = float4(untame(rgb(lerp(h, ycc(tame(c)), w))), n);
+    h = untame(rgb(lerp(h, ycc(tame(c)), w))), steady_out[to] = sound(h) ? float4(h, n) : float4(c, sure);
 }
 /* ---- what moves fast is drawn out, as a camera's shutter does; draw.a = size of a tile. The longest way within a tile tells how far to look */
 float2 way(int2 px) { float2 v = moves_map[px].xy * screen.xy * jitter.z; return v * min(1, 2 * draw.a / max(length(v), 1e-3)); }
@@ -1043,6 +1048,32 @@ float2 way(int2 px) { float2 v = moves_map[px].xy * screen.xy * jitter.z; return
     bloom_out[draw.a][id.xy] = lerp(bloom_out[draw.a][id.xy], c, .6);
 }
 
+/* ---- a photo: what is not at the lens's distance becomes a disc. draw.a = frames so far of this very view; each looks at other places */
+float disc(float z) { return min(lens.y * abs(1 / lens.x - 1 / z), lens.z); }
+[numthreads(8, 8, 1)] void lens_cs(uint3 id : SV_DispatchThreadID)
+{
+    int2 px = id.xy, size = int2(whole.xy); if (any(px >= size)) return;
+    float z = NEAR / max(depth_map[inside(px)], 1e-7), own = disc(z), near_ = min(own + 1.5, lens.z), w = 1 / max(3.14159 * own * own, 1), all_ = w, turn_ = frac(52.9829 * frac(dot(float2(px), float2(.06711056, .00583715)))) + draw.a * .7548777, more = frac(corner(px) + draw.a * .5698403); float3 sum = crisp(px) * w; int k;
+    for (k = 0; k < 64; k++) {                           /* half of them within its own disc, half around it, where nearer things may spread to here */
+        bool in_ = k < 32; float a2 = in_ ? 0 : near_ * near_, b2 = in_ ? near_ * near_ : lens.z * lens.z; if (b2 <= a2) continue;
+        float d = sqrt(lerp(a2, b2, ((k & 31) + more) / 32)), a = 6.2831853 * (turn_ + k * .61803399); int2 q = px + int2(round(float2(cos(a), sin(a)) * d)); if (any(q < 0) || any(q >= size)) continue;
+        float zq = NEAR / max(depth_map[inside(q)], 1e-7), r = disc(zq); if (zq > z) r = min(r, own);
+        float x = saturate(r - d + .5) / max(3.14159 * r * r, 1) * 3.14159 * (b2 - a2) / 32;
+        sum += min(steady[q].rgb, 30) * x, all_ += x;
+    }
+    sum /= all_;
+    blurred_out[px] = float4(draw.a ? lerp(blurred_out[px].rgb, sum, 1. / (draw.a + 1)) : sum, 1);
+}
+/* ---- the eye: in the open, by day and by night, it takes the picture as it is. Where it is much darker it opens within some seconds, in the light again it closes faster */
+[numthreads(1, 1, 1)] void eyes_cs(uint3 id : SV_DispatchThreadID)
+{
+    float sum = 0, all_ = 0, was = eyes_out[0].x, now; int x, y;
+    for (y = 0; y < 9; y++) for (x = 0; x < 16; x++) { float2 uv = (float2(x, y) + .5) / float2(16, 9), d = (uv - float2(.5, .55)) * 2; float w = exp(-dot(d, d) * 1.5); sum += log2(luma(bloom.SampleLevel(clamp_smp, uv, 5).rgb) + .002) * w, all_ += w; }
+    sum /= all_, now = clamp((eyes.x - sum) * .8, 0, 1.1);
+    if (!sound(sum)) now = 0; else if (eyes.y >= 0 && sound(was)) now = lerp(now, was, exp(-eyes.y * (now < was ? 1.7 : .9)));
+    eyes_out[0] = float4(now, exp2(now), sum, 0);
+}
+
 /* ---- the light of the scene becomes a picture */
 float3 film(float3 x) { x *= .72; return saturate(x * (2.51 * x + .03) / (x * (2.43 * x + .59) + .14)); }
 float4 final_ps(sout i) : SV_Target
@@ -1063,6 +1094,7 @@ float4 final_ps(sout i) : SV_Target
         }
     }
     if (ON(BLOOM)) c = lerp(c, b, .06);
+    c *= eyes.z * (ON(EYES) ? eyes_now[0].y : 1);
     c = film(c), c = lerp(luma(c), c, ON(NATURAL) ? .96 : 1.03), c = pow(saturate(c), 1 / 2.2);
     return float4(c + (frac(52.9829 * frac(dot(i.pos.xy, float2(.06711056, .00583715)))) - .5) / 255, 1);
 }
