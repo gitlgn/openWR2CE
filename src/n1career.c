@@ -221,7 +221,7 @@ static void shop(const n1career *c, const n1book *b, n1driver *d, int before)
 }
 
 /* ---- seasons */
-void n1career_new(n1career *c) { memset(c, 0, sizeof *c), c->strength = 1, c->laps = 5, c->arms = 3, c->pace = 100; }
+void n1career_new(n1career *c) { memset(c, 0, sizeof *c), c->strength = 1, c->laps = 3 /* ours: they last twice as long here */, c->arms = 3, c->pace = 100; }
 int n1career_add(n1career *c, int track, int light)
 {
     if (c->state != N1C_PLAN || c->n >= N1C_RACES || !in(track, 0, N1C_TRACKS - 1) || !in(light, N1C_BY_LOT, N1C_NIGHT)) return 0;
@@ -308,6 +308,14 @@ static void where(const n1career *c, n1race *r, int kind, int track, int night, 
     memset(r, 0, sizeof *r), r->kind = kind, r->track = track, r->way = 1, r->laps = clamp(laps, 1, 20), r->night = night, r->fierce = c->fierce != 0;
     snprintf(r->scenery, sizeof r->scenery, "n2_N1%s%d", g_place[track / 12 * 6 + track % 6], 1 + track % 12 / 6);
 }
+/* the lap to beat, ms. Ours: the original's times are for its own speeds, 2.2 to 2.5 times quicker than any car gets round here. So: what a computer
+ * driver needs here in the Mustang (1/10 s, measured; the Hellcat takes .945 of it), and the steps between the strengths as the original has them */
+static int to_beat(const n1book *b, int league, int strength, int track)
+{
+    static const short lap[N1C_TRACKS] = {2030, 2194, 1672, 2013, 1793, 1985, 2127, 1964, 1853, 1824, 2197, 1992, 1562, 1935, 1904, 1809, 1725, 1674, 1878, 1527, 1305, 1956, 1299, 1572};
+    const int k = clamp(league, 0, 1), t = clamp(track, 0, N1C_TRACKS - 1), own = b->limit[k][strength][t], middle = b->limit[k][1][t]; static const float step[3] = {1.045f, 1, .97f};
+    return (int)(lap[t] * 100 * (k ? .945f : 1) * (own > 0 && middle > 0 ? clamp(1000 * own / middle, 900, 1100) / 1000.f : step[strength]));
+}
 int n1career_next(n1career *c, const n1book *b, n1race *r)
 {
     int i, who[N1C_CARS];
@@ -321,7 +329,7 @@ int n1career_next(n1career *c, const n1book *b, n1race *r)
     if (c->state != N1C_QUALIFY) return 0;
     /* in the car of the next league, all as built, against two from place 5 on */
     i = (int)(lot(c, c->season, 50) % 12) + (c->plan == N1C_PACK ? 12 : 0);
-    where(c, r, N1C_LIMIT, i, (int)(lot(c, c->season, 51) & 1), c->laps), r->limit = (int)((long long)b->limit[c->league][clamp(c->strength, 0, 2)][i] * clamp(c->pace, 50, 200) / 100);
+    where(c, r, N1C_LIMIT, i, (int)(lot(c, c->season, 51) & 1), c->laps < 3 ? c->laps : 3 /* ours: a lap lasts so much longer */), r->limit = (int)((long long)to_beat(b, c->league, clamp(c->strength, 0, 2), i) * clamp(c->pace, 50, 200) / 100);
     start(c, b, r, 0, c->league + 1, 3, 1);
     for (n1career_order(c, who), i = 4; i < 7 && r->cars < 3; i++) if (who[i]) start(c, b, r, who[i], c->league + 1, 3 - r->cars, 1);
     return 1;
@@ -342,7 +350,7 @@ int n1career_dares(const n1career *c, int rival, int bet, int for_cash)   /* les
 int n1career_duel(n1career *c, const n1book *b, int rival, int bet, int for_cash, int laps, n1race *r)
 {
     if (!n1career_dares(c, rival, bet, for_cash)) return 0;
-    where(c, r, N1C_DUEL, c->race[c->at - 1].track, 0, clamp(laps, 5, 20)), r->bet = bet, r->for_cash = for_cash != 0;     /* on the last track, by day */
+    where(c, r, N1C_DUEL, c->race[c->at - 1].track, 0, clamp(laps, 3, 20) /* ours: there from 5 on */), r->bet = bet, r->for_cash = for_cash != 0;     /* on the last track, by day */
     start(c, b, r, 0, c->league, 2, 0), start(c, b, r, rival, c->league, 1, 0);
     return 1;
 }

@@ -105,7 +105,7 @@ int main(int argc, char **argv)
     check(ok && !rest_load_texts(argv[1], 2, f.text) && !rest_load_texts("nowhere", 1, f.text), "each can be loaded, a language that is none cannot");
     check(rest_rent_offered(999, 10, 0) && !rest_rent_offered(1000, 10, 0) && !rest_rent_offered(999, 10, 1) && !rest_rent_offered(-1000, 10, 0), "rented cars: what is offered");
     check(rest_next_light(0) == 1 && rest_next_light(1) == 2 && rest_next_light(3) == 1, "the light in turn");
-    { static career_mission m[FRONT_MISSIONS]; for (i = 1; i < f.nmissions; i++) m[i].medal = 1 + i % 3; ok = rest_champion(m, f.nmissions); m[f.nmissions - 1].medal = 0; check(ok && !rest_champion(m, f.nmissions), "champion: a medal in every mission"); }
+    { static career_mission m[FRONT_MISSIONS]; for (i = 1; i < f.nmissions; i++) m[i].medal = 1 + i % 3; ok = rest_champion(m, &f); for (i = f.nmissions - 1; i > 1 && !f.mission[i].races; i--) ; m[i].medal = 0; check(ok && !rest_champion(m, &f), "champion: a medal in every mission"); }
     for (ok = 1, i = 0; i < 20000; i++) {
         ok &= rest_attract_race(&f, i * 7919u, &a) && rest_attract_race(&f, i * 7919u, &b) && !memcmp(&a, &b, sizeof a) && !f.track[a.track].way && a.cars == 6;
         for (k = 1; ok && k < a.cars; k++) for (n = 0; n < k; n++) ok &= a.car[k] != a.car[n] && a.car[k] >= 0 && a.car[k] < f.ncars;

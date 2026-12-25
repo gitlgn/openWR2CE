@@ -145,7 +145,7 @@ static void career(const n1book *b, int seed)
         if (!dice(10)) n1career_again(&r), CHECK(r.car[0].grid == r.cars);
         grid(&c, &r), drive(&r, &d, skill);
         if (r.kind == N1C_LIMIT) {
-            const int league = c.league; CHECK(r.cars == 3 && r.limit == b->limit[c.league][c.strength][r.track]);
+            const int league = c.league; CHECK(r.cars == 3 && r.laps <= 3 && within(r.limit, 100000, 260000));
             n1career_settle(&c, b, &r, &d, &v), CHECK(c.league == league + v.won && c.state == N1C_SEASON), g_tries++, g_won += v.won;
         } else {
             int points = c.car[0].points, sum = 0, before = 0, at = c.at; const int cash = c.car[0].cash;

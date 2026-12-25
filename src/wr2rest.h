@@ -26,7 +26,7 @@ int rest_load(const char *game, rest_game *g);                       /* 0 = no t
  * The player is ahead of a driver with the same score. */
 int rest_rank(const rest_game *g, int score, int *next);
 #define REST_TEXT_NO1 43                 /* the only title the game's texts still have: for place 1; else show "place." */
-int rest_champion(const career_mission *mission, int n);             /* n = front.nmissions: 1 = every mission has a medal. Once only: the caller remembers */
+int rest_champion(const career_mission *mission, const wr2_front *f);        /* 1 = every mission has a medal. Once only: the caller remembers */
 /* ---- rented cars (price: profile_price(PROFILE_RENT, score)). A test drive is alone, no result, no score, ends when the player leaves */
 int rest_rent_offered(int car_score, int money, int owned);          /* listed in the shop's rent page */
 #define REST_TEXT_TEST_DRIVE 173

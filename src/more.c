@@ -95,7 +95,7 @@ int more_film(int which, char *path, int size)
 int more_champion(void)
 {
     menu_choice *m = menu_now(); const wr2_front *f = menu_front();
-    if (!m->career || m->extra[EXTRA_CROWNED] || f->nmissions < 1 || !rest_champion(m->career->mission, f->nmissions)) return 0;
+    if (!m->career || m->extra[EXTRA_CROWNED] || f->nmissions < 1 || !rest_champion(m->career->mission, f)) return 0;
     return m->extra[EXTRA_CROWNED] = 1;
 }
 int more_attract(void)

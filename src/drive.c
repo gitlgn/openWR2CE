@@ -294,6 +294,11 @@ static void refill(void)
 /* the original's zones (0x506830), after each step. Not here: 0, 1 and 9 (the wrong way), 5 and 6 (points for jumps), 11 (puts the car elsewhere), 16 */
 static const wr2_zone *g_zone; static int g_nzones;
 void drive_zones(const wr2_zone *z, int n) { g_zone = z, g_nzones = z ? n : 0; }
+static void bottle(const wr2_zone *z, float *tank)
+{
+    if (z->kind == 8) { if (g_me->full > 0) g_me->fill = fmaxf(0, z->value[0] / 100 - *tank), g_me->fill_for = 2; }
+    else if (*tank < g_me->full) *tank = fminf(g_me->full, *tank + .2f / DRIVE_RATE);
+}
 static void zones(void)
 {
     drive_spell s = {1, 0, 0, 1}; loose_car b = {0}; float *tank; int i;
@@ -303,6 +308,7 @@ static void zones(void)
     if (!g_me->drive->spell) {
         for (i = 0; i < g_nzones && !(g_zone[i].kind == 7 && wr2_in_zone(&g_zone[i], b.from)); i++) ;
         if (i < g_nzones) nice_pits(sqrtf(dot(b.vel, b.vel))); else g_me->stood = 0;
+        for (tank = g_me->drive->nitro ? g_me->drive->nitro() : NULL, i = 0; tank && i < g_nzones; i++) if ((g_zone[i].kind == 8 || g_zone[i].kind == 15) && wr2_in_zone(&g_zone[i], b.from)) bottle(&g_zone[i], tank);
         return;
     }
     for (tank = g_me->drive->nitro(), i = 0; i < g_nzones; i++) if (wr2_in_zone(&g_zone[i], b.from)) switch (g_zone[i].kind) {
@@ -310,10 +316,9 @@ static void zones(void)
         case 3: s.doubled = 0; break;                    /* over a long jump */
         case 4: s.gravity = g_zone[i].value[0]; break;
         case 7: s.mends = 1; break;                      /* the pits */
-        case 8: if (g_me->full > 0) g_me->fill = fmaxf(0, g_zone[i].value[0] / 100 - *tank), g_me->fill_for = 2; break;        /* a bottle */
+        case 8: case 15: bottle(&g_zone[i], tank); break;
         case 10: if (g_me->safe <= 0) s.banked = 1; break;
         case 14: g_me->washed = 1; break;
-        case 15: if (*tank < g_me->full) *tank = fminf(g_me->full, *tank + .2f / DRIVE_RATE); break;
     }
     g_me->drive->spell(&s), g_me->spell = s;
 }

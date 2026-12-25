@@ -103,6 +103,7 @@ static struct { int on, file /* of a file, not of this drive */, at, view, car, 
 static campaign_race g_camp /* .of = 0: the race is none of a campaign (campaign.h) */;
 static int g_cup /* the race is one of a championship of one's own */, g_alone[8] /* the player's own settings of these */, *const g_cups[8] = {&g_last.knock, &g_last.others, &g_last.alike, &g_last.rain, &g_last.nitro, &g_last.arms, &g_last.frail, &g_last.traffic};
 static int lent(void) { return g_camp.of ? 8 : g_cup ? 4 : 0; }
+static int g_trial;                                      /* a test drive: back to the car afterwards */
 static int g_attract;                                    /* a race only to be watched: nothing of it is kept, any key ends it */
 static void remember(int write)
 {
@@ -294,7 +295,7 @@ static int signs_of(const drive_pose *p, draw_thing *g)
         if ((g_one_sign && i) || w < 0 || g_sign_model[w] < 0 || (w && full_tank() <= 0)) continue;
         for (k = 0; k < 3; k++) at[k] = z->at[k] + z->m[3 * k] * .5f * z->size[0] + z->m[3 * k + 1] * .3f * z->size[1] + z->m[3 * k + 2] * ahead[w] * z->size[2];
         if (g_one_sign) at[0] = g_pits[0], at[1] = g_pits[1] + 25, at[2] = g_pits[2];
-        if (hypotf(at[0] - p->pos[0], at[2] - p->pos[2]) > 5000) continue;
+        { const float far_ = hypotf(at[0] - p->pos[0], at[2] - p->pos[2]); if (far_ > 5000 || (g_one_sign && far_ < 150)) continue; }     /* under a roof it would hang before the eyes */
         for (memset(&g[n], 0, sizeof *g), g[n].model = g_sign_model[w], g[n].sign = 1, k = 0; k < 3; k++) g[n].at[k][3] = at[k];
         g[n].at[0][0] = g[n].at[2][2] = c, g[n].at[0][2] = s, g[n].at[2][0] = -s, g[n++].at[1][1] = 1.5f;
     }
@@ -952,6 +953,7 @@ static void fill(menu_show *s, int full)
     if (g_race.out) s->there = c->dropped ? 3 : 2;
     s->kind = g_race.kind, s->won = g_race.won, s->fled = g_race.fled > 0 ? RACE_CAUGHT - g_race.fled : 0, s->hunters = g_race.fox >= 0 ? RACE_HEAD - (g_race.time - g_race.wait + g_race.late[0]) : 0, s->score = c->score, s->limit_left = RACE_LIMIT - g_race.time;
     if (g_race.knock || g_race.kind == RACE_DEATH) s->still = g_race.still + (c->dropped != 0); if (g_news.left > 0 && g_news.car <= g_rivals) s->news = rival_name(g_news.car - 1);
+    s->target = g_camp.of && !g_film.on && !g_film.file ? campaign_limit() : 0;
     s->task = g_on, s->gate = g_race.at, s->gates = g_ngates, s->left = g_race.timed ? g_race.left : 0;
     if (g_on) { int want[GOALS]; career_limits(&g_task, g_gold, want), s->drifts_asked = want[GOAL_DRIFTS] > 0 ? want[GOAL_DRIFTS] : 0, s->most = s->hurts ? want[GOAL_DAMAGE] : -1, s->gold = g_task.r.open && want[GOAL_GOLD] > 0 ? want[GOAL_GOLD] / 10.f : 0, s->limit = want[GOAL_TIME] > 0 ? want[GOAL_TIME] / 10.f : 0; }
     if (g_race.count < 99 && (g_race.wait > 0 || g_race.time < 1)) s->count = g_race.count;
@@ -1468,7 +1470,7 @@ int main(int argc, char **argv)
     int plate_id = 0; const char *plate_text = NULL;     /* --plate */
     int tune_ = 0; setup tuned_ = {{0}};                 /* --tune */
     int cup_ = 0, cup_grid = 0, cup_go = 0;              /* --cup */
-    int way_ = 0, movers = 1 /* 0: a test without them */; static wr2_scenery s; static wr2_grass grass; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; const char *leaf = NULL /* a page of pages.h */, *picks = NULL /* for tests: rows of it, one after the other; "3+" and "3-" turn, "b" = back */, *wav = NULL, *filmed = NULL /* this replay */, *again = NULL /* a test: the drive is written there and reckoned again */; float film_at = -1; float alarm = 0, blind_steer = 0, blind = 0, blind_shove = 0, soil = 0, sick = 0, ram = 0; int blind_hand = 0, blind_boost = 0, blind_brake = 0, blind_up = 0, tunes = 0, orbit = 0, quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, mission = 0, nth = 1, rivals = 0, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, paint = 0, fresh = 0 /* look at the car that comes, do not stay */, look = 0, quit = 0, page = MENU_CLOSED, plain = 1 /* started without saying what to load */, leave = 0, picture = 0, frames = 0, driving = 0, there = 0, pilot = 0, watch = -1;
+    int way_ = 0, movers = 1 /* 0: a test without them */; static wr2_scenery s; static wr2_grass grass; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; const char *leaf = NULL /* a page of pages.h */, *picks = NULL /* for tests: rows of it, one after the other; "3+" and "3-" turn, "b" = back */, *wav = NULL, *filmed = NULL /* this replay */, *again = NULL /* a test: the drive is written there and reckoned again */; float film_at = -1; float alarm = 0, blind_steer = 0, blind = 0, blind_shove = 0, soil = 0, sick = 0, ram = 0; int blind_hand = 0, blind_boost = 0, blind_still = 0, blind_brake = 0, blind_up = 0, tunes = 0, orbit = 0, quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, mission = 0, nth = 1, rivals = 0, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, paint = 0, fresh = 0 /* look at the car that comes, do not stay */, look = 0, quit = 0, page = MENU_CLOSED, plain = 1 /* started without saying what to load */, leave = 0, picture = 0, frames = 0, driving = 0, there = 0, pilot = 0, watch = -1;
     float back[6], yaw = 0, pitch = 0, speed = 300, seconds = 0, told = 0; double gpu = 0; char code[32] = "", kept_[700]; draw_view v = {0}; draw_count c; SDL_Window *win = NULL; Uint64 t0; static menu_choice m;
     v.passed = 1.f / DRIVE_RATE, v.tan_y = .52f, v.reach = 14000, remember(0), v.look = g_last.modern ? LOOK_MODERN : LOOK_ORIGINAL;
     for (i = 1; i < argc; i++) quiet |= !strcmp(argv[i], "--shot");
@@ -1554,7 +1556,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--extra") && left > 1) { const int k = atoi(argv[++i]); g_last.extra[SDL_clamp(k, 0, 7)] = atoi(argv[++i]); }
         else if (!strcmp(a, "--picks") && left) picks = argv[++i];
         else if (!strcmp(a, "--wav") && left) wav = argv[++i];
-        else if (!strcmp(a, "--blind") && left >= 2) blind = (float)atof(argv[++i]), blind = SDL_clamp(blind, 0, 600), blind_steer = (float)atof(argv[++i]), blind_shove = strchr(argv[i], 's') ? (float)atof(strchr(argv[i], 's') + 1) : 0, blind_hand = strchr(argv[i], 'h') != NULL, blind_up = strchr(argv[i], 'u') != NULL, blind_boost = strchr(argv[i], 'n') != NULL, blind_brake = strchr(argv[i], 'b') ? 1 : strchr(argv[i], 'r') ? 600 : 0, driving = 1;
+        else if (!strcmp(a, "--blind") && left >= 2) blind = (float)atof(argv[++i]), blind = SDL_clamp(blind, 0, 600), blind_steer = (float)atof(argv[++i]), blind_shove = strchr(argv[i], 's') ? (float)atof(strchr(argv[i], 's') + 1) : 0, blind_hand = strchr(argv[i], 'h') != NULL, blind_up = strchr(argv[i], 'u') != NULL, blind_boost = strchr(argv[i], 'n') != NULL, blind_brake = strchr(argv[i], 'b') ? 1 : strchr(argv[i], 'r') ? 600 : 0, blind_still = strchr(argv[i], 'z') != NULL, driving = 1;
         else if (!strcmp(a, "--pilot") && left) pilot = atoi(argv[++i]), pilot = SDL_clamp(pilot, 0, 3600), driving = 1;
         else if (!strcmp(a, "--shot") && left) shot = argv[++i];
         else if (!strcmp(a, "--look") && left) a = argv[++i], v.look = !strcmp(a, "original") ? LOOK_ORIGINAL : !strcmp(a, "modern") ? LOOK_MODERN : atoi(a) & LOOK_MODERN;
@@ -1635,6 +1637,7 @@ int main(int argc, char **argv)
             g_cup = 1, g_last.knock = 0, g_last.others = m.others, g_last.alike = m.alike, g_last.rain = m.rain;
         } else if (m.task) g_on = career_next(&g_career, menu_front(), &g_task);
         else if (m.way) alone(m.way), rivals = 0, g_laps = 1, snprintf(g_last.car, sizeof g_last.car, "%s", code), g_last.paint = paint, remember(1);
+        else if (m.trial) g_trial = 1, snprintf(g_last.car, sizeof g_last.car, "%s", code), g_last.paint = paint, remember(1), who_file(1) /* it was paid */;
         else snprintf(g_last.scenery, sizeof g_last.scenery, "%s", scen), snprintf(g_last.car, sizeof g_last.car, "%s", code), g_last.track = track, g_last.weather = weather, g_last.rivals = rivals, g_last.paint = paint, g_last.laps = g_laps, g_last.traffic = m.traffic, g_last.knock = m.knock, g_last.others = m.others, remember(1);
     }
     if (way_ && menu_load(g_folder, g_nice2, &m)) {      /* for tests: with --scenery */
@@ -1700,7 +1703,7 @@ int main(int argc, char **argv)
             drive_who(0), drive_place(at, to), drive_shove(push_), printf("rams traffic %d: %s\n", i, g_kind[g_kind_of[i]].code); break;
         }
         if (blind_shove) { float a[3]; for (k = 0; k < 3; k++) a[k] = g_pose[1].axis[2][k] * blind_shove; drive_who(0), drive_shove(a); }
-        for (in.steer = blind_steer, k = 0; k < blind * DRIVE_RATE; k++) in.pedal = k >= (blind - blind_brake) * DRIVE_RATE ? -1.f : 1.f, in.handbrake = blind_hand && k < DRIVE_RATE / 2, in.nitro = blind_boost && k > 2 * DRIVE_RATE, in.by_hand = g_last.gears, in.shift = blind_up && k % (3 * DRIVE_RATE) == 0 ? k ? 1 : 0 : 0, live(&in), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch), air(1.f / DRIVE_RATE, &v, (float)w / h, 1), v.time += 1.f / DRIVE_RATE, tape(wav, &v, yaw, pitch), k > blind * DRIVE_RATE - 1 - g_lead && k < blind * DRIVE_RATE - 1 ? before(&v, yaw, pitch, sky) : (void)0;
+        for (in.steer = blind_steer, k = 0; k < blind * DRIVE_RATE; k++) in.pedal = blind_still ? 0.f : k >= (blind - blind_brake) * DRIVE_RATE ? -1.f : 1.f, in.handbrake = blind_hand && k < DRIVE_RATE / 2, in.nitro = blind_boost && k > 2 * DRIVE_RATE, in.by_hand = g_last.gears, in.shift = blind_up && k % (3 * DRIVE_RATE) == 0 ? k ? 1 : 0 : 0, live(&in), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch), air(1.f / DRIVE_RATE, &v, (float)w / h, 1), v.time += 1.f / DRIVE_RATE, tape(wav, &v, yaw, pitch), k > blind * DRIVE_RATE - 1 - g_lead && k < blind * DRIVE_RATE - 1 ? before(&v, yaw, pitch, sky) : (void)0;
         if (blind && orbit) { const drive_pose *p = &g_pose[1]; const float q = g_orbit[0] / 57.29578f; float o[3]; for (k = 0; k < 3; k++) v.eye[k] = p->pos[k] + (p->axis[2][k] * cosf(q) + p->axis[0][k] * sinf(q)) * g_orbit[1] + (k == 1) * g_orbit[2], o[k] = p->pos[k] + (k == 1) * 6 - v.eye[k]; yaw = atan2f(o[0], o[2]), pitch = atan2f(o[1], hypotf(o[0], o[2])); }
         { const wr2_damage *q = drive_damage(0); if (q && q->on) printf("damage %.0f %%: engine %.0f gearbox %.0f springs %.0f body %.0f brakes %.0f tyre %.0f, blows %d%s\n", q->total, q->motor, q->gearbox, q->springs, q->body, q->brakes, q->worst_tyre, q->blows, q->dead ? ", wreck" : ""); for (k = 0; q && k < g_car.njoints; k++) if (g_flaps[0].f[k].hurt > 0) printf("part %d: %.2f %s, turned %.2f %.2f %.2f\n", k, g_flaps[0].f[k].hurt, g_flaps[0].f[k].state < 0 ? "gone" : g_flaps[0].f[k].state ? "swings" : "shut", g_flaps[0].f[k].turn[0], g_flaps[0].f[k].turn[1], g_flaps[0].f[k].turn[2]); for (k = q ? SDL_max(0, q->blows - WR2_BLOWS) : 0; q && k < q->blows; k++) { const wr2_blow *b = &q->blow[k % WR2_BLOWS]; printf("blow %.0f at %.1f %.1f %.1f, to %.2f %.2f %.2f\n", b->hard, b->at[0], b->at[1] + q->high, b->at[2], b->dir[0], b->dir[1], b->dir[2]); } for (n = 0, k = 0; k < g_dents[0].nglass; k++) n += g_dents[0].broken >> k & 1; printf("windows: %d of %d broken\n", n, g_dents[0].nglass); }
         if (again) {
@@ -1836,6 +1839,7 @@ int main(int argc, char **argv)
             snprintf(size, sizeof size, "%dx%d", g_last.full ? g_small[0] : w, g_last.full ? g_small[1] : h), snprintf(wt, sizeof wt, "%d", next == 9 ? g_night ? 4 : weather : 1), snprintf(lk, sizeof lk, "%d", v.look);
             cmd[n++] = g_folder, cmd[n++] = "--size", cmd[n++] = size, cmd[n++] = "--look", cmd[n++] = lk;
             if (g_attract || g_film.file) { cmd[n++] = "--menu", cmd[n++] = "main"; goto start; }
+            if (g_trial) { cmd[n++] = "--menu", cmd[n++] = "car"; goto start; }
             if (g_cup) { cmd[n++] = "--menu", cmd[n++] = "table"; goto start; }
             if (g_camp.of) { cmd[n++] = "--menu", cmd[n++] = campaign_page(g_camp.of); goto start; }
             if (g_on && !g_free) { cmd[n++] = "--menu", cmd[n++] = g_career.now ? "mission" : "career"; goto start; }

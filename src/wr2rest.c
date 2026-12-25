@@ -81,11 +81,11 @@ int rest_rank(const rest_game *g, int score, int *next)
     if (next) *next = up;
     return place;
 }
-int rest_champion(const career_mission *mission, int n)
+int rest_champion(const career_mission *mission, const wr2_front *f)
 {
-    int i;
-    for (i = 1; i < n && i < FRONT_MISSIONS; i++) if (!mission[i].medal) return 0;
-    return n > 1;
+    int i, n = 0;
+    for (i = 1; i < f->nmissions && i < FRONT_MISSIONS; i++) if (f->mission[i].races) { if (!mission[i].medal) return 0; n++; }      /* rows without a race cannot be won */
+    return n > 0;
 }
 int rest_rent_offered(int car_score, int money, int owned) { return !owned && car_score >= 0 && money > 0 && car_score < 100LL * money; }
 int rest_tip(const rest_game *g, int shown) { return g->ntips > 0 && g->ntips <= REST_TIPS ? g->tip[(unsigned)shown % (unsigned)g->ntips] : 0; }

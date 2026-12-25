@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - see noise.h */
 #define _CRT_SECURE_NO_WARNINGS
+#include <SDL3/SDL_stdinc.h>
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -188,6 +189,7 @@ void noise_track(const char *nice2, const char *level, int track)
     char name[96]; int i;
     for (i = 0; g_far && i < N2AMBIENT_CHANNELS && AMBIENT + i < SOUND_KEPT; i++) sound_keep(AMBIENT + i, 0, 0, 1, NULL, NULL, 0);
     n2ambient_free(g_far), g_far = NULL;
+    if (SDL_getenv("OPENWR2CE_NO_AMBIENT")) return;      /* for tests: what is missing then is what it says */
     if (!g_ready || !level || !nice2 || !nice2[0] || !(g_far = n2ambient_load(nice2, level, track))) return;
     for (i = 0; i < g_far->nwaves; i++) snprintf(name, sizeof name, "nice2/%s", g_far->wave[i].file), g_heard[i] = g_far->wave[i].n > 0 ? sound_make(name, g_far->wave[i].data, g_far->wave[i].n) : -1;
 }

@@ -609,7 +609,7 @@ Option `--knock 2` = the player is the fox, 3 = hunts.
 
 ### Death match, rush hour (`race_wreck`, `judge` in src/race.c, `weapons` in src/main.c)
 
-Death match by N.I.C.E. 2's rule: no laps count, who is a wreck is out, the last one that drives wins; weapons work from 8 s on. A computer driver far ahead of all others waits for them.
+Death match by N.I.C.E. 2's rule: no laps count, who is a wreck is out and takes the place it has then (the player too, prizes go by it), the last one that drives wins; weapons work from 8 s on. A computer driver far ahead of all others waits for them.
 Rush hour is our own: three minutes, a car of the street traffic that is stopped is a point, for whoever hit it with a weapon within the last ten seconds, else for the nearest racer within 15 m. Traffic is at
 least "normal" (70 %) in it. In both, weapons are there and cars break whatever the options say. `--knock 4`, `--knock 5`.
 
@@ -675,7 +675,7 @@ Formats: opennice's documentation. A scenery whose name begins with `n2_` is one
 * A plant that reaches further than 50 dm is solid, as in the original: in its place stands `Div/Objects/bcoll.OIF`, made for a reach of 320 dm and scaled. Unlike WR2's trees they do not break.
 * **Ours:** WR2's clouds stand in for the ball of sky; for the modern look sun and horizon are brought to the brightness of WR2's; warmer light in the morning and evening, while the shadows painted into the ground stay; plants do not shade themselves.
 * Not there: street traffic, zones for nitro, signs before bends.
-* **The pit lane** (src/n2pits.c; check: tools/n2pits.c): `#TANK` in `<level>.txt`. The stretch where cars are mended becomes zones of kind 7 with one sign over it. A car of N.I.C.E. is mended only while it stands, a tenth of what is above 30 % each second and never below 30 %; a burst tyre is whole after 2 s (`n2pits_mend`, after opennice). In WR2's own pits the rule for these cars is the same.
+* **The pit lane** (src/n2pits.c; check: tools/n2pits.c): `#TANK` in `<level>.txt`. The stretch where cars are mended becomes zones of kind 7 with one sign over it. A car of N.I.C.E. is mended only while it stands, a tenth of what is above 30 % each second and never below 30 %; a burst tyre is whole after 2 s (`n2pits_mend`, after opennice). In WR2's own pits the rule for these cars is the same, and bottles and pipes of nitro on its tracks fill their tank too.
 * **Sounds of the surroundings** (src/n2ambient.c; check: tools/n2ambient.c): `Sounds.txt`, `<level>.SND`: at a spot, along a stretch of the road, or now and then. Rules and numbers are opennice's; N.I.C.E. 1's tracks have none.
 
 ## Drivers, rims, vinyls (src/wr2car.c)
@@ -748,6 +748,7 @@ Four levels, points, the grid from the race before, a new car for places one to 
 ### N.I.C.E. 1 (src/n1career.c; check: tools/n1career.c)
 Three leagues of up to twelve races, points and money, a shop, repairs, duels for money or a car, a lap against the clock to move up, the puzzle. Prices, prizes, times and drivers are read from the installed program. What a part does is given to the car as factors (`drive_nice2_times`).
 **Ours:** the puzzle pays when its last piece is won, nobody has to lay it; no bet is higher than what is there; computer drivers keep to the rule that the Hellcat takes no nitro; without a known time to beat, the first place counts.
+**Ours, too:** the original's times to beat fit its own physics, no car here comes near them (2.2 to 2.5 times quicker). So the lap to beat was measured here on all 24 tracks; the steps between the strengths are the original's, `to_beat`. The display shows it. As laps last about twice as long, a season starts with 3 laps, a qualification has at most 3, a duel 3 to 20. What the page after the race tells lies in `openwr2ce-nice1news.txt`, as the program starts anew in between. A race that was given up leads back to the career's first page.
 
 ## Films (src/video.c, src/films.c, src/media.c; check: tools/video.c)
 AVI (Cinepak, PCM) and FLI of N.I.C.E. are read here, `.wmv` of World Racing 2 by Windows, elsewhere by an installed ffmpeg. FLI are shown at 15 pictures a second, as opennice does. Space pauses, left and right jump 10 s. Music makes room for the film's sound. The credits are the game's own `Videos/Credits.txt`.
@@ -755,7 +756,7 @@ Music can be chosen piece by piece; what is switched off lies in `openwr2ce-musi
 
 ## What else World Racing 2 has around its races (src/wr2rest.c, src/more.c; check: tools/wr2rest.c)
 * Ranking: ten drivers with fixed points (`InitGameplayDB`), the player ahead on a tie. From the page of the statistics.
-* A car that is not one's own can be bought, hired for a race (its price / 10) or tried on one of three tracks for the same money.
+* A car that is not one's own can be bought, hired for a race (its price / 10) or tried on one of three tracks for the same money. A try leaves the chosen track, opponents and laps as they were and leads back to the choice of cars.
 * The demo race: a knock-out on a fixed track in a fixed car, as many laps as opponents. It is in "Films, music".
 * 23 tips, one for each loading, in order. Films: the maker's and the opening one, the champion's once when every mission has a medal.
 * **Ours:** the languages can be changed in the menu; the opening film is shown once only (a switch); after a minute without a touch in the main menu the computer drives a race to watch (a switch), any key ends it and nothing of it is kept.

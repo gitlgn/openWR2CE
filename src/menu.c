@@ -1086,6 +1086,7 @@ void menu_drive(int w, int h, const menu_show *s)
         if ((!s->gates || s->cars > 1) && s->kind < RACE_DEATH) snprintf(t, sizeof t, "%s %d/%d", T(81), SDL_min(s->lap, s->laps), s->laps), text(t, l, 52, 160, 22, LEFT, .8f, 128);
         if (s->left > 0) { const float *k = s->left < 5 ? low : white; snprintf(t, sizeof t, "%.1f", s->left), text2(t, 324, 14, 200, 50, MIDDLE, 1.8f, k, k); }
         if (s->limit > 0 && !s->there) text(T(181), r - 190, 82, 100, 22, RIGHT, .7f, 100), text(clock_of(s->limit, t, sizeof t), r - 80, 82, 80, 22, RIGHT, .8f, s->time > s->limit ? 80.f : 128.f);
+        if (s->target > 0) text("To beat", r - 190, 82, 100, 22, RIGHT, .7f, 100), text(clock_of(s->target, t, sizeof t), r - 80, 82, 80, 22, RIGHT, .8f, s->best > 0 && s->best <= s->target ? 255.f : 128.f);
         text(clock_of(s->time, t, sizeof t), r - 160, 10, 160, 32, RIGHT, 1.2f, 128);
         if (s->gates && s->cars == 1) { if (s->gold > 0) text(T(34), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->gold, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, s->time > s->gold ? 80.f : 128.f); }
         else text(T(176), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->best, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, 128);
@@ -1236,7 +1237,7 @@ static int offer_act(int row, int by)
     if (profile_buy(g_c->who, PROFILE_RENT, thing(PROFILE_CAR, now), NULL, g_front.car[g_car[now].own].score, points()) != PROFILE_OK) return MENU_STAY;
     snprintf(g_rented, sizeof g_rented, "%s", g_c->car);
     if (row == 1) { menu_open(MENU_RACE); return MENU_CHANGED; }
-    for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == g_rest.test[row - 2].scenery && g_front.track[i].number == g_rest.test[row - 2].number && !g_front.track[i].way) { set_track(i), g_c->rivals = 0, g_c->laps = 0, g_c->knock = 0, g_c->changed = 1; return MENU_GO; }
+    for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == g_rest.test[row - 2].scenery && g_front.track[i].number == g_rest.test[row - 2].number && !g_front.track[i].way) { set_track(i), g_c->rivals = 0, g_c->laps = 0, g_c->knock = 0, g_c->trial = g_c->changed = 1; return MENU_GO; }
     return MENU_CHANGED;
 }
 static void offer_close(void) { g_asked = g_too_much = 0; }

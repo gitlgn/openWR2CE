@@ -331,6 +331,7 @@ static void as_body(loose_car *b)
     axes(car, b->axis[0], b->axis[1], b->axis[2]), b->mass = 1200, b->inertia[0] = 1800, b->inertia[1] = 2000, b->inertia[2] = 500;
     memcpy(b->lo, g_lo, 12), memcpy(b->hi, g_hi, 12);
     for (k = 0; k < 3; k++) for (b->pos[k] = (float)D(POS + k), b->vel[k] = (float)D(VEL + k), b->spin[k] = 0, i = 0; i < 3; i++) b->spin[k] += b->axis[i][k] * (float)D(0x48 + i) * (i == 2 ? -1 : 1);
+    memcpy(b->from, b->pos, 12);
 }
 /* the computer drives: the driver of World Racing 2 (rival.c) is shown a car of that game that goes like this one, and its wishes become pedals.
  * Ours: against each other N.I.C.E. 2's cars had drivers of their own, who know only its tracks */

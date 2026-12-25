@@ -59,7 +59,7 @@ int race_through(race *r, const float pos[3], float dt)
     c->there = 1, c->laps = r->laps, c->last = c->best = c->time = r->time;
     return RACE_FINISH;
 }
-void race_lost(race *r) { race_car *c = &r->car[0]; if (r->on && !c->there) r->out = c->there = 1, c->time = r->time, r->won = r->fox >= 0 || r->kind >= RACE_DEATH ? -1 : 0; }
+void race_lost(race *r) { race_car *c = &r->car[0]; if (r->on && !c->there && r->kind == RACE_DEATH && !c->dropped) c->dropped = r->cars - r->still-- + 1; if (r->on && !c->there) r->out = c->there = 1, c->time = r->time, r->won = r->fox >= 0 || r->kind >= RACE_DEATH ? -1 : 0; }
 static int home(const race *r, int a) { return r->car[a].there && (a || !r->out); }
 static int before(const race *r, int a, int b)           /* whoever is there first, then whoever has come further */
 {
