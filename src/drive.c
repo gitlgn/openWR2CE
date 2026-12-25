@@ -15,13 +15,19 @@ static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE
 static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; } g_all[DRIVE_CARS], *g_me = g_all;
 
 static float g_wet, (*g_pool)(float, float, float); static struct { int count, roof; } g_dry[DRIVE_CARS];
-void drive_wet(float wet, float (*pool)(float x, float z, float wet)) { g_wet = wet, g_pool = pool; }
+static struct { int want /* TYRES_ */, rain, on; } g_tyres[DRIVE_CARS];
+void drive_wet(float wet, float (*pool)(float x, float z, float wet)) { int i; if (wet < 0) for (i = 0; i < DRIVE_CARS; i++) g_tyres[i].on = 0; g_wet = wet, g_pool = pool; }
+void drive_tune(const setup *s) { g_tyres[g_car].want = s->at[SET_TYRES], g_tyres[g_car].on = 0, g_me->drive->tune(s); }
+int drive_tyres(int car) { return g_tyres[car].on && g_tyres[car].rain; }
+static void tyres(void) { if (g_wet >= 0 && !g_tyres[g_car].on) g_tyres[g_car].on = 1, g_tyres[g_car].rain = g_tyres[g_car].want == TYRES_WEATHER ? g_wet > .5f : g_tyres[g_car].want == TYRES_RAIN; }
 float drive_holds(const float at[3], int hard, int level, float pace)
 {
     float f, p;
-    if (g_wet <= 0 || (at && g_dry[g_car].roof)) return 1;
-    f = 1 - (hard || !at ? .25f : .15f) * g_wet;
-    if (at && hard && level && g_pool && pace > 14 && (p = g_pool(at[0], at[2], g_wet) * fminf(1, fmaxf(0, g_wet * 2 - .6f))) > 0) f *= 1 - .45f * p * fminf(1, (pace - 14) / 18);      /* it swims up */
+    const int rain = drive_tyres(g_car);
+    if (g_wet < 0) return 1;
+    if (g_wet == 0 || (at && g_dry[g_car].roof)) return tyres_hold(rain, hard || !at, 0);
+    f = tyres_hold(rain, hard || !at, g_wet);
+    if (at && hard && level && g_pool && pace > 14 && (p = g_pool(at[0], at[2], g_wet) * fminf(1, fmaxf(0, g_wet * 2 - .6f))) > 0) f *= 1 - (rain ? .2f : .45f) * p * fminf(1, (pace - 14) / 18);      /* it swims up */
     return f;
 }
 static void look_up(void)                                /* ten times a second: is there a roof? */
@@ -37,7 +43,7 @@ void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_
 void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
 int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
-    drive_leave(), memset(g_me, 0, sizeof *g_me), g_quiet[g_car] = g_calm[g_car] = g_clear[g_car][0] = g_clear[g_car][1] = 0, g_ground = g, memset(&g_dry[g_car], 0, sizeof *g_dry), g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
+    drive_leave(), memset(g_me, 0, sizeof *g_me), g_quiet[g_car] = g_calm[g_car] = g_clear[g_car][0] = g_clear[g_car][1] = 0, g_ground = g, memset(&g_dry[g_car], 0, sizeof *g_dry), memset(&g_tyres[g_car], 0, sizeof *g_tyres), g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
     if (!g_me->drive->who && g_car) { snprintf(why, nwhy, "only cars of World Racing 2 can be the others"); g_me->drive = NULL; return 0; }
     drive_who(g_car);
     if (!g_me->drive->start(g, game, code + (code[0] == '@'), why, nwhy)) return 0;
@@ -164,8 +170,9 @@ static void zones(void)
 {
     drive_spell s = {1, 0, 0, 1}; loose_car b = {0}; float *tank; int i;
     g_me->washed = 0, g_me->spell = s;
-    if (!g_me->drive->spell) return;
     if (g_nzones) g_me->drive->body(&b);
+    if (g_wet >= 0 && g_tyres[g_car].want == TYRES_WEATHER) for (i = 0; i < g_nzones; i++) if (g_zone[i].kind == 7 && wr2_in_zone(&g_zone[i], b.from)) g_tyres[g_car].rain = g_wet > .5f;      /* the pits put on what the road asks for now, also for cars of N.I.C.E. 2 */
+    if (!g_me->drive->spell) return;
     for (tank = g_me->drive->nitro(), i = 0; i < g_nzones; i++) if (wr2_in_zone(&g_zone[i], b.from)) switch (g_zone[i].kind) {
         case 2: s.doubled = 1; break;
         case 3: s.doubled = 0; break;                    /* over a long jump */
@@ -446,7 +453,7 @@ void drive_step(const drive_input *in, drive_pose *p)
     static const drive_input none; drive_input wet; loose_car was = {0}; int blows = -1, i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE), g_clear[g_car][0] = fminf(1e4f, g_clear[g_car][0] + 1.f / DRIVE_RATE), g_clear[g_car][1] = fminf(1e4f, g_clear[g_car][1] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
     if (g_me->drive->ghost) { int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0 && g_me->safe < 1) inside |= stranger_near(); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
     else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
-    refill(), look_up();
+    refill(), look_up(), tyres();
     if (self) think();
     { const wr2_damage *h = g_lively && g_me->drive->damage ? g_me->drive->damage(-1) : NULL; if (h && h->on) g_me->drive->body(&was), blows = h->blows; }
     if (g_lively && !self && in && g_me->swim.in && g_me->swim.under > .35f && g_me->swim.used < 24) wet = *in, wet.pedal = fminf(0, wet.pedal), wet.nitro = 0, in = &wet;      /* the engine has drowned; once the car has sunk to the bottom of a ford it may crawl out, as in the original */

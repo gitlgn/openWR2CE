@@ -8,10 +8,20 @@
 #include "../drive.h"
 #include "../wr2.h"
 
-typedef struct { wr2_phys car; wr2_car_data data; float hold[4] /* the ground's grip */, lift /* the body's origin over the road */, met, favour /* times the grip */; int kind[4], sounds[4], surface[4], tex[4], scrapes, there, ghost; ground_hit touch; } one;
+typedef struct { wr2_phys car; wr2_car_data data; float hold[4] /* the ground's grip */, lift /* the body's origin over the road */, met, favour /* times the grip */; setup set; int kind[4], sounds[4], surface[4], tex[4], scrapes, there, ghost; ground_hit touch; } one;
 static one g_all[DRIVE_CARS], *g_me = g_all; static float g_ease = .5f; static const ground *g_ground;
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
+/* ours: the set-up. physics.c only gets other numbers */
+static void tuned(one *o)
+{
+    wr2_phys *c = &o->car; const setup *s = &o->set; const float ratio = setup_times(s, SET_GEARS); int i;
+    if (setup_plain(s)) return;
+    for (i = 0; i < 9; i++) c->ratio[i] *= ratio;
+    c->spring *= setup_times(s, SET_SPRINGS), c->damper *= setup_times(s, SET_DAMPERS), c->stabilizer *= setup_times(s, SET_ROLL);
+    c->lock = fmaxf(0, fminf(1, c->lock + setup_more(s, SET_LOCK))), c->brakes_front = setup_more(s, SET_BRAKES);
+}
+static void tune(const setup *s) { g_me->set = *s, tuned(g_me); }
 static void place(const wr2_phys *c, const float *a, float *o) { int k; for (k = 0; k < 3; k++) o[k] = c->pos[k] + dot(c->m[k], a); }
 
 static int start(const ground *g, const char *game, const char *code, char *why, int nwhy)
@@ -26,7 +36,7 @@ static int start(const ground *g, const char *game, const char *code, char *why,
     return 1;
 }
 
-void drive_ease(float ease) { int i; for (g_ease = ease < 0 ? 0 : ease > 1 ? 1 : ease, i = 0; i < DRIVE_CARS; i++) if (g_all[i].there) wr2_phys_ease(&g_all[i].car, &g_all[i].data, g_ease), g_all[i].car.grip *= g_all[i].favour; }
+void drive_ease(float ease) { int i; for (g_ease = ease < 0 ? 0 : ease > 1 ? 1 : ease, i = 0; i < DRIVE_CARS; i++) if (g_all[i].there) wr2_phys_ease(&g_all[i].car, &g_all[i].data, g_ease), tuned(&g_all[i]), g_all[i].car.grip *= g_all[i].favour; }
 static void who(int car) { g_me = &g_all[car]; }
 static void leave(void) { g_me->there = 0; }
 static void favour(float grip) { g_me->car.grip *= grip / g_me->favour, g_me->favour = grip; }
@@ -211,4 +221,4 @@ static void spell(const drive_spell *s)
     c->doubled = s->doubled, c->banked = s->banked, c->falls = s->gravity;
     if (s->mends) wr2_damage_mend(&c->hurt, 20.f / DRIVE_RATE);
 }
-const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro, wheels, aid, spell};
+const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro, wheels, aid, spell, tune};

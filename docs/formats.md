@@ -391,7 +391,7 @@ Ours, in the modern look only; the original look stays as it was, without rain:
 * **Weather that changes during a race** (rain "Changing", "Coming", "Clearing"; `weather_plan`; check: `tools/weather.c`). The original has one weather for a race: each is a folder with its own mesh and light. Ours: when it changes is reckoned at the start for every
   second of an hour, from one number and the time the race will take about (its length at 35 m/s), so a replay has the same weather; the number, the kind and the switch below stand in the replay (`film_start.weather`, bits 4 - 23; older replays: 0 = nobody said). "Coming": dry, rain after 25 to 45 % of the race, light first.
   "Clearing": the other way round after 20 to 35 %. "Changing": by lot, the first time after 20 to 45 %. Cloud comes up to 40 s before the rain, and takes sun and colours with it; the wind freshens. Key N changes it at any time.
-* **Wet road "Slippery"** (switch, off at the start = as in the original; `drive_holds`, `--wet 1`): a soaked road holds .75 of a dry one, soft ground .85, less wet in proportion; in a puddle from 50 km/h on up to 45 % less again, on level road only. Under a roof it is dry. For the cars of N.I.C.E. it is the average of the four wheels.
+* **Wet road "Slippery"** (switch, off at the start = as in the original; `drive_holds`, `--wet 1`): a soaked road holds .75 of a dry one with road tyres (rain tyres: see "Set-up"), soft ground .85, less wet in proportion; in a puddle from 50 km/h on up to 45 % less again, on level road only. Under a roof it is dry. For the cars of N.I.C.E. it is the average of the four wheels.
   The computer drivers and the brake assist reckon with .75 and brake earlier; street traffic does not care. Not in the career, whose goals are made for a dry road, and not in the original look, which shows no rain. Changed during a drive, the replay ends there.
 * **One wind** for everything: a direction that turns slowly, a strength that rises with the rain, gusts that travel over the land. Trees, bushes, grass, waves, falling rain and spray follow it. Loose things and cars do not.
 * **Water**: five waves that run with the wind, small ones from the game's own picture; lower where it is shallow, so that a pond stays calm. It mirrors the surroundings, swallows red first, foams at the shore and, in a strong wind, on the crests; drops make rings on it. It cannot be driven in.
@@ -399,6 +399,19 @@ Ours, in the modern look only; the original look stays as it was, without rain:
 * **Driving through a puddle** throws a sheet of water to both sides, the harder the faster, makes rings in the puddle and a splash to be heard. Behind each car hangs a plume of spray.
 * **Drops on the glass** (switch "Lens drops", key B): they stick until the pull is stronger than what holds them, then run, swallow others and leave small ones behind. Weight pulls down, the air stream up and outwards, braking, throttle and bends to where they would push. Spray that reaches the eye lands there too; under a roof none come.
 * The sounds of rain, wet tyres and splashes are made by the program (`make_water` in noise.c).
+
+## Set-up
+World Racing 2 has none. N.I.C.E. 2 has one (F12, in training and in the pits; driver words +0x58, +0x5a, +0x5c, used by 0x4253c0): each of the first two from -2 to 2 with n =
+* dampers x (1 + 0.4 n) and springs x (1 + 0.25 n), both with one slider; all ratios / (1 + 0.125 n); tyres for a dry or a wet road, the wrong ones hold 0.7. At the start all drivers have those for the weather.
+
+Ours (`src/setup.c`; check: `tools/setup.c`; tests: `--tune gears:springs:dampers:bars:lock:brakes:tyres`): from -5 to 5 with the same ends, for the cars of all games:
+* gears, springs (+-50 %) and dampers (+-80 %), these two apart. Only World Racing 2's physics knows the rest: the bars against leaning (+-90 %), how much of the torque goes to the wheel that bears more
+  (`lock`, +-0.6 within 0 .. 1), and up to 30 % of the braking moved to the front or the rear (`brakes_front`, the one number in `physics.c` that is ours; 0 = as in the original). N.I.C.E. 2's physics brakes the car as a whole.
+* **Tyres** count only while "Wet road" is "Slippery". Rain tyres hold .92 on a dry road and .83 on a soaked one (road tyres 1 and .75), on soft ground 1 and .93 (1 and .85), and lose 20 % in a puddle instead of 45 %. "By weather" (the start value,
+  also that of all opponents) = rain tyres if the road is more than half wet at the start or whenever the car is in the pits.
+* The set-up is kept for each car in `openwr2ce-setups.txt` and counts from the next start on. The career drives its cars as built; the opponents too. Best laps and ghosts with a set-up of one's own are kept apart (an `s` in the file's name).
+* In a replay it stands above bit 0 of `there`; 0 there = from before there were set-ups: all cars on road tyres.
+* Measured on level ground (Zonda, WR2's physics): gears -5 / 0 / 5: 0 - 100 in 2.97 / 3.23 / 3.25 s, top 262 / 316 / 314 km/h. Brakes at either end: 44 to 47 m instead of 40 m from 150 km/h: as built it stops shortest.
 
 ## The steady picture and motion blur (src/modern.hlsl, `draw_moves`, `remember_frame`)
 

@@ -6,6 +6,7 @@
 #include "car.h"
 #include "fell.h"
 #include "loose.h"
+#include "setup.h"
 #include "water.h"
 #include "wr2.h"
 #include "wr2drive/damage.h"
@@ -27,6 +28,8 @@ typedef struct {
 void drive_who(int car);                                                 /* all below is about this one, 0 .. DRIVE_CARS - 1. Each step of the race: first car 0, then the others in their order */
 void drive_leave(void);                                                  /* it is no longer there */
 int  drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy);     /* game: the folder the car comes from; code: with a @ before it = of World Racing 2. 0 = failed */
+void drive_tune(const setup *s);                                         /* right after drive_start, once: how the car is set up. Without it as built */
+int  drive_tyres(int car);                                               /* 1 = it stands on rain tyres */
 void drive_place(const float at[3], const float forward[3]);             /* onto the ground there, standing */
 void drive_back(void);                                                   /* to where it last stood well on its wheels */
 void drive_step(const drive_input *in, drive_pose *p);                   /* 1 / DRIVE_RATE s; p: afterwards */
@@ -53,7 +56,7 @@ void drive_nitro(float full /* 0 .. 1 */, int slowly /* within two seconds */); 
 void drive_go(int go);                                                   /* 0 = this one waits for the start */
 typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
-/* ours: a wet road holds less. wet: 0 = as in the original, a dry one .. 1; pool: how much of a puddle stands there, 0 .. 1 (weather_puddle_in). Before each step */
+/* ours: a wet road holds less. wet: < 0 = as in the original, always as dry, whatever the tyres; 0 dry .. 1; pool: how much of a puddle stands there, 0 .. 1 (weather_puddle_in). Before each step */
 void drive_wet(float wet, float (*pool)(float x, float z, float wet));
 float drive_holds(const float at[3], int hard, int level, float pace /* m/s */);      /* for the physics: so many times the grip here, 1 = dry. at NULL = what a driver reckons with */
 void drive_breaks(int on);                                               /* from the next drive_start or drive_repair on; only cars of World Racing 2 can break */
@@ -102,6 +105,7 @@ typedef struct {
     int  (*wheels)(drive_wheel w[4], drive_scrape s[4]); /* all but what the surface says */
     void (*aid)(wr2_rival *r, const wr2_track *t, const wr2_spot *at, int full);        /* before a step: brakes in time, as the computer would. NULL = knows none */
     void (*spell)(const drive_spell *s);                 /* after each step. NULL = feels none */
+    void (*tune)(const setup *s);
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 float drive_nice2_to_100(const char *game, const char *code);            /* s from a stand on the level, tried out; 0 = no such car */

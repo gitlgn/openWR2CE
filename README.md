@@ -51,11 +51,12 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 5b | cars of N.I.C.E. 2 as opponents, alone or mixed with World Racing 2's, on the tracks of both; opponents for N.I.C.E. 2's cars too (`src/nice2drive/drive_nice2.c`) | done |
 | 5c | the 25 tracks of N.I.C.E. 1 with loops and jumps and its three cars, as an option (`src/nice1/`, `src/drive.c`); nitro for the cars of both; start light as a switch; "Drive now" and "Surprise me" in the main menu | done |
 | 5d | weather that changes during a race: rain comes, clears or changes by lot, cloud before it, a road that gets wet and dries; slippery when wet as a switch (`src/weather.c`, `src/drive.c`) | done |
+| 5e | set-up of the car, kept for each car: gears, springs, dampers, roll bars, differential, brakes, tyres; from the race page, the championship and the pause (`src/setup.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
 
-Ideas: a page with the car's figures while driving, changes to the car's set-up.
+Ideas: a page with the car's figures while driving.
 
 ## Build and start
 

@@ -33,7 +33,7 @@ static struct { char path[48]; int number; } g_pic[200]; static int g_npics;
 static int g_font, g_wide[256]; static int g_pick /* the track and car pages choose for the championship: 1 the car, 2 + a race of it, 0 = not */;
 static draw_quad g_q[QUADS]; static int g_nq; static float g_scale, g_left; static int g_w, g_h;
 static struct { float x, y, w, h; int act; } g_spot[60]; static int g_nspots;                /* where the mouse finds something */
-enum { R_PAINT, R_RIMS, R_VINYL, R_KIND, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_RAIN, R_TRAFFIC, R_GO, RACE_ROWS };
+enum { R_PAINT, R_RIMS, R_VINYL, R_SETUP, R_KIND, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_RAIN, R_TRAFFIC, R_GO, RACE_ROWS };
 enum { A_UP = 1, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_PAINT, A_ROW = 100 };
 static float g_mouse[2]; static int g_stick;
 static char g_nice[300], g_shown[32]; static int g_shown_paint = -1, g_paints, g_there /* a car stands on the stage */; static Uint64 g_since /* the choice last changed */, g_turning;
@@ -216,14 +216,14 @@ int menu_load(const char *game, const char *nice2, menu_choice *c)
     missions();
     return 1;
 }
-int menu_named(const char *name) { static const char *const n[] = {"main", "track", "car", "race", "options", "career", "mission", "graphics", "display", "controls", "steering", "player", "statistics", "replays", "records", "championship", "table", "pause", "result", "verdict"}; int i; for (i = 0; i < (int)SDL_arraysize(n); i++) if (!strcmp(name, n[i])) return i; return -1; }
+int menu_named(const char *name) { static const char *const n[] = {"main", "track", "car", "race", "options", "career", "mission", "graphics", "display", "controls", "steering", "player", "statistics", "replays", "records", "setup", "championship", "table", "pause", "result", "verdict"}; int i; for (i = 0; i < (int)SDL_arraysize(n); i++) if (!strcmp(name, n[i])) return i; return -1; }
 int menu_page(void) { return g_page; }
 static void plan_ready(void);
 void menu_open(int page)
 {
     if ((page == MENU_SERIES || page == MENU_TABLE) && g_c && g_c->cup) page = g_c->cup->state == SERIES_PLAN ? MENU_SERIES : MENU_TABLE, g_pick = 0; else if (page != MENU_TRACK && page != MENU_CAR) g_pick = 0;
     if (page == MENU_MISSION && !(g_c && g_c->career && g_c->career->now)) page = MENU_CAREER;
-    if (page == MENU_MISSION) g_mission = g_c->career->now, take_task(1); else if (page == MENU_SERIES || page == MENU_TABLE) take_task(0), plan_ready(), take_cup(1); else if (g_pick) ; else if (page >= 0 && page < MENU_PAUSE && page != MENU_OPTIONS && !(page >= MENU_GRAPHICS && page <= MENU_RECORDS) && g_c) take_task(0), take_cup(0);
+    if (page == MENU_MISSION) g_mission = g_c->career->now, take_task(1); else if (page == MENU_SERIES || page == MENU_TABLE) take_task(0), plan_ready(), take_cup(1); else if (g_pick) ; else if (page >= 0 && page < MENU_PAUSE && page != MENU_OPTIONS && !(page >= MENU_GRAPHICS && page <= MENU_SETUP) && g_c) take_task(0), take_cup(0);
     g_page = page;
     if (page == MENU_PAUSE || page == MENU_RESULT || page == MENU_TABLE) g_row[page] = 0; else if (page == MENU_RACE) g_row[page] = R_GO;
 }
@@ -318,15 +318,17 @@ enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_STICK, S_KEYS, S_
 enum { Y_NAME, Y_TEXT, Y_PLATE, Y_NAMES, Y_LOCK, Y_STATS, PLAYER_ROWS };
 #define CONTROL_ROWS (DO_COUNT + 1)                      /* the device, then what it does */
 static int g_device; static const char *const g_devices[BY_COUNT] = {"Keyboard", "Keyboard 2", "Gamepad", "Wheel"}, *const g_does[DO_COUNT] = {"Left", "Right", "Accelerate", "Brake", "Handbrake", "Nitro", "Gear up", "Gear down", "Next view", "Look back", "Back on road", "Pause", "Horn", "Flash lights", "Indicate left", "Indicate right", "Warning lights", "Fire", "Next weapon", "Weapon before"};
-static const int g_main[] = {-1, -2, 9 /* career */, 8 /* championship */, 57 /* single race */, 128 /* joyride */, 803 /* replay */, 0 /* records: ours */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 803, 20 /* restart */, 0 /* photo mode: ours */, 5, 21 /* retire */};
-enum { P_ON, P_WATCH, P_AGAIN, P_PHOTO, P_OPTIONS, P_RETIRE, PAUSE_ROWS };
+static const int g_main[] = {-1, -2, 9 /* career */, 8 /* championship */, 57 /* single race */, 128 /* joyride */, 803 /* replay */, 0 /* records: ours */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 803, 20 /* restart */, 0 /* photo mode: ours */, 5, -1 /* set-up: ours */, 21 /* retire */};
+enum { P_ON, P_WATCH, P_AGAIN, P_PHOTO, P_OPTIONS, P_SETUP, P_RETIRE, PAUSE_ROWS };
 enum { M_AGAIN /* ours: straight onto the road */, M_ANY, M_CAREER, M_SERIES, M_RACE, M_JOYRIDE, M_FILMS, M_RECORDS, M_OPTIONS, M_EXIT, MAIN_ROWS };
-static const float g_main_y[] = {98, 126, 160, 188, 216, 244, 272, 300, 334, 368}, g_pause_y[] = {108, 144, 180, 216, 264, 312};
+static const float g_main_y[] = {98, 126, 160, 188, 216, 244, 272, 300, 334, 368}, g_pause_y[] = {108, 144, 180, 216, 252, 288, 332};
 /* the plan of a championship: what holds for all of it, its races, then what to do */
-enum { C_CAR, C_PAINT, C_RIVALS, C_LIGHT, C_RAIN, C_LAPS, C_POINTS, C_GRID, C_RACES };
+enum { C_CAR, C_PAINT, C_SETUP, C_RIVALS, C_LIGHT, C_RAIN, C_LAPS, C_POINTS, C_GRID, C_RACES };
+enum { E_PLAIN = SETS, E_AGAIN, SETUP_ROWS };           /* the set-up: its parts, as built, in the pause straight onto the road again */
+static int g_setup_from;
 enum { W_ON, W_END, TABLE_ROWS };
 static int plan_rows(void) { return C_RACES + g_c->cup->n + 3 /* another race, all by lot, go */; }
-static int rows(void) { return g_page == MENU_MAIN ? MAIN_ROWS : g_page == MENU_PAUSE ? PAUSE_ROWS : g_page == MENU_FILMS ? g_c->nfilms : g_page == MENU_RECORDS ? g_c->nrecords : g_page == MENU_RACE ? RACE_ROWS : g_page == MENU_OPTIONS ? OPTION_ROWS : g_page == MENU_GRAPHICS ? GRAPHICS_ROWS : g_page == MENU_DISPLAY ? DISPLAY_ROWS : g_page == MENU_CONTROLS ? CONTROL_ROWS : g_page == MENU_STEERING ? STEERING_ROWS : g_page == MENU_PLAYER ? PLAYER_ROWS : g_page == MENU_RESULT ? 4 : g_page == MENU_SERIES ? plan_rows() : g_page == MENU_TABLE ? TABLE_ROWS : 0; }
+static int rows(void) { return g_page == MENU_MAIN ? MAIN_ROWS : g_page == MENU_PAUSE ? PAUSE_ROWS : g_page == MENU_FILMS ? g_c->nfilms : g_page == MENU_RECORDS ? g_c->nrecords : g_page == MENU_RACE ? RACE_ROWS : g_page == MENU_OPTIONS ? OPTION_ROWS : g_page == MENU_GRAPHICS ? GRAPHICS_ROWS : g_page == MENU_DISPLAY ? DISPLAY_ROWS : g_page == MENU_CONTROLS ? CONTROL_ROWS : g_page == MENU_STEERING ? STEERING_ROWS : g_page == MENU_PLAYER ? PLAYER_ROWS : g_page == MENU_RESULT ? 4 : g_page == MENU_SETUP ? SETUP_ROWS - (g_setup_from != MENU_PAUSE || g_c->task) : g_page == MENU_SERIES ? plan_rows() : g_page == MENU_TABLE ? TABLE_ROWS : 0; }
 
 /* the frame of all pages but the first look: circle, headline, what the two buttons do */
 static void frame(const char *head, const char *icon, const char *ok, int scene, const char *behind)
@@ -347,11 +349,12 @@ static void choice(const char *s, float y, int row)      /* a line of the right 
     if (now) bar(470, y, 190);
     text(s, 480, y, 170, 24, MIDDLE, 1, now ? 255.f : 128.f), spot(470, y, 190, 24, A_ROW + row);
 }
+static float g_letters = 1;                              /* a page with many lines makes them smaller */
 static void value(const char *label, const char *s, float y, int row)                         /* ... and what it stands at, on the left */
 {
     const int now = g_row[g_page] == row;
     if (now) bar(186, y, 250), image("Navigation/ALeft1.tga", 324, y + 4, 16, 16, 255, 255, 255, 255), image("Navigation/ARight1.tga", 420, y + 4, 16, 16, 255, 255, 255, 255), spot(318, y, 24, 24, A_LEFT), spot(414, y, 26, 24, A_RIGHT);
-    text(label, 192, y + 1, 130, 24, LEFT, .8f, now ? 255.f : 128.f), text(s, 340, y, 78, 24, MIDDLE, .9f, now ? 255.f : 128.f);
+    text(label, 192, y + 1, 130, 24, LEFT, .8f * g_letters, now ? 255.f : 128.f), text(s, 340, y, 78, 24, MIDDLE, .9f * g_letters, now ? 255.f : 128.f);
 }
 static int plan_laps(void) { const series *q = g_c->cup; int i, l = 0; for (i = 0; i < q->n; i++) if (q->race[i].laps) { if (l && l != q->race[i].laps) return 0; l = q->race[i].laps; } return l; }      /* of all races, 0 = not the same */
 static const char *const g_medals[] = {"Buttons/MarkGold.tga", "Buttons/MarkSilver.tga", "Buttons/MarkBronze.tga"};
@@ -455,6 +458,7 @@ static void page_car(int scene)
         FACT(T(170), "%d %s", g_c->miles ? (int)(c->top * .621371f + .5f) : c->top, g_c->miles ? "mph" : kmh);
     }
 }
+static const char *set_up_as(void) { setup s; if (!g_c->book) return "-"; s = setup_of(g_c->book, g_c->car); return setup_plain(&s) ? "As built" : "Own"; }
 static void page_race(int scene)
 {
     char t[64]; const int k = track_now();
@@ -462,10 +466,10 @@ static void page_race(int scene)
     text(track_name(k, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
     {
         const int race = g_c->laps && !g_c->way, others = !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock == RACE_KNOCK && others, free_ = race && others && g_c->knock >= RACE_DEATH; static const char *const kinds[RACE_KINDS] = {"Laps", "Knock-out", "Fox: escape", "Fox: hunt", "Death match", "Rush hour"}; int r = 0; char how[32];
-        stage(170, 130, 280, 118), snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
-#define SET(label, now, row) (value(label, now, 246 + 16.2f * r, row), choice(label, 98 + 26.f * r, row), r++)
-        SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Race type", !race ? "-" : kinds[race && others ? g_c->knock : 0], R_KIND), snprintf(t, sizeof t, others && g_nice[0] && g_c->others ? "%d %s" : "%d", others, g_c->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
-        snprintf(t, sizeof t, race && !free_ ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(T(14), 98 + 26.f * r + 8, R_GO);
+        stage(170, 130, 280, 114), g_letters = .78f, snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
+#define SET(label, now, row) (value(label, now, 240 + 15.6f * r, row), choice(label, 96 + 24.6f * r, row), r++)
+        SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Set-up", set_up_as(), R_SETUP), SET("Race type", !race ? "-" : kinds[race && others ? g_c->knock : 0], R_KIND), snprintf(t, sizeof t, others && g_nice[0] && g_c->others ? "%d %s" : "%d", others, g_c->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
+        snprintf(t, sizeof t, race && !free_ ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(T(14), 96 + 24.6f * r + 6, R_GO), g_letters = 1;
 #undef SET
     }
 }
@@ -556,6 +560,32 @@ static void page_controls(int scene)
     frame("Controls", "Logos/GameControl.tga", controls_listening() ? "Press it" : T(2), scene, NULL);
     snprintf(t, sizeof t, "%s%s", g_devices[g_device], controls_has(g_device) ? "" : " (none)"), option("Device", t, 0);
     for (i = 0; i < DO_COUNT; i++) option(g_does[i], controls_listening() == i + 1 ? "..." : controls_name(i, g_device), i + 1);
+}
+static void page_setup(int scene)
+{
+    static const struct { const char *name, *less, *more; } part[SETS] = {{"Gears", "Short: pulls harder", "Long: faster on the straight"}, {"Springs", "Soft: sits lower, leans more", "Hard: sits higher, leans less"}, {"Dampers", "Soft: swings, lifts off over bumps", "Hard: holds the road, but shakes"},
+        {"Roll bars", "Soft: leans in bends", "Hard: stays level in bends"}, {"Differential", "Open: the inner wheel may spin", "Locked: the loaded wheel pushes"}, {"Brakes", "Rear: the rear wheels lock first", "Front: the front wheels lock first"}, {"Tyres", "By weather: chosen at the start and in the pits", "Rain tyres hold less on a dry road"}};
+    static const char *const tyre[TYRES] = {"By weather", "Road", "Rain"}; const int row = g_row[g_page], wr2 = g_c->car[0] == '@'; int i, k; char t[16]; setup s = {{0}};
+    if (g_c->book && !g_c->task) s = setup_of(g_c->book, g_c->car);
+    frame("Set-up", "Logos/GameControl.tga", T(2), scene, NULL);
+    text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
+    for (i = 0; i < SETS; i++) {
+        const float y = 150 + 23.f * i;
+        if (i == SET_TYRES) snprintf(t, sizeof t, "%s", tyre[SDL_clamp(s.at[i], 0, TYRES - 1)]); else if (!setup_has(i, wr2)) strcpy(t, "-"); else snprintf(t, sizeof t, s.at[i] ? "%+d" : "0", s.at[i]);
+        value(part[i].name, t, y, i), choice(part[i].name, 98 + 26.f * i, i);
+        if (i != SET_TYRES && setup_has(i, wr2)) for (k = -SET_MOST; k <= SET_MOST; k++) { const int on = k == s.at[i], lit = k && (k > 0 ? k <= s.at[i] : k >= s.at[i]); box(345 + 6.4f * (k + SET_MOST), y + 21, 4.6f, on ? 3.4f : 2, on || lit ? 230.f : 110, on || lit ? 180.f : 110, on || lit ? 40.f : 110, on || lit || !k ? 255.f : 150.f); }
+    }
+    choice("As built", 98 + 26.f * E_PLAIN + 8, E_PLAIN);
+    if (rows() > E_AGAIN) choice("Drive again with it", 98 + 26.f * E_AGAIN + 8, E_AGAIN);
+    if (g_c->task) text("The career drives its cars as built", 192, 330, 244, 22, LEFT, .8f, 192);
+    else if (row < SETS && !setup_has(row, wr2)) text("Only cars of World Racing 2 have this", 192, 330, 244, 22, LEFT, .8f, 160);
+    else if (row < SETS) {
+        const int turns = row != SET_TYRES;
+        snprintf(t, sizeof t, "%s", turns ? "-" : ""), text(t, 192, 324, 12, 22, LEFT, .8f, 160), text(part[row].less, turns ? 206.f : 192.f, 324, 230, 22, LEFT, .8f, s.at[row] < 0 ? 240.f : 160.f);
+        snprintf(t, sizeof t, "%s", turns ? "+" : ""), text(t, 192, 344, 12, 22, LEFT, .8f, 160), text(part[row].more, turns ? 206.f : 192.f, 344, 230, 22, LEFT, .8f, s.at[row] > 0 ? 240.f : 160.f);
+        if (!turns && !(g_c->slick && g_c->modern)) text("Of no matter while \"Wet road\" is \"As dry\"", 192, 364, 244, 22, LEFT, .8f, 160);
+    }
+    if (g_setup_from == MENU_PAUSE && !g_c->task) text("Counts from the next start on", 192, 386, 244, 22, LEFT, .8f, 144);
 }
 static void page_steering(int scene)
 {
@@ -664,10 +694,11 @@ static void page_series(int scene)
     frame(T(8), "Logos/Drive.tga", T(2), scene, NULL);
     text(g_ncars ? g_car[car_now()].title : "", 316, 84, 120, 24, RIGHT, 1, 192), snprintf(t, sizeof t, "%s: %d", T(56), q->n), text(t, 316, 108, 120, 22, RIGHT, .8f, 144);
     if (row >= C_RACES && row < C_RACES + q->n) small_map(&q->race[row - C_RACES], 236, 132, 124); else stage(170, 130, 280, 118);
-#define SET(label, now, w) (value(label, now, 262 + 17.f * r, w), spot(186, 264 + 17.f * r, 130, 17, A_ROW + w), r++)
-    snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), SET(T(13), "Change", C_CAR), SET("Colour", t, C_PAINT);
+    g_letters = .82f;
+#define SET(label, now, w) (value(label, now, 258 + 15.6f * r, w), spot(186, 260 + 15.6f * r, 130, 16, A_ROW + w), r++)
+    snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), SET(T(13), "Change", C_CAR), SET("Colour", t, C_PAINT), SET("Set-up", set_up_as(), C_SETUP);
     snprintf(t, sizeof t, g_nice[0] && q->others ? "%d %s" : "%d", q->rivals, q->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, C_RIVALS), SET("Light", lights[q->light], C_LIGHT), SET("Rain", rains[q->rain], C_RAIN);
-    snprintf(t, sizeof t, "%d", plan_laps()), SET(T(81), plan_laps() ? t : "Mixed", C_LAPS), SET(T(75), g_table_name[q->table], C_POINTS), SET("Starting order", g_grid_name[q->grid], C_GRID);
+    snprintf(t, sizeof t, "%d", plan_laps()), SET(T(81), plan_laps() ? t : "Mixed", C_LAPS), SET(T(75), g_table_name[q->table], C_POINTS), SET("Starting order", g_grid_name[q->grid], C_GRID), g_letters = 1;
 #undef SET
     for (i = 0; i < q->n; i++, y += 21) {
         const int now = row == C_RACES + i;
@@ -970,7 +1001,7 @@ int menu_draw(int w, int h, int scene)
     case MENU_MAIN: case MENU_PAUSE:
         frame(T(g_page == MENU_MAIN ? 4 : 22), g_page == MENU_MAIN ? "Logos/FreeRide.tga" : "Logos/Drive.tga", T(2), scene, NULL);
         if (g_page == MENU_MAIN) image("BGround/TitleLogo.tga", 190, 230, 250, 49, 255, 255, 255, 255);
-        if (g_page == MENU_MAIN) for (i = 0; i < MAIN_ROWS; i++) choice(g_main[i] > 0 ? T(g_main[i]) : g_main[i] == -1 ? "Drive now" : g_main[i] == -2 ? "Surprise me" : "Records", g_main_y[i], i); else for (i = 0; i < PAUSE_ROWS; i++) choice(g_pause[i] ? T(g_pause[i]) : "Photo mode", g_pause_y[i], i);
+        if (g_page == MENU_MAIN) for (i = 0; i < MAIN_ROWS; i++) choice(g_main[i] > 0 ? T(g_main[i]) : g_main[i] == -1 ? "Drive now" : g_main[i] == -2 ? "Surprise me" : "Records", g_main_y[i], i); else for (i = 0; i < PAUSE_ROWS; i++) choice(g_pause[i] > 0 ? T(g_pause[i]) : g_pause[i] ? "Set-up" : "Photo mode", g_pause_y[i], i);
         break;
     case MENU_TRACK: page_track(scene); break;
     case MENU_CAR: page_car(scene); break;
@@ -982,6 +1013,7 @@ int menu_draw(int w, int h, int scene)
     case MENU_RECORDS: page_records(scene); break;
     case MENU_CONTROLS: page_controls(scene); break;
     case MENU_STEERING: page_steering(scene); break;
+    case MENU_SETUP: page_setup(scene); break;
     case MENU_PLAYER: page_player(scene); break;
     case MENU_STATS: page_stats(scene); break;
     case MENU_RESULT: page_result(scene); break;
@@ -1007,6 +1039,7 @@ static int turn_plan(int row, int by)
     switch (row) {
     case C_CAR: if (by > 0) g_pick = 1, menu_open(MENU_CAR); break;
     case C_PAINT: paint(by), to_plan(); break;
+    case C_SETUP: if (by > 0) g_setup_from = MENU_SERIES, g_row[MENU_SETUP] = 0, g_page = MENU_SETUP; break;
     case C_RIVALS: at = (q->rivals > 3) + 2 * (g_nice[0] ? q->others : 0), i = g_nice[0] ? 6 : 2, at = (at + by + i) % i, q->rivals = at & 1 ? 7 : 3, q->others = at / 2; break;
     case C_LIGHT: q->light = (q->light + by + 5) % 5; break;
     case C_RAIN: q->rain = (q->rain + by + 7) % 7; break;
@@ -1086,6 +1119,14 @@ static int turn(int by)                                  /* left, right */
         if (row == Y_PLATE) p->plate = (p->plate - 1 + by + PLATES) % PLATES + 1; else if (row == Y_NAMES) g_c->names = !g_c->names; else p->unlocked = !p->unlocked;
         return MENU_CHANGED;
     }
+    else if (g_page == MENU_SETUP) {
+        setup s;
+        if (!g_c->book || g_c->task || row > E_PLAIN || (row < SETS && !setup_has(row, g_c->car[0] == '@'))) return MENU_STAY;
+        s = setup_of(g_c->book, g_c->car);
+        if (row == E_PLAIN) memset(&s, 0, sizeof s); else setup_turn(&s, row, by);
+        setup_keep(g_c->book, g_c->car, &s);
+        return MENU_CHANGED;
+    }
     else if (g_page == MENU_CONTROLS) g_device = (g_device + by + BY_COUNT) % BY_COUNT;
     else if (g_page == MENU_STEERING) {
         static const int much[] = {0, 25, 50, 75, 100}, pull[] = {-100, -60, -30, 0, 30, 60, 100}, turn_[] = {90, 135, 180, 270, 360, 450};
@@ -1161,16 +1202,19 @@ static int ok(void)
             if (profile_buy(g_c->who, g_part[row - R_RIMS], g_c->car + 1, w, 0, points()) == PROFILE_OK) { profile_choose(g_c->who, g_part[row - R_RIMS], g_c->car + 1, w); return MENU_CHANGED; }
             return MENU_STAY;
         }
+        if (row == R_SETUP) { g_setup_from = MENU_RACE, g_row[MENU_SETUP] = 0, g_page = MENU_SETUP; break; }
         if (row != R_GO) return turn(1);
         if (!may(PROFILE_TRACK, track_now())) menu_open(MENU_TRACK); else if (!may(PROFILE_CAR, car_now())) menu_open(MENU_CAR); else return MENU_GO;      /* from the records one gets here past both */
         break;
     case MENU_OPTIONS: if (row < O_PLAYER || row > O_GRAPHICS) return turn(1); menu_open(row == O_PLAYER ? MENU_PLAYER : row == O_CONTROLS ? MENU_CONTROLS : row == O_STEERING ? MENU_STEERING : row == O_DISPLAY ? MENU_DISPLAY : MENU_GRAPHICS); break;
+    case MENU_SETUP: return row == E_AGAIN ? MENU_AGAIN : turn(1);
     case MENU_CONTROLS: if (row) controls_listen(row - 1, g_device); else return turn(1); break;
     case MENU_STEERING: if (row == S_STANDARD) { controls_standard(); return MENU_CHANGED; } return turn(1);
     case MENU_PLAYER: if (row == Y_STATS) { menu_open(MENU_STATS); break; } if (row <= Y_TEXT) { move(1); break; } return turn(1);
     case MENU_DISPLAY:
     case MENU_GRAPHICS: return turn(1);
     case MENU_PAUSE:
+        if (row == P_SETUP) { g_setup_from = MENU_PAUSE, g_row[MENU_SETUP] = 0, g_page = MENU_SETUP; break; }
         if (row == P_OPTIONS) { g_from = MENU_PAUSE, menu_open(MENU_OPTIONS); break; }
         return row == P_ON ? MENU_ON : row == P_WATCH ? g_c->films ? MENU_WATCH : MENU_STAY : row == P_AGAIN ? MENU_AGAIN : row == P_PHOTO ? MENU_PHOTO : MENU_RETIRE;
     case MENU_RECORDS: {                                 /* drive there again, with that car if it is still there */
@@ -1198,6 +1242,7 @@ static int back(void)
     case MENU_SERIES: case MENU_TABLE: menu_open(MENU_MAIN); break;
     case MENU_GRAPHICS: case MENU_DISPLAY: case MENU_CONTROLS: case MENU_STEERING: case MENU_PLAYER: g_page = MENU_OPTIONS; break;
     case MENU_STATS: g_page = MENU_PLAYER; break;
+    case MENU_SETUP: g_page = g_setup_from; break;
     case MENU_OPTIONS: g_page = g_from; break;           /* the pause keeps its line */
     case MENU_TRACK: menu_open(g_pick ? MENU_SERIES : MENU_MAIN); break;
     case MENU_CAR: menu_open(g_pick ? MENU_SERIES : MENU_TRACK); break;

@@ -489,7 +489,7 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
     /* brakes: shared out by weight; a little always drags */
     all = c->grip * c->mass * G;
     for (i = 0; i < 2; i++) share[i] = fmaxf(.1f, grip[2 * i] * c->load[2 * i] + grip[2 * i + 1] * c->load[2 * i + 1] + all * .1f);
-    for (v = share[0] + share[1], i = 0; i < 2; i++) stop[i] = c->radius[i] * .1f * .5f * fmaxf(.01f, fminf(1, 1 - fmaxf(h_->fade, h_->bad_brakes)) * c->brake) * (share[i] / v * all * 1.05f);
+    for (v = share[0] + share[1], i = 0; i < 2; i++) stop[i] = c->radius[i] * .1f * .5f * fmaxf(.01f, fminf(1, 1 - fmaxf(h_->fade, h_->bad_brakes)) * c->brake) * (share[i] / v * all * 1.05f) * (i ? 1 - c->brakes_front : 1 + c->brakes_front);
     stop[1] = fmaxf(stop[1], all * .5f * c->handbrake * (c->radius[1] * .1f));
     if (c->drive != 1) differential(c, 2, axle * (c->drive ? .6f : 1), turn);
     if (c->drive) differential(c, 0, axle * (c->drive == 2 ? .4f : 1), turn);

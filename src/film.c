@@ -67,14 +67,14 @@ static int race_fits(front_race *r)
 }
 int film_load(const char *path, char *why, int nwhy)
 {
-    FILE *f = fopen(path, "rb"); int32_t head[3], n; film_start s; film_step *q = NULL; int i, ok = 0;
+    FILE *f = fopen(path, "rb"); int32_t head[3], n; film_start s; film_step *q = NULL; setup q_; int i, ok = 0;
     if (!f) { snprintf(why, nwhy, "%s is missing", path); return 0; }
     if (fread(head, sizeof head, 1, f) == 1 && head[0] == 0x46325257 && head[1] == FILM_VERSION && head[2] == (int32_t)sizeof s && fread(&s, sizeof s, 1, f) == 1 && fread(&n, 4, 1, f) == 1 && in(n, 1, FILM_MOST) && (q = malloc((size_t)n * sizeof *q)))
         ok = fread(q, sizeof *q, (size_t)n, f) == (size_t)n;
     fclose(f);
     if (ok) {
         s.scenery[31] = s.car[31] = 0;
-        ok = s.scenery[0] && s.car[0] && !strpbrk(s.scenery, "/\\:.") && !strpbrk(s.car, "/\\:.") && in(s.paint, 0, 99) && in(s.track, 1, 32) && in(s.weather & 15, 1, 4) && in(s.weather, 0, 0xffffff) && in(s.weather >> 4 & 7, 0, WEATHER_RAINS) && in(s.laps, 0, 99) && in(s.rivals, 0, DRIVE_CARS - 1) && in(s.nitro, 0, 100) && in(s.traffic, 0, 100) && in(s.there, 0, 1) && in(s.ease, 0, 100) && in(s.strength, 0, 100) && in(s.damage, 0, 2);
+        ok = s.scenery[0] && s.car[0] && !strpbrk(s.scenery, "/\\:.") && !strpbrk(s.car, "/\\:.") && in(s.paint, 0, 99) && in(s.track, 1, 32) && in(s.weather & 15, 1, 4) && in(s.weather, 0, 0xffffff) && in(s.weather >> 4 & 7, 0, WEATHER_RAINS) && in(s.laps, 0, 99) && in(s.rivals, 0, DRIVE_CARS - 1) && in(s.nitro, 0, 100) && in(s.traffic, 0, 100) && in(s.there, 0, 0x7ffffff) && setup_from(&q_, s.there >> 1) && in(s.ease, 0, 100) && in(s.strength, 0, 100) && in(s.damage, 0, 2);
         ok = ok && in(s.on, 0, 2) && in(s.things, 0, 0x3fffffff) && in(s.things & 7, 0, 5) && in(s.knock, 0, 5) && (!s.on || race_fits(&s.race));
         for (i = 0; i < 3; i++) ok &= fabsf(s.at[i]) < 1e5f && fabsf(s.ahead[i]) < 1.1f;
     }

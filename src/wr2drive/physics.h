@@ -18,6 +18,7 @@ struct wr2_phys {
     float spring, damper, low, high /* travel, low < 0 */, stabilizer, front /* share of the weight */;
     float grip, grip_rear, slip[2], slip_less[2], back_force, drag;
     int drive /* 0 rear, 1 front, 2 all */, gears; float lock, ratio[9] /* reverse, 0, 1st .. */;
+    float brakes_front /* ours: so much more of the braking there, less behind; 0 = as in the original */;
     float torque[22], torque_step, top_revs, clutch_most, flywheel, engine_brake;
     /* what the driver wants */
     float want_steer /* rad, to the right */, gas, brake, handbrake; int by_itself /* changes gears */, self_reverse /* the brake becomes reverse */, traction /* control */, plus /* the original's Arcade Plus: all wheels driven from the second gear on */, all /* they were in the last step */;

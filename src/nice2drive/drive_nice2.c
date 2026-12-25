@@ -260,6 +260,13 @@ static int start(const ground *g, const char *game, const char *code, char *why,
     return 1;
 }
 
+static void tune(const setup *s)                         /* as 0x4253c0 does it, with its limits */
+{
+    const uint32_t C = CAR; uint32_t j; const float ratio = setup_times(s, SET_GEARS);
+    if (setup_plain(s)) return;
+    for (j = 0; j < 8; j++) n2_put_f32(C + 0x200 + 4 * j, n2_f32(C + 0x200 + 4 * j) * ratio);
+    n2_put_f32(C + 0x150, n2_f32(C + 0x150) * setup_times(s, SET_SPRINGS)), n2_put_f32(C + 0x180, n2_f32(C + 0x180) * setup_times(s, SET_DAMPERS));
+}
 static void place(const float at[3], float m[3][3])
 {
     int k, i; uint32_t car = CAR;
@@ -433,7 +440,7 @@ static int wheels(drive_wheel w[4], drive_scrape s[4])
     }
     return 0;
 }
-const drive_physics drive_nice2 = {.wheels = wheels, .start = start, .place = place, .step = step, .look = look, .body = as_body, .push = push, .noise = noise, .who = who, .leave = leave, .favour = favour, .think = think, .damage = damage, .nitro = nitro};
+const drive_physics drive_nice2 = {.wheels = wheels, .start = start, .place = place, .step = step, .look = look, .body = as_body, .push = push, .noise = noise, .who = who, .leave = leave, .favour = favour, .think = think, .damage = damage, .nitro = nitro, .tune = tune};
 static double D8E(uint32_t car) { return D(0x8e); }      /* its pace */
 /* s; 0 = the car cannot be read */
 float drive_nice2_to_100(const char *game, const char *code)
