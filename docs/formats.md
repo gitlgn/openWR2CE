@@ -558,8 +558,9 @@ Formats: opennice's documentation. A scenery whose name begins with `n2_` is one
 * 1 unit = 1 dm in both games. The road points become the nodes of a `.trk`, so opponents, laps, arrows and map work as on WR2's tracks.
 * The file has one light value for each corner, sun included. It is split into WR2's two (share of the sun, rest); added up in the original look it is the file's again.
 * Things have no back (a banner is two faces in one place); plants (name with `&`) are one flat picture that turns to the eye, lit as if they faced upwards.
+* A plant that reaches further than 50 dm is solid, as in the original: in its place stands `Div/Objects/bcoll.OIF`, made for a reach of 320 dm and scaled. Unlike WR2's trees they do not break.
 * **Ours:** WR2's clouds stand in for the ball of sky; for the modern look sun and horizon are brought to the brightness of WR2's; warmer light in the morning and evening, while the shadows painted into the ground stay; plants do not shade themselves.
-* Not there: street traffic, zones (pits, nitro), signs before bends, sounds of the surroundings, the pit lane; one drives through plants, trees among them.
+* Not there: street traffic, zones (pits, nitro), signs before bends, sounds of the surroundings, the pit lane.
 
 ## Drivers, rims, vinyls (src/wr2car.c)
 * `Autos/<car>/Driver/<car>_dr01_1..3.MOX`: body, arms and steering wheel in the car's coordinates, the same corners in three poses: straight, left, right. Blend = steering / 0.3 rad, up to 1.5. `<car>_hd01.MOX`: the head about its neck, which belongs at `KopfXpos`, `KopfYpos`, `KopfZpos` of `_3DCarsDB`. `_dr00_1` is a steering wheel without anybody.

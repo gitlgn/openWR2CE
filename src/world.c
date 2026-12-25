@@ -50,6 +50,7 @@ int world_picture(const wr2_scenery *s, int tex, wr2_picture *p)
     return wr2_load_picture(path, p);
 }
 int world_object(const wr2_scenery *s, int kind, wr2_mesh *m) { return s->game == 2 ? n2track_object(s, kind, m) : wr2_load_object(s, kind, m); }
+int world_trunk(const wr2_scenery *s, int kind, float (*corner)[3], int most, float *radius) { return s->game == 2 ? n2track_trunk(s, kind, corner, most, radius) : 0; }
 int world_object_picture(const wr2_scenery *s, const wr2_mesh_part *part, wr2_picture *p)
 {
     char path[600], base[64], *dot;

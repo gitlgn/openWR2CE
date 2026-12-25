@@ -13,7 +13,7 @@
 #define CELL 64.f
 
 typedef struct { int first, count; } span;
-typedef struct { float (*pos)[3]; int ntri; float lo[3], hi[3]; } solid;        /* 3 corners a triangle; of one kind of object */
+typedef struct { float least /* objects smaller than this let one through */; float (*pos)[3]; int ntri; float lo[3], hi[3]; } solid;        /* 3 corners a triangle; of one kind of object */
 struct ground {
     const wr2_scenery *s; int w, h, *tri, *thing; float x0, z0;
     span *at, *at_thing;                                 /* of each cell, into tri and thing */
@@ -74,7 +74,7 @@ static void box_of_object(const ground *g, int i, float *lo, float *hi)
 {
     const wr2_object *o = &g->s->obj[i]; const solid *b; float r = 0; int k;
     lo[0] = lo[1] = 1, hi[0] = hi[1] = 0;
-    if (o->kind < 0 || o->kind >= g->s->nkinds || !(b = &g->solid[o->kind])->ntri || !(fabsf(o->size) > 1e-3f)) return;
+    if (o->kind < 0 || o->kind >= g->s->nkinds || !(b = &g->solid[o->kind])->ntri || !(fabsf(o->size) > 1e-3f) || fabsf(o->size) <= b->least) return;
     for (k = 0; k < 3; k++) { float a = fmaxf(fabsf(b->lo[k]), fabsf(b->hi[k])); r += a * a; }
     r = sqrtf(r) * fabsf(o->size);
     for (k = 0; k < 2; k++) lo[k] = o->pos[2 * k] - r, hi[k] = o->pos[2 * k] + r;
@@ -86,9 +86,17 @@ static void box_of_object(const ground *g, int i, float *lo, float *hi)
 static void make_solid(const wr2_scenery *s, int kind, solid *b)
 {
     wr2_mesh m; int i, k, n = 0, pass, move = s->prop[kind][0];
+    if (s->game == 2 && move == 3) {                     /* a plant: solid from 5 m on, see n2track.c */
+        float far_ = 0;
+        if (!(b->pos = malloc(96 * 12))) return;
+        n = world_trunk(s, kind, b->pos, 96, &far_), b->least = far_ > 0 ? 50 / far_ : 0;
+        for (i = 0; i < n; i++) for (k = 0; k < 3; k++) { float v = b->pos[i][k]; if (!i || v < b->lo[k]) b->lo[k] = v; if (!i || v > b->hi[k]) b->hi[k] = v; }
+        b->ntri = n / 3;
+        return;
+    }
     if (move == 3 || move == 5 || loose_kind(s, kind) || !world_object(s, kind, &m)) return;
     for (pass = 0; pass < 2 && (!pass || b->pos); pass++) {
-        for (n = 0, i = 0; i < m.nparts; i++) if (!m.part[i].leaves && !m.part[i].cut && (move == 16 ? m.part[i].lod == 2 : m.part[i].lod <= 0)) for (k = 0; k < m.part[i].count / 3 * 3; k++, n++) if (pass) memcpy(b->pos[n], m.vert[m.index[m.part[i].first + k]].pos, 12);
+        for (n = 0, i = 0; i < m.nparts; i++) if (!m.part[i].leaves && (!m.part[i].cut || s->game == 2 /* fences */) && (move == 16 ? m.part[i].lod == 2 : m.part[i].lod <= 0)) for (k = 0; k < m.part[i].count / 3 * 3; k++, n++) if (pass) memcpy(b->pos[n], m.vert[m.index[m.part[i].first + k]].pos, 12);
         if (!pass) b->pos = malloc(((size_t)n + 1) * 12);
     }
     if (!b->pos) n = 0;

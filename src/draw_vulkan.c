@@ -930,7 +930,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     g_mvert = upload(mv, nv * sizeof *mv, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), g_mindex = upload(mx, nx * sizeof *mx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | traced), g_mats = upload(mat, nmat * sizeof *mat, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     free(mv), free(mx), free(mat), free(tex);
     g_tufts = upload(grass->tuft, (size_t)grass->n * sizeof *grass->tuft, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
-    if ((g_cell = malloc((size_t)grass->ncells * sizeof *g_cell + 1))) memcpy(g_cell, grass->cell, (size_t)grass->ncells * sizeof *g_cell), g_ncells = grass->ncells;
+    if ((g_cell = malloc((size_t)grass->ncells * sizeof *g_cell + 1)) && (g_ncells = grass->ncells) > 0) memcpy(g_cell, grass->cell, (size_t)grass->ncells * sizeof *g_cell);
     make_finer();
     if (!up_send() || !g_vert.b || !g_index.b || !g_mvert.b || !g_mindex.b || !g_mats.b || !g_tufts.b || !g_cell || !g_cvert.b) return 0;
     for (i = 0; i < 2; i++) {

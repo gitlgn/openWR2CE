@@ -22,5 +22,6 @@ void n2track_free(wr2_scenery *s, wr2_node *node);
 /* for a scenery made by n2track_load, in place of the loaders of wr2.h */
 int n2track_picture(const wr2_scenery *s, int tex, wr2_picture *p);      /* texture number tex of s->tex */
 int n2track_object(const wr2_scenery *s, int kind, wr2_mesh *m);         /* wr2_free_mesh; a part without tex has its colour in diffuse */
+int n2track_trunk(const wr2_scenery *s, int kind, float (*corner)[3], int most, float *radius);        /* what stands for a plant when something hits it: corners of triangles, and how far the plant reaches */
 int n2track_object_picture(const wr2_scenery *s, const char *tex, int cut, wr2_picture *p);       /* tex, cut: of a mesh part */
 #endif

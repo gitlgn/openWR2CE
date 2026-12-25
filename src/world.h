@@ -12,5 +12,6 @@ wr2_node *world_track(const wr2_scenery *s, int weather, int track, int *n);    
 int  world_picture(const wr2_scenery *s, int tex, wr2_picture *p);                  /* of the ground */
 int  world_object(const wr2_scenery *s, int kind, wr2_mesh *m);
 int  world_line(const char *nice2, const char *scenery, int track, float (*xz)[2], int most, int *metres);          /* the way of a track of N.I.C.E. 2 from above, without loading it for good: points, 0 = none */
+int  world_trunk(const wr2_scenery *s, int kind, float (*corner)[3], int most, float *radius);      /* n2track_trunk; 0 = there is none */
 int  world_object_picture(const wr2_scenery *s, const wr2_mesh_part *part, wr2_picture *p);
 #endif

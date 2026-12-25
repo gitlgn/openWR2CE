@@ -302,6 +302,25 @@ int n2track_object(const wr2_scenery *s, int kind, wr2_mesh *m)
     return 1;
 }
 
+/* The original's rule (0x431f50): only plants that reach further than 50 dm are solid, and then a body of its own is there in their place,
+ * Div/Objects/bcoll.OIF, made for one that reaches 320 dm */
+int n2track_trunk(const wr2_scenery *s, int kind, float (*corner)[3], int most, float *radius)
+{
+    char game[300]; const char *folder, *name; oif m; int i, k, q, n = 0; float far_ = 0;
+    if (kind < 0 || kind >= s->nkinds || *(name = s->kind[kind]) != '&') return 0;
+    game_of(s, game, sizeof game, &folder);
+    if (!oif_load(game, folder, name + 1, &m)) return 0;
+    for (i = 0; i < m.nverts; i++) far_ = fmaxf(far_, sqrtf(dot(m.pos[i], m.pos[i])));
+    oif_free(&m), *radius = far_;
+    if (!(far_ > 0) || !oif_load(game, "Div", "bcoll", &m)) return 0;
+    for (i = 0; i < m.npolys; i++) for (q = 2; q < m.poly[i].n && n + 3 <= most; q++) {
+        const int c[3] = {m.poly[i].c[0].vert, m.poly[i].c[q - 1].vert, m.poly[i].c[q].vert}; int j;
+        for (j = 0; j < 3; j++, n++) for (k = 0; k < 3; k++) corner[n][k] = m.pos[c[j]][k] * far_ / 320;
+    }
+    oif_free(&m);
+    return n;
+}
+
 /* ---- the ground, for measuring the road: triangles in squares of 6.4 m */
 #define CELL 64.f
 typedef struct { const wr2_scenery *s; int w, h, *first, *list; float x0, z0; } grid;
