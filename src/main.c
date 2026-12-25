@@ -10,7 +10,7 @@
  *             [--ram m/s: with --blind, head-on into a car of the traffic]
  *             [--traffic percent of World Racing 2's number of cars on the streets, 0 = none]
  *             [--street n: with --shot, a look at this car of the traffic]
- *             [--blur 0 none, 1 light, 2 strong: motion blur] [--rays 0 none, 1 shadows and light, 2 mirrors too: ray tracing] [--rain 0 dry, 1 light, 2 heavy] [--glass 0|1: drops on the glass before the eye]
+ *             [--blur 0 none, 1 light, 2 strong: motion blur] [--rays 0 none, 1 shadows and light, 2 mirrors too: ray tracing] [--rain 0 dry, 1 light, 2 heavy, 3 changing, 4 coming, 5 clearing] [--wet 0|1: a wet road holds less] [--lot the number it changes by[:s it is already under way]] [--glass 0|1: drops on the glass before the eye]
  *             [--aids 0 | 1 | 2 brake assist, + 10 no traction control, + 100 all wheels driven] [--signals 1 horn + 2 headlights + 4 left + 8 right]
  *             [--rivals 0 .. 7: World Racing 2's cars like yours race you] [--strength 40 .. 100 percent, or 0 = as in the original: rubber band and more grip]
  *             [--career n[:k]: race k of mission n of the career, open or not; nothing of it is written]
@@ -79,7 +79,7 @@ static int stand(const wr2_scenery *s, int weather, int track, int node, draw_vi
 /* ---- the game's folder: asked for once, kept in openwr2ce.ini beside the program */
 static char g_folder[300], g_nice2[300], g_nice1[300] /* "" = as nice1.c finds it */; static int g_asked, g_ease = 50 /* 0 simulation .. 100 arcade */, g_strength = 80 /* of the opponents; 0 = as in the original */;       /* World Racing 2, N.I.C.E. 2 */
 static const char *beside(const char *name) { static char p[600]; const char *b = SDL_GetBasePath(); snprintf(p, sizeof p, "%s%s", b ? b : "", name); return p; }
-static struct { int engines /* cars of N.I.C.E. sound like themselves */, arms /* weapons in single races */, alike /* opponents of the same class */; char scenery[32], car[32]; int track, weather, rivals, modern, paint, sound, laps, dials, damage /* 0 = nothing breaks, 1 = as the original, 2 = more of it */, nitro, traffic, arrows, map, ideal, music, tunes /* MUSIC_... */, rain /* WEATHER_... */, glass, blur, rays /* 0 none, 1 shadows and light, 2 mirrors too */, full /* the whole screen */, inner /* % */, off /* LOOK_ bits */, view /* VIEW_... */, gears /* 0 by themselves, 1 by hand, 2 reverse too */, ghost /* 0 off, 1 when alone, 2 always */, mirror, miles, retro, tricks /* 0 off, 1 forgiving, 2 as in the original */, things /* of the track */, knock /* knock-out */, aid, loose, plus /* as in drive_input */, names /* of the opponents */; int others, delta, frail /* N.I.C.E. 2's cars break as well */; } g_last = {.engines = 1, .alike = 1, .scenery = "Italien", .track = 1, .weather = 2, .rivals = 3, .sound = 75, .laps = 3, .dials = 1, .damage = 2, .traffic = 70, .arrows = GUIDE_CLASSIC, .map = 1, .music = 50, .tunes = MUSIC_WR2, .rain = WEATHER_DRY, .glass = 1, .blur = 1, .rays = 2, .inner = 100, .view = VIEW_FAR, .ghost = 1, .tricks = 1, .things = 1, .names = 1, .delta = 1, .frail = 1};      /* what was chosen in the menu, and the look */
+static struct { int engines /* cars of N.I.C.E. sound like themselves */, arms /* weapons in single races */, slick /* a wet road holds less */, alike /* opponents of the same class */; char scenery[32], car[32]; int track, weather, rivals, modern, paint, sound, laps, dials, damage /* 0 = nothing breaks, 1 = as the original, 2 = more of it */, nitro, traffic, arrows, map, ideal, music, tunes /* MUSIC_... */, rain /* WEATHER_... */, glass, blur, rays /* 0 none, 1 shadows and light, 2 mirrors too */, full /* the whole screen */, inner /* % */, off /* LOOK_ bits */, view /* VIEW_... */, gears /* 0 by themselves, 1 by hand, 2 reverse too */, ghost /* 0 off, 1 when alone, 2 always */, mirror, miles, retro, tricks /* 0 off, 1 forgiving, 2 as in the original */, things /* of the track */, knock /* knock-out */, aid, loose, plus /* as in drive_input */, names /* of the opponents */; int others, delta, frail /* N.I.C.E. 2's cars break as well */; } g_last = {.engines = 1, .alike = 1, .scenery = "Italien", .track = 1, .weather = 2, .rivals = 3, .sound = 75, .laps = 3, .dials = 1, .damage = 2, .traffic = 70, .arrows = GUIDE_CLASSIC, .map = 1, .music = 50, .tunes = MUSIC_WR2, .rain = WEATHER_DRY, .glass = 1, .blur = 1, .rays = 2, .inner = 100, .view = VIEW_FAR, .ghost = 1, .tricks = 1, .things = 1, .names = 1, .delta = 1, .frail = 1};      /* what was chosen in the menu, and the look */
 static int lesser(int look) { draw_inner(g_last.inner / 100.f); return look & ~g_last.off & ~(g_last.blur ? 0 : LOOK_BLUR) & ~(g_last.rays > 1 ? 0 : g_last.rays ? LOOK_RAY_MIRROR : LOOK_RAYS); }      /* without what is switched off */
 static int g_small[2];                                   /* the window's size while it does not fill the screen */
 /* the whole screen or a window. Without a change of the screen's own resolution: as fast, and Alt+Tab stays quick */
@@ -98,8 +98,8 @@ static void remember(int write)
 {
     if (g_film.file) return;                             /* its settings are not the player's */
     if (write && g_cup) { int k; for (k = 0; k < 4; k++) { int v = *g_cups[k]; *g_cups[k] = g_alone[k], g_alone[k] = v; } }      /* what the championship has set is not the player's either */
-    if (write) { char t[2600]; int n; snprintf(t, sizeof t, "[openwr2ce]\nfolder=%s\nnice2=%s\nease=%d\nstrength=%d\nlook=%d\nlast=%s %d %d %d %s\npaint=%d\nsound=%d\nlaps=%d\ndials=%d\ndamage=%d\nnitro=%d\ntraffic=%d\narrows=%d\nmap=%d\nideal=%d\nmusic=%d\ntunes=%d\nrain=%d\nglass=%d\nblur=%d\nrays=%d\nfull=%d\ncrashes=%d\ninner=%d\noff=%d\nview=%d\ngears=%d\nghost=%d\nmirror=%d\nmiles=%d\ntricks=%d\nthings=%d\nknock=%d\naids=%d %d %d\nnames=%d\nothers=%d\nretro=%d\ngap=%d\nfrail=%d\narms=%d\nclass=%d\nengines=%d\nnice1=%s\n", g_folder, g_nice2, g_ease, g_strength, g_last.modern, g_last.scenery, g_last.track, g_last.weather, g_last.rivals, g_last.car[0] ? g_last.car : "-", g_last.paint, g_last.sound, g_last.laps, g_last.dials, g_last.damage, g_last.nitro, g_last.traffic, g_last.arrows, g_last.map, g_last.ideal, g_last.music, g_last.tunes, g_last.rain, g_last.glass, g_last.blur, g_last.rays, g_last.full, g_last.damage, g_last.inner, g_last.off, g_last.view, g_last.gears, g_last.ghost, g_last.mirror, g_last.miles, g_last.tricks, g_last.things, g_last.knock, g_last.aid, g_last.loose, g_last.plus, g_last.names, g_last.others, g_last.retro, g_last.delta, g_last.frail, g_last.arms, g_last.alike, g_last.engines, g_nice1), n = (int)strlen(t), controls_write(t + n, (int)sizeof t - n), SDL_SaveFile(beside("openwr2ce.ini"), t, strlen(t)); }
-    else { char *t = SDL_LoadFile(beside("openwr2ce.ini"), NULL), *a = t ? strstr(t, "\nfolder=") : NULL, *b = t ? strstr(t, "\nnice2=") : NULL, *q = t ? strstr(t, "\nease=") : NULL; if (q) g_ease = atoi(q + 6), g_ease = SDL_clamp(g_ease, 0, 100); q = t ? strstr(t, "\nstrength=") : NULL; if (q) g_strength = fair(atoi(q + 10)); q = t ? strstr(t, "\nlook=") : NULL; if (q) g_last.modern = atoi(q + 6) != 0; q = t ? strstr(t, "\npaint=") : NULL; if (q) g_last.paint = SDL_clamp(atoi(q + 7), 0, 99); q = t ? strstr(t, "\nsound=") : NULL; if (q) g_last.sound = SDL_clamp(atoi(q + 7), 0, 100); q = t ? strstr(t, "\nlaps=") : NULL; if (q) g_last.laps = SDL_clamp(atoi(q + 6), 0, 99); q = t ? strstr(t, "\ndials=") : NULL; if (q) g_last.dials = atoi(q + 7) != 0; q = t ? strstr(t, "\ndamage=") : NULL; if (q && !atoi(q + 8)) g_last.damage = 0; q = t ? strstr(t, "\ncrashes=") : NULL; if (q) g_last.damage = atoi(q + 9), g_last.damage = SDL_clamp(g_last.damage, 0, 2); q = t ? strstr(t, "\ninner=") : NULL; if (q) g_last.inner = atoi(q + 7), g_last.inner = SDL_clamp(g_last.inner, 40, 100); q = t ? strstr(t, "\noff=") : NULL; if (q) g_last.off = atoi(q + 5) & LOOK_MODERN; q = t ? strstr(t, "\nnitro=") : NULL; if (q) g_last.nitro = SDL_clamp(atoi(q + 7), 0, 100); q = t ? strstr(t, "\ntraffic=") : NULL; if (q) g_last.traffic = SDL_clamp(atoi(q + 9), 0, 100); q = t ? strstr(t, "\narrows=") : NULL; if (q) g_last.arrows = SDL_clamp(atoi(q + 8), 0, 2); q = t ? strstr(t, "\nmap=") : NULL; if (q) g_last.map = atoi(q + 5) != 0; q = t ? strstr(t, "\nideal=") : NULL; if (q) g_last.ideal = atoi(q + 7) != 0; q = t ? strstr(t, "\nmusic=") : NULL; if (q) g_last.music = SDL_clamp(atoi(q + 7), 0, 100); q = t ? strstr(t, "\ntunes=") : NULL; if (q) g_last.tunes = atoi(q + 7) & MUSIC_ALL; q = t ? strstr(t, "\nlast=") : NULL; if (q && sscanf(q + 6, "%31s %d %d %d %31s", g_last.scenery, &g_last.track, &g_last.weather, &g_last.rivals, g_last.car) == 5) g_last.weather = SDL_clamp(g_last.weather, 1, 4), g_last.rivals = SDL_clamp(g_last.rivals, 0, 7); if (a) snprintf(g_folder, sizeof g_folder, "%.*s", (int)strcspn(a + 8, "\r\n"), a + 8); if (b) snprintf(g_nice2, sizeof g_nice2, "%.*s", (int)strcspn(b + 7, "\r\n"), b + 7); q = t ? strstr(t, "\nnice1=") : NULL; if (q) snprintf(g_nice1, sizeof g_nice1, "%.*s", (int)strcspn(q + 7, "\r\n"), q + 7); q = t ? strstr(t, "\nrain=") : NULL; if (q) g_last.rain = atoi(q + 6), g_last.rain = SDL_clamp(g_last.rain, 0, WEATHER_RAINS - 1); q = t ? strstr(t, "\nglass=") : NULL; if (q) g_last.glass = atoi(q + 7) != 0; q = t ? strstr(t, "\nblur=") : NULL; if (q) g_last.blur = atoi(q + 6), g_last.blur = SDL_clamp(g_last.blur, 0, 2); q = t ? strstr(t, "\nrays=") : NULL; if (q) g_last.rays = atoi(q + 6), g_last.rays = SDL_clamp(g_last.rays, 0, 2); q = t ? strstr(t, "\nfull=") : NULL; if (q) g_last.full = atoi(q + 6) != 0; q = t ? strstr(t, "\nview=") : NULL; if (q) g_last.view = atoi(q + 6), g_last.view = SDL_clamp(g_last.view, 0, VIEW_COUNT - 1); q = t ? strstr(t, "\ngears=") : NULL; if (q) g_last.gears = atoi(q + 7), g_last.gears = SDL_clamp(g_last.gears, 0, 2); q = t ? strstr(t, "\nothers=") : NULL; if (q) g_last.others = atoi(q + 8), g_last.others = SDL_clamp(g_last.others, 0, 2); q = t ? strstr(t, "\nnames=") : NULL; if (q) g_last.names = atoi(q + 7) != 0; q = t ? strstr(t, "\naids=") : NULL; if (q) { int x[3]; if (sscanf(q + 6, "%d %d %d", x, x + 1, x + 2) == 3) g_last.aid = SDL_clamp(x[0], 0, 2), g_last.loose = x[1] != 0, g_last.plus = x[2] != 0; } q = t ? strstr(t, "\nknock=") : NULL; if (q) g_last.knock = atoi(q + 7), g_last.knock = SDL_clamp(g_last.knock, 0, RACE_KINDS - 1); q = t ? strstr(t, "\nthings=") : NULL; if (q) g_last.things = atoi(q + 8) != 0; q = t ? strstr(t, "\ntricks=") : NULL; if (q) g_last.tricks = atoi(q + 8), g_last.tricks = SDL_clamp(g_last.tricks, 0, 2); q = t ? strstr(t, "\nmirror=") : NULL; if (q) g_last.mirror = atoi(q + 8) != 0; q = t ? strstr(t, "\nretro=") : NULL; if (q) g_last.retro = atoi(q + 7) != 0; q = t ? strstr(t, "\ngap=") : NULL; if (q) g_last.delta = atoi(q + 5) != 0; q = t ? strstr(t, "\nfrail=") : NULL; if (q) g_last.frail = atoi(q + 7) != 0; q = t ? strstr(t, "\narms=") : NULL; if (q) g_last.arms = atoi(q + 6) != 0; q = t ? strstr(t, "\nclass=") : NULL; if (q) g_last.alike = atoi(q + 7) != 0; q = t ? strstr(t, "\nengines=") : NULL; if (q) g_last.engines = atoi(q + 9) != 0; q = t ? strstr(t, "\nmiles=") : NULL; if (q) g_last.miles = atoi(q + 7) != 0; q = t ? strstr(t, "\nghost=") : NULL; if (q) g_last.ghost = atoi(q + 7), g_last.ghost = SDL_clamp(g_last.ghost, 0, 2); controls_read(t), SDL_free(t); }
+    if (write) { char t[2600]; int n; snprintf(t, sizeof t, "[openwr2ce]\nfolder=%s\nnice2=%s\nease=%d\nstrength=%d\nlook=%d\nlast=%s %d %d %d %s\npaint=%d\nsound=%d\nlaps=%d\ndials=%d\ndamage=%d\nnitro=%d\ntraffic=%d\narrows=%d\nmap=%d\nideal=%d\nmusic=%d\ntunes=%d\nrain=%d\nglass=%d\nblur=%d\nrays=%d\nfull=%d\ncrashes=%d\ninner=%d\noff=%d\nview=%d\ngears=%d\nghost=%d\nmirror=%d\nmiles=%d\ntricks=%d\nthings=%d\nknock=%d\naids=%d %d %d\nnames=%d\nothers=%d\nretro=%d\ngap=%d\nfrail=%d\narms=%d\nclass=%d\nengines=%d\nwet=%d\nnice1=%s\n", g_folder, g_nice2, g_ease, g_strength, g_last.modern, g_last.scenery, g_last.track, g_last.weather, g_last.rivals, g_last.car[0] ? g_last.car : "-", g_last.paint, g_last.sound, g_last.laps, g_last.dials, g_last.damage, g_last.nitro, g_last.traffic, g_last.arrows, g_last.map, g_last.ideal, g_last.music, g_last.tunes, g_last.rain, g_last.glass, g_last.blur, g_last.rays, g_last.full, g_last.damage, g_last.inner, g_last.off, g_last.view, g_last.gears, g_last.ghost, g_last.mirror, g_last.miles, g_last.tricks, g_last.things, g_last.knock, g_last.aid, g_last.loose, g_last.plus, g_last.names, g_last.others, g_last.retro, g_last.delta, g_last.frail, g_last.arms, g_last.alike, g_last.engines, g_last.slick, g_nice1), n = (int)strlen(t), controls_write(t + n, (int)sizeof t - n), SDL_SaveFile(beside("openwr2ce.ini"), t, strlen(t)); }
+    else { char *t = SDL_LoadFile(beside("openwr2ce.ini"), NULL), *a = t ? strstr(t, "\nfolder=") : NULL, *b = t ? strstr(t, "\nnice2=") : NULL, *q = t ? strstr(t, "\nease=") : NULL; if (q) g_ease = atoi(q + 6), g_ease = SDL_clamp(g_ease, 0, 100); q = t ? strstr(t, "\nstrength=") : NULL; if (q) g_strength = fair(atoi(q + 10)); q = t ? strstr(t, "\nlook=") : NULL; if (q) g_last.modern = atoi(q + 6) != 0; q = t ? strstr(t, "\npaint=") : NULL; if (q) g_last.paint = SDL_clamp(atoi(q + 7), 0, 99); q = t ? strstr(t, "\nsound=") : NULL; if (q) g_last.sound = SDL_clamp(atoi(q + 7), 0, 100); q = t ? strstr(t, "\nlaps=") : NULL; if (q) g_last.laps = SDL_clamp(atoi(q + 6), 0, 99); q = t ? strstr(t, "\ndials=") : NULL; if (q) g_last.dials = atoi(q + 7) != 0; q = t ? strstr(t, "\ndamage=") : NULL; if (q && !atoi(q + 8)) g_last.damage = 0; q = t ? strstr(t, "\ncrashes=") : NULL; if (q) g_last.damage = atoi(q + 9), g_last.damage = SDL_clamp(g_last.damage, 0, 2); q = t ? strstr(t, "\ninner=") : NULL; if (q) g_last.inner = atoi(q + 7), g_last.inner = SDL_clamp(g_last.inner, 40, 100); q = t ? strstr(t, "\noff=") : NULL; if (q) g_last.off = atoi(q + 5) & LOOK_MODERN; q = t ? strstr(t, "\nnitro=") : NULL; if (q) g_last.nitro = SDL_clamp(atoi(q + 7), 0, 100); q = t ? strstr(t, "\ntraffic=") : NULL; if (q) g_last.traffic = SDL_clamp(atoi(q + 9), 0, 100); q = t ? strstr(t, "\narrows=") : NULL; if (q) g_last.arrows = SDL_clamp(atoi(q + 8), 0, 2); q = t ? strstr(t, "\nmap=") : NULL; if (q) g_last.map = atoi(q + 5) != 0; q = t ? strstr(t, "\nideal=") : NULL; if (q) g_last.ideal = atoi(q + 7) != 0; q = t ? strstr(t, "\nmusic=") : NULL; if (q) g_last.music = SDL_clamp(atoi(q + 7), 0, 100); q = t ? strstr(t, "\ntunes=") : NULL; if (q) g_last.tunes = atoi(q + 7) & MUSIC_ALL; q = t ? strstr(t, "\nlast=") : NULL; if (q && sscanf(q + 6, "%31s %d %d %d %31s", g_last.scenery, &g_last.track, &g_last.weather, &g_last.rivals, g_last.car) == 5) g_last.weather = SDL_clamp(g_last.weather, 1, 4), g_last.rivals = SDL_clamp(g_last.rivals, 0, 7); if (a) snprintf(g_folder, sizeof g_folder, "%.*s", (int)strcspn(a + 8, "\r\n"), a + 8); if (b) snprintf(g_nice2, sizeof g_nice2, "%.*s", (int)strcspn(b + 7, "\r\n"), b + 7); q = t ? strstr(t, "\nnice1=") : NULL; if (q) snprintf(g_nice1, sizeof g_nice1, "%.*s", (int)strcspn(q + 7, "\r\n"), q + 7); q = t ? strstr(t, "\nrain=") : NULL; if (q) g_last.rain = atoi(q + 6), g_last.rain = SDL_clamp(g_last.rain, 0, WEATHER_RAINS - 1); q = t ? strstr(t, "\nglass=") : NULL; if (q) g_last.glass = atoi(q + 7) != 0; q = t ? strstr(t, "\nblur=") : NULL; if (q) g_last.blur = atoi(q + 6), g_last.blur = SDL_clamp(g_last.blur, 0, 2); q = t ? strstr(t, "\nrays=") : NULL; if (q) g_last.rays = atoi(q + 6), g_last.rays = SDL_clamp(g_last.rays, 0, 2); q = t ? strstr(t, "\nfull=") : NULL; if (q) g_last.full = atoi(q + 6) != 0; q = t ? strstr(t, "\nview=") : NULL; if (q) g_last.view = atoi(q + 6), g_last.view = SDL_clamp(g_last.view, 0, VIEW_COUNT - 1); q = t ? strstr(t, "\ngears=") : NULL; if (q) g_last.gears = atoi(q + 7), g_last.gears = SDL_clamp(g_last.gears, 0, 2); q = t ? strstr(t, "\nothers=") : NULL; if (q) g_last.others = atoi(q + 8), g_last.others = SDL_clamp(g_last.others, 0, 2); q = t ? strstr(t, "\nnames=") : NULL; if (q) g_last.names = atoi(q + 7) != 0; q = t ? strstr(t, "\naids=") : NULL; if (q) { int x[3]; if (sscanf(q + 6, "%d %d %d", x, x + 1, x + 2) == 3) g_last.aid = SDL_clamp(x[0], 0, 2), g_last.loose = x[1] != 0, g_last.plus = x[2] != 0; } q = t ? strstr(t, "\nknock=") : NULL; if (q) g_last.knock = atoi(q + 7), g_last.knock = SDL_clamp(g_last.knock, 0, RACE_KINDS - 1); q = t ? strstr(t, "\nthings=") : NULL; if (q) g_last.things = atoi(q + 8) != 0; q = t ? strstr(t, "\ntricks=") : NULL; if (q) g_last.tricks = atoi(q + 8), g_last.tricks = SDL_clamp(g_last.tricks, 0, 2); q = t ? strstr(t, "\nmirror=") : NULL; if (q) g_last.mirror = atoi(q + 8) != 0; q = t ? strstr(t, "\nretro=") : NULL; if (q) g_last.retro = atoi(q + 7) != 0; q = t ? strstr(t, "\ngap=") : NULL; if (q) g_last.delta = atoi(q + 5) != 0; q = t ? strstr(t, "\nfrail=") : NULL; if (q) g_last.frail = atoi(q + 7) != 0; q = t ? strstr(t, "\narms=") : NULL; if (q) g_last.arms = atoi(q + 6) != 0; q = t ? strstr(t, "\nclass=") : NULL; if (q) g_last.alike = atoi(q + 7) != 0; q = t ? strstr(t, "\nengines=") : NULL; if (q) g_last.engines = atoi(q + 9) != 0; q = t ? strstr(t, "\nwet=") : NULL; if (q) g_last.slick = atoi(q + 5) != 0; q = t ? strstr(t, "\nmiles=") : NULL; if (q) g_last.miles = atoi(q + 7) != 0; q = t ? strstr(t, "\nghost=") : NULL; if (q) g_last.ghost = atoi(q + 7), g_last.ghost = SDL_clamp(g_last.ghost, 0, 2); controls_read(t), SDL_free(t); }
     if (write && g_cup) { int k; for (k = 0; k < 4; k++) { int v = *g_cups[k]; *g_cups[k] = g_alone[k], g_alone[k] = v; } }
 }
 /* the player: name, plate, what was driven and bought. A test keeps none unless it names a file */
@@ -945,9 +945,44 @@ static int bits_of(draw_thing *g)
 }
 static void mend(int all) { int i; for (drive_breaks(g_on || g_last.damage || armed()), i = all ? g_rivals : 0; i >= 0; i--) drive_who(i), drive_repair(), drive_nitro(full_tank(), 0); }
 static void turn_back(void) { drive_back(); if (!g_race.on) mend(0); }        /* in a race the damage stays; just driving about, this is also the garage */
+static int g_paint, g_kept /* this drive's replay is in a file */; static struct { wr2_scenery *s; const char *code; int weather, track; } g_sat;       /* what the last drive began with */
+/* the weather of this drive. Two of them: what is seen, and what the tyres feel, which has to go the same way in a replay whatever is chosen to be seen there */
+static weather_course g_sky, g_felt, g_kept_sky; static int g_kept_felt[2], g_sky_step, g_sky_seed = -1, g_slick /* the tyres feel it */; static float g_sky_from, g_idle /* s, as long as nobody drives */;
+static float sky_clock(void) { return g_sky_step / (float)DRIVE_RATE + g_sky_from; }
+static void sky_begin(float whole)                       /* a drive that will take about so long, s; also a replay's */
+{
+    if (g_film.on || g_film.file) {
+        const int w = film_from()->weather, said = w >> 4 & 7;
+        weather_plan(&g_felt, said ? said - 1 : 0, w >> 8, whole), g_slick = w >> 7 & 1;
+        weather_plan(&g_sky, g_last.rain, w >> 8, whole);
+    } else {
+        const int seed = (g_sky_seed >= 0 ? g_sky_seed : (int)(SDL_GetPerformanceCounter() >> 7)) & 0xffff;
+        weather_plan(&g_sky, g_last.rain, seed, whole), g_felt = g_sky, g_slick = g_last.slick && g_looks & LOOK_RAIN && !g_on;
+    }
+    g_sky_step = 0, g_idle = 0;
+}
+static void sky_now(int seen, float dt)                  /* for each picture; what was changed in the menu or with a key takes effect */
+{
+    static const float dry[3]; float o[3]; const int same = g_film.on || g_film.file;
+    if (g_last.rain != g_sky.kind) { if (same) weather_plan(&g_sky, g_last.rain, g_sky.seed, g_sky.whole); else weather_turn(&g_sky, g_last.rain, g_sky.seed, sky_clock() + g_idle); }
+    if (!same && g_sat.s) {
+        const int slick = g_last.slick && seen && !g_on;
+        if (slick != g_slick || (slick && g_felt.kind != g_sky.kind)) film_stop(), g_slick = slick;       /* no step can say that */
+        if (g_felt.kind != g_sky.kind) g_felt = g_sky;
+    }
+    if (!g_sat.s) g_idle += dt;
+    weather_at(&g_sky, sky_clock() + g_idle, o), weather_set(seen ? o : dry);
+}
+static void sky_step(void)
+{
+    float o[3] = {0};
+    if (g_slick) weather_at(&g_felt, sky_clock(), o);
+    drive_wet(o[1], weather_puddle_in), g_sky_step++;
+}
 static void step_all(const drive_input *in)              /* one step: this car first, then the others in their order */
 {
     drive_input held = {0, 0, 1}; int i;
+    sky_step();
     if (g_self > 0 && g_sits) { drive_who(0); if (g_seconds <= 0) drive_self(g_self, 0); drive_go((!g_race.on || g_race.wait <= 0) && !g_race.car[0].dropped); }
     if (in) held.by_hand = in->by_hand;
     if (in && in->reset) turn_back();
@@ -977,7 +1012,7 @@ static void air(float dt, draw_view *v, float wide, int driving)
     static float was[3], speed; static double turn; const drive_pose *p = &g_pose[1]; float up[3], l = 0, ahead = 0, side = 0; int k, open = 1; ground_hit h; const double now = atan2(p->axis[2][0], p->axis[2][2]);
     g_looks = v->look, effects_rich(v->look & LOOK_CRASH);
     if (!(dt > 0)) return;
-    weather_set(v->look & LOOK_RAIN ? g_last.rain : WEATHER_DRY, !(v->look & LOOK_RAIN)), weather_step(dt);
+    sky_now((v->look & LOOK_RAIN) != 0, dt), weather_step(dt);
     for (k = 0; k < 3; k++) { const float m = (v->eye[k] - was[k]) / dt; v->moves[k] += (m - v->moves[k]) * SDL_min(1, dt * 8), l += m * m, up[k] = v->eye[k] + (k == 1) * 600, was[k] = v->eye[k]; }
     if (l > 2000.f * 2000) memset(v->moves, 0, sizeof v->moves);       /* it was put somewhere else */
     if (driving) {
@@ -1006,7 +1041,6 @@ static void tape(const char *name, draw_view *v, float yaw, float pitch)
     }
 }
 static int g_things /* those of the track stand there */;
-static int g_paint, g_kept /* this drive's replay is in a file */; static struct { wr2_scenery *s; const char *code; int weather, track; } g_sat;       /* what the last drive began with */
 static void help(const wr2_scenery *s, int n)              /* after drive_track with n points */
 {
     signed char *zone; int *land;
@@ -1017,7 +1051,7 @@ static void help(const wr2_scenery *s, int n)              /* after drive_track 
 }
 static int sit(wr2_scenery *s, const char *code, int weather, int track, char *why, int nwhy)
 {
-    static const drive_input none; int i, n = 0; wr2_node *way = NULL; const front_race *r = g_on ? &g_task.r : NULL; float late[DRIVE_CARS] = {0}; int start = r ? SDL_min(r->start, g_rivals + 1) : g_places[0] && g_places[0] <= g_rivals + 1 ? g_places[0] : g_rivals && g_last.knock == RACE_FLEE ? 1 : g_rivals && g_last.knock == RACE_CHASE ? 2 : g_rivals + 1;
+    static const drive_input none; int i, n = 0, sky_nodes = 0; wr2_node *way = NULL; const front_race *r = g_on ? &g_task.r : NULL; float late[DRIVE_CARS] = {0}; int start = r ? SDL_min(r->start, g_rivals + 1) : g_places[0] && g_places[0] <= g_rivals + 1 ? g_places[0] : g_rivals && g_last.knock == RACE_FLEE ? 1 : g_rivals && g_last.knock == RACE_CHASE ? 2 : g_rivals + 1;
     if (!g_ground && !(g_ground = ground_make(s))) { snprintf(why, nwhy, "no memory for the ground"); return 0; }
     if (!g_as_it_was && (g_as_it_was = malloc((size_t)s->nobjs * sizeof *s->obj + 1))) memcpy(g_as_it_was, s->obj, (size_t)s->nobjs * sizeof *s->obj);
     if (!g_loose && (g_loose = loose_make(s))) drive_loose(g_loose);
@@ -1037,7 +1071,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
         if (!g_ngates) { snprintf(why, nwhy, "the way of gates %s %d is missing or damaged", s->name, r->number); return 0; }
         drive_place(g_gate[0].pos, g_gate[0].ahead);
     } else if ((g_rivals || g_laps) && (way = world_track(s, weather, track, &n)) && drive_track(way, n)) {
-        help(s, n);
+        help(s, n), sky_nodes = n;
         for (i = 1; i <= g_rivals; i++) { drive_who(i); if (!drive_start(g_ground, g_other_code[i - 1][0] == '@' ? g_folder : g_nice2, g_other_code[i - 1], why, nwhy)) { drive_who(0), free(way); return 0; } n = !r && g_places[0] ? g_places[i] : i < start ? i : i + 1, late[i] = r ? late_at(n) : race_late(g_last.knock, n), drive_grid(n - 1, r && n == 1 ? (float)r->lead_metres : 0), drive_self(hard() ? hard() / 100.f : .8f, !hard()), drive_look(&g_poses[i - 1][1]); }
         g_line.on = 1, memcpy(g_line.pos, way[0].pos, 12), memcpy(g_line.m, way[0].m, 36), g_line.left = way[0].left / 10.f, g_line.right = way[0].right / 10.f;
         drive_who(0), drive_grid(start - 1, r && start == 1 ? (float)r->lead_metres : 0), late[0] = r ? late_at(start) : g_rivals ? race_late(g_last.knock, start) : 0;
@@ -1056,9 +1090,14 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     guide_streets(g_streets.nstreets ? &g_streets : NULL);
     drive_who(0), drive_look(&g_pose[1]), drive_with(g_street ? &traffic_strangers : NULL);
     if (g_street) { traffic_racer t[DRIVE_CARS]; traffic_breaks(street_breaks()), traffic_start(g_ground, r ? r->number : track, t, racers(t)), street_step(1); }
+    {   /* how long will it take? By the length of the track, at 35 m/s */
+        float whole = g_laps ? 240.f : 300.f; int k;
+        if (way && g_laps && !g_ngates) { for (whole = 0, k = 1; k < sky_nodes; k++) whole += hypotf(way[k].pos[0] - way[k - 1].pos[0], way[k].pos[2] - way[k - 1].pos[2]); whole *= (g_rivals && g_last.knock == RACE_KNOCK && !r ? g_rivals : g_laps) / 350.f; }
+        sky_begin(whole);
+    }
     for (drive_who(0), free(way), g_go = g_sits = 0, i = 0; i < DRIVE_RATE / 2; i++) step_all(&none);          /* until all stand on their springs */
     for (i = 0; i < g_rivals; i++) g_poses[i][0] = g_poses[i][1];
-    mend(1), g_seconds = 0, g_sits = 1, movers_start(g_ground), effects_clear(), bits_clear(-1);
+    mend(1), g_seconds = 0, g_sky_step = 0, g_sits = 1, movers_start(g_ground), effects_clear(), bits_clear(-1);
     for (i = 0; i < DRIVE_CARS; i++) flaps_clear(&g_flaps[i]), lamps_hit(&g_lamps[i], NULL, 0);
     g_news.left = 0;
     if (g_laps && (way || g_ngates)) {
@@ -1070,7 +1109,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     g_sat.s = s, g_sat.code = code, g_sat.weather = weather, g_sat.track = track;
     if (!g_film.on && !g_film.file) {
         film_start f = {0}; char path[700];
-        snprintf(f.scenery, sizeof f.scenery, "%s", s->name), snprintf(f.car, sizeof f.car, "%s", code), f.paint = g_paint, f.track = track, f.weather = g_night ? 4 : weather, f.laps = g_laps, f.rivals = g_rivals, f.nitro = g_last.nitro, f.traffic = g_street ? g_last.traffic : 0;
+        snprintf(f.scenery, sizeof f.scenery, "%s", s->name), snprintf(f.car, sizeof f.car, "%s", code), f.paint = g_paint, f.track = track, f.weather = (g_night ? 4 : weather) | (g_felt.kind + 1) << 4 | g_slick << 7 | (g_felt.seed & 0xffff) << 8, f.laps = g_laps, f.rivals = g_rivals, f.nitro = g_last.nitro, f.traffic = g_street ? g_last.traffic : 0;
         f.there = 1, memcpy(f.at, g_at, 12), memcpy(f.ahead, g_ahead, 12), f.ease = g_ease, f.strength = g_strength, f.damage = g_last.damage, f.things = g_things | g_last.others << 1 | g_frail << 3 | (g_last.arms && !g_on) << 4 | g_last.alike << 5 | (g_on ? 0 : places_bits()), f.knock = g_on ? 0 : g_last.knock, f.on = g_on ? 1 + (g_task.soft != 0) : 0; if (g_on) f.race = g_task.r; film_begin(&f), g_kept = 0;
         if (g_ghosts[0] && g_race.on && !g_ngates) snprintf(path, sizeof path, "%s/%s-%d-%s-%d%s.ghost", g_ghosts, s->name, track, code[0] == '@' ? code + 1 : code, code[0] == '@' ? g_ease : 0, full_tank() > 0 ? "n" : ""), ghost_open(path);
     }
@@ -1135,6 +1174,7 @@ static int film_play(char *why, int nwhy)
 {
     if (!film_length()) return 0;
     if (!g_film.file) g_real.r = g_race, g_real.d = g_drift, g_real.t = g_tricks, g_real.fast = g_did.fast, g_real.held = g_did.held, g_real.way = g_did.way;
+    g_kept_sky = g_sky, g_kept_felt[0] = g_slick, g_kept_felt[1] = g_last.rain;
     camera_leaves = leaves, g_film.on = 1, g_film.view = VIEW_COUNT, g_film.car = g_film.broken = 0, g_film.speed = 1, g_film.shown = 6;
     return film_rewind(why, nwhy);
 }
@@ -1149,6 +1189,7 @@ static void film_to(int step)
 static void film_over(void)                              /* now is now again */
 {
     film_to(film_length()), g_film.on = 0, camera_car(&g_car);
+    if (!g_film.file) g_sky = g_felt = g_kept_sky, g_slick = g_kept_felt[0], g_last.rain = g_kept_felt[1];
     if (g_film.broken) g_real.r.on = g_race.on, g_race = g_real.r, g_drift = g_real.d, g_tricks = g_real.t, g_did.fast = g_real.fast, g_did.held = g_real.held, g_did.way = g_real.way;
 }
 static const drive_pose *film_pose(int before) { return g_film.car && g_film.car <= g_rivals ? &g_poses[g_film.car - 1][!before] : &g_pose[!before]; }
@@ -1265,7 +1306,7 @@ static int screen_key(SDL_Window *win, const SDL_Event *e)
 }
 static void settings(SDL_Window *win, const menu_choice *m)              /* all but the damage: that has to be mended */
 {
-    g_ease = m->ease, g_last.modern = m->modern, g_last.sound = m->sound, g_last.dials = m->dials, g_last.arrows = m->arrows, g_last.map = m->map, g_last.ideal = m->ideal, g_last.music = m->music, g_last.tunes = m->tunes, g_last.rain = m->rain, g_last.glass = m->glass, g_last.blur = m->blur, g_last.inner = m->inner, g_last.off = m->off, g_last.rays = m->rays < 0 ? g_last.rays : m->rays, g_last.view = m->view, g_last.gears = m->gears, g_last.ghost = m->ghost, g_last.mirror = m->mirror, g_last.miles = m->miles, g_last.retro = m->retro, g_last.delta = m->delta, g_last.frail = m->frail, g_last.arms = m->arms, g_last.alike = m->alike, noise_engines(g_last.engines = m->engines), g_last.tricks = m->tricks, g_last.things = m->things, g_last.aid = m->aid, g_last.loose = m->loose, g_last.plus = m->plus, g_last.names = m->names;
+    g_ease = m->ease, g_last.modern = m->modern, g_last.sound = m->sound, g_last.dials = m->dials, g_last.arrows = m->arrows, g_last.map = m->map, g_last.ideal = m->ideal, g_last.music = m->music, g_last.tunes = m->tunes, g_last.rain = m->rain, g_last.glass = m->glass, g_last.blur = m->blur, g_last.inner = m->inner, g_last.off = m->off, g_last.rays = m->rays < 0 ? g_last.rays : m->rays, g_last.view = m->view, g_last.gears = m->gears, g_last.ghost = m->ghost, g_last.mirror = m->mirror, g_last.miles = m->miles, g_last.retro = m->retro, g_last.delta = m->delta, g_last.frail = m->frail, g_last.arms = m->arms, g_last.slick = m->slick, g_last.alike = m->alike, noise_engines(g_last.engines = m->engines), g_last.tricks = m->tricks, g_last.things = m->things, g_last.aid = m->aid, g_last.loose = m->loose, g_last.plus = m->plus, g_last.names = m->names;
     who_file(1);
     if (g_last.nitro != m->nitro) film_stop();           /* no step can say that */
     g_last.nitro = m->nitro, whole(win, m->full), remember(1);
@@ -1280,7 +1321,7 @@ static int hands(SDL_Event *e)
 }
 static int pause_(menu_choice *m, const draw_view *v)     /* 0 = there is no menu */
 {
-    m->rain = g_last.rain, m->glass = g_last.glass, m->view = g_last.view, m->gears = g_last.gears, m->ghost = g_last.ghost, m->mirror = g_last.mirror, m->miles = g_last.miles, m->retro = g_last.retro, m->delta = g_last.delta, m->frail = g_last.frail, m->arms = g_last.arms, m->alike = g_last.alike, m->engines = g_last.engines, m->tricks = g_last.tricks, m->things = g_last.things, m->aid = g_last.aid, m->loose = g_last.loose, m->plus = g_last.plus, m->names = g_last.names, m->full = g_last.full, m->blur = g_last.blur, m->inner = g_last.inner, m->off = g_last.off, m->rays = draw_can_trace() ? g_last.rays : -1, m->ease = g_ease, m->strength = g_strength, m->modern = v->look != LOOK_ORIGINAL;
+    m->rain = g_last.rain, m->glass = g_last.glass, m->view = g_last.view, m->gears = g_last.gears, m->ghost = g_last.ghost, m->mirror = g_last.mirror, m->miles = g_last.miles, m->retro = g_last.retro, m->delta = g_last.delta, m->frail = g_last.frail, m->arms = g_last.arms, m->slick = g_last.slick, m->alike = g_last.alike, m->engines = g_last.engines, m->tricks = g_last.tricks, m->things = g_last.things, m->aid = g_last.aid, m->loose = g_last.loose, m->plus = g_last.plus, m->names = g_last.names, m->full = g_last.full, m->blur = g_last.blur, m->inner = g_last.inner, m->off = g_last.off, m->rays = draw_can_trace() ? g_last.rays : -1, m->ease = g_ease, m->strength = g_strength, m->modern = v->look != LOOK_ORIGINAL;
     m->films = film_length() > 0 && film_whole(), m->kept = g_kept, g_turned[0] = g_turned[1] = 0;
     if (!menu_load(g_folder, g_nice2, m)) return 0;
     menu_open(MENU_PAUSE), sound_play(SOUND_CLICK);
@@ -1384,6 +1425,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--names") && left) g_last.names = atoi(argv[++i]) != 0;
         else if (!strcmp(a, "--engines") && left) g_last.engines = atoi(argv[++i]) != 0;
         else if (!strcmp(a, "--class") && left) g_last.alike = atoi(argv[++i]) != 0;
+        else if (!strcmp(a, "--wet") && left) g_last.slick = atoi(argv[++i]) != 0;
+        else if (!strcmp(a, "--lot") && left) sscanf(argv[++i], "%d:%f", &g_sky_seed, &g_sky_from);
         else if (!strcmp(a, "--arms") && left) g_last.arms = atoi(argv[++i]) != 0;
         else if (!strcmp(a, "--arm") && left) g_last.arms = 1, g_first_arm = atoi(argv[++i]);
         else if (!strcmp(a, "--fire") && left) g_fires = atoi(argv[++i]);
@@ -1430,7 +1473,7 @@ int main(int argc, char **argv)
     who_file(0);
     if (plate_id) g_who.plate = SDL_clamp(plate_id, 1, 12), profile_set_name(&g_who, NULL, plate_text);
     if (plain) scen = g_last.scenery, track = g_last.track, weather = g_last.weather, rivals = g_last.rivals, paint = g_last.paint, snprintf(code, sizeof code, "%s", !strcmp(g_last.car, "-") ? "" : g_last.car);
-    snprintf(m.scenery, sizeof m.scenery, "%s", scen), snprintf(m.car, sizeof m.car, "%s", code), m.paint = paint, m.track = track, m.weather = weather, m.rivals = rivals, m.ease = g_ease, m.strength = g_strength, m.modern = v.look != LOOK_ORIGINAL, m.sound = g_last.sound, m.laps = plain ? g_last.laps : g_laps, m.dials = g_last.dials, m.nitro = g_last.nitro, m.damage = g_last.damage, m.traffic = g_last.traffic, m.arrows = g_last.arrows, m.map = g_last.map, m.ideal = g_last.ideal, m.music = g_last.music, m.tunes = g_last.tunes, m.rain = g_last.rain, m.glass = g_last.glass, m.view = g_last.view, m.gears = g_last.gears, m.ghost = g_last.ghost, m.mirror = g_last.mirror, m.miles = g_last.miles, m.retro = g_last.retro, m.delta = g_last.delta, m.frail = g_last.frail, m.arms = g_last.arms, m.alike = g_last.alike, m.engines = g_last.engines, m.tricks = g_last.tricks, m.things = g_last.things, m.aid = g_last.aid, m.loose = g_last.loose, m.plus = g_last.plus, m.knock = g_last.knock, m.others = g_last.others, m.full = g_last.full, m.blur = g_last.blur, m.inner = g_last.inner, m.off = g_last.off, m.rays = draw_can_trace() ? g_last.rays : -1;
+    snprintf(m.scenery, sizeof m.scenery, "%s", scen), snprintf(m.car, sizeof m.car, "%s", code), m.paint = paint, m.track = track, m.weather = weather, m.rivals = rivals, m.ease = g_ease, m.strength = g_strength, m.modern = v.look != LOOK_ORIGINAL, m.sound = g_last.sound, m.laps = plain ? g_last.laps : g_laps, m.dials = g_last.dials, m.nitro = g_last.nitro, m.damage = g_last.damage, m.traffic = g_last.traffic, m.arrows = g_last.arrows, m.map = g_last.map, m.ideal = g_last.ideal, m.music = g_last.music, m.tunes = g_last.tunes, m.rain = g_last.rain, m.glass = g_last.glass, m.view = g_last.view, m.gears = g_last.gears, m.ghost = g_last.ghost, m.mirror = g_last.mirror, m.miles = g_last.miles, m.retro = g_last.retro, m.delta = g_last.delta, m.frail = g_last.frail, m.arms = g_last.arms, m.slick = g_last.slick, m.alike = g_last.alike, m.engines = g_last.engines, m.tricks = g_last.tricks, m.things = g_last.things, m.aid = g_last.aid, m.loose = g_last.loose, m.plus = g_last.plus, m.knock = g_last.knock, m.others = g_last.others, m.full = g_last.full, m.blur = g_last.blur, m.inner = g_last.inner, m.off = g_last.off, m.rays = draw_can_trace() ? g_last.rays : -1;
     if (!quiet || wav) sound_open(g_folder, !quiet), sound_volume(quiet ? 100 : m.sound);
     nice1_use(g_nice1, g_nice2), music_find(g_folder, g_nice2), music_choose(g_last.tunes), music_volume(quiet ? tunes : g_last.music);      /* a test has music only if it asks for it */
     if (way_) m.way = m.track = way_;
@@ -1478,10 +1521,10 @@ int main(int argc, char **argv)
     if (filmed) {                                        /* it says what is loaded */
         const film_start *f = film_from();
         if (!film_load(filmed, why, sizeof why)) return stop(quiet, why);
-        g_film.file = 1, scen = f->scenery, snprintf(code, sizeof code, "%s", f->car), paint = f->paint, track = f->track, weather = f->weather, g_laps = f->laps, rivals = f->rivals, g_last.knock = f->knock, g_last.others = f->things >> 1 & 3, g_last.arms = f->things >> 4 & 1, g_last.alike = f->things >> 5 & 1, g_last.nitro = f->nitro, g_last.traffic = f->traffic, g_last.damage = f->damage, g_ease = f->ease, g_strength = f->strength, g_on = g_free = f->on > 0, memset(&g_task, 0, sizeof g_task), g_task.r = f->race, g_task.soft = f->on > 1, driving = there = 1, node = 0;
+        g_film.file = 1, scen = f->scenery, snprintf(code, sizeof code, "%s", f->car), paint = f->paint, track = f->track, weather = f->weather & 15, g_last.rain = f->weather >> 4 & 7 ? (f->weather >> 4 & 7) - 1 : g_last.rain, g_laps = f->laps, rivals = f->rivals, g_last.knock = f->knock, g_last.others = f->things >> 1 & 3, g_last.arms = f->things >> 4 & 1, g_last.alike = f->things >> 5 & 1, g_last.nitro = f->nitro, g_last.traffic = f->traffic, g_last.damage = f->damage, g_ease = f->ease, g_strength = f->strength, g_on = g_free = f->on > 0, memset(&g_task, 0, sizeof g_task), g_task.r = f->race, g_task.soft = f->on > 1, driving = there = 1, node = 0;
         memcpy(g_at, f->at, 12), memcpy(g_ahead, f->ahead, 12);
     }
-    weather_set(v.look & LOOK_RAIN ? g_last.rain : WEATHER_DRY, 1), drive_ease(g_ease / 100.f), t0 = SDL_GetTicksNS();
+    g_looks = v.look, sky_begin(240), sky_now((v.look & LOOK_RAIN) != 0, 0), drive_ease(g_ease / 100.f), t0 = SDL_GetTicksNS();
     g_night = weather == 4, weather = g_night ? 2 : weather;          /* the game has no night: its day, without the sun */
     if (!world_load(g_folder, g_nice2, scen, weather, track, &s, why, sizeof why)) return stop(quiet, why);
     if (g_night) { night_heaven sky_; if (!night_load(&s, weather, &g_fixed)) return stop(quiet, "out of memory"); night_sky(23, 42, .5f, &sky_), memcpy(v.stars, sky_.stars, sizeof v.stars), v.night = 1; }
@@ -1541,6 +1584,7 @@ int main(int argc, char **argv)
             film_to(film_at >= 0 ? (int)(film_at * DRIVE_RATE) : n_), printf("again: %d of %d steps in %.0f ms, %s\n", g_film.at, n_, (SDL_GetTicksNS() - t0) / 1e6, g_film.broken ? "NOT as recorded" : "as recorded");
             if (film_at >= 0) film_look(-1, &v, &yaw, &pitch); else g_film.on = 0;
         }
+        { float o[3]; weather_at(&g_sky, sky_clock(), o), printf("weather: kind %d, rain %.2f, wet %.2f, cloud %.2f, %s\n", g_sky.kind, o[0], o[1], o[2], g_slick ? "slippery" : "as dry"); }
         tape(NULL, NULL, 0, 0), free(way), printf("driven %d s: at %.0f %.0f %.0f, %.0f km/h, gear %d, put back %d times\n", pilot, g_pose[1].pos[0], g_pose[1].pos[1], g_pose[1].pos[2], g_pose[1].speed * 3.6f, g_pose[1].gear, g_pose[1].resets - 1);
         if (g_third.done) printf("third %d: %.2f s, %+.2f s against the best lap%s\n", g_third.done, g_third.time, g_third.behind, g_third.rated ? "" : " (there is none)");
         if (g_who_at[0] && g_race.on && settled()) drove(code, s.name, track);

@@ -50,11 +50,12 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 5a | the 30 tracks of N.I.C.E. 2 as sceneries: also reversed and mirrored, with opponents, night and rain; in the track menu behind WR2's (`src/n2track.c`, `src/world.c`) | done |
 | 5b | cars of N.I.C.E. 2 as opponents, alone or mixed with World Racing 2's, on the tracks of both; opponents for N.I.C.E. 2's cars too (`src/nice2drive/drive_nice2.c`) | done |
 | 5c | the 25 tracks of N.I.C.E. 1 with loops and jumps and its three cars, as an option (`src/nice1/`, `src/drive.c`); nitro for the cars of both; start light as a switch; "Drive now" and "Surprise me" in the main menu | done |
+| 5d | weather that changes during a race: rain comes, clears or changes by lot, cloud before it, a road that gets wet and dries; slippery when wet as a switch (`src/weather.c`, `src/drive.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
 
-Ideas: a page with the car's figures while driving, changes to the car's set-up, weather that changes during a race.
+Ideas: a page with the car's figures while driving, changes to the car's set-up.
 
 ## Build and start
 
@@ -79,7 +80,7 @@ The gap to the best lap and the time of each third of a lap stand beside the clo
 
 Photo mode: F8 or the pause, also in a replay. W A S D, Q E move, Shift is faster, mouse button held looks, left and right choose zoom, blur, focus, light or tilt, up and down change it, F focuses on the car, Enter keeps the picture in `pictures`, H hides the text, Esc ends.
 
-Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V light, N rain (off, light, heavy; modern graphics only), B drops on the glass, H sky, G original / modern graphics, T next
+Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fast. 1 - 6 scenery, V light, N rain (off, light, heavy, changing, coming, clearing; modern graphics only), B drops on the glass, H sky, G original / modern graphics, T next
 track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. `--music 0..100` sets the music's loudness, `--tunes` which soundtracks play (1 World Racing 2, 2 N.I.C.E. 2, 4 N.I.C.E. 1, 8 MyMusic, added up). `--damage 0..2`: off, as in the original, strong (the start value); `--frail 0`: the cars of N.I.C.E. do not break. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
 with it measures the graphics card.
 

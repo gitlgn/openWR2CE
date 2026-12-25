@@ -1606,7 +1606,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
     }
     f.eye[3] = 1 / v->reach, f.right[3] = v->time, f.wind[0] = 1, f.wind[2] = .3f;
     if (v->look && v->air) {                             /* what the sky takes away: the sun goes, haze comes and has no colour */
-        const float falls = v->look & LOOK_RAIN ? v->air->rain : 0, wet = v->look & LOOK_RAIN ? v->air->wet : 0, grey = (f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f) * .86f; const float over = SDL_min(falls * 1.6f, 1);
+        const float falls = v->look & LOOK_RAIN ? v->air->rain : 0, wet = v->look & LOOK_RAIN ? v->air->wet : 0, grey = (f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f) * .86f; const float over = SDL_max(SDL_min(falls * 1.6f, 1), v->look & LOOK_RAIN ? v->air->cover : 0);
         f.wind[0] = v->air->wind[0], f.wind[1] = v->air->wind[1], f.wind[2] = v->air->force, f.wind[3] = v->air->blown, f.rain[0] = falls, f.rain[1] = wet, f.rain[2] = over, f.rain[3] = v->look & LOOK_DROPS && v->ndrops > 0 ? 1.f : 0;
         for (i = 0; i < 3; i++) f.sun_col[i] *= 1 - .62f * over, f.fog_col[i] += (grey * (i == 2 ? 1.05f : 1) - f.fog_col[i]) * over * .85f, f.moves[i] = v->moves[i];
         f.eye[3] *= 1 + .75f * falls, memcpy(f.rings, v->air->ring, sizeof f.rings);

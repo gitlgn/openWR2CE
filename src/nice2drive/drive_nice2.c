@@ -234,10 +234,10 @@ static void set_up(const float lo[3], const float hi[3])
 #undef GET
 }
 
+/* N.I.C.E. 2's own numbers for asphalt, dirt, sand, grass (TXExtra.txt of its tracks); dust from which slip on, how much, more with slip; then bump, grip, drag */
+static const float g_surface[GROUND_KINDS][6] = {{80, 0, .4f, 0, 1, 0}, {0, 8, 1.5f, .15f, .85f, .01f}, {0, 5, 2.5f, .1f, .75f, .05f}, {0, 3, 2, .1f, .7f, .3f}, {80, 0, .4f, 0, .9f, 0}};
 static int start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
-    /* N.I.C.E. 2's own numbers for asphalt, dirt, sand, grass (TXExtra.txt of its tracks); dust from which slip on, how much, more with slip; then bump, grip, drag */
-    static const float surface[GROUND_KINDS][6] = {{80, 0, .4f, 0, 1, 0}, {0, 8, 1.5f, .15f, .85f, .01f}, {0, 5, 2.5f, .1f, .75f, .05f}, {0, 3, 2, .1f, .7f, .3f}, {80, 0, .4f, 0, .9f, 0}};
     float lo[3], hi[3]; char *t; int i, ok; uint32_t k;
     leave(), g_memory = calloc(HIGH - LOW, 1), g_ground = g;
     if (!g_memory) { snprintf(why, nwhy, "no memory"); return 0; }
@@ -249,7 +249,7 @@ static int start(const ground *g, const char *game, const char *code, char *why,
     for (k = 0; k < 9; k++) n2_put_f32(ROAD_POINT + 0xc + 4 * k, k % 4 ? 0 : 1);
     n2_put_f32(0x4c5afc, 6.28318530717958647692), n2_put_f32(0x4ab8a8, 1.8) /* what falls freely falls faster, as there */, n2_put_f32(0x4ab848, 1.0);
     n2_put_u32(0x4d3e3c, 0x10100) /* gears by itself, brake = reverse */, n2_put_u32(SEED, 1), n2_put_f32(G_DT, 1.0 / DRIVE_RATE), n2_put_f32(0x4d4650, 1.0 / DRIVE_RATE);
-    for (i = 0; i < GROUND_KINDS; i++) { for (k = 0; k < 6; k++) n2_put_f32(SURFACES + 24u * i + 4 * k, surface[i][k]); n2_put_i16(0x534330u + 52u * i + 0xe, 1); }
+    for (i = 0; i < GROUND_KINDS; i++) { for (k = 0; k < 6; k++) n2_put_f32(SURFACES + 24u * i + 4 * k, g_surface[i][k]); n2_put_i16(0x534330u + 52u * i + 0xe, 1); }
     n2_put_u32(CAR_COUNT, 1), n2_put_u32(N2_PLAYER, 0), n2_put_u32(0x4af498, 0);
     set_up(lo, hi);
     {   /* what it sounds like: its own files, #SOUN = the revs they were taken at. N.I.C.E. 1 has one engine for all, played with 5.1 Hz for each rev a minute */
@@ -319,7 +319,7 @@ static void think(wr2_rival *r, const wr2_track *t, const wr2_other *other, int 
         c.load[i] = c.mass * 9.81f / 4, c.wheel[i] = (float)D(0x8e) / (c.radius[0] * .1f), memcpy(c.wheel_vel[i], c.vel, 12);
         if (i < 2) for (k = 0; k < 3; k++) c.wheel_vel[i][k] += b.spin[(k + 1) % 3] * w[(k + 2) % 3] - b.spin[(k + 2) % 3] * w[(k + 1) % 3];
     }
-    r->tyre = 1.8f /* measured: with it they lap about as fast as World Racing 2's cars of the same class; they hold that much */, wr2_rival_think(r, &c, t, other, n, me, go, 1.f / DRIVE_RATE);
+    r->tyre = 1.8f /* measured: with it they lap about as fast as World Racing 2's cars of the same class; they hold that much */ * drive_holds(NULL, 1, 1, 0), wr2_rival_think(r, &c, t, other, n, me, go, 1.f / DRIVE_RATE);
     for (i = 0; i < n; i++) behind += i != me && !other[i].stranger && other[i].spot->laps * t->length + other[i].spot->along < other[me].spot->laps * t->length + other[me].spot->along;
     c.nitro = g_me->tank, c.hurt.heat = (float)D(HEAT);
     if (go) wr2_rival_boost(r, &c, behind, 1.f / DRIVE_RATE);
@@ -353,11 +353,20 @@ static void look(drive_pose *p)
     for (i = 0; i < 4; i++) p->spring[i] = (float)(D(0x55 + i) + D(WHEEL_RADIUS)), p->turn[i] = g_turn[i], p->kind[i] = g_kind[i];
     p->steer = (float)D(0x5f), p->rpm = (float)D(RPM), p->gear = n2_i16(car + 0x220), p->touching = U(FLAGS) & 15, p->scraping = (U(FLAGS) & 0x800) != 0, p->pace = (float)D(0x8e), p->object = g_touch.object, p->mat = g_touch.mat;
 }
+/* its table of surfaces is one for all wheels: the wet takes from it what it takes under the four of them on average */
+static void wetted(void)
+{
+    const uint32_t car = CAR; float r[3], f[3], at[3], x[2] = {0}, pace = 0; int i, k;
+    axes(car, r, NULL, f);
+    for (k = 0; k < 3; k++) pace += (float)D(VEL + k) * (float)D(VEL + k);
+    for (pace = sqrtf(pace), i = 0; i < 4; i++) { for (k = 0; k < 3; k++) at[k] = (float)D(POS + k) + r[k] * (i & 1 ? 7 : -7) + f[k] * (i & 2 ? -13 : 13); x[0] += .25f * drive_holds(at, 1, 1, pace), x[1] += .25f * drive_holds(at, 0, 1, pace); }
+    for (i = 0; i < GROUND_KINDS; i++) n2_put_f32(SURFACES + 24u * i + 16, g_surface[i][4] * x[i != GROUND_ROAD]);
+}
 static int step(const drive_input *in)
 {
     const uint32_t car = CAR; float before[4]; int i, k, bad = 0;
     for (i = 0; i < 4; i++) before[i] = (float)D(0x64 + i);
-    parts_in();
+    parts_in(), wetted();
     if (in) pedals(in); else pedals_self();
     burn((in ? in->nitro : g_me->self.boost) && !g_me->hurt.dead, !in);
     if (g_me->hurt.dead) n2_put_f32(car + 0x228, 0.0);

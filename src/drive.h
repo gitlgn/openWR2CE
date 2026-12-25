@@ -53,6 +53,9 @@ void drive_nitro(float full /* 0 .. 1 */, int slowly /* within two seconds */); 
 void drive_go(int go);                                                   /* 0 = this one waits for the start */
 typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
+/* ours: a wet road holds less. wet: 0 = as in the original, a dry one .. 1; pool: how much of a puddle stands there, 0 .. 1 (weather_puddle_in). Before each step */
+void drive_wet(float wet, float (*pool)(float x, float z, float wet));
+float drive_holds(const float at[3], int hard, int level, float pace /* m/s */);      /* for the physics: so many times the grip here, 1 = dry. at NULL = what a driver reckons with */
 void drive_breaks(int on);                                               /* from the next drive_start or drive_repair on; only cars of World Racing 2 can break */
 void drive_lively(int on);                                               /* our own: blows throw a car back and lift it, for the fun of it. The original's cars stop dead at a wall */
 void drive_shove(const float vel[3] /* m/s, world */);                   /* for tests */

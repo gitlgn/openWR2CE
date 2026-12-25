@@ -5,7 +5,7 @@
 #include <string.h>
 #include "weather.h"
 
-static weather g_w = {{.8f, .6f}, .3f}; static int g_rain; static float g_time; static int g_ring;
+static weather g_w = {{.8f, .6f}, .3f}; static float g_time; static int g_ring;
 typedef struct { float x, y, r, vx, vy, left /* way until it leaves the next small one behind */, age; int runs; } drop;
 static drop g_drop[WEATHER_DROPS]; static weather_drop g_out[WEATHER_DROPS]; static int g_ndrops, g_wait; static float g_more, g_wide = 1.78f;
 static uint32_t g_dice = 88172645u;
@@ -13,21 +13,58 @@ static float chance(void) { g_dice ^= g_dice << 13, g_dice ^= g_dice >> 17, g_di
 static float limit(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static float smooth(float a, float b, float x) { x = limit((x - a) / (b - a), 0, 1); return x * x * (3 - 2 * x); }
 
-static const float g_falls[WEATHER_RAINS] = {0, .4f, 1};
-void weather_set(int rain, int at_once)
+/* ---- how it goes */
+static float lot(int seed, int what)                     /* 0 .. 1 */
 {
-    g_rain = rain < 0 ? 0 : rain >= WEATHER_RAINS ? WEATHER_RAINS - 1 : rain;
-    if (at_once) g_w.rain = g_falls[g_rain], g_w.wet = g_rain ? .6f + .4f * g_w.rain : 0;
+    uint32_t x = (uint32_t)seed * 2654435761u ^ (uint32_t)(what + 1) * 40503u;
+    x ^= x >> 16, x *= 0x7feb352du, x ^= x >> 15, x *= 0x846ca68bu, x ^= x >> 16;
+    return (float)(x >> 8) / 16777216.f;
 }
+#define TURNS 80
+static float wanted(const float turn[][2], int n, float t) { int i = n - 1; while (i > 0 && t < turn[i][0]) i--; return turn[i][1]; }
+static void lay(weather_course *c, int from, int kind, int seed)
+{
+    static const float falls[3] = {0, .4f, 1}; float turn[TURNS][2] = {{0}}, t = (float)from, rain, wet, cover; int n = 1, i;
+    kind = kind < 0 || kind >= WEATHER_RAINS ? 0 : kind, c->kind = kind, c->seed = seed;
+    if (kind <= WEATHER_HEAVY) turn[0][1] = falls[kind];
+    else if (kind == WEATHER_COMES) t += c->whole * (.25f + .2f * lot(seed, 0)), turn[1][0] = t, turn[1][1] = falls[1], turn[2][0] = t + 20 + 20 * lot(seed, 1), turn[2][1] = falls[2], n = 3;
+    else if (kind == WEATHER_CLEARS) turn[0][1] = falls[2], t += c->whole * (.2f + .15f * lot(seed, 0)), turn[1][0] = t, turn[1][1] = falls[1], turn[2][0] = t + 15 + 15 * lot(seed, 1), n = 3;
+    else {
+        int now = lot(seed, 0) < .6f ? 0 : lot(seed, 1) < .5f ? 1 : 2;
+        for (turn[0][1] = falls[now], t += c->whole * (.2f + .25f * lot(seed, 2)); n < TURNS && t < WEATHER_COURSE; n++) {
+            now = (now + (lot(seed, 3 * n) < .5f ? 1 : 2)) % 3, turn[n][0] = t, turn[n][1] = falls[now], t += limit(c->whole * (.25f + .35f * lot(seed, 3 * n + 1)), 50, 420);
+        }
+    }
+    if (!from) rain = turn[0][1], c->at[0][0] = rain, c->at[0][1] = rain > 0 ? .6f + .4f * rain : 0, c->at[0][2] = limit(rain * 1.6f, 0, 1);
+    for (rain = c->at[from][0], wet = c->at[from][1], cover = c->at[from][2], i = from; i < WEATHER_COURSE; i++) {
+        const float want = wanted(turn, n, (float)i), soon = wanted(turn, n, (float)i + 40), slow = i > from + 6 ? 25.f : 6.f; float over;
+        rain += limit(want - rain, -1 / slow, 1 / slow), wet += limit((rain > 0 ? .6f + .4f * rain : 0) - wet, -1 / 90.f, 1 / 12.f);       /* it dries much more slowly */
+        over = limit((soon > rain ? soon : rain) * 1.6f, 0, 1), cover += limit(over - cover, -1 / 40.f, 1 / 30.f), cover = limit(cover, limit(rain * 1.6f, 0, 1), 1);
+        c->at[i + 1][0] = rain, c->at[i + 1][1] = wet, c->at[i + 1][2] = cover;
+    }
+}
+void weather_plan(weather_course *c, int kind, int seed, float whole) { c->whole = limit(whole, 100, 2400), lay(c, 0, kind, seed); }
+void weather_at(const weather_course *c, float t, float o[3])
+{
+    int i, k; float a;
+    t = fmodf(t > 0 ? t : 0, 2 * WEATHER_COURSE), t = t > WEATHER_COURSE ? 2 * WEATHER_COURSE - t : t, i = (int)t, i = i >= WEATHER_COURSE ? WEATHER_COURSE - 1 : i, a = t - (float)i;
+    for (k = 0; k < 3; k++) o[k] = c->at[i][k] + (c->at[i + 1][k] - c->at[i][k]) * a;
+}
+void weather_turn(weather_course *c, int kind, int seed, float now)
+{
+    float o[3]; int i;
+    if (now >= WEATHER_COURSE - 1) { lay(c, 0, kind, seed); return; }    /* past the hour: at once */
+    i = now > 1 ? (int)now : 1, weather_at(c, now, o), memcpy(c->at[i], o, sizeof o), lay(c, i, kind, seed);
+}
+void weather_set(const float at[3]) { g_w.rain = at[0], g_w.wet = at[1], g_w.cover = at[2]; }
 const weather *weather_now(void) { return &g_w; }
 void weather_step(float dt)
 {
-    const float want = g_falls[g_rain], wet = g_rain ? .6f + .4f * want : 0; float a; int i;
+    float a, blow; int i;
     if (!(dt > 0)) return;
-    g_time += dt;
-    g_w.rain += limit(want - g_w.rain, -dt / 6, dt / 6), g_w.wet += limit(wet - g_w.wet, -dt / 90, dt / 12);            /* it dries much more slowly */
+    g_time += dt, blow = fmaxf(g_w.rain, g_w.cover * .5f);                /* it freshens before the rain comes */
     a = .64f + .35f * sinf(g_time * .021f) + .2f * sinf(g_time * .047f + 1), g_w.wind[0] = cosf(a), g_w.wind[1] = sinf(a);
-    g_w.force = limit(.28f + .5f * g_w.rain + (.10f + .10f * g_w.rain) * sinf(g_time * .13f) + .06f * sinf(g_time * .41f + 2), .08f, 1);
+    g_w.force = limit(.28f + .5f * blow + (.10f + .10f * g_w.rain) * sinf(g_time * .13f) + .06f * sinf(g_time * .41f + 2), .08f, 1);
     g_w.blown += dt * (25 + 110 * g_w.force);
     if (g_w.blown > 60000) g_w.blown -= 60000;           /* the gusts' pattern repeats there, see wind_at() */
     for (i = 0; i < WEATHER_RINGS; i++) if (g_w.ring[i][3] > 0 && (g_w.ring[i][2] += dt) > 3) g_w.ring[i][3] = 0;
@@ -40,10 +77,11 @@ static float noise(float x, float z)
     const float p = corner(n, m) + (corner(n + 1, m) - corner(n, m)) * a, q = corner(n, m + 1) + (corner(n + 1, m + 1) - corner(n, m + 1)) * a;
     return p + (q - p) * b;
 }
-float weather_puddle(float x, float z)
+float weather_puddle(float x, float z) { return weather_puddle_in(x, z, g_w.wet); }
+float weather_puddle_in(float x, float z, float wet)
 {
-    const float n = noise(x / 85, z / 85) * .66f + noise(x / 27 + 7, z / 27 + 3) * .34f, from = .80f - .13f * g_w.wet;
-    return g_w.wet < .3f ? 0 : smooth(from, from + .10f, n);
+    const float n = noise(x / 85, z / 85) * .66f + noise(x / 27 + 7, z / 27 + 3) * .34f, from = .80f - .13f * wet;
+    return wet < .3f ? 0 : smooth(from, from + .10f, n);
 }
 void weather_ring(float x, float z, float strength)
 {

@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "film.h"
+#include "weather.h"
 #define FILM_VERSION 3                                   /* older ones cannot be played: the cars had no traction control then and went another way */
 static struct { film_start from; film_step *step; int n, room, stopped; } g;
 enum { HAND = 1, NITRO = 2, BY_HAND = 4 /* two bits */, UP = 16, DOWN = 32, RESET = 64 };
@@ -73,7 +74,7 @@ int film_load(const char *path, char *why, int nwhy)
     fclose(f);
     if (ok) {
         s.scenery[31] = s.car[31] = 0;
-        ok = s.scenery[0] && s.car[0] && !strpbrk(s.scenery, "/\\:.") && !strpbrk(s.car, "/\\:.") && in(s.paint, 0, 99) && in(s.track, 1, 32) && in(s.weather, 1, 4) && in(s.laps, 0, 99) && in(s.rivals, 0, DRIVE_CARS - 1) && in(s.nitro, 0, 100) && in(s.traffic, 0, 100) && in(s.there, 0, 1) && in(s.ease, 0, 100) && in(s.strength, 0, 100) && in(s.damage, 0, 2);
+        ok = s.scenery[0] && s.car[0] && !strpbrk(s.scenery, "/\\:.") && !strpbrk(s.car, "/\\:.") && in(s.paint, 0, 99) && in(s.track, 1, 32) && in(s.weather & 15, 1, 4) && in(s.weather, 0, 0xffffff) && in(s.weather >> 4 & 7, 0, WEATHER_RAINS) && in(s.laps, 0, 99) && in(s.rivals, 0, DRIVE_CARS - 1) && in(s.nitro, 0, 100) && in(s.traffic, 0, 100) && in(s.there, 0, 1) && in(s.ease, 0, 100) && in(s.strength, 0, 100) && in(s.damage, 0, 2);
         ok = ok && in(s.on, 0, 2) && in(s.things, 0, 0x3fffffff) && in(s.things & 7, 0, 5) && in(s.knock, 0, 5) && (!s.on || race_fits(&s.race));
         for (i = 0; i < 3; i++) ok &= fabsf(s.at[i]) < 1e5f && fabsf(s.ahead[i]) < 1.1f;
     }

@@ -40,6 +40,7 @@ static int ghost(int on)
 static void think(wr2_rival *r, const wr2_track *t, const wr2_other *other, int n, int me, int go)
 {
     r->tyre = g_me->car.grip * fminf(1, g_me->car.grip_rear) / 1.2f;     /* the original reckons with the car's own grip and gives it 1.2 times that; without this gift it must reckon with less */
+    { const float f = drive_holds(NULL, 1, 1, 0); if (f < 1) r->tyre *= f; }
     int i, behind = 0;
     wr2_rival_think(r, &g_me->car, t, other, n, me, go, 1.f / DRIVE_RATE);
     for (i = 0; i < n; i++) behind += i != me && !other[i].stranger && other[i].spot->laps * t->length + other[i].spot->along < other[me].spot->laps * t->length + other[me].spot->along;
@@ -58,6 +59,7 @@ static int ask(void *who, int wheel, const float from[3], const float to[3], wr2
         if (h.object < 0 && x > .25f && gone > 6) {      /* neither a wall beside the wheel nor a ceiling over it; and only the ground itself carries, as in the original */
             const wr2_surface *s = h.surface >= 0 ? &ground_scenery(g_ground)->surface[h.surface] : NULL;
             memcpy(t->normal, h.normal, 12), t->grip = s ? wheel < 2 ? s->grip : s->grip_rear : 1, t->roll = s ? s->roll : 0, t->marks = s && s->marks & 1, g_me->surface[wheel] = h.surface, g_me->tex[wheel] = h.tex, g_me->kind[wheel] = h.kind, g_me->sounds[wheel] = s ? s->sounds : 0, g_me->hold[wheel] = t->grip;
+            { const float f = drive_holds(t->point, h.kind == GROUND_ROAD, h.normal[1] > .98f, sqrtf(dot(g_me->car.vel, g_me->car.vel))); if (f < 1) g_me->hold[wheel] *= f, t->grip *= sqrtf(f); }      /* the physics takes it squared */
             return 1;
         }
         for (k = 0; k < 3; k++) a[k] = t->point[k] + (to[k] - from[k]) / all * .05f;
@@ -128,7 +130,7 @@ static void hand(wr2_phys *c, const drive_input *in)
     if (in->shift) wr2_phys_shift(c, in->shift);
 }
 static struct { wr2_rival *r; const wr2_track *t; const wr2_spot *at; int full; } g_aid;           /* for the next step only */
-static void aid(wr2_rival *r, const wr2_track *t, const wr2_spot *at, int full) { r->tyre = g_me->car.grip * fminf(1, g_me->car.grip_rear), g_aid.r = r, g_aid.t = t, g_aid.at = at, g_aid.full = full; }
+static void aid(wr2_rival *r, const wr2_track *t, const wr2_spot *at, int full) { r->tyre = g_me->car.grip * fminf(1, g_me->car.grip_rear), r->tyre *= drive_holds(NULL, 1, 1, 0), g_aid.r = r, g_aid.t = t, g_aid.at = at, g_aid.full = full; }
 static int step(const drive_input *in)
 {
     const wr2_phys *c = &g_me->car; const one *o; int k, ok = 1;

@@ -26,7 +26,7 @@ int series_begin(series *s, int seed)
     return s->state == SERIES_RUNS;
 }
 int series_light(const series *s, int race) { return s->light ? s->light : 1 + (int)((lot(s, 0, 1) + (unsigned)race) % 4); }
-int series_rain(const series *s, int race) { static const int often[5] = {0, 1, 0, 2, 0}; return s->rain < 3 ? s->rain : often[lot(s, race, 2) % 5]; }
+int series_rain(const series *s, int race) { static const int often[5] = {0, 1, 0, 2, 3}; return s->rain < 3 ? s->rain : s->rain > 3 ? s->rain - 1 : often[lot(s, race, 2) % 5]; }
 
 static int ahead(const series *s, int a, int b)          /* in the standings */
 {
@@ -84,7 +84,7 @@ int series_load(series *s, const char *t)
         memcpy(line, t, k), line[k] = 0, t += n, t += strspn(t, "\r\n");
         if (first) { if (strcmp(line, "openwr2ce series 1")) return 0; first = 0; continue; }
         if (sscanf(line, "plan %d %d %d %d %d %d %d %d %31s", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7, word) == 9) {
-            if (!in(v[0], 0, 99) || !in(v[1], 1, SERIES_CARS - 1) || !in(v[2], 0, 2) || !in(v[3], 0, 1) || !in(v[4], 0, 4) || !in(v[5], 0, 3) || !in(v[6], 0, SERIES_TABLES - 1) || !in(v[7], 0, GRIDS - 1) || !plain(word)) return 0;
+            if (!in(v[0], 0, 99) || !in(v[1], 1, SERIES_CARS - 1) || !in(v[2], 0, 2) || !in(v[3], 0, 1) || !in(v[4], 0, 4) || !in(v[5], 0, 6) || !in(v[6], 0, SERIES_TABLES - 1) || !in(v[7], 0, GRIDS - 1) || !plain(word)) return 0;
             q.paint = v[0], q.rivals = v[1], q.others = v[2], q.alike = v[3], q.light = v[4], q.rain = v[5], q.table = v[6], q.grid = v[7], planned = 1, strcpy(q.car, strcmp(word, "-") ? word : "");
         } else if (sscanf(line, "race %d %d %31s", &a, &b, word) == 3) { if (!in(a, 1, 32) || !in(b, 0, 99) || !plain(word) || !series_add(&q, word, a, b)) return 0; }
         else if (sscanf(line, "state %d %d %d", &a, &b, &c) == 3) q.state = a, q.at = b, q.seed = c;

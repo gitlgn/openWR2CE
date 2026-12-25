@@ -3,19 +3,26 @@
  * All of this is our own (docs/formats.md, "Wind, water, rain"). Knows no graphics. */
 #ifndef WEATHER_H
 #define WEATHER_H
-enum { WEATHER_DRY, WEATHER_LIGHT, WEATHER_HEAVY, WEATHER_RAINS };
+enum { WEATHER_DRY, WEATHER_LIGHT, WEATHER_HEAVY, WEATHER_TURNS /* it changes, by lot */, WEATHER_COMES /* dry, then rain */, WEATHER_CLEARS /* rain, then dry */, WEATHER_RAINS };
 #define WEATHER_RINGS 24
 #define WEATHER_DROPS 900
 typedef struct {
     float wind[2] /* x, z: where it blows to, length 1 */, force /* 0 calm .. 1 a storm */, blown /* dm the air has moved so far: gusts travel with it */;
-    float rain /* 0 .. 1 */, wet /* 0 .. 1, the ground */;
+    float rain /* 0 .. 1 */, wet /* 0 .. 1, the ground */, cover /* 0 .. 1, cloud: it comes before the rain */;
     float ring[WEATHER_RINGS][4];                        /* x, z in the world, age in s, strength (0 = none) */
 } weather;
 typedef struct { float x, y /* 0 .. 1 from the bottom left, x in heights of the picture */, r /* of its half width */, dx, dy /* its way in the last second */; } weather_drop;
 
-void weather_set(int rain, int at_once);                 /* WEATHER_...; at_once: the ground is already wet */
+/* how the weather goes during a drive: known beforehand for each second, from a number alone, so that a replay has the same. After an hour it runs backwards */
+#define WEATHER_COURSE 3600
+typedef struct { int kind /* WEATHER_... */, seed; float whole /* s the drive will take about */, at[WEATHER_COURSE + 1][3] /* rain, wet, cover */; } weather_course;
+void weather_plan(weather_course *c, int kind, int seed, float whole);
+void weather_turn(weather_course *c, int kind, int seed, float now);     /* from now on another one: it comes within seconds, the ground follows */
+void weather_at(const weather_course *c, float t, float o[3]);
+void weather_set(const float at[3]);                     /* that is how it is just now */
 const weather *weather_now(void);
-void weather_step(float dt);                             /* wind, wetness, rings */
+void weather_step(float dt);                             /* wind, rings */
+float weather_puddle_in(float x, float z, float wet);     /* the same for a ground so wet */
 float weather_puddle(float x, float z);                  /* 0 = none .. 1 = middle of one, on level hard ground when it is wet. The same as puddle() in modern.hlsl */
 void weather_ring(float x, float z, float strength);
 /* the glass: wide = width / height of the picture; speed ahead, m/s; ahead, side: how fast that changes and how it is pushed to the right, m/s^2; open: rain reaches it */

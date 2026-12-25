@@ -14,11 +14,30 @@ static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS], g_clear[DRIVE_CARS][2];
 static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; } g_all[DRIVE_CARS], *g_me = g_all;
 
+static float g_wet, (*g_pool)(float, float, float); static struct { int count, roof; } g_dry[DRIVE_CARS];
+void drive_wet(float wet, float (*pool)(float x, float z, float wet)) { g_wet = wet, g_pool = pool; }
+float drive_holds(const float at[3], int hard, int level, float pace)
+{
+    float f, p;
+    if (g_wet <= 0 || (at && g_dry[g_car].roof)) return 1;
+    f = 1 - (hard || !at ? .25f : .15f) * g_wet;
+    if (at && hard && level && g_pool && pace > 14 && (p = g_pool(at[0], at[2], g_wet) * fminf(1, fmaxf(0, g_wet * 2 - .6f))) > 0) f *= 1 - .45f * p * fminf(1, (pace - 14) / 18);      /* it swims up */
+    return f;
+}
+static void look_up(void)                                /* ten times a second: is there a roof? */
+{
+    drive_pose p = {0}; float a[3], b[3]; ground_hit h; int k;
+    if (g_wet <= 0) { g_dry[g_car].count = g_dry[g_car].roof = 0; return; }
+    if (g_dry[g_car].count++ % 6) return;
+    g_me->drive->look(&p);
+    for (k = 0; k < 3; k++) a[k] = p.pos[k] + (k == 1) * 22, b[k] = a[k] + (k == 1) * 600;
+    g_dry[g_car].roof = ground_ray(g_ground, a, b, &h) && h.kind != GROUND_THING;
+}
 void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_me->drive->who) g_me->drive->who(car); }
 void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
 int drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy)
 {
-    drive_leave(), memset(g_me, 0, sizeof *g_me), g_quiet[g_car] = g_calm[g_car] = g_clear[g_car][0] = g_clear[g_car][1] = 0, g_ground = g, g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
+    drive_leave(), memset(g_me, 0, sizeof *g_me), g_quiet[g_car] = g_calm[g_car] = g_clear[g_car][0] = g_clear[g_car][1] = 0, g_ground = g, memset(&g_dry[g_car], 0, sizeof *g_dry), g_me->go = 1, g_me->drive = code[0] == '@' ? &drive_wr2 : &drive_nice2;
     if (!g_me->drive->who && g_car) { snprintf(why, nwhy, "only cars of World Racing 2 can be the others"); g_me->drive = NULL; return 0; }
     drive_who(g_car);
     if (!g_me->drive->start(g, game, code + (code[0] == '@'), why, nwhy)) return 0;
@@ -427,7 +446,7 @@ void drive_step(const drive_input *in, drive_pose *p)
     static const drive_input none; drive_input wet; loose_car was = {0}; int blows = -1, i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE), g_clear[g_car][0] = fminf(1e4f, g_clear[g_car][0] + 1.f / DRIVE_RATE), g_clear[g_car][1] = fminf(1e4f, g_clear[g_car][1] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
     if (g_me->drive->ghost) { int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0 && g_me->safe < 1) inside |= stranger_near(); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
     else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
-    refill();
+    refill(), look_up();
     if (self) think();
     { const wr2_damage *h = g_lively && g_me->drive->damage ? g_me->drive->damage(-1) : NULL; if (h && h->on) g_me->drive->body(&was), blows = h->blows; }
     if (g_lively && !self && in && g_me->swim.in && g_me->swim.under > .35f && g_me->swim.used < 24) wet = *in, wet.pedal = fminf(0, wet.pedal), wet.nitro = 0, in = &wet;      /* the engine has drowned; once the car has sunk to the bottom of a ford it may crawl out, as in the original */

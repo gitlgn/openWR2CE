@@ -10,7 +10,7 @@ enum { GRID_RESULT /* the last result, as in the original's career */, GRID_TURN
 #define SERIES_TABLES 2                                  /* points of World Racing 2, of N.I.C.E. 2 */
 typedef struct { char scenery[32]; int track, laps; } series_race;
 typedef struct {
-    int n; series_race race[SERIES_RACES]; char car[32]; int paint, rivals, others /* as in menu_choice */, alike, light /* 1 .. 4, 0 = by turns */, rain /* 0 .. 2, 3 = by turns */, table, grid;       /* the plan */
+    int n; series_race race[SERIES_RACES]; char car[32]; int paint, rivals, others /* as in menu_choice */, alike, light /* 1 .. 4, 0 = by turns */, rain /* 0 .. 2, 3 = by lot, 4 .. 6 = it changes during the race: WEATHER_... + 1 */, table, grid;       /* the plan */
     int state, at /* races driven */, seed; struct { int points, wins, place /* in the last race, 0 = none yet */, got /* there */; char name[24]; } car_[SERIES_CARS]; int cars;       /* how it stands; 0 = the player */
 } series;
 void series_new(series *s);

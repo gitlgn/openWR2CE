@@ -312,7 +312,7 @@ static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paint
 /* ---- pages */
 enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_BLUR, G_GLASS, GRAPHICS_ROWS };
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}};
-enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_ENGINES, O_MUSIC, O_TUNES, OPTION_ROWS };
+enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_ENGINES, O_MUSIC, O_TUNES, OPTION_ROWS };
 enum { D_VIEW, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, DISPLAY_ROWS };
 enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
 enum { Y_NAME, Y_TEXT, Y_PLATE, Y_NAMES, Y_LOCK, Y_STATS, PLAYER_ROWS };
@@ -366,7 +366,7 @@ static void head_of_list(const char *s, int count)
     box(490, 120, 160, 1.5f, 168, 130, 0, 255);
 }
 static void strength(char *t, int size) { if (g_c->strength) snprintf(t, size, "%d %%", g_c->strength); else snprintf(t, size, "%s", "Original"); }
-static const char *rain(void) { static const char *const n[] = {"Dry", "Light", "Heavy"}; return n[SDL_clamp(g_c->rain, 0, 2)]; }
+static const char *rain(void) { static const char *const n[] = {"Dry", "Light", "Heavy", "Changing", "Coming", "Clearing"}; return n[SDL_clamp(g_c->rain, 0, WEATHER_RAINS - 1)]; }
 static const char *light(void) { static const char *const n[] = {"Morning", "Day", "Evening", "Night"}; return n[SDL_clamp(g_c->weather, 1, 4) - 1]; }
 
 static void way_map(int i, float x, float y, float size)  /* the gates from above, joined; north is up as on the game's own maps */
@@ -496,7 +496,7 @@ static void page_options(int scene)
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
     option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), option("Gearbox", g_c->gears == 2 ? "Manual + reverse" : g_c->gears ? "Manual" : "Automatic", O_GEARS), strength(t, sizeof t), option(T(214), t, O_STRENGTH);
     option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), option("N.I.C.E. damage", g_c->frail ? "On" : "Off", O_FRAIL), option("Weapons", g_c->arms ? "On" : "Off", O_ARMS), option("Opponents' cars", g_c->alike ? "Same class" : "As fast", O_ALIKE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
-    option("Track objects", g_c->things ? "On" : "Off", O_THINGS);
+    option("Track objects", g_c->things ? "On" : "Off", O_THINGS), option("Wet road", g_c->slick ? "Slippery" : "As dry", O_SLICK);
     option("Player", "...", O_PLAYER), option("Controls", "...", O_CONTROLS), option("Aids, steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
     snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), option("N.I.C.E. engines", g_c->engines ? "Own" : "World Racing 2", O_ENGINES), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES);
 }
@@ -659,7 +659,7 @@ static const char *const g_grid_name[GRIDS] = {"Last result", "Leader last", "By
 static void small(const char *s, float y, int row, int side) { const float g = g_row[g_page] == row ? 255.f : 144.f; if (side == LEFT && g > 200) bar(470, y - 1, 190); text(s, side == LEFT ? 476.f : 610.f, y, side == LEFT ? 136.f : 46.f, 21, side, .78f, g); if (side == LEFT) spot(470, y, 190, 21, A_ROW + row); }
 static void page_series(int scene)
 {
-    static const char *const lights[] = {"Changing", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light", "Heavy", "Changing"};
+    static const char *const lights[] = {"By turns", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light", "Heavy", "By lot", "Changing", "Coming", "Clearing"};
     const series *q = g_c->cup; char t[96], n[64]; int i, r = 0; float y = 92; const int row = g_row[g_page];
     frame(T(8), "Logos/Drive.tga", T(2), scene, NULL);
     text(g_ncars ? g_car[car_now()].title : "", 316, 84, 120, 24, RIGHT, 1, 192), snprintf(t, sizeof t, "%s: %d", T(56), q->n), text(t, 316, 108, 120, 22, RIGHT, .8f, 144);
@@ -690,7 +690,7 @@ static void page_table(int scene)
         snprintf(t, sizeof t, "Winner: %s", q->car_[who[0]].name), text(q->cars && who[0] ? t : "", 200, 362, 230, 26, MIDDLE, 1, 192);
         snprintf(t, sizeof t, "%s %d", T(56), q->n), text(t, 316, 84, 120, 24, RIGHT, 1, 192);
     } else {
-        static const char *const lights[] = {"", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light rain", "Heavy rain"};
+        static const char *const lights[] = {"", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light rain", "Heavy rain", "Changing", "Rain to come", "Clearing up"};
         snprintf(t, sizeof t, "%s %d/%d", T(55), q->at + 1, q->n), text(t, 316, 84, 120, 24, RIGHT, 1, 192), text(cup_track(r, n, sizeof n), 316, 108, 120, 24, RIGHT, 1, 255);
         small_map(r, 206, 196, 176);
         snprintf(t, sizeof t, "%d %s   %s   %s", r->laps, T(81), lights[series_light(q, q->at)], rains[series_rain(q, q->at)]), text(t, 190, 380, 246, 24, MIDDLE, .85f, 208);
@@ -1009,7 +1009,7 @@ static int turn_plan(int row, int by)
     case C_PAINT: paint(by), to_plan(); break;
     case C_RIVALS: at = (q->rivals > 3) + 2 * (g_nice[0] ? q->others : 0), i = g_nice[0] ? 6 : 2, at = (at + by + i) % i, q->rivals = at & 1 ? 7 : 3, q->others = at / 2; break;
     case C_LIGHT: q->light = (q->light + by + 5) % 5; break;
-    case C_RAIN: q->rain = (q->rain + by + 4) % 4; break;
+    case C_RAIN: q->rain = (q->rain + by + 7) % 7; break;
     case C_LAPS: at = plan_laps(), at = step(at ? at : 3, laps, 5, at ? by : 0); for (i = 0; i < q->n; i++) if (q->race[i].laps) q->race[i].laps = at; break;
     case C_POINTS: q->table = (q->table + by + SERIES_TABLES) % SERIES_TABLES; break;
     case C_GRID: q->grid = (q->grid + by + GRIDS) % GRIDS; break;
@@ -1098,6 +1098,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_OPTIONS && row == O_GEARS) { g_c->gears = (g_c->gears + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_NITRO) { g_c->nitro = step(g_c->nitro, tank, 3, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_ALIKE) { g_c->alike = !g_c->alike; return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_SLICK) { g_c->slick = !g_c->slick; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_ARMS) { g_c->arms = !g_c->arms; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_ENGINES) { g_c->engines = !g_c->engines; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_FRAIL) { g_c->frail = !g_c->frail; return MENU_CHANGED; }
