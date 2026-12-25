@@ -56,7 +56,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
 
-Ideas: a page with the car's figures while driving.
+Ideas, not planned: telemetry (tyres, springs and forces while driving, a lap compared with the best one); too far from the original game for now.
 
 ## Build and start
 
