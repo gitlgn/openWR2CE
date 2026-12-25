@@ -4,9 +4,11 @@
 #include <SDL3/SDL.h>
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "sound.h"
 #include "music.h"
+#include "wr2.h"
 #define SAMPLES 256
 #define VOICES (SOUND_KEPT + 48)
 #define BIT 256                                          /* frames in which loudness and pitch go over to new ones */
@@ -32,19 +34,21 @@ void sound_open(const char *game, int card)
 }
 void sound_volume(int percent) { const float v = SDL_clamp(percent, 0, 100) / 100.f; g_gain = v * v; }
 
+int sound_rate(int s) { return s >= 0 && s < g_ns && g_s[s].rate > 0 ? g_s[s].rate : SOUND_RATE; }
 int sound_load(const char *file) { return sound_load_from(g_game, file); }
 int sound_load_from(const char *folder, const char *file)
 {
-    SDL_AudioSpec in, to = {SDL_AUDIO_F32, 1, 0}; Uint8 *b = NULL, *o = NULL; Uint32 n; int i, on; char path[420];
+    SDL_AudioSpec in, to = {SDL_AUDIO_F32, 1, 0}; Uint8 *b = NULL, *o = NULL, *whole; Uint32 n; int i, on, size = 0; char path[420];
     if (!g_open) return -1;
     for (i = 0; i < g_ns; i++) if (!SDL_strcasecmp(g_s[i].file, file)) return g_s[i].n > 1 ? i : -1;
     if (g_ns == SAMPLES || strlen(file) >= sizeof g_s->file) return -1;
     strcpy(g_s[g_ns].file, file), g_s[g_ns].n = 0, snprintf(path, sizeof path, "%s/%s.wav", folder, file);
-    if (SDL_LoadWAV(path, &in, &b, &n) && in.freq > 0 && (to.freq = in.freq) && SDL_ConvertAudioSamples(&in, b, (int)n, &to, &o, &on) && on / 4 > 1) {
+    whole = wr2_load_file(path, &size);                  /* finds it however it is spelled */
+    if (whole && SDL_LoadWAV_IO(SDL_IOFromConstMem(whole, (size_t)size), true, &in, &b, &n) && in.freq > 0 && (to.freq = in.freq) && SDL_ConvertAudioSamples(&in, b, (int)n, &to, &o, &on) && on / 4 > 1) {
         float *d = SDL_malloc((size_t)on + 4);
         if (d) memcpy(d, o, (size_t)on), d[on / 4] = d[0], g_s[g_ns].data = d, g_s[g_ns].rate = in.freq, g_s[g_ns].n = on / 4;
     } else fprintf(stderr, "%s is missing or damaged\n", path);
-    SDL_free(b), SDL_free(o);
+    free(whole), SDL_free(b), SDL_free(o);
     return g_ns++, g_s[g_ns - 1].n > 1 ? g_ns - 1 : -1;
 }
 
@@ -60,7 +64,7 @@ int sound_make(const char *name, const float *data, int n)
 static void set(voice *v, int s, float loud, float pitch, const float *at, const float *vel, float near)
 {
     int k;
-    v->sample = s + 1, v->loud = loud, v->pitch = SDL_clamp(pitch, .02f, 8), v->placed = at != NULL, v->near = near;
+    v->sample = s + 1, v->loud = loud, v->pitch = SDL_clamp(pitch, .02f, 16), v->placed = at != NULL, v->near = near;
     for (k = 0; at && k < 3; k++) v->pos[k] = at[k], v->vel[k] = vel ? vel[k] : 0;
 }
 void sound_keep(int n, int s, float loud, float pitch, const float *at, const float *vel, float near)
@@ -107,6 +111,13 @@ static void hear(const voice *v, float *to, float *pitch)         /* how loud on
     x = v->near / (l + v->near), x *= x, side = SDL_clamp(side, -1, 1), side = asinf(side) / 3.14159265f;      /* half on either side ahead and behind, all on one side beside the ear */
     to[0] *= x * sqrtf(.5f - side), to[1] *= x * sqrtf(.5f + side), *pitch *= SDL_clamp(343 / SDL_max(343 + away, 100), .5f, 2.f);
 }
+/* far quicker than it was recorded: the mean of what a frame passes over, else the highest tones come back as wrong ones */
+static float passed(const sample *s, double at, float step)
+{
+    const int n = SDL_min(2 + (int)step, 16); float x = 0; int i;
+    for (i = 0; i < n; i++) { double a = at + (double)step * i / n; int k; if (a >= s->n) a = fmod(a, s->n); k = (int)a, x += s->data[k] + (s->data[k + 1] - s->data[k]) * (float)(a - k); }
+    return x / n;
+}
 static void mix(float *out, int n)
 {
     int i, j;
@@ -122,6 +133,7 @@ static void mix(float *out, int n)
             int k = (int)v->at; float x;
             if (k >= s->n) { if (i >= SOUND_KEPT) { v->sample = 0; break; } v->at = fmod(v->at, s->n), k = (int)v->at; }
             x = s->data[k] + (s->data[k + 1] - s->data[k]) * (float)(v->at - k);
+            if (v->step > 1 && i < SOUND_KEPT) x += (passed(s, v->at, v->step) - x) * SDL_min(v->step - 1, 1);
             out[2 * j] += x * v->now[0], out[2 * j + 1] += x * v->now[1], v->now[0] += add[0], v->now[1] += add[1], v->at += v->step, v->step += more;
         }
     }

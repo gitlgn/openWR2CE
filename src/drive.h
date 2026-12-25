@@ -62,6 +62,7 @@ typedef struct {                                         /* for the ear */
     float pos[3] /* dm */, vel[3] /* m/s */, pace, revs, top, sample_revs /* half of those of the first samples */, gas /* 0 .. 1 */, load /* of the most the engine can */, loud, slide[4] /* 0 .. 1 */, weight[4] /* the wheel's share of the car's */;
     float grip /* of car and ground, 1 = 1 g */;
     int gear, runs, burst, boost /* nitro burns */, sound[4] /* numbers of engine, exhaust, intake, load */, ground[4] /* as wr2_surface.sounds, -1 = in the air */;
+    const char *folder /* an engine of its own, out of this game's folder; NULL = none */, *engine, *horn; float tuned /* revs at which the sample is played with 22050 Hz */, drags /* 0 .. 1, the engine holds the car back */;
 } drive_noise;
 int  drive_sounds(int car, drive_noise *q);                               /* 0 = there is no such car */
 typedef struct {                                         /* a tyre, for the eye */

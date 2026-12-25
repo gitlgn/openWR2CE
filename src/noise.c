@@ -10,12 +10,14 @@
 #include "sound.h"
 #include "traffic.h"
 #include "weather.h"
+#define NICE_LOUD 2.4f                                   /* those samples, measured beside World Racing 2's: there an engine and an exhaust sound together ... */
+#define NICE_OTHERS .55f                                 /* ... but of the opponents only one, and quieter */
 #define NEAR 75.f                                        /* m */
 enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, SHOWER = STREET + 3 * TRAFFIC_MOST, HISS, HORN, AMBIENT };
 static struct { float ground, load, tyres, own, other, things, bounces, walls, cars, load_from, load_curve, exhaust, intake_from, intake_curve, intake; } g_loud = {.4f, .5f, 1, .3f, .25f, 1, 1, 1, 1, .3f, .3f, 1.5f, .5f, 2, 1};
-static struct { int id[4], n[8], gear, stage, boost; float wait; } g_car[DRIVE_CARS];
+static struct { int id[4], n[8], gear, stage, boost; float wait; char its[80]; int own, horn; } g_car[DRIVE_CARS];
 static int g_skid[3], g_roll[3], g_flap, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready, g_shower = -1, g_hiss = -1, g_splash = -1, g_glass = -1, g_horn = -1, g_horning;
-static int g_dry; static const wr2_scenery *g_s; static struct { int sample, on; float wait; } *g_around;
+static int g_engines = 1, g_overrun = -1; static int g_dry; static const wr2_scenery *g_s; static struct { int sample, on; float wait; } *g_around;
 static float chance(void) { static unsigned x = 2463534242u; x ^= x << 13, x ^= x >> 17, x ^= x << 5; return (x >> 8) / 16777216.f; }
 static float limit(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
 
@@ -64,11 +66,28 @@ void noise_ready(const char *game, const wr2_scenery *s)
     for (i = 0; i < s->nsounds; i++) snprintf(name, sizeof name, "Sounds/%s", s->sound[i].name), g_around[i].sample = s->sound[i].name[0] ? sound_load(name) : -1;
 }
 
+/* N.I.C.E. 2's rule: one sample, its pitch goes with the revs, its loudness is 0.5 + 0.4 throttle; on the overrun above 3000 revs it crackles. No sound of changing gears */
+static int nice_engine(int i, const drive_noise *q, const float *at)
+{
+    const int first = i * EACH; int k;
+    if (!g_engines || !q->folder) return 0;
+    if (strcmp(g_car[i].its, q->engine)) snprintf(g_car[i].its, sizeof g_car[i].its, "%s", q->engine), g_car[i].own = sound_load_from(q->folder, q->engine), g_car[i].horn = i ? -1 : sound_load_from(q->folder, q->horn), memset(g_car[i].id, 0, sizeof g_car[i].id);
+    if (g_car[i].own < 0 || !(q->tuned > 0)) return 0;
+    for (k = 1; k < 7 + (i > 0); k++) sound_keep(first + k, 0, 0, 1, NULL, NULL, 0);
+    sound_keep(first, g_car[i].own, q->runs ? (.5f + .4f * q->gas) * (i ? g_loud.other * NICE_OTHERS : g_loud.own * NICE_LOUD) : 0, q->revs / q->tuned * 22050 / sound_rate(g_car[i].own), at, q->vel, NEAR);
+    if (!i) {
+        if (g_overrun < 0 && q->drags > 0 && q->revs > 3000) g_overrun = sound_load_from(q->folder, "Sounds/fzund2");
+        sound_keep(LOAD, g_overrun, q->runs && q->revs > 3000 ? q->drags * g_loud.own * NICE_LOUD : 0, 22050.f / sound_rate(g_overrun), at, q->vel, NEAR);
+    }
+    g_car[i].gear = q->gear, g_car[i].stage = 0;
+    return 1;
+}
 /* an engine: samples of three speeds, always the two around its own at a time; the exhaust likewise; intake with the throttle closed, load with it open */
 static void engine(int i, const drive_noise *q, float dt, const float *at)
 {
     static const char *const form[4] = {"Motoren2/m_ms_%d_%d", "Motoren2/m_ap_%d_%d", "Motoren2/m_saug_%d", "Motoren2/m_last_%d"};
     const int first = i * EACH, own = !i; const float of = q->top > 0 ? q->revs / q->top : 0, pitch = q->sample_revs > 0 ? q->revs / (2 * q->sample_revs) : 1; float loud, x, f, a; int k, b; char name[60];
+    if (nice_engine(i, q, at)) return;
     if (memcmp(g_car[i].id, q->sound, sizeof q->sound)) {
         for (memcpy(g_car[i].id, q->sound, sizeof q->sound), k = 0; k < 8; k++) { b = k < 6 ? k / 3 : k - 4; snprintf(name, sizeof name, form[b], q->sound[b], 2000 + k % 3 * 2000); g_car[i].n[k] = q->sound[b] > 0 && (own || k == 2) ? sound_load(name) : -1; }
         g_car[i].gear = q->gear, g_car[i].stage = 0;
@@ -184,6 +203,7 @@ void noise_arm(int what, int kind, const float at_[3], int mine)
     sound_once(g_arm[s], (s == 0 ? .35f : s == BOOM ? 1 : .6f) * g_loud.cars, s ? 1 : .95f + .1f * chance(), what == TICK ? NULL : at, s == BOOM ? 30.f : 12.f);
 }
 void noise_chased(int on, float dt) { static float left; if (!on) left = 0; else if ((left -= dt) <= 0) left = .5f, sound_once(g_arm[7], .5f * g_loud.cars, 1, NULL, 1); }
+void noise_engines(int own) { if (own != g_engines) memset(g_car, 0, sizeof g_car); g_engines = own; }
 void noise_horn(int on) { g_horning = on; }
 void noise_sheltered(int on) { g_dry = on; }
 void noise_follow(float dt, int cars, const float eye[3], const float right[3])
@@ -199,7 +219,11 @@ void noise_follow(float dt, int cars, const float eye[3], const float right[3])
         engine(i, &q, dt, at);
         if (q.boost && !g_car[i].boost) sound_once(g_burn, (i ? .25f : .3f) * .8f, 1, at, NEAR);
         g_car[i].boost = q.boost;
-        if (!i) tyres(&q), sound_keep(HORN, g_horn, g_horning && g_horn >= 0 ? .8f : 0, 1, at, q.vel, 30);
+        if (!i) {
+            const int own = g_engines && q.folder && g_car[0].horn >= 0; static int was_on;       /* that game's horns sound once each time */
+            if (own && g_horning && !was_on) sound_once(g_car[0].horn, .8f, 22050.f / sound_rate(g_car[0].horn), at, 30);
+            was_on = g_horning, tyres(&q), sound_keep(HORN, g_horn, g_horning && !own && g_horn >= 0 ? .8f : 0, 1, at, q.vel, 30);
+        }
     }
     if (cars < 1) sound_keep(HORN, 0, 0, 1, NULL, NULL, 0);
     street(), blows(), around(dt, ear), wet(cars, eye, dt);

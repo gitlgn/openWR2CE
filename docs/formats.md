@@ -294,7 +294,15 @@ SampleRate = half of the revs at which the first sample was taken.
 * **Blows** against walls from 4 m/s: (v - 3.5) / 30, from 16 m/s the harder sample, by the ground's class (stone, metal, earth), trees wood. Cars from 0.6 m/s: v / 30, at most 0.5, from 12 m/s the harder one, two of each by chance.
   Things from 6 m/s: root of (v - 5) / 50, falling ones from 9 m/s: root of (v - 6) / 100.
 * **Distance:** (n / (d + n))^2, n = 75 m for cars, 15 radii for sounds of the scenery. Left and right: roots of 1/2 -+ angle / 180 degrees.
-* **Ours:** the pitch of what comes or goes is reckoned from the speeds; blows of one car at least 0.15 s apart; N.I.C.E. 2 cars borrow an engine of World Racing 2. The traffic is as loud as the opponents. A lost part and broken glass sound; damaged engines are not to be heard yet.
+* **Ours:** the pitch of what comes or goes is reckoned from the speeds; blows of one car at least 0.15 s apart; The traffic is as loud as the opponents. A lost part and broken glass sound; damaged engines are not to be heard yet.
+
+### Engines of N.I.C.E. 2 and 1 (`nice_engine` in src/noise.c)
+
+N.I.C.E. 2: one sample a car, `Autos/<car>/Motor.wav`, played with revs / `#SOUN` * 22050 Hz whatever rate the file names; loudness 0.5 + 0.4 throttle. The player's car crackles on the overrun above 3000 revs (`Sounds/fzund2.wav`,
+5 times the drag of the engine as a share of 1.5 times its most torque). No sound of changing gears. The horn, `Autos/<car>/Hupe.wav`, sounds once each time. The engine would take a second sample `Motor2.wav` for high revs; no car has one.
+N.I.C.E. 1: `SOUNDS/MOTOR2.WAV` for every car, 5.1 Hz for each rev a minute; horn `SOUNDS/HUPE.WAV`.
+Ours: the switch "N.I.C.E. engines" (`--engines 0` = the engines of World Racing 2, borrowed); loudness measured so that they are as loud as World Racing 2's; cars without a horn (formula, kart) borrow one;
+tyres, wind, blows stay World Racing 2's; what is played much faster than recorded is averaged, so no false tones come up (`passed` in src/sound.c).
 
 ## Music (src/music.c)
 
