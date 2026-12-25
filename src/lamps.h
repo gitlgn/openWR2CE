@@ -10,7 +10,7 @@ typedef struct { float at[3], dir[3], right[3], colour[3], reach /* dm */, glass
 typedef struct { float at[3], right[3], up[3], fwd[3]; } lamp_view;          /* between the two headlights of a car */
 typedef struct { int kind /* as in wr2_point */, main /* the one of its kind and side that lights up something; the others only shine themselves */, broken, stop /* only shines when braking */, joint /* of the car it sits on, -1 = none */; float at[3], ahead[3], colour[3], size, phase, lit; } car_lamp;
 typedef struct { int n; car_lamp l[40]; } car_lamps;     /* points that lie together are one lamp */
-typedef struct { float stop /* 0 .. 1 */; int reverse, left, right /* indicators, just now */; float siren /* s it still goes, 0 = off */; } lamp_state;
+typedef struct { float stop /* 0 .. 1 */; int reverse, left, right /* indicators, just now */, flash /* headlights up */; float siren /* s it still goes, 0 = off */; } lamp_state;
 
 float lamps_flash(int kind, float phase, float lit, float siren, float *turn /* rad, where a lamp that turns looks now */);      /* 0 or 1: kinds 8 and 9 */
 void lamps_make(car_lamps *c, const wr2_point *p, int n);

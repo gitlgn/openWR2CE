@@ -202,9 +202,9 @@ enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_B
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}};
 enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_NITRO, O_THINGS, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_MUSIC, O_TUNES, OPTION_ROWS };
 enum { D_VIEW, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_MIRROR, D_MILES, D_TRICKS, DISPLAY_ROWS };
-enum { S_RUMBLE, S_FORCE, S_TURN, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
+enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
 #define CONTROL_ROWS (DO_COUNT + 1)                      /* the device, then what it does */
-static int g_device; static const char *const g_devices[BY_COUNT] = {"Keyboard", "Keyboard 2", "Gamepad", "Wheel"}, *const g_does[DO_COUNT] = {"Left", "Right", "Accelerate", "Brake", "Handbrake", "Nitro", "Gear up", "Gear down", "Next view", "Look back", "Back on road", "Pause"};
+static int g_device; static const char *const g_devices[BY_COUNT] = {"Keyboard", "Keyboard 2", "Gamepad", "Wheel"}, *const g_does[DO_COUNT] = {"Left", "Right", "Accelerate", "Brake", "Handbrake", "Nitro", "Gear up", "Gear down", "Next view", "Look back", "Back on road", "Pause", "Horn", "Flash lights", "Indicate left", "Indicate right", "Warning lights"};
 static const int g_main[] = {9 /* career */, 57 /* single race */, 128 /* joyride */, 803 /* replay */, 0 /* records: ours */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 803, 20 /* restart */, 5, 21 /* retire */};
 enum { P_ON, P_WATCH, P_AGAIN, P_OPTIONS, P_RETIRE, PAUSE_ROWS };
 enum { M_CAREER, M_RACE, M_JOYRIDE, M_FILMS, M_RECORDS, M_OPTIONS, M_EXIT, MAIN_ROWS };
@@ -321,7 +321,14 @@ static void page_race(int scene)
 #undef SET
     }
 }
-static void option(const char *label, const char *now, int row) { const int n = rows(); const float k = n > 12 ? 12.f / n : 1; value(label, now, 179 + 19.7f * k * row, row), choice(label, 98 + 26 * k * row, row); }
+#define SHOWN 13                                         /* a longer page rolls */
+static void option(const char *label, const char *now, int row_)
+{
+    const int n = SDL_min(rows(), SHOWN), from = SDL_clamp(g_row[g_page] - SHOWN / 2, 0, rows() - n), row = row_ - from; const float k = n > 12 ? 12.f / n : 1;
+    if (row < 0 || row >= n) return;
+    value(label, now, 179 + 19.7f * k * row, row_), choice(label, 98 + 26 * k * row, row_);
+    if (row == n - 1 && row_ < rows() - 1) text("...", 500, 98 + 26 * k * n - 6, 280, 20, MIDDLE, .8f, 144);
+}
 static const char *tunes(void)
 {
     const int w = g_c->tunes & music_found();
@@ -342,7 +349,7 @@ static void page_options(int scene)
     option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), option("Gearbox", g_c->gears == 2 ? "Manual + reverse" : g_c->gears ? "Manual" : "Automatic", O_GEARS), strength(t, sizeof t), option(T(214), t, O_STRENGTH);
     option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
     option("Track objects", g_c->things ? "On" : "Off", O_THINGS);
-    option("Controls", "...", O_CONTROLS), option("Steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
+    option("Controls", "...", O_CONTROLS), option("Aids, steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
     snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES);
 }
 static void page_display(int scene)
@@ -369,7 +376,8 @@ static void page_controls(int scene)
 static void page_steering(int scene)
 {
     static const char *const stick[3] = {"Direct", "Medium", "Fine"}; char t[32];
-    frame("Steering", "Logos/GameControl.tga", T(2), scene, NULL);
+    frame("Aids, steering", "Logos/GameControl.tga", T(2), scene, NULL);
+    option("Brake assist", !g_c->aid ? "Off" : g_c->aid == 1 ? "Eases the gas" : "Brakes", S_AID), option("Traction control", g_c->loose ? "Off" : "On", S_TRACTION), option("All wheels driven", g_c->plus ? "From 2nd gear" : "As the car", S_PLUS);
     snprintf(t, sizeof t, "%d %%", g_controls.rumble), option("Pad rumble", g_controls.rumble ? t : "Off", S_RUMBLE), snprintf(t, sizeof t, "%d %%", g_controls.force), option("Wheel force", g_controls.force ? t : "Off", S_FORCE);
     snprintf(t, sizeof t, "%d", g_controls.turn * 2), option("Wheel degrees", t, S_TURN), option("Pad stick", stick[g_controls.stick], S_STICK), option("Keys", g_controls.keys ? "Gentle" : "Direct", S_KEYS), option("Standard", "All controls", S_STANDARD);
 }
@@ -692,6 +700,9 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_CONTROLS) g_device = (g_device + by + BY_COUNT) % BY_COUNT;
     else if (g_page == MENU_STEERING) {
         static const int much[] = {0, 25, 50, 75, 100}, pull[] = {-100, -60, -30, 0, 30, 60, 100}, turn_[] = {90, 135, 180, 270, 360, 450};
+        if (row == S_AID) { g_c->aid = (g_c->aid + by + 3) % 3; return MENU_CHANGED; }
+        if (row == S_TRACTION) { g_c->loose = !g_c->loose; return MENU_CHANGED; }
+        if (row == S_PLUS) { g_c->plus = !g_c->plus; return MENU_CHANGED; }
         if (row == S_RUMBLE) g_controls.rumble = step(g_controls.rumble, much, 5, by); else if (row == S_FORCE) g_controls.force = step(g_controls.force, pull, 7, by); else if (row == S_TURN) g_controls.turn = step(g_controls.turn, turn_, 6, by); else if (row == S_STICK) g_controls.stick = (g_controls.stick + by + 3) % 3; else if (row == S_KEYS) g_controls.keys = !g_controls.keys; else return MENU_STAY;
         return MENU_CHANGED;
     }

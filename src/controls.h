@@ -3,7 +3,7 @@
 #ifndef CONTROLS_H
 #define CONTROLS_H
 #include <SDL3/SDL.h>
-enum { DO_LEFT, DO_RIGHT, DO_GAS, DO_BRAKE, DO_HAND, DO_NITRO, DO_UP /* gears */, DO_DOWN, DO_VIEW, DO_BEHIND /* look back */, DO_RESET, DO_PAUSE, DO_COUNT };
+enum { DO_LEFT, DO_RIGHT, DO_GAS, DO_BRAKE, DO_HAND, DO_NITRO, DO_UP /* gears */, DO_DOWN, DO_VIEW, DO_BEHIND /* look back */, DO_RESET, DO_PAUSE, DO_HORN, DO_FLASH /* the headlights */, DO_LEFTWARD /* indicators */, DO_RIGHTWARD, DO_WARN, DO_COUNT };
 enum { BY_KEY, BY_KEY2, BY_PAD, BY_WHEEL, BY_COUNT };    /* each has its own bindings */
 typedef struct {
     int bind[BY_COUNT][DO_COUNT];                        /* 0 = nothing; a key: its scancode; else see controls.c */

@@ -117,11 +117,15 @@ static void hand(wr2_phys *c, const drive_input *in)
     }
     if (in->shift) wr2_phys_shift(c, in->shift);
 }
+static struct { wr2_rival *r; const wr2_track *t; const wr2_spot *at; int full; } g_aid;           /* for the next step only */
+static void aid(wr2_rival *r, const wr2_track *t, const wr2_spot *at, int full) { r->tyre = g_me->car.grip * fminf(1, g_me->car.grip_rear), g_aid.r = r, g_aid.t = t, g_aid.at = at, g_aid.full = full; }
 static int step(const drive_input *in)
 {
     const wr2_phys *c = &g_me->car; const one *o; int k, ok = 1;
     g_me->met = 0, hand(&g_me->car, in);
     if (in) g_me->car.boost = in->nitro && g_me->car.nitro > 0, wr2_phys_driver(&g_me->car, in->steer, fmaxf(0, in->pedal), fmaxf(0, -in->pedal), in->handbrake);
+    if (in && g_aid.r) wr2_rival_aid(g_aid.r, &g_me->car, g_aid.t, g_aid.at, g_aid.full);
+    g_aid.r = NULL, g_me->car.traction = !in || !in->loose, g_me->car.plus = in && in->plus;
     memset(g_me->car.air, 0, sizeof g_me->car.air), g_me->car.nscrapes = 0;
     for (o = g_all; o < g_all + DRIVE_CARS; o++) if (o->there && o != g_me && !o->ghost && !g_me->ghost) wr2_phys_wake(&g_me->car, &o->car, g_me->favour > 1 ? .5f : 1);       /* the original's cars with more grip have half of it */
     wr2_phys_step(&g_me->car, 1.f / DRIVE_RATE, ask, body, NULL), wr2_phys_wear(&g_me->car, 1.f / DRIVE_RATE);
@@ -187,4 +191,4 @@ static void spell(const drive_spell *s)
     c->doubled = s->doubled, c->banked = s->banked, c->falls = s->gravity;
     if (s->mends) wr2_damage_mend(&c->hurt, 20.f / DRIVE_RATE);
 }
-const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro, wheels, spell};
+const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro, wheels, aid, spell};

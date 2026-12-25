@@ -12,7 +12,7 @@ typedef struct {                                         /* what a drive starts 
     int32_t ease, strength, damage;                      /* at the start; a step may change them */
     int32_t knock /* a knock-out race */, things /* those of the track stand there */, on /* 1 = the race below, one of the career; 2 = its opponents a tenth weaker */; front_race race;
 } film_start;
-typedef struct { int16_t steer, pedal; uint8_t flags, ease, strength, check /* of where all cars were after it */; } film_step;      /* ease and strength: 7 bits, above them those of the damage */
+typedef struct { int16_t steer, pedal; uint8_t flags, ease, strength, check /* of where all cars were after it */, aids, spare; } film_step;      /* ease and strength: 7 bits, above them those of the damage */
 void film_begin(const film_start *s);                    /* what there was is gone */
 void film_round(drive_input *in);                        /* what is driven has to be exactly what is written */
 void film_add(const drive_input *in, int ease, int strength, int damage, uint8_t check);

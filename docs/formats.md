@@ -439,6 +439,14 @@ The original: two switches, the gearbox and "the brake becomes reverse". By hand
 not so into first from below or among first, neutral and reverse downwards; lost gears are skipped. Nothing is refused. Ours: a gear that would turn the engine 8 % over its limit, and reverse above walking pace, do not go in.
 N.I.C.E. 2's cars: that game's own rule (gear at 0x220, clutch 0, cut .5; not while its launch control holds), with the same two limits.
 
+## Aids, horn, lamps (`aid` in drive_wr2.c, `wr2_rival_aid`, `driver` in src/main.c)
+
+* Brake assist, as in the original: the computer's look ahead at the player's place. First level: no more gas than it would give; second: also .95 of its brake. Steering is left alone. Ours: only on the road and the right way round.
+* Traction control (`traction` in physics.c): less gas while the driven wheels spin, from .8 of the most grip on; not with nitro, not with all wheels driven. The player's can be switched off, the computer drivers always have it.
+* "All wheels driven" is the original's Arcade Plus: from the second gear on (and in the first after it, above 2.5 m/s) all wheels are driven. The original starts with it on, ours with it off.
+* Horn (`Sounds/fz_hup2`, heard 30 m, .8) and headlights while held; indicators and warning lights on and off with the same key. Nobody answers them, in the original neither. A replay shows them.
+  Which bit is left and which right in the original is a guess. How much brighter flashing headlights are is ours.
+
 ## Views (src/camera.c)
 The original (one key goes round): bumper, chase 1, chase 2, driver, bonnet; looking back is held. Places in WR2.ds, `_3DCarsDB`, dm from the car: `CockpitKameraXpos` / `Hoehe` / `Entfernung`, `MhaubenKameraHoehe` / `Entfernung`,
 `InnenKameraHoehe` (that is the bumper, above the front axle), `VerfolgerKameraEntfernung` / `Hoehe`. About half of the cars have no driver's place (all 0): there it comes from the windows, .62 of their height, 11 dm behind the front end of
@@ -449,10 +457,10 @@ The picture widens with speed only in the modern look. The near plane is 1.2 dm 
 ## Replays (src/film.c, `film_play` in src/main.c)
 The original writes down where everything was, ten times a second, half an hour at most (`ReplayRec`, `Replays/Replay<n>.rpy`), and shows it with cameras at the nodes of the track, 16 dm up, left, right or on
 the middle, one of three by the node's number. Its files are not read.
-Ours: what the driver did in each of the 60 steps a second (8 bytes: steering, pedal, buttons, arcade slider, strength, damage, one byte to check where all cars were), and what the drive began with. A replay reckons the whole
+Ours: what the driver did in each of the 60 steps a second (10 bytes: steering, pedal, buttons, arcade slider, strength, damage, one byte to check where all cars were, aids and signals), and what the drive began with. A replay reckons the whole
 drive again, so every view, every car and slow motion have the full precision, dents, smoke and traffic included; a minute takes .1 to 1.1 s to reckon, winding back begins at the start.
 This asks that a drive gives the same result each time: the traffic throws its dice anew from the scenery's name at each start, and nothing may depend on time, on an address or on what an earlier drive has left behind.
-If a saved replay goes another way (another version of the program, a changed car file), the line at the foot says so. A race of the career is kept with its rules, so it starts and ends as it did; files of version 1 have none of it and still play. Changing nitro in the middle of a drive ends the recording, as no step can say that.
+If a saved replay goes another way (another version of the program, a changed car file), the line at the foot says so. A race of the career is kept with its rules, so it starts and ends as it did. Files of versions 1 and 2 are refused: the cars had no traction control then. Changing nitro in the middle of a drive ends the recording, as no step can say that.
 File: "WR2F", version, size of the start, the start (`film_start`), number of steps, the steps.
 Television (`camera_tv`): looks for a place ahead of the car, whatever way it takes, from which ground, objects and leaves (`fell_leaves`) leave the car in sight; a new one when the car is hidden for .4 s or far past.
 Test: `--pilot 60 --again <file>` writes the drive down and reckons it again, `--replay <file> --film <s>` plays a file; both print "as recorded" or "NOT as recorded".

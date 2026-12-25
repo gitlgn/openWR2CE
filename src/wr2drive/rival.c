@@ -211,6 +211,17 @@ void wr2_rival_think(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_ot
     c->brake = fminf(1, fmaxf(need, r->brake)) * .95f, c->gas = gas;
 }
 
+void wr2_rival_aid(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_spot *s, int full)
+{
+    float island, side, over, brake = 0, gas = 0;
+    if (!(c->touching & 15) || c->gear < 0 || c->reversing == 1) { r->brake = 0; return; }
+    look_ahead(r, c, t, s, 1, &island, &side);
+    if (r->demand > (r->brake > .25f ? .25f : .98f)) brake = r->demand;
+    if (brake < .25f) over = (sqrtf(dot(c->vel, c->vel)) - r->limit) * 3.6f, brake = 0, gas = over < -5 ? 1 : over <= 1 ? 1 - fminf(1, (over + 5) / 6) : 0;
+    r->brake = clamp(brake, 0, 1), c->gas = fminf(c->gas, gas);
+    if (full) c->brake = fmaxf(c->brake, r->brake * .95f);
+}
+
 /* nitro as in the original: 2 to 10 s at a time where the next 50 m leave grip to spare, 15 times with a filling; who is in front waits longer until the next time */
 static float roll(wr2_rival *r) { r->dice = r->dice * 1664525u + 1013904223u; return (r->dice >> 8) / 16777216.f; }
 void wr2_rival_boost(wr2_rival *r, wr2_phys *c, int behind, float dt)

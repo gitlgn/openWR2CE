@@ -20,7 +20,7 @@ struct wr2_phys {
     int drive /* 0 rear, 1 front, 2 all */, gears; float lock, ratio[9] /* reverse, 0, 1st .. */;
     float torque[22], torque_step, top_revs, clutch_most, flywheel, engine_brake;
     /* what the driver wants */
-    float want_steer /* rad, to the right */, gas, brake, handbrake; int by_itself /* changes gears */, self_reverse /* the brake becomes reverse */, traction /* control */;
+    float want_steer /* rad, to the right */, gas, brake, handbrake; int by_itself /* changes gears */, self_reverse /* the brake becomes reverse */, traction /* control */, plus /* the original's Arcade Plus: all wheels driven from the second gear on */, all /* they were in the last step */;
     /* how it is */
     float pos[3], m[3][3] /* columns right, up, forward */, vel[3], spin[3] /* about right, up and, the other way round, forward */;
     float old_pos[3], old_m[3][3];

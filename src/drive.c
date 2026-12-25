@@ -254,6 +254,11 @@ void drive_step(const drive_input *in, drive_pose *p)
     if (self) think();
     { const wr2_damage *h = g_lively && g_me->drive->damage ? g_me->drive->damage(-1) : NULL; if (h && h->on) g_me->drive->body(&was), blows = h->blows; }
     if (g_lively && !self && in && g_me->swim.in && g_me->swim.under > .35f && g_me->swim.used < 24) wet = *in, wet.pedal = fminf(0, wet.pedal), wet.nitro = 0, in = &wet;      /* the engine has drowned; once the car has sunk to the bottom of a ford it may crawl out, as in the original */
+    if (!self && in && in->aid && in->pedal > -1 && g_track.n && g_me->spot.at >= 0 && g_me->drive->aid) {      /* on the road and the right way only */
+        drive_spot q; drive_pose now;
+        g_me->drive->look(&now);
+        if (drive_where(g_car, &q) && now.axis[2][0] * q.ahead[0] + now.axis[2][2] * q.ahead[2] > .3f && g_me->spot.offset > g_me->spot.left - 50 && g_me->spot.offset < g_me->spot.right + 50) g_me->drive->aid(&g_me->rival, &g_track, &g_me->spot, in->aid > 1);
+    }
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
     meet_strangers(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
     if (g_lively && g_me->drowned > 2.5f) { if (self) g_me->rival.reset = 1; else { drive_back(), drive_look(p); return; } }       /* fetched out */

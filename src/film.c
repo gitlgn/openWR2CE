@@ -4,14 +4,14 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 #include <math.h>
-#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "film.h"
-#define FILM_VERSION 2                                   /* 1 = without the race */
+#define FILM_VERSION 3                                   /* older ones cannot be played: the cars had no traction control then and went another way */
 static struct { film_start from; film_step *step; int n, room, stopped; } g;
 enum { HAND = 1, NITRO = 2, BY_HAND = 4 /* two bits */, UP = 16, DOWN = 32, RESET = 64 };
+enum { AID = 1 /* two bits */, LOOSE = 4, PLUS = 8, HORN = 16, FLASH = 32, SIGNS = 64 /* two bits */ };
 
 void film_begin(const film_start *s) { g.from = *s, g.n = g.stopped = 0; }
 void film_stop(void) { g.stopped = 1; }
@@ -27,6 +27,7 @@ void film_add(const drive_input *in, int ease, int strength, int damage, uint8_t
     if (g.n >= g.room) { film_step *q = realloc(g.step, (size_t)(g.room + 7200) * sizeof *q); if (!q) { g.stopped = 1; return; } g.step = q, g.room += 7200; }
     s = &g.step[g.n++], s->steer = rounded(in->steer), s->pedal = rounded(in->pedal), s->check = check;
     s->flags = (uint8_t)((in->handbrake ? HAND : 0) | (in->nitro ? NITRO : 0) | (in->by_hand & 3) * BY_HAND | (in->shift > 0 ? UP : in->shift < 0 ? DOWN : 0) | (in->reset ? RESET : 0));
+    s->aids = (uint8_t)((in->aid & 3) * AID | (in->loose ? LOOSE : 0) | (in->plus ? PLUS : 0) | (in->horn ? HORN : 0) | (in->flash ? FLASH : 0) | (in->signs & 3) * SIGNS), s->spare = 0;
     s->ease = (uint8_t)((ease & 127) | (damage & 1) << 7), s->strength = (uint8_t)((strength & 127) | (damage & 2) << 6);
 }
 int film_get(int step, drive_input *in, int *ease, int *strength, int *damage, uint8_t *check)
@@ -35,6 +36,7 @@ int film_get(int step, drive_input *in, int *ease, int *strength, int *damage, u
     if (step < 0 || step >= g.n) return 0;
     memset(in, 0, sizeof *in), in->steer = s->steer / 32767.f, in->pedal = s->pedal / 32767.f, in->handbrake = (s->flags & HAND) != 0, in->nitro = (s->flags & NITRO) != 0, in->by_hand = s->flags / BY_HAND & 3, in->by_hand = in->by_hand > 2 ? 2 : in->by_hand;
     in->shift = s->flags & UP ? 1 : s->flags & DOWN ? -1 : 0, in->reset = (s->flags & RESET) != 0;
+    in->aid = (s->aids & 3) > 2 ? 2 : s->aids & 3, in->loose = (s->aids & LOOSE) != 0, in->plus = (s->aids & PLUS) != 0, in->horn = (s->aids & HORN) != 0, in->flash = (s->aids & FLASH) != 0, in->signs = s->aids / SIGNS & 3;
     *ease = s->ease & 127, *strength = s->strength & 127, *damage = s->ease >> 7 | (s->strength >> 7) << 1, *check = s->check;
     if (*ease > 100) *ease = 100;
     if (*strength > 100) *strength = 100;
@@ -66,7 +68,7 @@ int film_load(const char *path, char *why, int nwhy)
 {
     FILE *f = fopen(path, "rb"); int32_t head[3], n; film_start s; film_step *q = NULL; int i, ok = 0;
     if (!f) { snprintf(why, nwhy, "%s is missing", path); return 0; }
-    if (fread(head, sizeof head, 1, f) == 1 && head[0] == 0x46325257 && ((head[1] == FILM_VERSION && head[2] == (int32_t)sizeof s) || (head[1] == 1 && head[2] == (int32_t)offsetof(film_start, knock))) && (memset(&s, 0, sizeof s), fread(&s, (size_t)head[2], 1, f) == 1) && fread(&n, 4, 1, f) == 1 && in(n, 1, FILM_MOST) && (q = malloc((size_t)n * sizeof *q)))
+    if (fread(head, sizeof head, 1, f) == 1 && head[0] == 0x46325257 && head[1] == FILM_VERSION && head[2] == (int32_t)sizeof s && fread(&s, sizeof s, 1, f) == 1 && fread(&n, 4, 1, f) == 1 && in(n, 1, FILM_MOST) && (q = malloc((size_t)n * sizeof *q)))
         ok = fread(q, sizeof *q, (size_t)n, f) == (size_t)n;
     fclose(f);
     if (ok) {

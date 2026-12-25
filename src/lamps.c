@@ -69,7 +69,7 @@ void lamps_car(const car_lamps *c, const float pos[3], const float axis[3][3], c
         const car_lamp *q = &c->l[i]; entry *e = &g_all[g_n]; float much = 1, turn = 0, ahead[3]; const int beam = q->kind == 2 && q->main;
         if (q->broken || (q->kind == 4 && !s->reverse) || (q->kind == 5 && !s->left) || (q->kind == 6 && !s->right)) continue;
         if (q->kind == 3) much = q->stop ? .55f * s->stop : .10f + .45f * s->stop;
-        if (q->kind == 2) much = beam ? 7.f : .10f;
+        if (q->kind == 2) much = (beam ? 7.f : .10f) * (s->flash ? 2.5f : 1);
         if (q->kind == 4) much = .5f;
         if (q->kind >= 5) much = .9f;
         if (q->kind >= 8) much = (q->kind == 9 ? 9.f : 1.5f) * lamps_flash(q->kind, q->phase, q->lit, s->siren, &turn);
@@ -88,7 +88,7 @@ void lamps_car(const car_lamps *c, const float pos[3], const float axis[3][3], c
             e->l.dir[k] = beam ? axis[2][k] : axis[0][k] * ahead[0] + axis[1][k] * ahead[1] + axis[2][k] * ahead[2], e->l.right[k] = axis[0][k], e->l.colour[k] = q->colour[k] * much;
         }
         e->l.beam = beam, e->l.view = -1, e->l.glass = q->size, e->l.reach = beam ? 900.f : !q->main || q->kind == 2 ? 1.7f * q->size : q->kind == 9 ? 220.f : q->kind == 4 ? 50.f : 38.f;
-        { const float lens = fmaxf(1.7f * q->size, 14); if (beam) e->l.reach *= 1 - .45f * g_bright; else if (q->kind != 9 && e->l.reach > lens) e->l.reach += (lens - e->l.reach) * g_bright; }
+        { const float lens = fmaxf(1.7f * q->size, 14); if (beam) e->l.reach *= s->flash ? 1.6f : 1 - .45f * g_bright; else if (q->kind != 9 && e->l.reach > lens) e->l.reach += (lens - e->l.reach) * g_bright; }
         e->far = beam ? l * .4f : l + 1, e->car = g_cars, g_n++;
     }
     g_cars++;

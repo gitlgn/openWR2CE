@@ -30,5 +30,6 @@ void  wr2_rival_start(wr2_rival *r, float strength, int favoured);
 /* sets what the driver of c wants; go 0 = waits for the start. other: all cars, me = its own number */
 void  wr2_rival_think(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_other *other, int n, int me, int go, float dt);
 void  wr2_rival_boost(wr2_rival *r, wr2_phys *c, int behind /* how many cars it has behind it */, float dt);      /* after thinking: nitro now? */
+void wr2_rival_aid(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_spot *s, int full);          /* the original's brake assist: no more gas than the computer would give; full: brakes as it would */
 void  wr2_rival_band(wr2_rival *r, float ahead_of_player /* m */, int between, float dt);       /* the original's rubber band */
 #endif

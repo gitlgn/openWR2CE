@@ -12,7 +12,7 @@
 #include "wr2drive/rival.h"
 #define DRIVE_CARS 8
 #define DRIVE_RATE 60                                    /* steps a second */
-typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int handbrake, nitro, by_hand /* gears: 0 change by themselves, 1 by hand, but the brake becomes reverse, 2 all by hand */, shift /* 1 up, -1 down: in this step */, reset /* back onto the road first */; } drive_input;
+typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int horn, flash, signs /* 1 left, 2 right, 3 both */, aid /* brakes for you: 0 no, 1 takes the gas away, 2 brakes too */, loose /* no traction control */, plus /* all wheels driven from the second gear on */; int handbrake, nitro, by_hand /* gears: 0 change by themselves, 1 by hand, but the brake becomes reverse, 2 all by hand */, shift /* 1 up, -1 down: in this step */, reset /* back onto the road first */; } drive_input;
 typedef struct {
     float nitro /* left, 0 .. 1 */; int boost /* it burns */, brakes;
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;
@@ -87,6 +87,7 @@ typedef struct {
     void (*noise)(drive_noise *q);
     float *(*nitro)(void);                               /* its tank, 0 .. 1. NULL = has none */
     int  (*wheels)(drive_wheel w[4], drive_scrape s[4]); /* all but what the surface says */
+    void (*aid)(wr2_rival *r, const wr2_track *t, const wr2_spot *at, int full);        /* before a step: brakes in time, as the computer would. NULL = knows none */
     void (*spell)(const drive_spell *s);                 /* after each step. NULL = feels none */
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;

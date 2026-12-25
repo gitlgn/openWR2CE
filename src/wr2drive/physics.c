@@ -455,7 +455,8 @@ void wr2_phys_step(wr2_phys *c, float dt, wr2_ask ask, wr2_body body, void *who)
     /* nitro: for that long all wheels are driven, but in the first gear */
     if (c->nitro <= 0) c->boost = 0;
     if (c->boost) c->nitro = fmaxf(0, c->nitro - .075f * dt), more = 3;
-    if (c->boost && c->gear > 1) c->drive = 2;
+    k = (c->boost && c->gear > 1) || (c->plus && (c->gear > 1 || (c->all && dot(c->vel, c->vel) > 2.5f * 2.5f))), c->all = k;
+    if (k) c->drive = 2;
     /* air */
     if ((v = sqrtf(dot(c->vel, c->vel))) > .1f) c->tow = dot(c->vel, c->air) / v;
     for (k = 0; k < 3; k++) wind[k] = c->vel[k] - c->air[k];
