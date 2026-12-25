@@ -561,7 +561,16 @@ All of this is ours; in the original the two games know nothing of each other.
 * The driver reckons with 1.8 times the grip of ordinary tyres. With 1 they were 25 % slower than World Racing 2's cars on the same track, with 2.3 a tenth faster on some.
 * Which cars: those that reach 100 km/h about as soon as the player's. N.I.C.E. 2's files have no such number, so each car is tried out on a level plain while loading.
 * Two cars of which at least one is of N.I.C.E. 2 meet as boxes (`src/wr2drive/box.h`), by the rule of World Racing 2's crash. Two of World Racing 2 meet as before.
-* They have no damage, no nitro and drag no air along: N.I.C.E. 2's physics as we have it knows none of that.
+* **Nitro**: N.I.C.E. 2 has its own ("launch control"): three times the engine's and the clutch's force, just as much as World Racing 2's. There it lasts as long as the engine stands the heat; above 0.8 it breaks. Here both limits hold: the tank of the race (World Racing 2's, 13 s a filling), and at a heat of 0.8 it goes out and waits until 0.5, where that game's drivers begin again. The bar is red meanwhile. Computer drivers follow World Racing 2's rule.
+* They have no damage, show no flames at the exhaust and drag no air along.
+
+## N.I.C.E. 1 (src/nice1/, src/drive.c)
+Formats: opennice's documentation. `src/nice1/` turns its files into those of N.I.C.E. 2 while reading, so nothing else needs to know them. The folder: `nice1=` in `openwr2ce.ini`, `--nice1`, on Windows else the installed GOG game. Tracks `n2_N1Egypt1` .. `n2_N1Bonus1` (25, each four ways), cars `N1Impala`, `N1Mustang`, `N1Hellcat`.
+Loops and gaps cannot be driven by the laws of either physics; the original bends them too. From opennice (`ride` in `src/drive.c`), for all cars of all games:
+* In a loop gravity only acts along the car's way (4.69 m/s2). Upside down below 80 km/h the car falls. A player on the gas is pushed up to 120 km/h, a computer driver is never slower than 104.
+* Over a gap a car faster than 54 km/h is carried far enough to land behind it.
+* Whoever falls is put back before the place with a run-up, the third time behind it.
+* **Ours:** a loop is made of few flat pieces. A car turns with the smooth line of the road points and is held down to the road under it (which leans up to 38 degrees against the axes of the points), its body does not meet the edges between the pieces (the wheels do), computer drivers keep to the middle and the player is stopped before the side. A wreck in a loop or a gap costs time but not the race: after two seconds the car is mended and put back. The views from behind go over the head with the car (`over_head` in `src/camera.c`). On Swiss 2 a corner of rock with holes in its picture hangs across the road twice and would stop every car that comes from the other side; it is left out (`open_road` in `src/n2track.c`), N.I.C.E. 1's cars drive through it.
 
 ## Tracks of N.I.C.E. 2 (src/n2track.c, src/world.c)
 Formats: opennice's documentation. A scenery whose name begins with `n2_` is one of these (`--scenery n2_Austria1`); track 1 as it is, 2 reversed, 3 mirrored, 4 both. Check: `tools/n2track.c`.
@@ -592,6 +601,7 @@ Formats: opennice's documentation. A scenery whose name begins with `n2_` is one
 * For tracks that are not closed it would put one light at the first node from 48 m on and one 100 m before the end. All tracks of the game are closed, so it never does.
 
 Ours: it is there on a closed track when there are opponents or laps to drive; the posts cannot be hit (whether they can in the original was not looked at).
+* **Ours:** options, Display, "Start: Lights" (`--retro 1`) shows a light with two lamps instead of the numbers. Its times are those of N.I.C.E. 1: red for three seconds, green for one and a half. The picture is our own; how the light looked there has not been decoded.
 
 ## Gates (Scenarios/<S>/All/Tracks/<S>_NN.wtr, RaceDat/<S>_NN.wpt and .cpt)
 

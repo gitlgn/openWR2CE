@@ -92,6 +92,7 @@ uint8_t *n2track_read_game(const char *game, const char *path, size_t *size)
     return o;
 }
 uint8_t *(*n2track_read)(const char *game, const char *path, size_t *size) = n2track_read_game;
+int (*n2track_zones)(const char *folder, const char *level, int n, signed char *zone, int *land);
 
 /* a name out of a file that becomes part of a path */
 static int plain(const char *s) { return *s && !strpbrk(s, "/\\:") && !strstr(s, ".."); }
@@ -653,6 +654,19 @@ static void radii(wr2_node *t, int n)
     }
     t[n].radius = t[0].radius;
 }
+/* a loop seen from above is no bend, and before and in it and over a gap nobody is to brake: the least speed in m/s, not the same number twice as a row of
+ * equal ones counts as none (rival.c). The borders there cannot be measured from above; the road of N.I.C.E. 1 is 21 m wide */
+static void helped(const char *folder, const char *level, wr2_node *t, int n)
+{
+    signed char *zone = calloc((size_t)n + 1, 1); int *land = calloc((size_t)n + 1, sizeof *land), i, k;
+    if (zone && land && n2track_zones && n2track_zones(folder, level, n, zone, land)) for (i = 0; i < n; i++) {
+        if (zone[i] == 1 || zone[i] == 2) t[i].radius = 0, t[i].left = -900, t[i].right = 900, t[i].island = 0;
+        for (k = 0; k < 40 && zone[(i + k) % n] != 1 && zone[(i + k) % n] != 2; k++) ;
+        if (k < 40 && fabsf(t[i].radius) < 80) k = t[i].radius ? 40 : k;
+        if (k < 40) t[i].speed[0] = 0, t[i].speed[1] = (uint8_t)(55 + (i & 1));
+    }
+    t[n].radius = t[0].radius, free(zone), free(land);
+}
 static void tunnels(const char *game, const char *folder, const char *level, wr2_node *t, int n)
 {
     size_t size; char *b = (char *)read_in(game, &size, folder, "", level, ".txt"), *at = b, *l;
@@ -721,6 +735,31 @@ static int names(const uint8_t *b, size_t n, char (*to)[32], int most)
     return i;
 }
 
+/* a face with holes in its picture that hangs across the road at the height of the cars (a corner of rock on Swiss 2 of N.I.C.E. 1): seen from one
+ * side it would stop them all. In that game they drive through; here it is left out (as `curtain` in nice1/n1track.c does for opennice) */
+static void open_road(wr2_scenery *s, const wr2_node *node, int n)
+{
+    int i, t, h, j;
+    for (i = 0; i < s->nparts; i++) if (s->mat[s->part[i].mat].mode == 208) for (t = s->part[i].poly; t < s->part[i].poly + s->part[i].npoly; t++) {
+        wr2_vertex *v = &s->vert[3 * t]; float e[3], f[3], c[3], l;
+        for (j = 0; j < 3; j++) e[j] = v[1].pos[j] - v[0].pos[j], f[j] = v[2].pos[j] - v[0].pos[j];
+        for (j = 0; j < 3; j++) c[j] = e[(j + 1) % 3] * f[(j + 2) % 3] - e[(j + 2) % 3] * f[(j + 1) % 3];
+        l = sqrtf(dot(c, c));
+        if (!(l > 0) || fabsf(c[1]) > .7f * l) continue;     /* lies rather than stands */
+        for (h = 0; h + 1 < n; h++) {
+            float d[3], w[3], x[3], det, u, r, at;
+            for (j = 0; j < 3; j++) d[j] = node[h + 1].pos[j] - node[h].pos[j], w[j] = node[h].pos[j] + node[h].m[3 * j + 1] * 8 - v[0].pos[j];
+            det = -dot(d, c);
+            if (fabsf(det) < 1e-6f || (at = dot(w, c) / det) < 0 || at >= 1) continue;
+            for (j = 0; j < 3; j++) x[j] = w[(j + 1) % 3] * d[(j + 2) % 3] - w[(j + 2) % 3] * d[(j + 1) % 3];
+            u = dot(f, x) / det, r = -dot(e, x) / det;
+            if (u < 0 || r < 0 || u + r > 1) continue;
+            memcpy(v[1].pos, v[0].pos, 12), memcpy(v[2].pos, v[0].pos, 12);      /* no size: neither drawn nor met */
+            break;
+        }
+    }
+}
+
 int n2track_load(const char *game, const char *level, int reversed, int mirrored, wr2_scenery *s, wr2_node **node, int *nnodes, n2track_info *info, char *why, int nwhy)
 {
     n2track_entry list[64]; n2track_info own; char folder[24] = "", name[32], shown[40]; uint8_t *b = NULL, *t = NULL, *o = NULL; size_t n = 0, nt = 0, no = 0, need;
@@ -751,12 +790,14 @@ int n2track_load(const char *game, const char *level, int reversed, int mirrored
     if (!(*node = road(p, nr, mirrored, swapped, info))) { snprintf(why, nwhy, "out of memory"); goto bad; }
     *nnodes = (int)nr + 1;
     if (!((*node)[nr].along > 100)) { snprintf(why, nwhy, "%s.LVL: no road", name); goto bad; }
+    if (!strncmp(level, "N1", 2)) open_road(s, *node, (int)nr + 1);
     p += 76u * (size_t)nr;
     objects(game, folder, s, p, nobj, p + 56u * (size_t)nobj, ns, mirrored, swapped, info);
     make_surfaces(game, folder, s);
     if (!s->obj || !s->surface) { snprintf(why, nwhy, "out of memory"); goto bad; }
     radii(*node, (int)nr), tunnels(game, folder, name, *node, (int)nr);
     widths(s, *node, (int)nr, &info->no_width);
+    helped(folder, name, *node, (int)nr);
     (*node)[nr].left = (*node)[0].left, (*node)[nr].right = (*node)[0].right;
     {   /* one block that holds everything */
         float lo[3] = {0}, hi[3] = {0}, r = 0; wr2_block *q = s->block;

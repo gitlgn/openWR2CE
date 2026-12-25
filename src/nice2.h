@@ -14,6 +14,7 @@ void n2_mesh_free(n2_mesh *m);
 n2_mesh *finer_wheel(const n2_mesh *m, int k);           /* NULL also for wheels that are no even polygons */
 n2_mesh *finer_body(const n2_mesh *m, int k);
 
+extern uint8_t *(*nice2_read)(const char *dir, const char *name, size_t *size);          /* asked first for each file, dir like "Autos/phant"; unpacked, to be freed. NULL = the folder alone (nice1.c sets it) */
 int nice2_is_game(const char *folder);                   /* all paths UTF-8 */
 int nice2_name(const char *game, const char *code, char *title, int size);
 int nice2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy);

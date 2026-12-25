@@ -13,6 +13,9 @@ typedef struct { int left /* bytes of the .LVL nothing reads */, faces, skipped 
  * with a 0 behind it; NULL = not there. Replaceable (N.I.C.E. 1 makes its levels in memory); n2track_read_game reads the game folder. */
 extern uint8_t *(*n2track_read)(const char *game, const char *path, size_t *size);
 uint8_t *n2track_read_game(const char *game, const char *path, size_t *size);
+/* N.I.C.E. 1's jumps and loops: for each road point of a level ("N1Egypt", "R1Egypt1") what is there (HELP_ in drive.h) and where a car goes that
+ * fell there; 0 = nothing of the kind. NULL = no such tracks (nice1.c sets it) */
+extern int (*n2track_zones)(const char *folder, const char *level, int n, signed char *zone, int *land);
 void n2track_forget(void);                               /* the containers kept open by n2track_read_game */
 
 int n2track_list(const char *game, n2track_entry *e, int most);          /* from Strecken.txt: how many */

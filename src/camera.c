@@ -5,7 +5,7 @@
 #include "camera.h"
 #define TAN 0.52f                                        /* half the picture's height, at a stand */
 static struct { float head[3], bonnet[3], bumper[3], tail[3]; int inside; } g_seat;
-static struct { float yaw, y, turn, was[3], vel[3], tilt[2][3], look; int view, behind; } g;
+static struct { float yaw, y, turn, over /* 1 = in a loop */, ahead[3], top[3], was[3], vel[3], tilt[2][3], look; int view, behind; } g;
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2] - a[2] * b[1], o[1] = a[2] * b[0] - a[0] * b[2], o[2] = a[0] * b[1] - a[1] * b[0]; }
 static void unit(float *a) { const float l = fmaxf(sqrtf(dot(a, a)), 1e-6f); a[0] /= l, a[1] /= l, a[2] /= l; }
@@ -53,6 +53,20 @@ static void seated(const drive_pose *p, float dt, int view, int behind, const fl
     x = view == VIEW_INSIDE ? -.05f - turned[1] : -turned[1];
     for (k = 0; k < 3; k++) f[k] = o->fwd[k], o->fwd[k] = f[k] * cosf(x) + u[k] * sinf(x), o->up[k] = u[k] * cosf(x) - f[k] * sinf(x);
 }
+/* in a loop "above" is where the car's roof points: behind it along its own axes, gone over to smoothly, as at both ends of a loop that is the same place */
+static void over_head(const drive_pose *p, float dt, float far_, float high, const float turned[2], int behind, const ground *ground_, camera_look *o)
+{
+    const float k_ = dt < 0 || g.over <= 0 ? 1 : 1 - expf(-dt * 8), to = p->loop && dt != 0 ? 1.f : p->loop ? g.over : 0, yaw = turned[0] + (behind ? 3.14159265f : 0); float f[3], r[3], u[3], a[3], b[3], w; ground_hit h; int k;
+    for (k = 0; k < 3; k++) g.ahead[k] += (p->axis[2][k] - g.ahead[k]) * k_, g.top[k] += (p->axis[1][k] - g.top[k]) * k_;
+    g.over = dt < 0 ? to : limit(g.over + limit(to - g.over, -1.5f * dt, 3 * dt), 0, 1);
+    if (g.over <= 0) return;
+    memcpy(f, g.ahead, 12), unit(f), cross(g.top, f, r), unit(r), cross(f, r, u), w = g.over * g.over * (3 - 2 * g.over);
+    for (k = 0; k < 3; k++) { const float x = f[k]; f[k] = x * cosf(yaw) + r[k] * sinf(yaw); a[k] = p->pos[k] + u[k] * 9, b[k] = a[k] - f[k] * far_ * cosf(turned[1]) + u[k] * (high + far_ * sinf(turned[1])); }
+    if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING) for (k = 0; k < 3; k++) b[k] = a[k] + (b[k] - a[k]) * h.t * .9f;
+    for (k = 0; k < 3; k++) f[k] = a[k] + u[k] - b[k];
+    for (unit(f), k = 0; k < 3; k++) o->eye[k] += (b[k] - o->eye[k]) * w, o->fwd[k] += (f[k] - o->fwd[k]) * w, o->up[k] += (u[k] - o->up[k]) * w;
+    unit(o->fwd), cross(o->up, o->fwd, o->right), unit(o->right), cross(o->fwd, o->right, o->up);
+}
 void camera_follow(const drive_pose *p, float dt, int view, int behind, const float turned[2], const ground *ground_, const water *water_, camera_look *o)
 {
     const float heading = atan2f(p->axis[2][0], p->axis[2][2]), fast = limit(p->pace / 75, 0, 1), q = dt < 0 ? 1 : 1 - expf(-dt * 12), k_ = dt < 0 ? 1 : 1 - expf(-dt * 5); float want, slide = 0, a[3], b[3], far_, high, l = 0, yaw, pitch; ground_hit h; int i;
@@ -74,6 +88,7 @@ void camera_follow(const drive_pose *p, float dt, int view, int behind, const fl
     if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) o->eye[1] = a[1] + (b[1] - a[1]) * h.t + 6;        /* not into a slope behind the car */
     { float level, up = -1e9f; water_splash s; int t; const water_swim *w = drive_swims(0, &s, &t); if (w && w->in) up = w->level; if (water_ && water_over(water_, ground_, o->eye, &level)) up = fmaxf(up, level); if (o->eye[1] < up + 5) o->eye[1] = up + 5; }      /* as in the original it stays above the water */
     yaw = atan2f(a[0] - o->eye[0], a[2] - o->eye[2]), pitch = atan2f(a[1] - 1 - o->eye[1], hypotf(a[0] - o->eye[0], a[2] - o->eye[2])), camera_axes(yaw, pitch, o);
+    over_head(p, dt, far_, high, turned, behind, ground_, o);
 }
 void camera_watch(const float eye[3], const float at[3], float dt, camera_look *o)
 {

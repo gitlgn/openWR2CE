@@ -2,6 +2,7 @@
  * openWR2CE - driving, what does not depend on the physics: see drive.h. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "wr2drive/box.h"
 #include "drive.h"
@@ -11,7 +12,7 @@ static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS], g_clear[DRIVE_CARS][2];
-static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; } g_all[DRIVE_CARS], *g_me = g_all;
+static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; } g_all[DRIVE_CARS], *g_me = g_all;
 
 void drive_who(int car) { g_car = car, g_me = &g_all[car]; if (g_me->drive && g_me->drive->who) g_me->drive->who(car); }
 void drive_leave(void) { if (g_me->drive && g_me->drive->leave) g_me->drive->leave(); g_me->drive = NULL; }
@@ -29,6 +30,10 @@ void drive_place(const float at[3], const float forward[3])
 {
     float from[3], to[3], m[3][3], l; ground_hit h; int k, i;
     for (k = 0; k < 3; k++) from[k] = to[k] = at[k];
+    if (g_track.n && g_me->spot.at >= 0 && g_me->spot.at < g_track.n) {      /* put down far from where it was: its place on the track is looked for anew */
+        const float *p = g_track.node[g_me->spot.at].pos, d[3] = {at[0] - p[0], at[1] - p[1], at[2] - p[2]};
+        if (dot(d, d) > 1500.f * 1500) g_me->spot.at = -1;
+    }
     from[1] += 15, to[1] -= 400;
     if (ground_ray(g_ground, from, to, &h) && h.normal[1] > .3f) from[1] += h.t * (to[1] - from[1]), memcpy(m[1], h.normal, 12);
     else from[1] = at[1], m[1][0] = m[1][2] = 0, m[1][1] = 1;
@@ -43,8 +48,52 @@ void drive_place(const float at[3], const float forward[3])
     g_me->resets++, g_me->stuck = 0, g_me->since = 0, g_me->safe = 0, memset(&g_me->swim, 0, sizeof g_me->swim), g_me->touches = 0, g_me->drowned = 0, find();
 }
 #define SAFE 3.99f                                       /* s, as in the original */
-void drive_back(void) { float p[3], f[3]; memcpy(p, g_me->good[3].pos, 12), memcpy(f, g_me->good[3].forward, 12), drive_place(p, f), g_me->safe = SAFE; }
-void drive_look(drive_pose *p) { memset(p, 0, sizeof *p), g_me->drive->look(p), p->resets = g_me->resets, p->safe = g_me->safe; }
+/* ---- N.I.C.E. 1's gaps and loops (docs/formats.md, "Tracks of N.I.C.E. 1"), from opennice (game/race.c), for any physics */
+static struct { signed char *zone; int *land, n; } g_help;
+#define ZONE(i) g_help.zone[((i) % g_help.n + g_help.n) % g_help.n]
+#define RUN 60                                           /* points, 3.6 m each: so long a run-up before a jump */
+int drive_help(const signed char *zone, const int *land, int n)
+{
+    free(g_help.zone), free(g_help.land), memset(&g_help, 0, sizeof g_help);
+    if (!zone || n < 8 || n != g_track.n || !(g_help.zone = malloc((size_t)n)) || !(g_help.land = malloc((size_t)n * sizeof *land))) return 0;
+    memcpy(g_help.zone, zone, (size_t)n), memcpy(g_help.land, land, (size_t)n * sizeof *land), g_help.n = n;
+    return 1;
+}
+static int looping(void) { return g_help.n && g_me->spot.at >= 0 && ZONE(g_me->spot.at) == HELP_LOOP; }
+static int stands(int at)                                /* the last point up to this one where a car stands and has a run-up */
+{
+    int k, to = (at % g_help.n + g_help.n) % g_help.n;
+    for (k = 0; k < g_help.n && ZONE(to); k++) to--;
+    for (k = 1; k < RUN && !ZONE(to + k); k++) ;
+    if (k < RUN && ZONE(to + k) == HELP_JUMP) for (k = RUN - k; k > 0 && !ZONE(to - 1); k--) to--;
+    return (to % g_help.n + g_help.n) % g_help.n;
+}
+static int past(int at)                                  /* the first from this one on from where a car gets away */
+{
+    int i, k, j;
+    for (i = 0; i < g_help.n; i++, at++) {
+        for (k = 0; k < RUN && ZONE(at + k) != HELP_JUMP; k++) ;
+        for (j = 0; j < 10 && !ZONE(at - j); j++) ;
+        if (j == 10 && k == RUN) return at % g_help.n;
+    }
+    return stands(at);
+}
+static void put_at(int at)
+{
+    float p[3], f[3]; const wr2_rival keep = g_me->rival;
+    { const int was = g_me->spot.at, laps = g_me->spot.laps; g_me->spot.at = at, g_me->spot.offset = 0, g_me->spot.laps = laps + (was > g_help.n * 3 / 4 && at < g_help.n / 4 ? 1 : was < g_help.n / 4 && at > g_help.n * 3 / 4 ? -1 : 0); }      /* the search does not find its way out of a loop */
+    wr2_track_put(&g_track, g_track.node[at].along, 1e9f, p, f), drive_place(p, f), g_me->safe = SAFE, g_me->rival = keep, g_me->rival.reset = 0;
+}
+void drive_repair(void);
+static void again(int at)                                /* a car that needs help at this point: before what stopped it, the third time behind it */
+{
+    const int far = (at - g_me->failed_at + g_help.n) % g_help.n;
+    if (g_me->fails && (far < 80 || far > g_help.n - 80)) g_me->fails++; else g_me->fails = 1, g_me->failed_at = at;
+    { const wr2_damage *h = g_me->drive->damage ? g_me->drive->damage(-1) : NULL; if (h && h->dead) drive_repair(); }      /* a fall there is not the end, as in that game */
+    put_at(g_me->fails > 2 ? past(at + 8) : stands(at));
+}
+void drive_back(void) { if (g_help.n && g_me->spot.at >= 0) { again(g_me->spot.at); return; } { float p[3], f[3]; memcpy(p, g_me->good[3].pos, 12), memcpy(f, g_me->good[3].forward, 12), drive_place(p, f), g_me->safe = SAFE; } }
+void drive_look(drive_pose *p) { memset(p, 0, sizeof *p), g_me->drive->look(p), p->resets = g_me->resets, p->safe = g_me->safe, p->loop = looping(); }
 
 /* ---- the race */
 static void find(void)                                   /* where on the track, and what the others see of it */
@@ -57,7 +106,7 @@ static void find(void)                                   /* where on the track, 
 int drive_track(const wr2_node *node, int n)
 {
     int i, was = g_car;
-    wr2_track_free(&g_track), g_new_track = 1;
+    wr2_track_free(&g_track), g_new_track = 1, drive_help(NULL, NULL, 0);
     for (i = 0; i < DRIVE_CARS; i++) g_all[i].spot.at = -1, g_all[i].spot.laps = 0;
     if (!node) return 1;
     if (!wr2_track_make(&g_track, node, n)) return 0;
@@ -249,6 +298,69 @@ static void meet_cars(void)
     }
     drive_who(me);
 }
+/* In a loop gravity acts along the car's way only (2560 units/s2 of N.I.C.E. 1, whose road is twice as big here as its physics has it), and the road keeps the car
+ * whatever way up it is; upside down below 80 km/h it lets go. Over a gap a car faster than 54 km/h is carried so far that it lands just behind it. */
+#define LOOP_G    4.69f
+#define LOOP_FALL 22.2f
+int drive_rides; float drive_road_up[3];
+int drive_spared(void) { return g_help.n && g_me->spared > 0; }
+static void ride(const drive_input *in)
+{
+    static const float none[3]; const wr2_node *a; loose_car b = {0}; drive_pose p; float d[3], dv[3] = {0}, turn[3] = {0}, g, air, away = 0, high = 0, v, ahead, mg; int at = g_me->spot.at, k, on = 0, zone, before = 0;
+    drive_rides = 0;
+    if (!g_help.n || at < 0 || at >= g_help.n) return;
+    memset(&p, 0, sizeof p), g_me->drive->body(&b), g_me->drive->look(&p), a = &g_track.node[at], zone = g_help.zone[at], v = sqrtf(dot(b.vel, b.vel)), ahead = dot(b.vel, b.axis[2]);
+    for (k = 0; k < 4; k++) on += p.touching >> k & 1;
+    for (k = 0; k < 3; k++) d[k] = b.pos[k] - a->pos[k], away += d[k] * d[k], high += d[k] * a->m[3 * k + 1];
+    if (zone == HELP_LOOP || zone == HELP_JUMP) g_me->spared = 6; else if (g_me->spared > 0) g_me->spared -= 1.f / DRIVE_RATE;
+    {   const wr2_damage *h = g_me->drive->damage ? g_me->drive->damage(-1) : NULL;
+        if (!h || !h->dead || g_me->spared <= 0) g_me->wrecked = 0; else if (g_me->spared = 6, (g_me->wrecked += 1.f / DRIVE_RATE) > 2) { again(at); return; }
+    }
+    /* what the physics itself pulls it down with */
+    mg = g_me->spell.gravity > 0 ? g_me->spell.gravity : 1;
+    if (g_me->drive == &drive_wr2) air = 9.81f * mg * (g_me->spell.gravity > 0 && !g_me->spell.doubled ? 1 : 1 + fmaxf(0, fminf(1, (b.vel[1] + 14) * .25f))), g = on ? 9.81f * mg : air;
+    else air = 9.81f * 1.8f, g = (9.81f * on + air * (4 - on)) / 4;
+    if (zone == HELP_LOOP) {
+        float push = 0, U[3], R[3], F[3], from[3], to[3], x = dot(b.axis[1], g_me->spot.m[1]); ground_hit h;
+        /* the road leans up to 38 degrees against the axes of its points: what counts is the road under the car */
+        for (k = 0; k < 3; k++) U[k] = g_me->spot.m[1][k], F[k] = g_me->spot.m[2][k], from[k] = b.pos[k] + b.axis[1][k] * 15, to[k] = b.pos[k] - b.axis[1][k] * 60;
+        if (x > .3f && ground_ray(g_ground, from, to, &h) && h.object < 0 && fabsf(x = dot(h.normal, g_me->spot.m[1])) > .6f) for (high = h.t * 75 - 15, k = 0; k < 3; k++) U[k] = x > 0 ? h.normal[k] : -h.normal[k];
+        for (x = dot(F, U), k = 0; k < 3; k++) F[k] -= U[k] * x;
+        for (unit(F), k = 0; k < 3; k++) R[k] = U[(k + 1) % 3] * F[(k + 2) % 3] - U[(k + 2) % 3] * F[(k + 1) % 3];
+        if (away > 200 * 200) { for (k = 0; k < g_help.n && ZONE(at) == HELP_LOOP; k++) at--; again(((at - 80) % g_help.n + g_help.n) % g_help.n); return; }
+        if (on && g_me->self && ahead < LOOP_FALL * 1.3f) push = LOOP_FALL * 1.3f - ahead;
+        else if (!g_me->self && in && in->pedal > .3f && fabsf(high) < 30 && ahead >= 0 && ahead < LOOP_FALL * 1.5f) push = fminf(40.f / DRIVE_RATE, LOOP_FALL * 1.5f - ahead);
+        if ((b.axis[1][1] >= 0 || v + push >= LOOP_FALL) && (on || fabsf(high) <= 30)) for (k = 0; k < 3; k++) dv[k] = ((k == 1 ? g : 0) - LOOP_G * b.axis[2][1] * b.axis[2][k] - g * b.axis[1][k]) / DRIVE_RATE;
+        for (k = 0; k < 3; k++) dv[k] += push * b.axis[2][k];
+        /* the loop is made of a few flat pieces, at whose edges a car would be thrown off: it turns with the smooth road and is held down to it */
+        if (dot(dv, dv) > 0 && fabsf(high) < 60) {
+            const wr2_node *q = &g_track.node[at + 1]; const float way = fmaxf(10, q->along - a->along) / 10, along = dot(b.vel, F), off = high - 3, lift = dot(b.vel, U); float w[3], t[3], f[3];
+            if (dot(b.axis[1], U) > .5f) drive_rides = 1, memcpy(drive_road_up, U, 12);
+            for (k = 0; k < 3; k++) f[k] = (q->m[3 * k + 2] - a->m[3 * k + 2]) / way * along;
+            for (k = 0; k < 3; k++) { const int y = (k + 1) % 3, z = (k + 2) % 3; t[k] = F[y] * f[z] - F[z] * f[y], w[k] = b.axis[1][y] * U[z] - b.axis[1][z] * U[y]; }
+            for (k = 0; k < 3; k++) f[k] = b.spin[k] - t[k];
+            for (away = dot(f, U), k = 0; k < 3; k++) turn[k] = (90 * w[k] - 16 * (f[k] - away * U[k])) / DRIVE_RATE;
+            {   /* nor over the side: a computer driver stays near the middle, the player is only stopped before the edge */
+                const float aside = dot(d, R), edge = g_me->self ? 30.f : 75.f, out = aside - fmaxf(-edge, fminf(edge, aside)), slip = dot(b.vel, R), yaw = dot(b.axis[2], R);
+                if (out || g_me->self) for (k = 0; k < 3; k++) dv[k] -= R[k] * fmaxf(-.6f, fminf(.6f, (out * .6f + slip * 3) / DRIVE_RATE)), turn[k] -= U[k] * (12 * yaw + 5 * away) / DRIVE_RATE;
+            }
+            if (off > 0) for (k = 0; k < 3; k++) dv[k] -= U[k] * fminf(1.5f, (off * 4 + fmaxf(-10, lift) * 12) / DRIVE_RATE);
+        }
+    } else if (zone == HELP_JUMP) {
+        const float *q = g_track.node[((g_help.land[at] - 2) % g_help.n + g_help.n) % g_help.n].pos; float way = 0, u = 0, t, need = .55f * air;
+        if (b.pos[1] < a->pos[1] - 40) { put_at(past(g_help.land[at])); return; }
+        for (k = 0; k < 3; k += 2) way += (q[k] - b.pos[k]) * a->m[3 * k + 2] / 10, u += b.vel[k] * a->m[3 * k + 2];
+        if (way >= 2 && u >= 15) t = way / u, need = fmaxf(-.5f * air, fminf(need, -2 * ((q[1] + 8 - b.pos[1]) / 10 - b.vel[1] * t) / (t * t)));
+        if (!on) dv[1] = (air - need) / DRIVE_RATE;
+    } else {
+        float low = a->pos[1];
+        for (k = 1; k <= 12; k++) low = fminf(low, g_track.node[(at + k) % g_help.n].pos[1]);
+        if (away > 1365.f * 1365 || (b.pos[1] < low - 150 && !on)) { again(at); return; }
+        for (k = 1; k <= 60 && ZONE(at + k) != HELP_JUMP && !before; k++) before = ZONE(at + k) == HELP_LOOP;
+        if (!on && before && b.vel[1] > -3 && d[1] > -10) dv[1] = -3 * air / DRIVE_RATE;       /* a crest before a loop does not throw it */
+    }
+    if (dot(dv, dv) > 0) g_me->drive->push(none, dv, turn, b.pos, none);
+}
 static void swim(int touching)
 {
     static const float none[3]; loose_car a = {0}, b; float dv[3], spin[3], fall; const wr2_damage *h = g_me->drive->damage ? g_me->drive->damage(-1) : NULL; int k;
@@ -282,10 +394,11 @@ void drive_step(const drive_input *in, drive_pose *p)
         if (drive_where(g_car, &q) && now.axis[2][0] * q.ahead[0] + now.axis[2][2] * q.ahead[2] > .3f && g_me->spot.offset > g_me->spot.left - 50 && g_me->spot.offset < g_me->spot.right + 50) g_me->drive->aid(&g_me->rival, &g_track, &g_me->spot, in->aid > 1);
     }
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
-    meet_strangers(), meet_cars(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
+    ride(self ? NULL : in), meet_strangers(), meet_cars(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
     if (g_lively && g_me->drowned > 2.5f) { if (self) g_me->rival.reset = 1; else { drive_back(), drive_look(p); return; } }       /* fetched out */
     if (self && (g_me->rival.reset || p->pos[1] < -4000)) {  /* back to the ideal line where it is */
         float at[3], f[3]; const wr2_rival keep = g_me->rival;
+        if (g_help.n && g_me->spot.at >= 0) { again(g_me->spot.at), drive_look(p); return; }
         wr2_track_put(&g_track, g_track.node[g_me->spot.at & ~1].along, 1e9f, at, f), drive_place(at, f), g_me->safe = SAFE, g_me->rival = keep, g_me->rival.reset = 0, drive_look(p);
     }
     if (self) return;

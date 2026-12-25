@@ -14,7 +14,7 @@
 #define DRIVE_RATE 60                                    /* steps a second */
 typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int horn, flash, signs /* 1 left, 2 right, 3 both */, aid /* brakes for you: 0 no, 1 takes the gas away, 2 brakes too */, loose /* no traction control */, plus /* all wheels driven from the second gear on */; int handbrake, nitro, by_hand /* gears: 0 change by themselves, 1 by hand, but the brake becomes reverse, 2 all by hand */, shift /* 1 up, -1 down: in this step */, reset /* back onto the road first */; } drive_input;
 typedef struct {
-    float nitro /* left, 0 .. 1 */; int boost /* it burns */, brakes;
+    float nitro /* left, 0 .. 1 */; int boost /* it burns */, hot /* the engine is too hot for it, a car of N.I.C.E. 2 */, loop /* it is in a loop of N.I.C.E. 1 */, brakes;
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;
     float steer /* of the front wheels, rad */, spring[4] /* a wheel's middle above the origin */, turn[4] /* rad, grows without end */;
     float speed /* m/s, backwards < 0 */, pace /* in any direction */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */; float safe /* s left in which it touches neither cars nor things, after it was put back */, met /* another car, so fast, m/s; since its last own step */;
@@ -38,9 +38,13 @@ int  drive_washed(int car);                                              /* a zo
 void drive_loose(loose *l);                                              /* what the car can knock over; NULL = nothing. Moves on with each step */
 /* a race on a track */
 int  drive_track(const wr2_node *node, int n);                           /* as from wr2_load_track, copied; NULL = none. 0 = failed */
+enum { HELP_JUMP = 1, HELP_LOOP, HELP_BANK };            /* a gap, a loop, a road that leans so much that a car at rest slides off */
+extern int drive_rides; extern float drive_road_up[3];    /* set for the car whose step comes: it is held on the road of a loop, whose flat pieces its body is not to meet; which way is up there */
+int  drive_help(const signed char *zone, const int *land, int n);        /* for the points of the track given before, n without its last; copied. After drive_track, which takes them away */
+int  drive_spared(void);                                  /* this car just fell out of a loop or into a gap: a wreck there loses no race, it is mended and put back */
 void drive_grid(int place, float further /* m */);                       /* onto the grid, 0 = in front */
 void drive_self(float strength /* .4 .. 1; 0 = no more */, int favoured /* as in the original: 1.2 times the grip and a rubber band to car 0 */);
-void drive_nitro(float full /* 0 .. 1 */, int slowly /* within two seconds */);         /* so much in the tank; only cars of World Racing 2 have one */
+void drive_nitro(float full /* 0 .. 1 */, int slowly /* within two seconds */);         /* so much in the tank */
 void drive_go(int go);                                                   /* 0 = this one waits for the start */
 typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */

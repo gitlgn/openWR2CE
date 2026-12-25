@@ -76,6 +76,16 @@ static void body(void *who, wr2_phys *c, float dt)
     }
     for (k = 0; k < 3; k++) { float w = c->pos[k] - c->old_pos[k]; lo[k] -= fmaxf(0, w) + 2, hi[k] -= fminf(0, w) - 2; }        /* where it came from, and a little for turning */
     if ((n = ground_near(g_ground, lo, hi, near, sizeof near / sizeof *near)) < 0) n = sizeof near / sizeof *near;
+    if (drive_rides) {                                   /* ours, only on N.I.C.E. 1's loops: the wheels carry it, the body goes over the edges between the road's flat pieces */
+        int j = 0;
+        for (i = 0; i < n; i++) {
+            float u[3], v[3], q[3], up = 0, l = 0;
+            for (k = 0; k < 3; k++) u[k] = near[i].p[1][k] - near[i].p[0][k], v[k] = near[i].p[2][k] - near[i].p[0][k];
+            for (k = 0; k < 3; k++) q[k] = u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3], up += q[k] * drive_road_up[k], l += q[k] * q[k];
+            if (near[i].thing >= 0 || up * up < .25f * l) near[j++] = near[i];
+        }
+        n = j;
+    }
     for (i = 0; i < n; i++) memcpy(tri[i], near[i].p, sizeof *tri), things |= near[i].thing >= 0;
     for (;;) {                                           /* ours: a thin tree gives way, then the rest is tried without it */
         static wr2_phys was; float slows[3], hit[3], dv[3]; int thing, j;

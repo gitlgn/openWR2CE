@@ -38,9 +38,11 @@ static uint8_t *unpack(const uint8_t *b, size_t n, size_t *size)
     o[want] = 0, *size = want;
     return o;
 }
+uint8_t *(*nice2_read)(const char *dir, const char *name, size_t *size);
 static uint8_t *read_file(const char *game, const char *dir, const char *name, size_t *size)
 {
     char path[600]; const char *leaf = strrchr(dir, '/'); uint8_t *b, *o = NULL; int n; uint32_t i, count;
+    if (nice2_read && (o = nice2_read(dir, name, size))) return o;
     snprintf(path, sizeof path, "%s/%s/%s.SYN", game, dir, leaf ? leaf + 1 : dir);
     if ((b = wr2_load_file(path, &n))) {
         int found = 0;

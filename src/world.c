@@ -32,6 +32,14 @@ wr2_node *world_track(const wr2_scenery *s, int weather, int track, int *n)
     memcpy(w, g_way, (size_t)g_nway * sizeof *w), *n = g_nway;
     return w;
 }
+int world_help(const wr2_scenery *s, int n, signed char *zone, int *land)
+{
+    char level[32], folder[32];
+    if (s->game != 2 || !n2track_zones || strlen(s->name) < 6) return 0;
+    snprintf(level, sizeof level, "%s", s->name + 3), snprintf(folder, sizeof folder, "%s", level), folder[strlen(folder) - 1] = 0;
+    if ((g_track - 1) & 1) level[0] = 'R';
+    return n2track_zones(folder, level, n, zone, land);
+}
 int world_line(const char *nice2, const char *scenery, int track, float (*xz)[2], int most, int *metres)
 {
     wr2_scenery s; wr2_node *w; char why[300]; int n, i, got = 0, by;

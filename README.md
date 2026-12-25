@@ -46,11 +46,12 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3z | drivers in all cars whose hands turn the wheel, seen from the seat too; 25 kinds of rims, vinyls | done |
 | 5a | the 30 tracks of N.I.C.E. 2 as sceneries: also reversed and mirrored, with opponents, night and rain; in the track menu behind WR2's (`src/n2track.c`, `src/world.c`) | done |
 | 5b | cars of N.I.C.E. 2 as opponents, alone or mixed with World Racing 2's, on the tracks of both; opponents for N.I.C.E. 2's cars too (`src/nice2drive/drive_nice2.c`) | done |
+| 5c | the 25 tracks of N.I.C.E. 1 with loops and jumps and its three cars, as an option (`src/nice1/`, `src/drive.c`); nitro for the cars of both; start light as a switch; "Drive now" and "Surprise me" in the main menu | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
 
-Ideas: a "retro" switch with the start light of N.I.C.E. 1.
+Ideas, from the reviews of N.I.C.E. 1 and 2 as well: damage for N.I.C.E. 2's cars, own championships, fox hunt, their own engine sounds.
 
 ## Build and start
 
@@ -65,7 +66,7 @@ It asks once for the folder of the game, and with the first car once for that of
 
 It starts with the menu: arrows, Enter and Backspace, mouse or gamepad; L (gamepad: upper button) or a click on the car = its next colour. While driving, Esc (gamepad: Start) = pause, with restart, options and the way back. The options also switch the arrows before bends (classic, light arrows in the scenery = arcade, or off; classic at first), the map (on at first) and the ideal line (off at first), and the music's loudness and which soundtracks play (World Racing 2's at first). The last choice is kept in `openwr2ce.ini`, the career in `openwr2ce-career.txt`.
 
-Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, left Ctrl nitro (World Racing 2's cars, if the race gives any: options or career), R back on the road (and, when no race is on, a car as new), mouse button held = look around.
+Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, left Ctrl nitro (if the race gives any: options or career), R back on the road (and, when no race is on, a car as new), mouse button held = look around.
 Tab = next view (far, near, driver, bonnet, bumper), F looks back while held, E and Q = gears up and down (Options, Gearbox: automatic, by hand, or by hand with reverse as a gear of its own).
 Gamepad: left stick, triggers, A handbrake, X nitro, Y back on the road, RB and LB gears, B looks back, Back = next view, right stick looks around; it shakes with blows, sliding tyres and rough ground.
 Steering wheel (tested without one so far): set up as Logitech's G920, it pulls with the front tyres. All of this can be changed under Options, Controls and Steering; if the wheel pulls the wrong way, take a negative force.
