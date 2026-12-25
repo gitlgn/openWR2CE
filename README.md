@@ -52,6 +52,10 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 5c | the 25 tracks of N.I.C.E. 1 with loops and jumps and its three cars, as an option (`src/nice1/`, `src/drive.c`); nitro for the cars of both; start light as a switch; "Drive now" and "Surprise me" in the main menu | done |
 | 5d | weather that changes during a race: rain comes, clears or changes by lot, cloud before it, a road that gets wet and dries; slippery when wet as a switch (`src/weather.c`, `src/drive.c`) | done |
 | 5e | set-up of the car, kept for each car: gears, springs, dampers, roll bars, differential, brakes, tyres; from the race page, the championship and the pause (`src/setup.c`) | done |
+| 6a | the careers of N.I.C.E. 2 and N.I.C.E. 1 and N.I.C.E. 2's arcade game, with pages of our own (`src/campaign.c`, `src/n2career.c`, `src/n1career.c`, `src/arcade.c`) | done |
+| 6b | films and music of all three games in the menu (`src/media.c`, `src/video.c`) | done; `.wmv` needs ffmpeg on Linux |
+| 6c | ranking, hired cars, test drives, demo race, tips, five languages, pit lanes and sounds of N.I.C.E. 2's tracks, N.I.C.E. 1's houses by night | done |
+| 6d | the menu in the style of N.I.C.E. 2 or N.I.C.E. 1, as an option (`src/skin.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.

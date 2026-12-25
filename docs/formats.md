@@ -574,7 +574,7 @@ Ours:
 
 * Pictures: `.tga`, not packed, 24 or 32 bits, or 8 bits = how solid a white picture is; bottom line first.
 * `Daten/Fonts/Font28.tga`: 224 letters of 32 x 28, one below the other, from the space on in Windows-1252.
-* `Texte` in `WR2.ds`: row = number of the text, a column for each language; "---leer---" = not translated. `WR2-Configs/Language/Language.wr2`: the last number is the column in use (2 German, 3 English ..).
+* `Texte` in `WR2.ds`: row = number of the text, a column for each language; "---leer---" = not translated. `WR2-Configs/Language/Language.wr2`: the last number is the language: 1 English, 3 German, 4 French, 5 Spanish, 6 Italian (read off the menu's script; `src/wr2front.c`, `src/wr2rest.c`).
 * `TracksDB`: `SceneryID` (1 Italy, 2 Egypt, 3 Hawaii, 4 Miami, 5 test centre, 6 Hockenheim), `TrackNo` = number of the `.trk`, `mDistance`, `Direction` (1 clockwise, 2 against it), `TrackMaps` = name of the bitmap, `FlagWaypoint` 1 = no closed track.
   17 to 32 are 1 to 16 the other way round. `CarsDB` with `MotorenDB` has what the page of a car shows; some numbers are texts ("5.461").
 
@@ -664,6 +664,9 @@ Loops and gaps cannot be driven by the laws of either physics; the original bend
 * Whoever falls is put back before the place with a run-up, the third time behind it.
 * **Ours:** a loop is made of few flat pieces. A car turns with the smooth line of the road points and is held down to the road under it (which leans up to 38 degrees against the axes of the points), its body does not meet the edges between the pieces (the wheels do), computer drivers keep to the middle and the player is stopped before the side. A wreck in a loop or a gap costs time but not the race: after two seconds the car is mended and put back. The views from behind go over the head with the car (`over_head` in `src/camera.c`). On Swiss 2 a corner of rock with holes in its picture hangs across the road twice and would stop every car that comes from the other side; it is left out (`open_road` in `src/n2track.c`), N.I.C.E. 1's cars drive through it.
 
+* **Night:** many pages of houses have a second picture for the night, `<page>N.TGA`, with lit windows and lamps. In the modern look what it shows shines by itself at night (`damp` 3 in `draw_scenery`, `ground_ps`, also in mirrors); posters and road signs without one keep their picture of the day, as there.
+* On its tracks two weapons of N.I.C.E. 1, ball bearings and a deflector that works by itself, come on top of N.I.C.E. 2's (`arms_n1`, after opennice's n1arms.c).
+
 ## Tracks of N.I.C.E. 2 (src/n2track.c, src/world.c)
 Formats: opennice's documentation. A scenery whose name begins with `n2_` is one of these (`--scenery n2_Austria1`); track 1 as it is, 2 reversed, 3 mirrored, 4 both. Check: `tools/n2track.c`.
 * 1 unit = 1 dm in both games. The road points become the nodes of a `.trk`, so opponents, laps, arrows and map work as on WR2's tracks.
@@ -671,7 +674,9 @@ Formats: opennice's documentation. A scenery whose name begins with `n2_` is one
 * Things have no back (a banner is two faces in one place); plants (name with `&`) are one flat picture that turns to the eye, lit as if they faced upwards.
 * A plant that reaches further than 50 dm is solid, as in the original: in its place stands `Div/Objects/bcoll.OIF`, made for a reach of 320 dm and scaled. Unlike WR2's trees they do not break.
 * **Ours:** WR2's clouds stand in for the ball of sky; for the modern look sun and horizon are brought to the brightness of WR2's; warmer light in the morning and evening, while the shadows painted into the ground stay; plants do not shade themselves.
-* Not there: street traffic, zones (pits, nitro), signs before bends, sounds of the surroundings, the pit lane.
+* Not there: street traffic, zones for nitro, signs before bends.
+* **The pit lane** (src/n2pits.c; check: tools/n2pits.c): `#TANK` in `<level>.txt`. The stretch where cars are mended becomes zones of kind 7 with one sign over it. A car of N.I.C.E. is mended only while it stands, a tenth of what is above 30 % each second and never below 30 %; a burst tyre is whole after 2 s (`n2pits_mend`, after opennice). In WR2's own pits the rule for these cars is the same.
+* **Sounds of the surroundings** (src/n2ambient.c; check: tools/n2ambient.c): `Sounds.txt`, `<level>.SND`: at a spot, along a stretch of the road, or now and then. Rules and numbers are opennice's; N.I.C.E. 1's tracks have none.
 
 ## Drivers, rims, vinyls (src/wr2car.c)
 * `Autos/<car>/Driver/<car>_dr01_1..3.MOX`: body, arms and steering wheel in the car's coordinates, the same corners in three poses: straight, left, right. Blend = steering / 0.3 rad, up to 1.5. `<car>_hd01.MOX`: the head about its neck, which belongs at `KopfXpos`, `KopfYpos`, `KopfZpos` of `_3DCarsDB`. `_dr00_1` is a steering wheel without anybody.
@@ -724,3 +729,36 @@ For tests: `--menu championship|table --cup n[:start[:1]]` = race n of a season 
 * **Carried over** by `InitCode`: start place, seconds left as head start or as time limit, the lead at the finish as head start; opponents 10 % weaker.
 * **Head start:** with `LeadPositions` all from that place on start `LeadTime` later, else each place that much after the one before; `LeadMetre` puts the first car so far ahead.
 * **Ours, or not there yet:** "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
+
+## Pages that are lists (src/pages.c, `page_sheet` in src/menu.c)
+Films, music and the older games' careers have pages of one kind: rows on the right, a car or track and facts on the left. They lie on a pile; Back takes the top one away. A module fills a `menu_sheet` and says what a row does; it knows nothing of how it looks.
+The menus of N.I.C.E. 1 and 2 are **not** copied: which page leads where is ours, keys, mouse and gamepad work as everywhere else.
+
+## The careers of the older games (src/campaign.c, "N.I.C.E. games" in the main menu)
+All three make one `campaign_race` (track, light, cars with parts, weapons, strength, wear); `camp_take` in src/main.c drives it instead of the player's settings, and it goes into a replay whole. Nothing of the games' words is in the source. Files beside the program: `openwr2ce-nice2.txt`, `-arcade.txt`, `-nice1.txt`, `-campaigns.txt`; a damaged one is put aside as `.damaged`.
+**Ours for all three:** there is no snow and no fog here: snow becomes light rain, fog a morning.
+
+### N.I.C.E. 2 (src/n2career.c; check: tools/n2career.c)
+The original's rules as opennice read them: three championships with four leagues, prizes, dealer, used cars, five parts with levels, repairs, weapons, a sponsor, special races, race series, twelve keys, films. All prices and prizes come from the player's `nice_2.dat` (src/tables.c). The cheats are typed on the home page.
+**Ours:** a list instead of the calendar, every second race a new special offer (as opennice); repairs that cost money and opponents that adapt are switches, both off; only installed cars take part; the sponsor pays once a season.
+
+### The arcade game (src/arcade.c; check: tools/arcade.c)
+Four levels, points, the grid from the race before, a new car for places one to three, weapons for the last class. **Ours:** opponents drive at 80 %, a Hall of Fame with names of our own, rain tyres only when it rains.
+
+### N.I.C.E. 1 (src/n1career.c; check: tools/n1career.c)
+Three leagues of up to twelve races, points and money, a shop, repairs, duels for money or a car, a lap against the clock to move up, the puzzle. Prices, prizes, times and drivers are read from the installed program. What a part does is given to the car as factors (`drive_nice2_times`).
+**Ours:** the puzzle pays when its last piece is won, nobody has to lay it; no bet is higher than what is there; computer drivers keep to the rule that the Hellcat takes no nitro; without a known time to beat, the first place counts.
+
+## Films (src/video.c, src/films.c, src/media.c; check: tools/video.c)
+AVI (Cinepak, PCM) and FLI of N.I.C.E. are read here, `.wmv` of World Racing 2 by Windows, elsewhere by an installed ffmpeg. FLI are shown at 15 pictures a second, as opennice does. Space pauses, left and right jump 10 s. Music makes room for the film's sound. The credits are the game's own `Videos/Credits.txt`.
+Music can be chosen piece by piece; what is switched off lies in `openwr2ce-music.txt`.
+
+## What else World Racing 2 has around its races (src/wr2rest.c, src/more.c; check: tools/wr2rest.c)
+* Ranking: ten drivers with fixed points (`InitGameplayDB`), the player ahead on a tie. From the page of the statistics.
+* A car that is not one's own can be bought, hired for a race (its price / 10) or tried on one of three tracks for the same money.
+* The demo race: a knock-out on a fixed track in a fixed car, as many laps as opponents. It is in "Films, music".
+* 23 tips, one for each loading, in order. Films: the maker's and the opening one, the champion's once when every mission has a medal.
+* **Ours:** the languages can be changed in the menu; the opening film is shown once only (a switch); after a minute without a touch in the main menu the computer drives a race to watch (a switch), any key ends it and nothing of it is kept.
+
+## Styles of the menu (src/skin.c, `menu_style` in src/menu.c; check: tools/skin.c)
+Options, "Menu, films": pictures, letters, bars, colours and clicks of N.I.C.E. 2's or 1's menu, read from the installed game. Pages and controls stay ours, the display while driving as well. **Ours:** which picture stands behind which page, the widening to 16:9, a veil so that text can be read, N.I.C.E. 1's bar and colours, World Racing 2's letters where a font lacks one.
