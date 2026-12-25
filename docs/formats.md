@@ -553,6 +553,11 @@ The player's end is the race's end. Races of the career have mode 7 for it. Ours
 * The 15 opponents (`DriversDB`: name, colour, plate, its text) wear their own. Which one drives in which race is ours: it follows from the track. Their colours are not used yet.
 * Ours: umlauts are written out, accents dropped (the original shows `?`).
 
+## Drivers, rims, vinyls (src/wr2car.c)
+* `Autos/<car>/Driver/<car>_dr01_1..3.MOX`: body, arms and steering wheel in the car's coordinates, the same corners in three poses: straight, left, right. Blend = steering / 0.3 rad, up to 1.5. `<car>_hd01.MOX`: the head about its neck, which belongs at `KopfXpos`, `KopfYpos`, `KopfZpos` of `_3DCarsDB`. `_dr00_1` is a steering wheel without anybody.
+* Ours: in one's own seat the head is left out and arms and wheel are drawn. 65 cars have no camera for that seat (`CockpitKamera...` are 0): then it looks from the driver's head. A parked car is empty.
+* `3DFelgen/Style_NN`: whole wheels with tyres, fitted to each axle like the car's own. `Autos/<car>/textures_PC/Vinyls/*.ptx` takes the place of the painted picture; nine cars have some.
+
 ## The player (src/profile.c, `openwr2ce-player.txt` beside the program)
 * As in the original: score rows (place 30/24/18/12/6/3 in single races, lead, best lap, drifts, overtaking, two wheels 100 a second, jumps 1 a metre, combinations), all but the experience is money too. Prices: car `Score` / 10, track metres / 10, rims and vinyls 100. A race that was given up brings nothing.
 * Ours: everything is free at the start, "Cars, tracks: To be bought" switches the original's shop on. N.I.C.E. 2 cars and ways of gates cost nothing. The lead (share of the race in first place, %) and the best lap (12, 10, 8, 4, 2, 0 by its rank) are inferred from the ranges, not read.

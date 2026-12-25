@@ -18,6 +18,7 @@ typedef struct {                                         /* front, rear where th
     float top_speed, to_100;                             /* what the game's list says: km/h, s */
     float lo[3], hi[3];                                  /* box round the simple body for collisions (.cob), then this itself */
     int nhull, nfaces; float hull[128][3]; uint16_t face[128][3]; float side[128][3] /* outwards, length 1 */;
+    float head[3];                                       /* where the driver's head belongs; all 0 = not known */
     float eye[7]; int eyes;                              /* where the original looks from, dm from the car: driver x y z, bonnet y z, bumper y, behind the car z; 0 = not known */
     int offroad;                                         /* made for rough ground: its springs bear more */
     int sound[4] /* numbers of its engine, exhaust, intake and load sounds in Motoren2/ */, loud /* % */; float sound_revs /* half of those at which the first samples were taken */;
@@ -28,5 +29,7 @@ int wr2_read_hull(const char *path, wr2_car_data *d);     /* its simple body for
 int wr2_load_street_car(const char *game, const char *name, const char *wheel, const wr2_car_data *d, car *c);         /* one of the traffic, see wr2streets.h; 0 = not there */
 int wr2_load_thing(const char *game, const char *name, car *c);           /* from stdstuff: gates, arrows. As a car without wheels; 0 = not there */
 void wr2_plate(int id, const char *text);                 /* the number plate of all cars loaded from now on: plate.h; 0 = without one, as at the start */
+void wr2_dress(const char *rims, const char *vinyl, int driver);        /* likewise: a folder of 3DFelgen, a picture of the car's textures_PC/Vinyls, both NULL or "" = as delivered; somebody sits in it */
+void wr2_driver_turns(const car *c, float steer /* rad, right > 0 */, wr2_mesh_vertex *v /* as many as mesh[CAR_DRIVER] has */);
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy);
 #endif

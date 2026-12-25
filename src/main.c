@@ -114,18 +114,19 @@ static int ask(SDL_Window *w, int nice2)
 }
 /* ---- a car that stands on the track */
 static float g_at[3], g_ahead[3];     /* where the car stands and looks */
-static car g_car; static int g_model[5]; static float g_orbit[3] = {145, 63, 19};        /* where to look at it from: degrees from its nose to the right, distance, height */
+static car g_car; static int g_model[CAR_MESHES]; static float g_orbit[3] = {145, 63, 19};        /* where to look at it from: degrees from its nose to the right, distance, height */
 static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2] - a[2] * b[1], o[1] = a[2] * b[0] - a[0] * b[2], o[2] = a[0] * b[1] - a[1] * b[0]; }
 static void unit(float *a) { float l = sqrtf(a[0] * a[0] + a[1] * a[1] + a[2] * a[2]); int i; for (i = 0; i < 3; i++) a[i] /= l; }
 static int g_street_signs[TRAFFIC_MOST]; static float g_street_siren[TRAFFIC_MOST]; static float g_seconds /* driven */, g_self /* a test: the computer drives the player's car, this well; not in a saved replay */; static int g_sits /* the drive has begun: all stand on their springs */;
 static dents g_dents[DRIVE_CARS]; static flaps g_flaps[DRIVE_CARS]; static car_lamps g_lamps[DRIVE_CARS], g_kind_lamps[TRAFFIC_MOST];
-static car g_other[RIVALS]; static int g_other_model[RIVALS][5], g_rivals;
+static car g_other[RIVALS]; static int g_other_model[RIVALS][CAR_MESHES], g_rivals;
 static int g_pics[32]; static int g_looks /* the look just now, bits of draw.h */;
 static int take_car(car *c, int *model)                                /* into the graphics card, before the scenery; its pictures' numbers are in g_pics then */
 {
     int i, *pic = g_pics;
     for (i = 0; i < c->npictures; i++) pic[i] = draw_texture(&c->picture[i]);
     for (i = 0; i < c->nmeshes; i++) if ((model[i] = draw_model(&c->mesh[i], pic)) < 0) return 0;
+    for (i = CAR_DRIVER; i < CAR_MESHES && c->nmeshes == 5; i++) model[i] = c->mesh[i].nverts ? draw_model(&c->mesh[i], pic) : -1;      /* cars alone have room for that */
     return 1;
 }
 /* ---- the traffic. Several cars of one kind share its model */
@@ -233,7 +234,7 @@ static void line_lamps(const draw_view *v)               /* two more on each sid
     }
 }
 /* the same thing keeps its number from frame to frame (draw.h): the cars, the traffic, what swings on a car, what lies about, the arrow */
-enum { ID_CARS = 1, ID_TRAFFIC = ID_CARS + 5 * DRIVE_CARS, ID_PARTS = ID_TRAFFIC + 5 * TRAFFIC_MOST, ID_BITS = ID_PARTS + CAR_JOINTS * DRIVE_CARS, ID_ARROW = ID_BITS + CRASH_BITS, ID_COUNT };
+enum { ID_CARS = 1, ID_TRAFFIC = ID_CARS + 5 * DRIVE_CARS, ID_PARTS = ID_TRAFFIC + 5 * TRAFFIC_MOST, ID_DRIVERS = ID_PARTS + CAR_JOINTS * DRIVE_CARS, ID_BITS = ID_DRIVERS + 2 * DRIVE_CARS, ID_ARROW = ID_BITS + CRASH_BITS, ID_COUNT };
 SDL_COMPILE_TIME_ASSERT(ids, (int)ID_COUNT <= (int)DRAW_IDS);
 /* the gate to come and the one after it, and an arrow over the car that points to it */
 static int gates_of(const drive_pose *p, draw_thing *g)
@@ -441,13 +442,27 @@ static void ghosts(void)                                 /* after each step */
     laps = c->laps;
     if (!c->there) ghost_add(&g_pose[1], g_race.time - c->since);
 }
+static int g_behind;                                     /* looks back */
+/* who sits in the cars; g[5 * i] is car i. In one's own seat there is no head before the eye */
+static int people_of(const drive_pose *p, draw_thing *g, int at)
+{
+    static wr2_mesh_vertex *now[DRIVE_CARS]; static float held[DRIVE_CARS]; int i, k, n = 0;
+    for (i = 0; i <= g_rivals; i++) {
+        const car *c = i ? &g_other[i - 1] : &g_car; const int *model = i ? g_other_model[i - 1] : g_model; const float steer = SDL_clamp(i ? g_poses[i - 1][1].steer : p->steer, -.45f, .45f);
+        if (c->nmeshes != 5 || !c->mesh[CAR_DRIVER].nverts) continue;
+        if (c->hold[0] && fabsf(steer - held[i]) > .004f && (now[i] || (now[i] = malloc(sizeof **now * c->mesh[CAR_DRIVER].nverts)))) held[i] = steer, wr2_driver_turns(c, steer, now[i]), draw_shape(model[CAR_DRIVER], now[i]);
+        for (k = CAR_DRIVER; k < CAR_MESHES; k++) if (model[k] >= 0 && !(!i && k == CAR_HEAD && !g_film.on && g_last.view == VIEW_INSIDE && !g_behind)) g[at + n] = g[5 * i], g[at + n].model = model[k], g[at + n].id = ID_DRIVERS + 2 * i + k - CAR_DRIVER, g[at + n].without = 0, g[at + n++].dirt = 0;
+    }
+    return n;
+}
 static void show_car(const drive_pose *p)
 {
-    static draw_thing g[5 * DRIVE_CARS + 5 + 8 + 5 * TRAFFIC_MOST + GUIDE_LINE + CAR_JOINTS * DRIVE_CARS + CRASH_BITS + SIGNS]; drive_pose q; int i, n; memset(g, 0, sizeof g), n = things_of(p, &g_car, g_model, ID_CARS, g);
+    static draw_thing g[7 * DRIVE_CARS + 5 + 8 + 5 * TRAFFIC_MOST + GUIDE_LINE + CAR_JOINTS * DRIVE_CARS + CRASH_BITS + SIGNS]; drive_pose q; int i, n; memset(g, 0, sizeof g), n = things_of(p, &g_car, g_model, ID_CARS, g);
     const int dirty = g_looks & LOOK_DIRT;
     for (i = 0; i < g_rivals; i++) drive_between(&g_poses[i][0], &g_poses[i][1], g_rest, &q), n += things_of(&q, &g_other[i], g_other_model[i], ID_CARS + 5 * (i + 1), g + n);
     for (i = 0; dirty && i < 5 * (g_rivals + 1); i++) g[i].dirt = effects_dirt(i / 5);
     for (i = 0; i <= g_rivals; i++) n += parts_of(i ? &g_other[i - 1] : &g_car, i, 5 * i, g, n);
+    n += people_of(p, g, n);
     n += bits_of(g + n);
     for (i = 0; i < g_street; i++) if (g_street_pose[i][1].resets) drive_between(&g_street_pose[i][0], &g_street_pose[i][1], g_rest, &q), n += things_of(&q, &g_kind[g_kind_of[i]], g_street_model[i], ID_TRAFFIC + 5 * i, g + n);
     n += signs_of(p, g + n);
@@ -456,7 +471,7 @@ static void show_car(const drive_pose *p)
     if (g_last.ideal && g_ideal_model >= 0) { static float at[GUIDE_LINE][3][4]; const int m = guide_line(at); for (i = 0; i < m; i++) g[n].model = g_ideal_model, g[n].sign = 1, memcpy(g[n++].at, at[i], sizeof at[i]); }
     draw_things(g, n);
 }
-static int g_behind; static float g_aside[2];            /* looks back; the stick, smoothed */
+static float g_aside[2];            /* looks back; the stick, smoothed */
 static void chase(const drive_pose *p, float dt /* < 0 = at once */, draw_view *v, float *yaw, float *pitch)
 {
     camera_look o; const float turned[2] = {g_turned[0] + g_aside[0], g_turned[1] + g_aside[1]};
@@ -483,7 +498,7 @@ static const char *rival_name(int i) { return g_last.names && g_other_name[i][0]
 static int take_rival(int at, const char *code, int paint)              /* 1; 0 = not that car, -1 = no more room */
 {
     char why[300]; const front_driver *w = g_npeople ? &g_people[(g_people_from + at) % g_npeople] : NULL;
-    snprintf(g_other_name[at], sizeof g_other_name[0], "%s", w ? w->name : ""), wr2_plate(w ? w->plate : 1 + at % 12, w ? w->plate_text : "WR2");
+    snprintf(g_other_name[at], sizeof g_other_name[0], "%s", w ? w->name : ""), wr2_plate(w ? w->plate : 1 + at % 12, w ? w->plate_text : "WR2"), wr2_dress(NULL, NULL, 1);
     if (!wr2_load_car(g_folder, code, paint, &g_other[at], why, sizeof why)) { fprintf(stderr, "%s\n", why); return 0; }
     snprintf(g_other_code[at], sizeof g_other_code[0], "@%.30s", code);
     lamps_make(&g_lamps[at + 1], g_other[at].spot, g_other[at].nspots);
@@ -890,7 +905,14 @@ static void next_car(char *code, int size, int own)
     for (l = folders_in(dir), i = 0; i < l.n; i++) if (strlen(l.name[i]) + 1 < sizeof best && SDL_strcasecmp(l.name[i], now) > 0) { snprintf(best, sizeof best, "%s", l.name[i]); break; }
     SDL_free(l.name), snprintf(code, size, "%s%s", own && best[0] ? "@" : "", best);
 }
-static int load_car(const char *code, int paint, char *why, int nwhy) { wr2_plate(g_who.plate, g_who.plate_text); return code[0] == '@' ? wr2_load_car(g_folder, code + 1, paint, &g_car, why, nwhy) : nice2_load_car(g_nice2, code, paint, &g_car, why, nwhy); }
+static const char *g_rims_, *g_vinyl_;                    /* for tests */
+static int load_car(const char *code, int paint, char *why, int nwhy)
+{
+    const profile_car *own = code[0] == '@' ? profile_car_of(&g_who, code + 1) : NULL;
+    const char *rims = g_rims_ ? g_rims_ : own && profile_may(&g_who, PROFILE_RIM, own->name, own->rim) ? own->rim : NULL, *vinyl = g_vinyl_ ? g_vinyl_ : own && profile_may(&g_who, PROFILE_VINYL, own->name, own->vinyl) ? own->vinyl : NULL;
+    wr2_plate(g_who.plate, g_who.plate_text), wr2_dress(rims, vinyl, 1);
+    return code[0] == '@' ? wr2_load_car(g_folder, code + 1, paint, &g_car, why, nwhy) : nice2_load_car(g_nice2, code, paint, &g_car, why, nwhy);
+}
 /* quiet: tests must never open a window or a dialog, whatever else goes wrong */
 static int stop(int quiet, const char *why) { fprintf(stderr, "%s\n", why); if (!quiet) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "openWR2CE", why, NULL); return 1; }
 static void harder(int strength) { int k; if (strength == g_strength) return; for (g_strength = strength, k = 1; k <= g_rivals; k++) drive_who(k), drive_self(hard() ? hard() / 100.f : .8f, !hard()); drive_who(0); }
@@ -1133,6 +1155,8 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--tricks") && left) g_last.tricks = atoi(argv[++i]), g_last.tricks = SDL_clamp(g_last.tricks, 0, 2);
         else if (!strcmp(a, "--who") && left) snprintf(g_who_at, sizeof g_who_at, "%s", argv[++i]);
         else if (!strcmp(a, "--plate") && left > 1) plate_id = atoi(argv[++i]), plate_text = argv[++i];
+        else if (!strcmp(a, "--rims") && left) g_rims_ = argv[++i];
+        else if (!strcmp(a, "--vinyl") && left) g_vinyl_ = argv[++i];
         else if (!strcmp(a, "--aids") && left) { const int x = atoi(argv[++i]); g_last.aid = SDL_clamp(x % 10, 0, 2), g_last.loose = x / 10 % 10 != 0, g_last.plus = x / 100 % 10 != 0; }
         else if (!strcmp(a, "--signals") && left) g_signals = atoi(argv[++i]);
         else if (!strcmp(a, "--knock") && left) g_last.knock = atoi(argv[++i]) != 0;

@@ -30,7 +30,7 @@ static struct { char path[48]; int number; } g_pic[200]; static int g_npics;
 static int g_font, g_wide[256];
 static draw_quad g_q[QUADS]; static int g_nq; static float g_scale, g_left; static int g_w, g_h;
 static struct { float x, y, w, h; int act; } g_spot[60]; static int g_nspots;                /* where the mouse finds something */
-enum { R_PAINT, R_KIND, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_RAIN, R_TRAFFIC, R_GO, RACE_ROWS };
+enum { R_PAINT, R_RIMS, R_VINYL, R_KIND, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_RAIN, R_TRAFFIC, R_GO, RACE_ROWS };
 enum { A_UP = 1, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_PAINT, A_ROW = 100 };
 static float g_mouse[2]; static int g_stick;
 static char g_nice[300], g_shown[32]; static int g_shown_paint = -1, g_paints, g_there /* a car stands on the stage */; static Uint64 g_since /* the choice last changed */, g_turning;
@@ -199,11 +199,50 @@ static int buy(int kind, int i)
     return g_poor ? MENU_STAY : MENU_CHANGED;
 }
 
+/* rims and vinyls: what there is for this car, and what is being looked at */
+static struct { char car[32], now[2][FOLDER_NAME]; folders all[2]; } g_dress; static const int g_part[2] = {PROFILE_RIM, PROFILE_VINYL};
+static SDL_EnumerationResult SDLCALL a_vinyl(void *into, const char *dir, const char *name)
+{
+    char s[64]; const char *dot = strrchr(name, '.');
+    if (!dot || SDL_strcasecmp(dot, ".ptx") || dot - name >= FOLDER_NAME) return SDL_ENUM_CONTINUE;
+    snprintf(s, sizeof s, "%.*s", (int)(dot - name), name);
+    return folders_one(into, dir, s);
+}
+static void dress(void)                                  /* after another car */
+{
+    char dir[420]; const profile_car *p; const int own = g_c->car[0] == '@';
+    if (!g_c->who || !strcmp(g_dress.car, g_c->car)) return;
+    snprintf(g_dress.car, sizeof g_dress.car, "%s", g_c->car), SDL_free(g_dress.all[1].name), memset(&g_dress.all[1], 0, sizeof g_dress.all[1]), g_dress.now[0][0] = g_dress.now[1][0] = 0;
+    if (!own) return;
+    if (!g_dress.all[0].name) snprintf(dir, sizeof dir, "%s/3DFelgen", g_game), g_dress.all[0] = folders_in(dir);
+    snprintf(dir, sizeof dir, "%s/Autos/%s/textures_PC/Vinyls", g_game, g_c->car + 1);
+    if (SDL_GetPathInfo(dir, NULL)) { SDL_EnumerateDirectory(dir, a_vinyl, &g_dress.all[1]); if (g_dress.all[1].n) SDL_qsort(g_dress.all[1].name, (size_t)g_dress.all[1].n, FOLDER_NAME, folders_by_name); }
+    if ((p = profile_car_of(g_c->who, g_c->car + 1))) snprintf(g_dress.now[0], FOLDER_NAME, "%.31s", p->rim), snprintf(g_dress.now[1], FOLDER_NAME, "%.31s", p->vinyl);
+}
+static int fits(int i) { return !g_dress.now[i][0] || profile_may(g_c->who, g_part[i], g_c->car + 1, g_dress.now[i]); }
+static void change(int i, int by)                        /* the next one is put on; for good if it is theirs */
+{
+    int k; const folders *f = &g_dress.all[i];
+    dress();
+    if (!g_c->who || g_c->car[0] != '@' || !f->n) return;
+    for (k = f->n - 1; k >= 0 && SDL_strcasecmp(f->name[k], g_dress.now[i]); k--) ;
+    k = (k + 1 + by + f->n + 1) % (f->n + 1) - 1, snprintf(g_dress.now[i], FOLDER_NAME, "%s", k < 0 ? "" : f->name[k]);
+    if (fits(i)) profile_choose(g_c->who, g_part[i], g_c->car + 1, g_dress.now[i]);
+}
+static const char *dressed(int i)
+{
+    static char t[2][64]; char *a; const int n = g_dress.all[i].n;
+    if (!g_c->who || g_c->car[0] != '@' || !n) return "-";
+    snprintf(t[i], sizeof t[i], "%s%s", !g_dress.now[i][0] ? "Own" : g_dress.now[i], fits(i) ? "" : " (100)");
+    for (a = t[i]; *a; a++) if (*a == '_') *a = ' ';
+    return t[i];
+}
+
 /* the car chosen, turning on its own. It is read from its files, so not while the player still runs through the list */
 static void stage(float x, float y, float w, float h)
 {
-    static const float c[4] = {1, 1, 1, 1}; const Uint64 now = SDL_GetTicks(); static char worn[40]; char wears[40] = "";
-    if (g_c->who) snprintf(wears, sizeof wears, "%d %s", g_c->who->plate, g_c->who->plate_text), wr2_plate(g_c->who->plate, g_c->who->plate_text);
+    static const float c[4] = {1, 1, 1, 1}; const Uint64 now = SDL_GetTicks(); static char worn[96]; char wears[96] = "";
+    if (g_c->who) dress(), snprintf(wears, sizeof wears, "%d %s/%s/%s", g_c->who->plate, g_c->who->plate_text, g_dress.now[0], g_dress.now[1]), wr2_dress(g_dress.now[0], g_dress.now[1], 0), wr2_plate(g_c->who->plate, g_c->who->plate_text);
     if (g_c->car[0] && (SDL_strcasecmp(g_shown, g_c->car) || g_shown_paint != g_c->paint || strcmp(worn, wears))) {
         static car it; char why[300]; const int first = g_shown_paint < 0;
         if (!first && now - g_since < 150 && (SDL_strcasecmp(g_shown, g_c->car) || strcmp(worn, wears))) goto turn;
@@ -340,9 +379,9 @@ static void page_race(int scene)
     {
         const int race = g_c->laps && !g_c->way, others = g_c->car[0] == '@' && !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock && others; int r = 0; char how[32];
         stage(170, 134, 280, 132), snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
-#define SET(label, now, row) (value(label, now, 262 + 18.7f * r, row), choice(label, 98 + 27.f * r, row), r++)
-        SET("Colour", t, R_PAINT), SET("Race type", !race ? "-" : knock ? "Knock-out" : "Laps", R_KIND), snprintf(t, sizeof t, "%d", others), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
-        snprintf(t, sizeof t, race ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(T(14), 98 + 27.f * r + 8, R_GO);
+#define SET(label, now, row) (value(label, now, 256 + 16.4f * r, row), choice(label, 98 + 26.f * r, row), r++)
+        SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Race type", !race ? "-" : knock ? "Knock-out" : "Laps", R_KIND), snprintf(t, sizeof t, "%d", others), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
+        snprintf(t, sizeof t, race ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(T(14), 98 + 26.f * r + 8, R_GO);
 #undef SET
     }
 }
@@ -740,6 +779,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_CAREER && g_nlist) { int k = place_in_list(g_mission) + by * (ROWS - 1); g_mission = g_list[SDL_clamp(k, 0, g_nlist - 1)]; }
     else if (g_page == MENU_MISSION) paint(by);
     else if (g_page == MENU_RACE && row == R_PAINT) paint(by);
+    else if (g_page == MENU_RACE && (row == R_RIMS || row == R_VINYL)) { change(row - R_RIMS, by); return MENU_CHANGED; }
     else if (g_page == MENU_RACE && row == R_KIND) { if (g_c->laps && !g_c->way) { g_c->knock = !g_c->knock; if (g_c->knock && !g_c->rivals) g_c->rivals = 3; } }
     else if (g_page == MENU_RACE && row == R_RIVALS) g_c->rivals = step(g_c->rivals, rivals, 3, by);
     else if (g_page == MENU_RACE && row == R_LAPS) g_c->laps = step(g_c->laps, laps, 6, by);
@@ -811,6 +851,11 @@ static int ok(void)
     case MENU_TRACK: if (!may(PROFILE_TRACK, track_now())) return buy(PROFILE_TRACK, track_now()); menu_open(MENU_CAR); break;
     case MENU_CAR: if (g_ncars && !may(PROFILE_CAR, car_now())) return buy(PROFILE_CAR, car_now()); if (g_ncars) menu_open(MENU_RACE); break;
     case MENU_RACE:
+        if ((row == R_RIMS || row == R_VINYL) && g_c->car[0] == '@' && !fits(row - R_RIMS)) {      /* bought at once: it is worn already to be looked at */
+            char *const w = g_dress.now[row - R_RIMS];
+            if (profile_buy(g_c->who, g_part[row - R_RIMS], g_c->car + 1, w, 0, points()) == PROFILE_OK) { profile_choose(g_c->who, g_part[row - R_RIMS], g_c->car + 1, w); return MENU_CHANGED; }
+            return MENU_STAY;
+        }
         if (row != R_GO) return turn(1);
         if (!may(PROFILE_TRACK, track_now())) menu_open(MENU_TRACK); else if (!may(PROFILE_CAR, car_now())) menu_open(MENU_CAR); else return MENU_GO;      /* from the records one gets here past both */
         break;

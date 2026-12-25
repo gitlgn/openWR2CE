@@ -261,6 +261,7 @@ void car_free(car *c)
 {
     int i;
     for (i = 0; i < c->npictures; i++) wr2_free_picture(&c->picture[i]);
-    for (i = 0; i < c->nmeshes; i++) free(c->mesh[i].vert), free(c->mesh[i].part);
+    for (i = 0; i < CAR_MESHES; i++) free(c->mesh[i].vert), free(c->mesh[i].part), c->mesh[i].vert = NULL, c->mesh[i].part = NULL;
+    for (i = 0; i < 2; i++) free(c->hold[i]), c->hold[i] = NULL;
     c->npictures = c->nmeshes = 0;
 }

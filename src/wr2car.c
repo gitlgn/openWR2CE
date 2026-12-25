@@ -52,6 +52,7 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     {   /* a car may lack them */
         static const char *const from[7] = {"CockpitKameraXpos", "CockpitKameraHoehe", "CockpitKameraEntfernung", "MhaubenKameraHoehe", "MhaubenKameraEntfernung", "InnenKameraHoehe", "VerfolgerKameraEntfernung"}; const char *none = NULL;
         for (i = 0; i < 7; i++) if (!(fabsf(d->eye[i] = number(shapes, from[i], shape, &none)) < 100)) d->eye[i] = 0;
+        { static const char *const at[3] = {"KopfXpos", "KopfYpos", "KopfZpos"}; const char *no = NULL; for (i = 0; i < 3; i++) if (!(fabsf(d->head[i] = number(shapes, at[i], shape, &no)) < 50)) d->head[i] = 0; }
         d->eyes = !none && d->eye[1] > 0 && d->eye[3] > 0 && d->eye[5] > 0;
     }
     d->half[0] = number(shapes, "Pos-Vorderreifen-Spur", shape, &lacks), d->half[1] = number(shapes, "Pos-Hinterreifen-Spur", shape, &lacks);
@@ -162,6 +163,7 @@ static int painted(wr2_picture *p, const float c[3])     /* p becomes a plain pi
     return 1;
 }
 typedef struct { char name[72]; int at; } known;
+static char g_rims[64], g_vinyl[64]; static int g_driver;                /* wr2_dress */
 static int picture(const char *dir, const char *tex, const float *coat, car *c, known *k, int *nk)
 {
     char base[64], key[72], path[600], *dot; int i;
@@ -170,7 +172,9 @@ static int picture(const char *dir, const char *tex, const float *coat, car *c, 
     snprintf(key, sizeof key, "%s%s", coat ? "*" : "", base);
     for (i = 0; i < *nk; i++) if (!_stricmp(k[i].name, key)) return k[i].at;
     if (*nk == 32 || c->npictures == 32) return -1;
-    snprintf(path, sizeof path, "%s/textures_PC/%s.ptx", dir, base), i = wr2_load_picture(path, &c->picture[c->npictures]) ? c->npictures : -1;
+    i = -1;
+    if (coat && g_vinyl[0]) snprintf(path, sizeof path, "%s/textures_PC/Vinyls/%s.ptx", dir, g_vinyl), i = wr2_load_picture(path, &c->picture[c->npictures]) ? c->npictures : -1;      /* laid out like the car's own */
+    if (i < 0) snprintf(path, sizeof path, "%s/textures_PC/%s.ptx", dir, base), i = wr2_load_picture(path, &c->picture[c->npictures]) ? c->npictures : -1;
     if (i < 0) snprintf(path, sizeof path, "%s/Textures/%s.ptx", dir, base), i = wr2_load_picture(path, &c->picture[c->npictures]) ? c->npictures : -1;       /* of things that are no cars */
     if (i >= 0 && coat && !painted(&c->picture[i], coat)) wr2_free_picture(&c->picture[i]), i = -1;
     if (i >= 0) c->npictures++;
@@ -189,6 +193,17 @@ static int plate(car *c, known *k, int *nk)
     i = plate_make(g_plate_game, g_plate, g_plate_text, &c->picture[c->npictures]) ? c->npictures++ : -1;
     snprintf(k[*nk].name, sizeof k->name, "*plate"), k[(*nk)++].at = i;
     return i;
+}
+
+/* ---- what else the player chose, and who sits in it */
+void wr2_dress(const char *rims, const char *vinyl, int driver)
+{
+    snprintf(g_rims, sizeof g_rims, "%s", rims && !strpbrk(rims, "/\\:") && strcmp(rims, "..") ? rims : ""), snprintf(g_vinyl, sizeof g_vinyl, "%s", vinyl && !strpbrk(vinyl, "/\\:") ? vinyl : ""), g_driver = driver;
+}
+void wr2_driver_turns(const car *c, float steer, wr2_mesh_vertex *v)
+{
+    const car_mesh *m = &c->mesh[CAR_DRIVER]; const float s = fmaxf(-1.5f, fminf(1.5f, steer / .3f)), k = fabsf(s); const wr2_mesh_vertex *to = c->hold[s > 0]; int i, j;
+    for (i = 0; i < m->nverts; i++) for (v[i] = m->vert[i], j = 0; to && j < 3; j++) v[i].pos[j] += k * (to[i].pos[j] - v[i].pos[j]), v[i].normal[j] += k * (to[i].normal[j] - v[i].normal[j]);
 }
 
 /* ---- meshes */
@@ -305,6 +320,30 @@ static void boxes(car *c, float lift)
         float (*b)[3] = c->joint[m->part[i].joint - 1].box; const float x = m->vert[j].pos[k]; b[0][k] = fminf(b[0][k], x), b[1][k] = fmaxf(b[1][k], x);
     }
 }
+/* The driver: the body in three poses of the same corners, the head on its own. Nothing of it has to be there */
+static void people(const char *game, const wr2_car_data *f, float lift, car *c)
+{
+    char dir[400], path[600]; known k[32]; int nk = 0, i, j, n; wr2_mesh m; matter *a; char *t; car_mesh other;
+    snprintf(dir, sizeof dir, "%s/Autos/%s/Driver", game, c->code);
+    for (i = 0; i < 4; i++) {
+        const char *const what = i == 3 ? "hd01" : "dr01"; car_mesh *to = i == 3 ? &c->mesh[CAR_HEAD] : i ? &other : &c->mesh[CAR_DRIVER];
+        if (i == 3 && f->head[0] == 0 && f->head[1] == 0) break;                     /* nobody knows where */
+        snprintf(path, sizeof path, i == 3 ? "%s/%s_%s.mtl" : "%s/%s_%s_1.mtl", dir, c->code, what);
+        if (!(t = (char *)wr2_load_file(path, &n))) break;
+        if (i == 3) snprintf(path, sizeof path, "%s/%s_%s.mox", dir, c->code, what); else snprintf(path, sizeof path, "%s/%s_%s_%d.mox", dir, c->code, what, i + 1);
+        if (!wr2_load_model(path, &m)) { free(t); break; }
+        if ((a = calloc(m.nparts + 1, sizeof *a))) {
+            for (j = 0; j < m.nparts; j++) matter_of(t, m.part[j].mat, 0, &a[j]);
+            if (build(dir, &m, a, 1, NULL, c, k, &nk, NULL, to)) {
+                for (j = 0; j < to->nparts; j++) if (to->part[j].surface != SURFACE_GLASS) to->part[j].surface = i == 3 && !a[j].tex[0] ? SURFACE_GLOSS : SURFACE_DULL;
+                for (j = 0; j < to->nverts; j++) { float *p = to->vert[j].pos; if (i == 3) p[0] += f->head[0], p[1] += f->head[1], p[2] += f->head[2]; p[1] += lift; }
+                if (i == 1 || i == 2) { if (other.nverts == c->mesh[CAR_DRIVER].nverts) c->hold[i - 1] = other.vert; else free(other.vert); free(other.part); }
+            }
+        }
+        free(a), free(t), wr2_free_mesh(&m);
+    }
+    if (!c->hold[0] || !c->hold[1]) for (i = 0; i < 2; i++) free(c->hold[i]), c->hold[i] = NULL;
+}
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
     static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; float coat[3] = {.5f, .5f, .5f}, lift; int *of = NULL;
@@ -313,12 +352,18 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
     if (!wr2_car_facts(game, code, &f, why, nwhy)) return 0;
     snprintf(dir, sizeof dir, "%s/Autos/%s", game, code), snprintf(c->code, sizeof c->code, "%s", code), snprintf(c->title, sizeof c->title, "%.47s", f.title);
     memcpy(c->eye, f.eye, sizeof c->eye), c->eyes = f.eyes;
+    if (c->eye[0] == 0 && c->eye[2] == 0 && f.head[1] != 0) c->eye[0] = f.head[0], c->eye[1] = f.head[1] + 1, c->eye[2] = f.head[2] + 1.5f;      /* ours: no camera of its own, but its driver has a head */
     c->radius = f.radius[0], lift = (f.radius[0] + f.radius[1]) / 2 - f.wheel_y;
     for (i = 0; i < 5 && ok; i++) {
-        wr2_mesh m; matter *a; char *t;
-        snprintf(path, sizeof path, "%s/%s%s.mtl", dir, code, side[i]), t = (char *)wr2_load_file(path, &n);
-        snprintf(path, sizeof path, "%s/%s%s.mox", dir, code, side[i]);
-        if (!t || !wr2_load_model(path, &m)) { snprintf(why, nwhy, "%s or its .mtl is missing or damaged", path), free(t), ok = 0; break; }
+        wr2_mesh m; matter *a; char *t = NULL, wheel[600]; int there = 0;
+        if (i && g_rims[0]) {                            /* others than its own: with their own tyres */
+            snprintf(wheel, sizeof wheel, "%s/3DFelgen/%s", game, g_rims), snprintf(path, sizeof path, "%s/%s%s.mtl", wheel, g_rims, side[i]), t = (char *)wr2_load_file(path, &n);
+            snprintf(path, sizeof path, "%s/%s%s.mox", wheel, g_rims, side[i]), there = t && wr2_load_model(path, &m);
+            if (i == 1) nk = 0;                          /* the same names for other pictures */
+            if (!there) free(t), t = NULL;
+        }
+        if (!there) snprintf(wheel, sizeof wheel, "%s", dir), snprintf(path, sizeof path, "%s/%s%s.mtl", dir, code, side[i]), t = (char *)wr2_load_file(path, &n), snprintf(path, sizeof path, "%s/%s%s.mox", dir, code, side[i]), there = t && wr2_load_model(path, &m);
+        if (!there) { snprintf(why, nwhy, "%s or its .mtl is missing or damaged", path), free(t), ok = 0; break; }
         if (!i) c->npaints = paints(t), paint = (paint % c->npaints + c->npaints) % c->npaints;
         if (!(a = calloc(m.nparts + 1, sizeof *a))) ok = 0;
         for (j = 0; ok && j < m.nparts; j++) {
@@ -327,13 +372,14 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
         }
         if (ok && i) fit_wheel(&m, a, f.radius[i > 2], f.width[i > 2], f.rim[i > 2]);
         if (ok && !i && (of = calloc(m.njoints + 1, sizeof *of))) joints(&m, c, of);
-        if (ok) ok = build(dir, &m, a, !i, coat, c, k, &nk, i ? NULL : of, &c->mesh[i]), c->nmeshes = i + 1;
+        if (ok) ok = build(wheel, &m, a, !i, coat, c, k, &nk, i ? NULL : of, &c->mesh[i]), c->nmeshes = i + 1;
         if (!ok) snprintf(why, nwhy, "no memory for the car");
         for (j = 0; ok && !i && j < c->mesh[0].nverts; j++) c->mesh[0].vert[j].pos[1] += lift;
         if (ok && !i) boxes(c, lift);
         if (ok && !i) for (memcpy(c->paint, coat, 12), c->max_revs = f.max_revs, c->nspots = wr2_load_spots(path, c->spot, 48), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift, c->spot[j].part = of && c->spot[j].part >= 0 && c->spot[j].part < m.njoints ? of[c->spot[j].part] - 1 : -1;
         free(a), free(t), free(of), of = NULL, wr2_free_mesh(&m);
     }
+    if (ok && g_driver) people(game, &f, lift, c);
     c->eye[1] += lift, c->eye[3] += lift, c->eye[5] += lift;
     for (i = 0; i < 4; i++) c->wheel[i].mesh = i + 1, c->wheel[i].radius = f.radius[i / 2], c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.radius[i / 2] - f.out, c->wheel[i].at[2] = f.z[i / 2];
     if (!ok) car_free(c);
