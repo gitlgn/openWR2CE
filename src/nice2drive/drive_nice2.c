@@ -26,7 +26,7 @@
 uint8_t *n2_base;                                        /* address a is n2_base + a */
 static const ground *g_ground;
 /* each car has a world of its own, of which it is the only car */
-static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], was[4], lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot; struct { float steer /* rad */, gas, brake; int boost; } self; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
+static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], was[4], lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot; struct { float steer /* rad */, gas, brake; int boost; } self; wr2_damage hurt; float told[6] /* its parts as the physics had them last */; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
 #define g_memory g_me->memory
 #define g_point  g_me->point
 #define g_poly   g_me->poly
@@ -48,6 +48,50 @@ void n2_fx_item_effect(uint32_t v) { (void)v; }
 void n2_fx_skid(int slot) { (void)slot; }
 void n2_fx_particle(uint32_t p) { (void)p; }
 void n2_fx_force_feedback(double x, double y, double lc4) { (void)x, (void)y, (void)lc4; }
+
+/* ---- what breaks: that game's own rules (docs/formats.md, "Damage of N.I.C.E. 2's cars"). Its physics wears the parts and feels it; they are shown to the
+ * rest of the program as if the car were one of World Racing 2, so that dents, smoke, lamps, display and pits serve both */
+static int g_breaks = 1; void drive_nice2_breaks(int on) { g_breaks = on; }
+static const int part_of[6] = {0x145 /* engine */, 0x146 /* tyres */, 0x147 /* brakes */, 0x149 /* body */, 0x14c /* springs */, 0x14d /* gearbox */};
+static void parts_in(void)                               /* what others did to it since the last step: pits, water, a repair */
+{
+    const uint32_t car = CAR; const wr2_damage *h = &g_me->hurt; const float now[6] = {h->motor, fminf(fminf(h->tyre[0], h->tyre[1]), fminf(h->tyre[2], h->tyre[3])), h->brakes, h->body, h->springs, h->gearbox}; int i;
+    if (!h->on) { for (i = 0x145; i <= 0x150; i++) SET(i, 0.0); return; }
+    for (i = 0; i < 6; i++) if (now[i] != g_me->told[i]) SET(part_of[i], now[i] * .01f);
+    SETU(FLAGS, h->burst ? U(FLAGS) | 0x18000u : U(FLAGS) & ~0x18000u);
+}
+static void parts_out(void)                              /* 0x421a03: tyres burst at 100 %; engine, body or gearbox at 100 % = out of the race */
+{
+    const uint32_t car = CAR; wr2_damage *h = &g_me->hurt; int i;
+    if (!h->on) return;
+    for (i = 0; i < 6; i++) { if (!(D(part_of[i]) < 1)) SET(part_of[i], 1.0); g_me->told[i] = (float)D(part_of[i]) * 100; }
+    h->motor = g_me->told[0], h->brakes = g_me->told[2], h->body = g_me->told[3], h->springs = g_me->told[4], h->gearbox = g_me->told[5], h->heat = fminf(1, (float)D(HEAT)), h->time += 1.f / DRIVE_RATE;
+    for (i = 0; i < 4; i++) h->tyre[i] = g_me->told[1];
+    wr2_damage_sum(h);
+    if (h->body >= 100 || h->gearbox >= 100) h->dead = 1;
+}
+static void blow(const double at[3] /* dm, world, from its place */, const double dv[3] /* m/s */)      /* for its looks */
+{
+    const uint32_t car = CAR; wr2_damage *h = &g_me->hurt; wr2_blow *b; const double hard = sqrt(dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]); double along = 0, v[3]; int i, k;
+    if (!h->on || !(hard > 4) || !(hard < 1e4)) return;
+    for (k = 0; k < 3; k++) along += D(VEL + k) * dv[k] / hard;
+    for (k = 0; k < 3; k++) v[k] = D(VEL + k) - along * dv[k] / hard;
+    for (b = &h->blow[h->blows++ % WR2_BLOWS], b->hard = (float)hard * 10, i = 0; i < 3; i++) for (b->at[i] = b->dir[i] = b->along[i] = 0, k = 0; k < 3; k++) b->at[i] += (float)(D(ROT + 3 * k + i) * at[k]), b->dir[i] += (float)(D(ROT + 3 * k + i) * dv[k] / hard), b->along[i] += (float)(D(ROT + 3 * k + i) * v[k]);
+}
+void n2_car_damage(uint32_t car, double wx, double wy, double wz, double fx, double fy, double fz) { const double at[3] = {wx, wy, wz}, dv[3] = {fx, fy, fz}; if (car == CAR) blow(at, dv); }
+static void struck(double hard)                          /* the first part of 0x439a30, for blows that do not come from its own physics */
+{
+    static const int idx[5] = {0x145, 0x14c, 0x147, 0x146, 0x14d}, most[5] = {30, 50, 10, 10, 40}; const uint32_t car = CAR; const double x = hard * hard / 100 * .003; int i;
+    if (!g_me->hurt.on || !(hard > 4) || !(hard < 1e4)) return;
+    for (SET(0x149, D(0x149) + x), i = 0; i < 5; i++) SET(idx[i], D(idx[i]) + x * (n2_rand() % most[i] * .01));
+    parts_out(), g_me->hurt.time -= 1.f / DRIVE_RATE;
+}
+static const wr2_damage *damage(int set)
+{
+    if (set >= 0) wr2_damage_new(&g_me->hurt, set && g_breaks, 0, 1), memset(g_me->told, 0, sizeof g_me->told);
+    if (set >= 0 && g_memory) { const uint32_t car = CAR; int i; for (i = 0x145; i <= 0x150; i++) SET(i, 0.0); if (g_me->hurt.on) n2_put_u32(SEED, 1 + 1000 * (uint32_t)(g_me - g_all)); }
+    return &g_me->hurt;
+}
 
 /* ---- the ground */
 void n2_contacts(uint32_t car, n2_c *c) { (void)c; SETU(0x3a, 0), SETU(0x3b, 0), g_point = 0; }
@@ -285,12 +329,13 @@ static void pedals_self(void)
 
 /* nitro. N.I.C.E. 2's own ("launch control", car +0x2b8 < 0): three times the engine's and the clutch's force, all of the gas; it heats the engine (+0x280) and
  * may last as long as that stands it, above 0.8 it breaks. Ours: it takes from a tank as in World Racing 2, 13 s a filling, so that a race's rules hold for
- * the cars of both games; and as nothing breaks here it stops at 0.8 and waits for 0.5, where that game's own drivers begin again */
+ * the cars of both games; and if nothing can break it stops at 0.8 and waits for 0.5,
+ * where that game's own drivers begin again; those here always do */
 static float *nitro(void) { return &g_me->tank; }
-static void burn(int want)
+static void burn(int want, int self)
 {
     const uint32_t car = CAR; const float heat = (float)D(HEAT);
-    g_me->hot = heat > .8f || (g_me->hot && heat > .5f);
+    g_me->hot = (self || !g_me->hurt.on) && (heat > .8f || (g_me->hot && heat > .5f));
     if ((g_me->burns = want && g_me->tank > 0 && !g_me->hot)) g_me->tank = fmaxf(0, g_me->tank - .075f / DRIVE_RATE);
     n2_put_f32(car + 0x2b8, g_me->burns ? -0.5 : 0.5);
 }
@@ -306,13 +351,14 @@ static int step(const drive_input *in)
 {
     const uint32_t car = CAR; float before[4]; int i, k, bad = 0;
     for (i = 0; i < 4; i++) before[i] = (float)D(0x64 + i);
-    for (i = 0x145; i <= 0x150; i++) SET(i, 0.0);        /* nothing wears out */
+    parts_in();
     if (in) pedals(in); else pedals_self();
-    burn(in ? in->nitro : g_me->self.boost);
+    burn((in ? in->nitro : g_me->self.boost) && !g_me->hurt.dead, !in);
+    if (g_me->hurt.dead) n2_put_f32(car + 0x228, 0.0);
     SET(0xaf, 0.0);                          /* that clock would put the car onto the track again: done below */
     n2_put_f32(TIME, F(n2_f32(TIME) + 1.0 / DRIVE_RATE));
     if (n2_f32(TIME) > 3600) n2_put_f32(TIME, 0);
-    n2_physics_step(CAR, 1.f / DRIVE_RATE);
+    n2_physics_step(CAR, 1.f / DRIVE_RATE), parts_out();
     for (i = 0; i < 3; i++) if (!(fabs(D(POS + i)) < 1e5) || !(fabs(D(VEL + i)) < 1e3) || !(fabs(D(0x48 + i)) < 1e3)) bad = 1;
     for (i = 0; i < 9; i++) if (!(fabs(D(ROT + i)) < 1.1)) bad = 1;
     if (bad || D(POS + 1) < -4000) return 0;             /* out of the world */
@@ -331,13 +377,17 @@ static void push(const float move[3], const float vel[3], const float spin[3], c
     const uint32_t car = CAR; float a[3][3]; int i, k; double x;
     for (axes(car, a[0], a[1], a[2]), k = 0; k < 3; k++) SET(POS + k, D(POS + k) + move[k]), SET(VEL + k, D(VEL + k) + vel[k]);
     for (i = 0; i < 3; i++) { for (x = 0, k = 0; k < 3; k++) x += a[i][k] * spin[k]; SET(0x48 + i, D(0x48 + i) + x * (i == 2 ? -1 : 1)); }
+    {   /* the same share of it as for World Racing 2's cars: 4 of 10 */
+        const double from[3] = {at[0] - D(POS), at[1] - D(POS + 1), at[2] - D(POS + 2)}, dv[3] = {hard[0] * .4, hard[1] * .4, hard[2] * .4};
+        blow(from, dv), struck(sqrt(dv[0] * dv[0] + dv[1] * dv[1] + dv[2] * dv[2]));
+    }
 }
 /* with the engines of World Racing 2; the car's own sounds are not read yet */
 static void noise(drive_noise *q)
 {
     static const int as[5] = {0, 2, 2, 1, 0} /* GROUND_ -> as a surface sounds */, like[4] = {10, 10, 2, 2}; const uint32_t car = CAR; float r[3], u[3], f[3], side = 0, along; int i, k;
     for (axes(car, r, u, f), k = 0; k < 3; k++) q->pos[k] = (float)D(POS + k), q->vel[k] = (float)D(VEL + k), side += q->vel[k] * r[k];
-    q->pace = (float)D(0x8e), q->revs = (float)D(RPM), q->top = (float)n2_f32(TYPE + 0x11c), q->sample_revs = 1000, q->gas = (float)n2_f32(car + 0x228), q->load = q->gas, q->loud = 1, q->gear = n2_i16(car + 0x220), q->runs = 1, q->grip = 1, q->boost = g_me->burns, memcpy(q->sound, like, sizeof like);
+    q->pace = (float)D(0x8e), q->revs = (float)D(RPM), q->top = (float)n2_f32(TYPE + 0x11c), q->sample_revs = 1000, q->gas = (float)n2_f32(car + 0x228), q->load = q->gas, q->loud = 1, q->gear = n2_i16(car + 0x220), q->runs = !g_me->hurt.dead, q->burst = g_me->hurt.burst != 0, q->grip = 1, q->boost = g_me->burns, memcpy(q->sound, like, sizeof like);
     along = q->pace > 3 ? asinf(fminf(1, fabsf(side) / q->pace)) * 57.3f : 0, along = fmaxf(0, fminf(1, (along - 8) / 14));
     for (i = 0; i < 4; i++) q->ground[i] = g_kind[i] < 0 || g_kind[i] > 4 ? -1 : as[g_kind[i]], q->slide[i] = q->ground[i] < 0 ? 0 : along, q->weight[i] = q->ground[i] < 0 ? 0 : .25f;
 }
@@ -357,11 +407,11 @@ static int wheels(drive_wheel w[4], drive_scrape s[4])
         for (l = o->ahead[0] * h.normal[0] + o->ahead[1] * h.normal[1] + o->ahead[2] * h.normal[2], k = 0; k < 3; k++) o->ahead[k] -= l * h.normal[k];
         o->side[0] = o->normal[1] * o->ahead[2] - o->normal[2] * o->ahead[1], o->side[1] = o->normal[2] * o->ahead[0] - o->normal[0] * o->ahead[2], o->side[2] = o->normal[0] * o->ahead[1] - o->normal[1] * o->ahead[0];
         for (k = 0; k < 3; k++) o->slip[0] += vel[k] * o->side[k], o->slip[1] += vel[k] * o->ahead[k];
-        o->slip[1] -= turned * r * .1f, o->touches = 1, o->surface = h.surface, o->tex = h.tex, o->width = 2, o->slide = fmaxf(q.slide[i], fmaxf(0, fminf(1, (fabsf(o->slip[1]) - 3) / 5))), o->spins = o->slide > .8f;
+        o->slip[1] -= turned * r * .1f, o->touches = 1, o->surface = h.surface, o->tex = h.tex, o->width = 2, o->slide = fmaxf(q.slide[i], fmaxf(0, fminf(1, (fabsf(o->slip[1]) - 3) / 5))), o->spins = o->slide > .8f, o->burst = g_me->hurt.burst >> i & 1;
     }
     return 0;
 }
-const drive_physics drive_nice2 = {.wheels = wheels, .start = start, .place = place, .step = step, .look = look, .body = as_body, .push = push, .noise = noise, .who = who, .leave = leave, .favour = favour, .think = think, .nitro = nitro};
+const drive_physics drive_nice2 = {.wheels = wheels, .start = start, .place = place, .step = step, .look = look, .body = as_body, .push = push, .noise = noise, .who = who, .leave = leave, .favour = favour, .think = think, .damage = damage, .nitro = nitro};
 static double D8E(uint32_t car) { return D(0x8e); }      /* its pace */
 /* s; 0 = the car cannot be read */
 float drive_nice2_to_100(const char *game, const char *code)

@@ -210,14 +210,14 @@ int drive_trunk(int object, const float at[3], const float vel[3], float mass, f
 void drive_shove(const float vel[3]) { static const float none[3]; loose_car c = {0}; g_me->drive->body(&c), g_me->drive->push(none, vel, none, c.pos, none); }
 static void lively(int seen, const loose_car *was)       /* a part of what the blow took away comes back, where it was hit: so it turns, too */
 {
-    static const float none[3]; const wr2_damage *h = g_me->drive->damage(-1); loose_car c = {0}; float dv[3], sum[3] = {0}, spin[3] = {0}, real = 0; int i, k;
+    static const float none[3]; const wr2_damage *h = g_me->drive->damage(-1); loose_car c = {0}; float dv[3], sum[3] = {0}, spin[3] = {0}, real = 0; int i, k; const int flat = g_me->drive == &drive_nice2;          /* its own physics turns it already: more, and it stands on its tail */
     if (h->blows == seen || g_me->safe > 0) return;
     for (g_me->drive->body(&c), k = 0; k < 3; k++) real += (c.vel[k] - was->vel[k]) * (c.vel[k] - was->vel[k]);
     for (real = sqrtf(real), i = seen > h->blows - WR2_BLOWS ? seen : h->blows - WR2_BLOWS; i < h->blows; i++) {
         const wr2_blow *b = &h->blow[i % WR2_BLOWS]; const float back = fminf(6, .3f * fminf(b->hard / 10, real) / (h->blows - seen)); float r[3], w[3], a;
-        for (k = 0; k < 3; k++) dv[k] = back * (c.axis[0][k] * b->dir[0] + c.axis[1][k] * b->dir[1] + c.axis[2][k] * b->dir[2]) + (k == 1) * back * .3f, r[k] = .1f * (c.axis[0][k] * b->at[0] + c.axis[1][k] * b->at[1] + c.axis[2][k] * b->at[2]), sum[k] += dv[k];
+        for (k = 0; k < 3; k++) dv[k] = back * (c.axis[0][k] * b->dir[0] + c.axis[1][k] * b->dir[1] + c.axis[2][k] * b->dir[2]) + (k == 1 && !flat) * back * .3f, r[k] = .1f * (c.axis[0][k] * b->at[0] + c.axis[1][k] * b->at[1] + c.axis[2][k] * b->at[2]), sum[k] += dv[k];
         w[0] = r[1] * dv[2] - r[2] * dv[1], w[1] = r[2] * dv[0] - r[0] * dv[2], w[2] = r[0] * dv[1] - r[1] * dv[0];
-        for (k = 0; k < 3; k++) { a = (w[0] * c.axis[k][0] + w[1] * c.axis[k][1] + w[2] * c.axis[k][2]) * c.mass / fmaxf(c.inertia[k], 1) * .7f, a = fmaxf(-3, fminf(3, a)); spin[0] += a * c.axis[k][0], spin[1] += a * c.axis[k][1], spin[2] += a * c.axis[k][2]; }
+        for (k = 0; k < 3; k++) if (!flat || k == 1) { a = (w[0] * c.axis[k][0] + w[1] * c.axis[k][1] + w[2] * c.axis[k][2]) * c.mass / fmaxf(c.inertia[k], 1) * .7f, a = fmaxf(-3, fminf(3, a)); spin[0] += a * c.axis[k][0], spin[1] += a * c.axis[k][1], spin[2] += a * c.axis[k][2]; }
     }
     g_me->drive->push(none, sum, spin, c.pos, none);
 }
@@ -270,12 +270,19 @@ static void meet_things(void)
 }
 static void meet_strangers(void)                         /* World Racing 2's cars do this in the middle of their step */
 {
-    loose_car a = {0}, b; float d[3][3], at[3], hard; static const float soft[3]; int k;
+    loose_car a = {0}, b; float d[3][3], at[3], hard, all[3]; int k;
     if (!drive_others || g_me->drive == &drive_wr2 || g_me->safe > 0) return;
     g_me->drive->body(&a), b = a;
     if (!drive_others->bump(&b, at, &hard)) return;
     for (k = 0; k < 3; k++) d[0][k] = b.pos[k] - a.pos[k], d[1][k] = b.vel[k] - a.vel[k], d[2][k] = b.spin[k] - a.spin[k];
-    g_me->drive->push(d[0], d[1], d[2], at, soft), drive_banged(BANG_CAR, 0, at, hard);
+    {   /* the middle of what it hit is not known: where its box is struck by a blow from there */
+        float l = 0, t = 1e9f, x[3]; int i;
+        for (i = 0; i < 3; i++) for (x[i] = 0, k = 0; k < 3; k++) x[i] -= a.axis[i][k] * d[1][k];
+        for (l = sqrtf(x[0] * x[0] + x[2] * x[2]), i = 0; i < 3 && l > 1e-3f; i += 2) if (fabsf(x[i]) > 1e-3f * l) t = fminf(t, (x[i] > 0 ? a.hi[i] : -a.lo[i]) * l / fabsf(x[i]));
+        if (l > 1e-3f) for (k = 0; k < 3; k++) for (at[k] = b.pos[k] + a.axis[1][k] * 4, i = 0; i < 3; i += 2) at[k] += a.axis[i][k] * x[i] / l * fminf(t, 30);
+    }
+    for (k = 0; k < 3; k++) all[k] = d[1][k] * 2.5f;         /* in N.I.C.E. 2 the whole change counts, and push takes .4 of it */
+    g_me->drive->push(d[0], d[1], d[2], at, all), drive_banged(BANG_CAR, 0, at, hard);
 }
 /* two cars of which one or both are of N.I.C.E. 2: as boxes, by the rule of World Racing 2. As there each car meets those with a smaller number */
 static void meet_cars(void)
@@ -291,7 +298,7 @@ static void meet_cars(void)
         if ((hard = wr2_phys_crash(&c[0], &d[0], &c[1], &d[1])) <= 0) continue;
         for (n = 0; n < 2; n++) {
             float move[3], vel[3], spin[3], blow[3];
-            for (b = was[n], wr2_box_to(&b, &c[n]), k = 0; k < 3; k++) move[k] = b.pos[k] - was[n].pos[k], vel[k] = b.vel[k] - was[n].vel[k], spin[k] = b.spin[k] - was[n].spin[k], blow[k] = vel[k] / 4;
+            for (b = was[n], wr2_box_to(&b, &c[n]), k = 0; k < 3; k++) move[k] = b.pos[k] - was[n].pos[k], vel[k] = b.vel[k] - was[n].vel[k], spin[k] = b.spin[k] - was[n].spin[k], blow[k] = g_all[n ? i : me].drive == &drive_nice2 ? vel[k] * 2.5f : vel[k] / 4;
             drive_who(n ? i : me), g_me->drive->push(move, vel, spin, at, hard > 1 ? blow : none);
         }
         drive_who(me), drive_banged(BANG_CAR, 0, at, hard);

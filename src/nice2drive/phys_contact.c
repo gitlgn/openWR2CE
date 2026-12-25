@@ -175,8 +175,7 @@ void n2_car_impulse(uint32_t car, double wx, double wy, double wz, double fx, do
     SET(0x48, n2_div(((tx * Rm[0]) + (Rm[6] * tz)) + (Rm[3] * ty), ln) + D(0x48));
 }
 
-/* openWR2CE: no dents yet */
-void n2_car_damage(uint32_t car, double wx, double wy, double wz, double fx, double fy, double fz) { (void)car, (void)wx, (void)wy, (void)wz, (void)fx, (void)fy, (void)fz; }
+/* openWR2CE: n2_car_damage, the dents, is in drive_nice2.c */
 
 /* 0x4391c0: car-car hit at world point H; o = the other car's record */
 static void car_hit(uint32_t car, uint32_t o, const double H[3])

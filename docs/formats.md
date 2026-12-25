@@ -223,7 +223,17 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
   own; how much of it shows grows with d and the speed along the wall.
 * **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone.
 * **Ours:** damage from the start of a race on; R repairs when no race is on; the pits repair as in the original; The dice that shake the sheet's normals depend on the place, not on chance.
-  N.I.C.E. 2 cars do not break.
+
+### Damage of N.I.C.E. 2's cars (`parts_in`, `parts_out`, `blow` in src/nice2drive/drive_nice2.c)
+
+That game's own rules, which opennice's physics holds already (car +0x514, twelve numbers, 1 = 100 %; six are in use: engine, tyres, brakes, body, springs, gearbox):
+
+* **A blow** counts above 4 m/s, v = its change of speed: x = 0.3 * (v / 100)^2 for the body; engine up to 0.29 x, springs 0.49 x, brakes and tyres 0.09 x, gearbox 0.39 x, by chance.
+* **Wear:** brakes by braking, tyres by sliding, the gearbox when the clutch slips and at too many revs, the engine at too many revs and hotter than 0.8 (nitro).
+* **Felt** from 50 % on: less power, grip and braking, more drag, softer springs; the engine misfires from 80 % on. At 100 %: tyres burst; engine, body or gearbox = out of the race.
+* **Ours:** the numbers are shown to the rest of the program as those of a World Racing 2 car, so dents, windows, smoke, fire, display, pits and repair serve both; long edges of the body are cut to 2.5 dm, or nothing would bend.
+  Blows by things count 0.4 times as for the other cars, those by cars in full. Nitro no longer stops at 0.8 for the player, as there. With damage "strong" they bounce off, too, but only back and about the upright axis. No parts fall off: the models have none.
+* Options, "N.I.C.E. damage", `--frail 0`: they do not break, and drive to the bit as before. It counts from the next start on. Replays keep it (bit 3 of `things`; older ones have it unset).
 
 ### Loose parts (src/crash.c)
 
@@ -575,7 +585,7 @@ All of this is ours; in the original the two games know nothing of each other.
 * Which cars: those that reach 100 km/h about as soon as the player's. N.I.C.E. 2's files have no such number, so each car is tried out on a level plain while loading.
 * Two cars of which at least one is of N.I.C.E. 2 meet as boxes (`src/wr2drive/box.h`), by the rule of World Racing 2's crash. Two of World Racing 2 meet as before.
 * **Nitro**: N.I.C.E. 2 has its own ("launch control"): three times the engine's and the clutch's force, just as much as World Racing 2's. There it lasts as long as the engine stands the heat; above 0.8 it breaks. Here both limits hold: the tank of the race (World Racing 2's, 13 s a filling), and at a heat of 0.8 it goes out and waits until 0.5, where that game's drivers begin again. The bar is red meanwhile. Computer drivers follow World Racing 2's rule.
-* They have no damage, show no flames at the exhaust and drag no air along.
+* They show no flames at the exhaust and drag no air along.
 
 ## N.I.C.E. 1 (src/nice1/, src/drive.c)
 Formats: opennice's documentation. `src/nice1/` turns its files into those of N.I.C.E. 2 while reading, so nothing else needs to know them. The folder: `nice1=` in `openwr2ce.ini`, `--nice1`, on Windows else the installed GOG game. Tracks `n2_N1Egypt1` .. `n2_N1Bonus1` (25, each four ways), cars `N1Impala`, `N1Mustang`, `N1Hellcat`.

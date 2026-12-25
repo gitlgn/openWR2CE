@@ -87,6 +87,7 @@ typedef struct n2_c {          /* the namespace `c` of physics.step_end */
  * n 32-bit arguments in the original's order. The hook DLL calls the game; the
  * test build logs the calls so they can be compared with the original. */
 uint32_t n2_fx(uint32_t fn, int n, const uint32_t *a);
+void n2_car_damage(uint32_t car, double wx, double wy, double wz, double fx, double fy, double fz);          /* openWR2CE: in drive_nice2.c */
 void n2_fx_impact(const double pos[3], double vol);
 void n2_fx_car_hit(uint32_t car, uint32_t o, double dv1, double dv2);
 void n2_fx_item_hit(uint32_t car, int w, const double pos[3]);
