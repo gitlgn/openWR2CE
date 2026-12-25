@@ -565,6 +565,13 @@ by their colours: the game's own words for its weathers are not tied to a folder
 Our own: one quiet second before the three; where the numbers stand, with the menu's letters; the dial that just holds the engine's highest revs; a car that has not arrived when the result is shown has no time (the original estimates one);
 after the finish a car of World Racing 2 drives on by itself; the result comes four seconds later.
 
+### Fox hunt (`race_kind`, `judge` in src/race.c)
+
+N.I.C.E. 2's rule: the car on the first place of the grid is the fox, the hunters start 15 s later. While the fox is not the first a clock runs, back to 0 with the lead; at 30 s
+it is caught. The fox wins if it is the first over the line for the last time. A player who hunts starts from the second place.
+Our own: a fox that is a wreck is caught, so is one whose hunter finishes first; the choice of the role in the menu ("Race type"), texts for both clocks, the fox in gold on the map.
+Option `--knock 2` = the player is the fox, 3 = hunts.
+
 ### Knock-out (`knock` in src/race.c)
 
 As in the original: whoever is last drops out when crossing the line, for the first time after one lap; so L laps cost L cars. Who is out stands still, has no time and is placed behind all others, the first one out last.

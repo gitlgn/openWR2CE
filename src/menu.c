@@ -437,11 +437,11 @@ static void page_race(int scene)
     frame(T(g_c->way ? 544 : g_c->laps ? 57 : 128), "Logos/Drive.tga", T(2), scene, NULL);
     text(track_name(k, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
     {
-        const int race = g_c->laps && !g_c->way, others = !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock && others; int r = 0; char how[32];
+        const int race = g_c->laps && !g_c->way, others = !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock == RACE_KNOCK && others, free_ = race && others && g_c->knock >= RACE_DEATH; static const char *const kinds[RACE_KINDS] = {"Laps", "Knock-out", "Fox: escape", "Fox: hunt", "Death match", "Rush hour"}; int r = 0; char how[32];
         stage(170, 130, 280, 118), snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
 #define SET(label, now, row) (value(label, now, 246 + 16.2f * r, row), choice(label, 98 + 26.f * r, row), r++)
-        SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Race type", !race ? "-" : knock ? "Knock-out" : "Laps", R_KIND), snprintf(t, sizeof t, others && g_nice[0] && g_c->others ? "%d %s" : "%d", others, g_c->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
-        snprintf(t, sizeof t, race ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(T(14), 98 + 26.f * r + 8, R_GO);
+        SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Race type", !race ? "-" : kinds[race && others ? g_c->knock : 0], R_KIND), snprintf(t, sizeof t, others && g_nice[0] && g_c->others ? "%d %s" : "%d", others, g_c->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
+        snprintf(t, sizeof t, race && !free_ ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(T(14), 98 + 26.f * r + 8, R_GO);
 #undef SET
     }
 }
@@ -820,7 +820,13 @@ void menu_drive(int w, int h, const menu_show *s)
         if (s->last > 0) text(T(103), r - 190, 62, 100, 22, RIGHT, .7f, 100), text(clock_of(s->last, t, sizeof t), r - 80, 62, 80, 22, RIGHT, .8f, 128);
         if (s->light) start_light(s->light == 2);
         else if (s->count > 0) snprintf(t, sizeof t, "%d", s->count), text2(t, 324, 120, 200, 110, MIDDLE, 3.6f, white, gold);
-        if (s->there) text2(T(s->wreck ? 537 : s->there == 3 ? 539 : s->there == 2 ? 534 : 535), 224, 110, 400, 60, MIDDLE, 2, white, gold), snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
+        if (s->kind == RACE_FLEE || s->kind == RACE_CHASE) {
+            const int fox = s->kind == RACE_FLEE; const float *c = fox == (s->fled > 0) ? low : white;
+            if (s->hunters > 0) snprintf(t, sizeof t, fox ? "The hunters start in %.0f s" : "The fox is off: %.0f s", ceilf(s->hunters)); else if (s->fled > 0) snprintf(t, sizeof t, fox ? "Get ahead: %.0f s" : "Hold the fox: %.0f s", ceilf(s->fled)); else snprintf(t, sizeof t, fox ? "Stay ahead" : "Overtake the fox");
+            if (!s->there && s->count < 0) text2(t, 224, 96, 400, 26, MIDDLE, 1, c, c);
+        }
+        if (s->there && s->won) text2(s->wreck ? T(537) : s->kind == RACE_FLEE ? s->won > 0 ? "Escaped" : "Caught" : s->kind == RACE_CHASE ? s->won > 0 ? "Fox caught" : "The fox escaped" : s->won > 0 ? "Winner" : T(539), 124, 110, 600, 60, MIDDLE, 2, white, gold);
+        else if (s->there) text2(T(s->wreck ? 537 : s->there == 3 ? 539 : s->there == 2 ? 534 : 535), 224, 110, 400, 60, MIDDLE, 2, white, gold), snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
     }
     draw_over(g_q, g_nq);
 }
@@ -868,7 +874,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_MISSION) paint(by);
     else if (g_page == MENU_RACE && row == R_PAINT) paint(by);
     else if (g_page == MENU_RACE && (row == R_RIMS || row == R_VINYL)) { change(row - R_RIMS, by); return MENU_CHANGED; }
-    else if (g_page == MENU_RACE && row == R_KIND) { if (g_c->laps && !g_c->way) { g_c->knock = !g_c->knock; if (g_c->knock && !g_c->rivals) g_c->rivals = 3; } }
+    else if (g_page == MENU_RACE && row == R_KIND) { if (g_c->laps && !g_c->way) { g_c->knock = ((g_c->rivals ? g_c->knock : 0) + by + RACE_DEATH) % RACE_DEATH; if (g_c->knock && !g_c->rivals) g_c->rivals = 3; } }
     else if (g_page == MENU_RACE && row == R_RIVALS) {             /* 0, 3 and 7 of each game, then of both */
         int at = g_c->rivals ? 1 + (g_c->rivals > 3) + 2 * (g_nice[0] ? g_c->others : 0) : 0; const int n = g_nice[0] ? 7 : 3;
         at = (at + by + n) % n, g_c->rivals = !at ? 0 : at & 1 ? 3 : 7;

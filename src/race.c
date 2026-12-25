@@ -8,8 +8,39 @@
 void race_start(race *r, int cars, int laps, const float *late)
 {
     int i;
-    memset(r, 0, sizeof *r), r->cars = r->still = cars, r->fell = -1, r->laps = laps, r->wait = 3 + QUIET + (late ? late[0] : 0), r->on = 1, r->count = 99;
+    memset(r, 0, sizeof *r), r->cars = r->still = cars, r->fell = -1, r->laps = laps, r->fox = -1, r->wait = 3 + QUIET + (late ? late[0] : 0), r->on = 1, r->count = 99;
     for (i = 0; i < cars; i++) r->car[i].place = i + 1, r->late[i] = late ? late[i] : 0;
+}
+void race_kind(race *r, int kind)
+{
+    if (r->cars < 2 && kind != RACE_RUSH) kind = RACE_LAPS;
+    r->kind = kind, r->knock = kind == RACE_KNOCK, r->fox = kind == RACE_FLEE ? 0 : kind == RACE_CHASE ? 1 : -1;
+    if (kind >= RACE_DEATH) r->laps = 1 << 20;           /* they do not count */
+}
+float race_late(int kind, int place) { return (kind == RACE_FLEE || kind == RACE_CHASE) && place > 1 ? RACE_HEAD : 0; }
+void race_wreck(race *r, int i)
+{
+    race_car *c = &r->car[i];
+    if (!r->on || c->wreck || c->there) return;
+    c->wreck = 1;
+    if (r->kind == RACE_DEATH) c->dropped = r->cars - r->still-- + 1, r->news = i + 1;
+    if (!i) race_lost(r);
+}
+/* fox hunt, by N.I.C.E. 2's rule: the fox is caught once it has not been the first for half a minute, or drives no more; it wins if it is the first over the line for the last time */
+static int judge(race *r, float dt)
+{
+    race_car *me = &r->car[0]; int i, over = 0;
+    if (r->wait > 0 || r->won) return RACE_NOTHING;
+    if (r->fox >= 0) {
+        const race_car *f = &r->car[r->fox]; int caught = f->wreck;
+        for (i = 0; i < r->cars; i++) caught |= i != r->fox && r->car[i].there && !(i == 0 && r->out) && !f->there;
+        r->fled = f->place > 1 && !f->there ? r->fled + dt : 0, caught |= r->fled >= RACE_CAUGHT;
+        if (caught || f->there) over = (r->fox == 0) == !caught ? 1 : -1;
+    } else if (r->kind == RACE_DEATH) over = r->still <= 1 && !me->dropped;
+    else if (r->kind == RACE_RUSH && r->time >= RACE_LIMIT) over = me->place == 1 && me->score ? 1 : -1;
+    if (!over || (me->there && r->out)) return RACE_NOTHING;
+    r->won = over, r->out = over < 0, me->there = 1, me->time = r->time;
+    return over > 0 ? RACE_FINISH : RACE_OUT;
 }
 int race_goes(const race *r, int car) { return r->time - r->wait + r->late[0] >= r->late[car]; }
 void race_gates(race *r, const race_gate *g, int n, int last, float left) { r->gate = g, r->ngates = n, r->last = last, r->timed = left >= 0, r->left = left; }
@@ -28,11 +59,12 @@ int race_through(race *r, const float pos[3], float dt)
     c->there = 1, c->laps = r->laps, c->last = c->best = c->time = r->time;
     return RACE_FINISH;
 }
-void race_lost(race *r) { race_car *c = &r->car[0]; if (r->on && !c->there) r->out = c->there = 1, c->time = r->time; }
+void race_lost(race *r) { race_car *c = &r->car[0]; if (r->on && !c->there) r->out = c->there = 1, c->time = r->time, r->won = r->fox >= 0 || r->kind >= RACE_DEATH ? -1 : 0; }
 static int home(const race *r, int a) { return r->car[a].there && (a || !r->out); }
 static int before(const race *r, int a, int b)           /* whoever is there first, then whoever has come further */
 {
     const race_car *x = &r->car[a], *y = &r->car[b];
+    if (r->kind == RACE_RUSH) return x->score != y->score ? x->score > y->score : a < b;
     if (x->dropped || y->dropped) return x->dropped && y->dropped ? x->dropped > y->dropped : !x->dropped;
     if (home(r, a) && home(r, b)) return x->time < y->time || (x->time == y->time && a < b);
     return home(r, a) != home(r, b) ? home(r, a) : x->way > y->way || (x->way == y->way && a < b);
@@ -45,7 +77,7 @@ void race_order(const race *r, int *car)
 int race_step(race *r, const drive_spot *spot, const float *speed, float dt)
 {
     int i, what = RACE_NOTHING, order[DRIVE_CARS];
-    r->fell = -1;
+    r->fell = r->news - 1, r->news = 0;
     if (!r->on) return what;
     if (r->wait > 0) {
         const int was = r->count; int now;
@@ -69,6 +101,7 @@ int race_step(race *r, const drive_spot *spot, const float *speed, float dt)
         }
     }
     for (race_order(r, order), i = 0; i < r->cars; i++) r->car[order[i]].place = i + 1;
+    if (r->kind >= RACE_FLEE && (i = judge(r, dt))) what = i;
     if (r->car[0].there) r->after += dt;
     return what;
 }

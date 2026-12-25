@@ -10,7 +10,7 @@
 typedef struct {                                         /* what a drive starts from */
     char scenery[32], car[32]; int32_t paint, track, weather, laps, rivals, nitro, traffic, there /* at the place below, else on the track */; float at[3], ahead[3];
     int32_t ease, strength, damage;                      /* at the start; a step may change them */
-    int32_t knock /* a knock-out race */, things /* bit 0: those of the track stand there; above it where the opponents come from: 0 World Racing 2, 1 N.I.C.E. 2, 2 both */, on /* 1 = the race below, one of the career; 2 = its opponents a tenth weaker */; front_race race;
+    int32_t knock /* RACE_...: which kind of race */, things /* bit 0: those of the track stand there; above it where the opponents come from: 0 World Racing 2, 1 N.I.C.E. 2, 2 both */, on /* 1 = the race below, one of the career; 2 = its opponents a tenth weaker */; front_race race;
 } film_start;
 typedef struct { int16_t steer, pedal; uint8_t flags, ease, strength, check /* of where all cars were after it */, aids, spare; } film_step;      /* ease and strength: 7 bits, above them those of the damage */
 void film_begin(const film_start *s);                    /* what there was is gone */
