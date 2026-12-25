@@ -13,6 +13,7 @@ void effects_scrape(int car, const drive_scrape *s, const float paint[3], float 
 void effects_engine(int car, const float at[3], const wr2_damage *h, float dt);               /* at: where the smoke of a bad engine comes out, world */
 void effects_burst(const float at[3], const float side[3], const float ahead[3], float speed);         /* a tyre bursts */
 void effects_exhaust(int car, int nitro, float revs /* 1 = the most it has */, int shift /* the gear changes in this moment */, float dt);          /* how large its flames are */
+void effects_jet(int style);                             /* the flames from the next frame on: 0 = the original's model, 1 = a jet as in N.I.C.E. 1's film, 2 = like a real car's, 3 = nitro as in arcade racers */
 int effects_spray(const float at[3]);                                    /* how much of the water in the air is just there */
 void effects_shards(const float at[3], const float axis[3][3], const float half[3], const float vel[3], const float colour[3], int n);     /* a window or a lamp breaks: at world, half along the axes, dm; vel m/s */
 /* our own, for the modern look; without effects_rich(1) nothing of it happens */

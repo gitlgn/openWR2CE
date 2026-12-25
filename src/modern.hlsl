@@ -1123,6 +1123,33 @@ float4 fx2_ps(xout i) : SV_Target
         c = c * (1 - heat) + lerp(float3(1, .13, .015), float3(1, .55, .20), smoothstep(.15, .85, heat)) * heat * heat * 26;
         return float4(haze(c, i.p, h.y) * k, k * (1 - .75 * heat));
     }
+    if (draw.a == 5 && i.uv.x >= 4) {                    /* flames of the exhaust, painted here: see jet() in effects.c */
+        float kind = floor(i.uv.x / 4), u = i.uv.x - kind * 4, y = i.uv.y, power = i.col.r, seed = i.col.g * 91, t = right.w, r, k, n, m; bool disc = kind > 3; int style = (int)(disc ? kind - 3 : kind); float3 c = 0;
+        float puff = style == 2 ? .3 : 1; if (i.col.b > .5) style = 4;           /* like a real car: a gear change only flashes a little */
+        if (disc) {                                      /* the mouth glows */
+            r = length(float2(u * 2 - 1, y)), k = exp(-r * r * 9) * saturate(1.4 - r * 1.4);
+            c = (style == 1 ? float3(1, .16, .03) * 5 : style == 2 ? float3(.35, .5, 1) * 1.6 : style == 3 ? float3(.3, .45, 1) * 5 : float3(1, .45, .12) * 7 * puff) * k;
+        } else {
+            n = vnoise(float2(u * 5 - t * 23 + seed, y * 1.6 + seed)), m = vnoise(float2(u * 13 - t * 41 + seed, y * 4 - seed));
+            if (style == 1) {                            /* a long orange streak in threads, wide at the mouth, frayed at the end */
+                r = abs(y + (n - .5) * .5 * u) / lerp(.55, .95, u), k = saturate(1 - r * r) * pow(1 - u, 1.25) * saturate(u * 30);
+                k *= .35 + 1.3 * vnoise(float2(u * 2.5 - t * 17 + seed, y * 7 + seed)) * lerp(.7, 1.1, m);
+                c = lerp(float3(1, .5, .14), float3(1, .20, .03), saturate(u * 1.6 + r * .4)) * k * 5;
+            } else if (style == 2) {                     /* blue and thin at the root, then yellow tongues that tear off */
+                float reach_ = .5 + .5 * vnoise(float2(t * 19 + seed, seed)), f = u / reach_, w = lerp(.42, .85, smoothstep(0, .5, f)) * (1 - .75 * f);
+                r = abs(y + (n - .5) * 1.1 * f) / max(w, .02), k = saturate(1 - r * r) * saturate(1.05 - f + (m - .5) * .9 * f);
+                c = lerp(float3(.10, .25, 1) * 1.7, lerp(float3(1, .62, .22), float3(1, .25, .04), saturate(f * 1.2 - .2)) * 6, smoothstep(.10, .38, f)) * k;
+            } else if (style == 3) {                     /* a clean cone of blue with bright knots */
+                r = abs(y) / (.55 * (1 - u) + .06), k = saturate(1 - r * r) * (1 - u) * (.85 + .3 * m);
+                c = lerp(float3(.16, .22, 1), float3(.75, .85, 1), pow(saturate(1 - r), 2) * (.45 + .55 * pow(.5 + .5 * cos(u * 26 - .6), 3)) * (1 - u)) * k * 6;
+            } else {                                     /* a gear is changed: a short puff of fire */
+                r = length(float2(u * 1.7 - .62, y * .9)) * 1.25 + (n - .5) * .6, k = saturate(1 - r) * (.6 + .8 * m);
+                c = lerp(float3(1, .22, .03), float3(1, .7, .3), saturate(k * 1.4)) * k * 9 * puff;
+            }
+        }
+        r = dot(i.p - eye.xyz, fwd.xyz);
+        return float4(c * (.35 + .65 * power) * saturate((r - 2) / 4) * exp(-length(i.p - eye.xyz) * eye.w), 0);
+    }
     float4 x = i.col; float3 v = i.p - eye.xyz, c, up = float3(0, 1, 0); float z = dot(v, fwd.xyz), sun; float2 e;
     if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);
     c = lin(x.rgb);

@@ -310,7 +310,7 @@ turn:
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_BLUR, G_GLASS, GRAPHICS_ROWS };
+enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}};
 enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_ENGINES, O_MUSIC, O_TUNES, OPTION_ROWS };
 enum { D_VIEW, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, DISPLAY_ROWS };
@@ -603,6 +603,7 @@ static void page_graphics(int scene)
     option("Resolution", t, G_INNER);
     for (i = 0; i < (int)SDL_arraysize(g_switch); i++) option(g_switch[i].name, g_c->off & g_switch[i].bits ? "Off" : "On", g_switch[i].row);
     option("Full screen", g_c->full ? "On" : "Off", G_FULL), option("Picture", g_c->modern ? "Modern" : "Original", G_LOOK), option("Ray tracing", g_c->rays < 0 ? "Not on this card" : g_c->rays ? g_c->rays > 1 ? "Full" : "Light, shadows" : "Off", G_RAYS), option("Motion blur", g_c->blur ? g_c->blur > 1 ? "Strong" : "Light" : "Off", G_BLUR), option("Lens drops", g_c->glass ? "On" : "Off", G_GLASS);
+    { static const char *const how[4] = {"Original", "N.I.C.E. 1 jet", "Real car", "Arcade blue"}; option("Exhaust flames", how[g_c->flames & 3], G_FLAMES); }
 }
 static const char *clock_of(float s, char *t, int size) { if (s > 0) snprintf(t, size, "%d:%05.2f", (int)(s / 60), fmodf(floorf(s * 100) / 100, 60)); else snprintf(t, size, "-:--.--"); return t; }
 static int car_of(int i)                                 /* likewise */
@@ -1103,6 +1104,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_GRAPHICS && row == G_FULL) { g_c->full = !g_c->full; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_RAYS) { if (g_c->rays < 0) return 0; g_c->rays = (g_c->rays + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_BLUR) { g_c->blur = (g_c->blur + by + 3) % 3; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row == G_FLAMES) { g_c->flames = (g_c->flames + by + 4) & 3; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_GLASS) { g_c->glass = !g_c->glass; return MENU_CHANGED; }
     else if (g_page == MENU_RACE && row == R_LIGHT) g_c->weather = step(g_c->weather, lights, 4, by);
     else if ((g_page == MENU_RACE && row == R_STRENGTH) || (g_page == MENU_OPTIONS && row == O_STRENGTH)) { g_c->strength = step(g_c->strength, hard, 4, by); return MENU_CHANGED; }

@@ -225,6 +225,63 @@ int nice2_is_game(const char *folder)
     return b != NULL;
 }
 int nice2_name(const char *game, const char *code, char *title, int size) { static car c; facts f; memset(&c, 0, sizeof c); if (!describe(game, code, &f, &c)) return 0; snprintf(title, size, "%s", c.title); return 1; }
+/* ours: where the exhausts are, the files do not say it. Most cars with pipes have them as loose pieces of 7 faces with the picture of the tyres: narrow, long, low, at the rear.
+ * Some only have them painted (or at the side): those by hand. The others have none to be seen: then two under the rear edge. Karts: none */
+static int in_face(const n2_mesh *m, const n2_poly *p, float x, float y, float *z)
+{
+    int q; for (q = 2; q < p->n; q++) {
+        const float *a = m->pos[p->c[0].vert], *b = m->pos[p->c[q - 1].vert], *c = m->pos[p->c[q].vert], d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); float u, v;
+        if (fabsf(d) < 1e-6f) continue;
+        u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d, v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d;
+        if (u >= 0 && v >= 0 && u + v <= 1) { *z = a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2]); return 1; }
+    }
+    return 0;
+}
+static void pipe_at(car *c, float x, float y, float z, float aside)
+{
+    wr2_point *o = &c->spot[c->nspots]; const float n = 1 / sqrtf(1 + aside * aside); int i;
+    for (i = 0; i < c->nspots; i++) if (fabsf(c->spot[i].at[0] - x) < .5f && fabsf(c->spot[i].at[1] - y) < .6f) { if (z < c->spot[i].at[2]) c->spot[i].at[2] = z; return; }       /* one pipe out of two pieces */
+    if (c->nspots >= 8) return;
+    memset(o, 0, sizeof *o), o->kind = 1, o->size[0] = 1.5f, o->size[1] = 2, o->part = -1, o->at[0] = x, o->at[1] = y, o->at[2] = z;
+    o->m[2][0] = aside * n, o->m[2][2] = -n, o->m[1][1] = 1, o->m[0][0] = -n, o->m[0][2] = -aside * n, c->nspots++;
+}
+static void exhausts(const n2_mesh *m, float radius, car *c)
+{
+    static const struct { const char *code; float x[2], y, z /* 0 = where the body ends there */, aside; } known[] = {
+        {"mistxt", {3.9f, 4.7f}, 3, 0, 0}, {"f1", {3.35f}, 2.7f, 0, 0}, {"sgtt", {.45f}, 2.8f, 0, 0}, {"leman", {.6f}, 3, 0, 0}, {"cat", {5.2f}, 1.67f, -3.8f, .6f}, {"bave3", {3.45f, 4.2f}, 3.08f, 0, 0}, {"kart"}, {"lahm"}};
+    int *u = malloc((size_t)m->nverts * sizeof *u + 1), i, j, k, q; float back = 1e9f, wide = 0;
+    if (!u) return;
+    for (i = 0; i < m->nverts; i++) u[i] = i, back = fminf(back, m->pos[i][2]), wide = fmaxf(wide, fabsf(m->pos[i][0]));
+    for (i = 0; i < (int)(sizeof known / sizeof *known); i++) if (!_stricmp(known[i].code, c->code)) {
+        for (k = 0; k < 2; k++) for (j = -1; j < 2 && known[i].x[k] > 0; j += 2) {
+            const float x = j * known[i].x[k]; float z = known[i].z, h;
+            if (j < 0 && !_stricmp(c->code, "bave3")) continue;      /* on the right alone */
+            if (z == 0) for (z = 1e9f, q = 0; q < m->npolys; q++) if (m->poly[q].n > 2 && in_face(m, &m->poly[q], x, known[i].y - radius, &h)) z = fminf(z, h);
+            if (z < 0) pipe_at(c, x, known[i].y, z, j * known[i].aside);
+        }
+        free(u); return;
+    }
+    for (i = 0; i < m->nverts; i++) for (j = 0; j < i; j++) if (fabsf(m->pos[i][0] - m->pos[j][0]) + fabsf(m->pos[i][1] - m->pos[j][1]) + fabsf(m->pos[i][2] - m->pos[j][2]) < .002f) { u[i] = u[j]; break; }
+    for (k = 1; k; ) for (k = 0, i = 0; i < m->npolys; i++) {                 /* the smallest number of a piece goes round */
+        const n2_poly *p = &m->poly[i]; int low = 1 << 30;
+        for (q = 0; q < p->n; q++) { const int a = u[u[p->c[q].vert]]; if (a < low) low = a; }
+        for (q = 0; q < p->n; q++) { int *a = &u[p->c[q].vert]; if (u[*a] > low) u[*a] = low, k = 1; if (*a > low) *a = low, k = 1; }
+    }
+    for (j = 0; j < m->nverts; j++) if (u[j] == j) {
+        float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}; int faces = 0, tyre = 0;
+        for (i = 0; i < m->npolys; i++) if (m->poly[i].n > 2 && u[m->poly[i].c[0].vert] == j) {
+            const n2_poly *p = &m->poly[i]; faces++, tyre += p->tex >= 0 && !_stricmp(m->tex[p->tex].name, "reifen");
+            for (q = 0; q < p->n; q++) for (k = 0; k < 3; k++) lo[k] = fminf(lo[k], m->pos[p->c[q].vert][k]), hi[k] = fmaxf(hi[k], m->pos[p->c[q].vert][k]);
+        }
+        if (faces == 7 && tyre == 7 && hi[0] - lo[0] > .4f && hi[0] - lo[0] < 1.2f && hi[1] - lo[1] < 1.6f && hi[2] - lo[2] > 1 && lo[2] < back + 3 && hi[1] + radius < 6) pipe_at(c, (lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2 + radius, lo[2], 0);
+    }
+    if (!c->nspots) for (j = -1; j < 2; j += 2) {
+        const float x = j * .4f * wide; float y = 1e9f, z = back + 1;
+        for (i = 0; i < m->npolys; i++) for (q = 0; q < m->poly[i].n; q++) { const float *p = m->pos[m->poly[i].c[q].vert]; if (p[2] < back + 3 && p[1] < y) y = p[1]; }
+        pipe_at(c, x, y + radius - .1f, z, 0);
+    }
+    free(u);
+}
 int nice2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
     static const char *const level[] = {"hidt", "norm"}; facts f; int i, k, pic, ok = 1;
@@ -240,6 +297,7 @@ int nice2_load_car(const char *game, const char *code, int paint, car *c, char *
         fine = k ? finer_wheel(m, FINE) : finer_body(m, FINE);
         ok = build(game, code, fine ? fine : m, !k, k ? NULL : f.lamp, pic >= 0 ? f.paint[(paint % c->npaints + c->npaints) % c->npaints].name : NULL, pic, c, &c->mesh[k]), c->nmeshes = k + 1;
         for (v = 0; !k && v < c->mesh[0].nverts; v++) c->mesh[0].vert[v].pos[1] += f.radius;       /* the body's origin lies one radius above the ground */
+        if (ok && !k) exhausts(m, f.radius, c);
         n2_mesh_free(fine), n2_mesh_free(m);
     }
     for (i = 0; i < 4; i++) c->wheel[i].mesh = 1, c->wheel[i].radius = f.radius, c->wheel[i].mirrored = !(i & 1), c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.y + f.radius, c->wheel[i].at[2] = f.z[i / 2];
