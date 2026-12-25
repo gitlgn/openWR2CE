@@ -5,7 +5,7 @@
 #define FRONT_TEXTS 1300
 #define FRONT_MISSIONS 80
 #define FRONT_RACES 160
-typedef struct { int scenery /* 1 .. 6, front_scenery */, number, metres, direction /* 1 clockwise, 2 against it */; char map[40] /* its picture, below FrontEnd/Daten */; } front_track;
+typedef struct { int scenery /* 1 .. 6, front_scenery */, number, metres, direction /* 1 clockwise, 2 against it */; char map[40] /* its picture, below FrontEnd/Daten */; int way /* it is a way of gates: that of this race in race[] */; } front_track;
 typedef struct { char code[32], maker[32], title[64]; int kw, hp, power_at, ccm, torque, torque_at, top, kg; float to_100; } front_car;
 /* the career, both from 1 on; texts by their number, times in 1/10 s, 0 = not asked. What the numbers do: career.c */
 typedef struct { int name, points /* needed */, races, after /* the mission that opens it, 0 = the points */, event, cash, series /* cars in its championship */, failed, gold, silver, bronze; } front_mission;

@@ -4,10 +4,10 @@
 #define RACE_H
 #include "drive.h"
 enum { RACE_NOTHING, RACE_COUNT /* another second of the countdown: see count */, RACE_LAP /* the player has another lap */, RACE_FINISH /* ... the last one */, RACE_GATE, RACE_OUT /* its time has run out */ };
-typedef struct { int laps /* complete */, place, there /* over the line for the last time */; float time /* s; then the whole */, since /* the lap began */, last, best /* 0 = none */; double way; } race_car;
+typedef struct { int laps /* complete */, place, there /* over the line for the last time */; float time /* s; then the whole */, since /* the lap began */, last, best /* 0 = none */; double way; int dropped /* knocked out: the how manieth, 0 = still in it */; } race_car;
 typedef struct { float pos[3], ahead[3] /* length 1 */, reach /* dm */, gives /* s */, m[9] /* for the eye: columns right, up, forward */, wide /* likewise: 1 = 11 m */; } race_gate;
 typedef struct {
-    int cars, laps, on, out /* the time ran out, or the car is a wreck */, count /* 3, 2, 1, 0 = go; more = not yet shown */; float late[DRIVE_CARS] /* s each starts after the first ones */, wait /* s until the player starts */, time /* s since then */, after /* s since the player's finish */; race_car car[DRIVE_CARS];
+    int knock /* at the end of each lap the last one drops out; to be set after race_start */, still /* so many are in it */, fell /* the car that dropped out in this step, -1 = none */; int cars, laps, on, out /* the time ran out, or the car is a wreck */, count /* 3, 2, 1, 0 = go; more = not yet shown */; float late[DRIVE_CARS] /* s each starts after the first ones */, wait /* s until the player starts */, time /* s since then */, after /* s since the player's finish */; race_car car[DRIVE_CARS];
     const race_gate *gate; int ngates, at /* the next one */, last /* it is the finish */, timed /* the clock must not run out */; float left /* s */, side;
 } race;
 void race_start(race *r, int cars, int laps, const float *late /* NULL = all together */);

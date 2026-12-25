@@ -7,7 +7,7 @@
 #include "wr2streets.h"
 
 enum { GUIDE_OFF, GUIDE_ARCADE /* light arrows in the scenery */, GUIDE_CLASSIC /* a picture of the bend */ };
-enum { GUIDE_BACK = 4 /* the wrong way */, GUIDE_DOUBLE = 5 /* a bend right after to the other side */ };
+enum { GUIDE_BACK = 4 /* the wrong way */, GUIDE_DOUBLE = 5 /* a bend right after to the other side */, GUIDE_JUMP = 7 };
 #define GUIDE_LINE 48                                    /* so many points of the ideal line are shown */
 typedef struct { int kind /* 0 = none, 1 .. 3 = the tighter the more, or one of the above; < 0 = to the left */; float shown /* 0 .. 1 */, colour[3]; } guide_arrow;
 typedef struct { float at[3][4] /* place -> world */; uint8_t colour[4]; } guide_light;

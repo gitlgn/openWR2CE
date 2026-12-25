@@ -8,7 +8,7 @@
 void race_start(race *r, int cars, int laps, const float *late)
 {
     int i;
-    memset(r, 0, sizeof *r), r->cars = cars, r->laps = laps, r->wait = 3 + QUIET + (late ? late[0] : 0), r->on = 1, r->count = 99;
+    memset(r, 0, sizeof *r), r->cars = r->still = cars, r->fell = -1, r->laps = laps, r->wait = 3 + QUIET + (late ? late[0] : 0), r->on = 1, r->count = 99;
     for (i = 0; i < cars; i++) r->car[i].place = i + 1, r->late[i] = late ? late[i] : 0;
 }
 int race_goes(const race *r, int car) { return r->time - r->wait + r->late[0] >= r->late[car]; }
@@ -33,6 +33,7 @@ static int home(const race *r, int a) { return r->car[a].there && (a || !r->out)
 static int before(const race *r, int a, int b)           /* whoever is there first, then whoever has come further */
 {
     const race_car *x = &r->car[a], *y = &r->car[b];
+    if (x->dropped || y->dropped) return x->dropped && y->dropped ? x->dropped > y->dropped : !x->dropped;
     if (home(r, a) && home(r, b)) return x->time < y->time || (x->time == y->time && a < b);
     return home(r, a) != home(r, b) ? home(r, a) : x->way > y->way || (x->way == y->way && a < b);
 }
@@ -44,6 +45,7 @@ void race_order(const race *r, int *car)
 int race_step(race *r, const drive_spot *spot, const float *speed, float dt)
 {
     int i, what = RACE_NOTHING, order[DRIVE_CARS];
+    r->fell = -1;
     if (!r->on) return what;
     if (r->wait > 0) {
         const int was = r->count; int now;
@@ -54,12 +56,16 @@ int race_step(race *r, const drive_spot *spot, const float *speed, float dt)
     for (i = 0; i < r->cars; i++) {
         race_car *c = &r->car[i];
         c->way = (double)spot[i].laps * spot[i].lap + spot[i].along;
-        if (c->there || spot[i].laps <= c->laps) continue;
+        if (c->there || c->dropped || spot[i].laps <= c->laps) continue;
         {   /* the moment it crossed the line, not the end of the step */
             const float over = speed[i] > 1 ? spot[i].along / speed[i] : 0, at = r->time - (over < 0 ? 0 : over > dt ? dt : over), lap = at - c->since;
             c->laps++, c->last = lap, c->since = at; if (!c->best || lap < c->best) c->best = lap;
             if (c->laps >= r->laps) c->there = 1, c->time = at;
             if (!i) what = c->there ? RACE_FINISH : RACE_LAP;
+            if (r->knock && c->place == r->still && r->still > 1 && r->cars - c->laps < c->place) {      /* the original's rule: the last one as it crosses the line itself, the first time after one lap */
+                c->dropped = r->cars - r->still-- + 1, c->there = 0, r->fell = i;
+                if (!i) r->out = c->there = 1, c->time = r->time, what = RACE_OUT;
+            }
         }
     }
     for (race_order(r, order), i = 0; i < r->cars; i++) r->car[order[i]].place = i + 1;

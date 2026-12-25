@@ -73,7 +73,19 @@ Modes 0 and 16 were read off the game's shaders; the rest follows the tool kit a
 Kinds of objects, first number: 3, 5, 8 flat pictures, 6 palm, 16 tree, 0 anything else; second: 4 flies away (signs, boxes), 2 plastic beacons,
 3 can be pushed (bins, containers, parked cars), 0 stands fast. The names of the classes are guesses from what belongs to them.
 
-Not read yet: `.tob` (objects of a track), `.sni` (moving things).
+### Things of a track and what moves (src/wr2extra.c, src/movers.c; check: `tools/extra.c`)
+
+Lengths in dm. Both kinds become objects of the scenery when a drive begins (`movers_add`), so all that draws, lights or hears objects knows them.
+
+`V<w>/Tracks/<S>_NN.tob` (not for Hockenheim and the test centre): u32 count, 12 bytes 0, then 112 bytes each: char name[32], i16 kind (into the kinds of the `.qad`), i16 the layout it belongs to alone or -2, f32 place[3],
+f32 axes[9] (rows), f32 angle, 8 bytes not understood, u16 twice the same bits: the layouts it is in (bit n = tracks n + 1 and n + 17), f32 size (0 = 1), 8 bytes 0. Banners, beacons, barriers. Two kinds of race of the original leave them out; which is not known.
+Here: in races, not when just driving about, as they block roads; switch "Track objects".
+
+`V<w>/<S>.sni`: u32 movers, u32 points, 8 bytes 0; 48 bytes a mover: u16 points, u16 kind, u16 first point, u16 how (0 stays level, 1 nose along the way, 2 leans into bends too, 3 turns about itself, 4 like 2 but half as much), char sound[32],
+u16 loudness %, u16 pitch %, u16 radius / 4 m, u16 0; 20 bytes a point: f32 place[3], f32 km/h, f32 hundredths of a turn a second. The way is closed, a cubic curve through the points; all start at the first one. Nothing meets them.
+The original's exact formula for the lean is not known: ours leans by at most .8 rad.
+
+`stdstuff/schlussel`, `nitro`, `hahn` (`signs_of` in src/main.c): a wrench, a bottle and a tap that turn over the zones 7, 8 and 15 below, 1 rad/s, never gone; the last two only if the race has nitro. That they are 1.5 times as large is a guess.
 
 ### Trigger zones: `RaceDat/<S>.trl`
 
@@ -91,7 +103,9 @@ kinds 4, 8 and 13 have one f32 more, 5 and 11 another 18 bytes (a place, a numbe
 | 5, 6 | set and clear a place that the points for jumps look at | no |
 | 11 | puts a car that hardly moves elsewhere; hidden places off the tracks | no |
 | 14 | washes the car | yes |
-| 0, 1, 9, 16 | flags whose use is not found; 12, 13 (breaks a part, sets the speed) are in none of the files | no |
+| 9 | a jump comes: warns when driven against the zone's z axis; 0 and 1 (the same in both directions, off) are in none of the files | yes |
+| 16 | sees 15 km far instead of 4.5 | no |
+| 12, 13 (breaks a part, sets the speed) are in none of the files | no |
 
 A race of the original can switch off 7 and 15; ours always has them.
 
@@ -256,7 +270,7 @@ Overtaking, two wheels, jumps and drifts each stand in a list of eight. One that
 * Ours too: tricks count while just driving about, not only in a race. The original's praise and its sounds are missing.
 
 ## The driving mirror (`draw_mirror`, `look_back` in src/main.c)
-The original has none; ours, off by default. The scenery once more, looking back, always drawn in the simple way: no shadows, no rain, at night just darker.
+Top centre, looking straight back, turned over as in the original (there a quarter of the width and an eighth of the height). Off by default. Always drawn in the simple way: no shadows, no rain, at night just darker.
 
 ## Sound (src/noise.c, src/sound.c)
 
@@ -438,7 +452,7 @@ the middle, one of three by the node's number. Its files are not read.
 Ours: what the driver did in each of the 60 steps a second (8 bytes: steering, pedal, buttons, arcade slider, strength, damage, one byte to check where all cars were), and what the drive began with. A replay reckons the whole
 drive again, so every view, every car and slow motion have the full precision, dents, smoke and traffic included; a minute takes .1 to 1.1 s to reckon, winding back begins at the start.
 This asks that a drive gives the same result each time: the traffic throws its dice anew from the scenery's name at each start, and nothing may depend on time, on an address or on what an earlier drive has left behind.
-If a saved replay goes another way (another version of the program, a changed car file), the line at the foot says so. Changing nitro in the middle of a drive ends the recording, as no step can say that.
+If a saved replay goes another way (another version of the program, a changed car file), the line at the foot says so. A race of the career is kept with its rules, so it starts and ends as it did; files of version 1 have none of it and still play. Changing nitro in the middle of a drive ends the recording, as no step can say that.
 File: "WR2F", version, size of the start, the start (`film_start`), number of steps, the steps.
 Television (`camera_tv`): looks for a place ahead of the car, whatever way it takes, from which ground, objects and leaves (`fell_leaves`) leave the car in sight; a new one when the car is hidden for .4 s or far past.
 Test: `--pilot 60 --again <file>` writes the drive down and reckons it again, `--replay <file> --film <s>` plays a file; both print "as recorded" or "NOT as recorded".
@@ -482,7 +496,7 @@ After the original's rules. In the options: arrows off / arcade (light arrows in
 Ours:
 
 * The original shows the ideal line in one game mode only, we in every drive on a track. Arrows, map and line are there when just driving about too; they follow the chosen track.
-* The original also shows the jump tile blinking in some trigger zone: not done. The fork tile is not shown either.
+* The jump tile blinks red, half a second on, half off, in the zones of kind 9, as in the original; here only if arrows are on. The fork tile is never shown, in the original neither.
 * The ways of gates across country have no arrows and no track on the map.
 * For N.I.C.E. 2 cars the look-ahead takes the grip their physics reports, which is 1 g throughout.
 
@@ -520,6 +534,11 @@ by their colours: the game's own words for its weathers are not tied to a folder
 Our own: one quiet second before the three; where the numbers stand, with the menu's letters; the dial that just holds the engine's highest revs; a car that has not arrived when the result is shown has no time (the original estimates one);
 after the finish a car of World Racing 2 drives on by itself; the result comes four seconds later.
 
+### Knock-out (`knock` in src/race.c)
+
+As in the original: whoever is last drops out when crossing the line, for the first time after one lap; so L laps cost L cars. Who is out stands still, has no time and is placed behind all others, the first one out last.
+The player's end is the race's end. Races of the career have mode 7 for it. Ours: the same in a single race ("Race type"), as many laps as opponents.
+
 ## Start light (`stdstuff/startampel/`)
 
 `Ampel`, `traeger_l`, `traeger_m`, `traeger_r`, each `.MOX` and `.MTL`, their textures there too. In the original:
@@ -538,6 +557,7 @@ Ours: it is there on a closed track when there are opponents or laps to drive; t
 * Passed = the car's middle changes the side of the gate, either way, within 7 m of it; in order. On a way across country the car starts on the first gate, which counts at once. `.cpt` gates stand on a closed track; their reach is half the road + 1 m.
   There the first gate is the line: it is reached some seconds after the start (the times in `.cpt` fit that) and counts when it is crossed.
 * Race modes: 3 = a way of gates with a time limit; 4 = the same, but each gate gives the seconds to the next, and at 0 it is over; 5 = like 4 on a closed track, with opponents.
+* Ours: the career's ways across country can be driven outside it as well, against the makers' time; they are in the list of tracks ("G" and a number).
 * The models are the game's (`stdstuff/CHECKPOINT*.MOX`, `Pfeil1.mox`). Ours: the gate to come and the one after it are shown; how the arrow floats over the car; `.cpt` gates are as wide as the road.
 
 ## The career (MissionsDB, MissionRacesDB; src/career.c)

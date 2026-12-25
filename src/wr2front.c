@@ -10,7 +10,7 @@
 const char *const front_scenery[7] = {"", "Italien", "Egypten", "Hawaii", "Miami", "Testcenter", "HHeimRing"};
 #define ROWS 1300
 
-static int by_number(const void *a, const void *b) { const front_track *x = a, *y = b; return x->scenery != y->scenery ? x->scenery - y->scenery : x->number - y->number; }
+static int by_number(const void *a, const void *b) { const front_track *x = a, *y = b; return x->scenery != y->scenery ? x->scenery - y->scenery : !x->way != !y->way ? !x->way ? -1 : 1 : x->number - y->number; }
 static int by_name(const void *a, const void *b) { const front_car *x = a, *y = b; int k = strcmp(x->maker, y->maker); return k ? k : strcmp(x->title, y->title); }
 /* the picture of a name in the menu's script: "Bitmap <name>", then Pfad( ".\\TrackMaps\\Italy01.tga" ) */
 static void picture_of(const char *script, span name, char *to, int size)
@@ -94,6 +94,12 @@ int wr2_load_front(const char *game, wr2_front *f)
     qsort(f->track, f->ntracks, sizeof *f->track, by_number);                 /* 17 .. 32 = 1 .. 16 the other way round, far behind in the table */
     if (!piece(all, "NDTBVAEn", "CarsDB", &cars) || !piece(all, "NDTBVAEn", "_3DCarsDB", &shapes) || !piece(all, "NDTBVAEn", "MotorenDB", &motors)) goto out;
     career_tables(all, cars, shapes, f, a, v);
+    for (i = 1; i < f->nraces && f->ntracks < 256; i++) if (f->race[i].open && f->race[i].laps > 0) {      /* ours: the career's ways of gates can be driven alone too */
+        const front_race *q = &f->race[i]; front_track *r = &f->track[f->ntracks];
+        for (k = 0; k < f->ntracks && !(f->track[k].way && f->track[k].scenery == q->scenery && f->track[k].number == q->number); k++) ;
+        if (k == f->ntracks) memset(r, 0, sizeof *r), r->scenery = q->scenery, r->number = q->number, r->metres = q->metres, r->way = i, f->ntracks++;
+    }
+    qsort(f->track, f->ntracks, sizeof *f->track, by_number);
     {
         static const char *const want[] = {"LeistungKW", "LeistungPS", "Hubraum", "LeistungbeiUmin", "max_Drehmoment", "max_Drehmoment_beiUmin"}; span code; float shape[ROWS]; int nmotors = cells(motors, "Index", NULL, V(5), ROWS), nshapes = cells(shapes, "Index", NULL, shape, ROWS), j; span *maker = a;
         n = cells(cars, "_3DCarID", NULL, V(0), ROWS), cells(cars, "MotorID", NULL, V(1), ROWS), cells(cars, "kmhTopSpeed", NULL, V(2), ROWS), cells(cars, "Leergewicht_KG", NULL, V(3), ROWS), cells(cars, "Beschleunigung0100", NULL, V(4), ROWS);

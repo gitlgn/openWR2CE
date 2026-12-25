@@ -29,7 +29,7 @@ static struct { char path[48]; int number; } g_pic[200]; static int g_npics;
 static int g_font, g_wide[256];
 static draw_quad g_q[QUADS]; static int g_nq; static float g_scale, g_left; static int g_w, g_h;
 static struct { float x, y, w, h; int act; } g_spot[60]; static int g_nspots;                /* where the mouse finds something */
-enum { R_PAINT, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_RAIN, R_TRAFFIC, R_GO, RACE_ROWS };
+enum { R_PAINT, R_KIND, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_RAIN, R_TRAFFIC, R_GO, RACE_ROWS };
 enum { A_UP = 1, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_PAINT, A_ROW = 100 };
 static float g_mouse[2]; static int g_stick;
 static char g_nice[300], g_shown[32]; static int g_shown_paint = -1, g_paints, g_there /* a car stands on the stage */; static Uint64 g_since /* the choice last changed */, g_turning;
@@ -126,12 +126,14 @@ static int scenery_now(void) { int i; for (i = 1; i < 7; i++) if (!SDL_strcasecm
 static int track_now(void)
 {
     int i, s = scenery_now(), first = -1;
-    for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { if (first < 0) first = i; if (g_front.track[i].number == g_c->track) return i; }
+    for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { if (first < 0) first = i; if (g_front.track[i].number == g_c->track && !g_front.track[i].way == !g_c->way) return i; }
     return SDL_max(first, 0);
 }
-static void set_track(int i) { snprintf(g_c->scenery, sizeof g_c->scenery, "%s", front_scenery[g_front.track[i].scenery]), g_c->track = g_front.track[i].number; }
+static void set_track(int i) { snprintf(g_c->scenery, sizeof g_c->scenery, "%s", front_scenery[g_front.track[i].scenery]), g_c->track = g_front.track[i].number, g_c->way = g_front.track[i].way; }
+
 static void set_car(int i) { if (i < g_ncars && SDL_strcasecmp(g_c->car, g_car[i].code)) g_c->paint = 0, g_paints = 0; if (i < g_ncars) snprintf(g_c->car, sizeof g_c->car, "%s", g_car[i].code); }
 static const char *scenery_name(int s) { static const int id[7] = {0, 256, 257, 258, 259, 260, 261}; return T(id[s]); }
+static const char *track_name(int i, char *t, int size) { const front_track *r = &g_front.track[i]; snprintf(t, size, r->way ? "%s G%d" : "%s %d", scenery_name(r->scenery), r->number); return t; }
 
 /* the career's missions, by the points they ask for */
 static int by_points(const void *a, const void *b) { const int x = *(const int *)a, y = *(const int *)b, k = g_front.mission[x].points - g_front.mission[y].points; return k ? k : x - y; }
@@ -198,7 +200,7 @@ static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paint
 /* ---- pages */
 enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_BLUR, G_GLASS, GRAPHICS_ROWS };
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}};
-enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_NITRO, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_MUSIC, O_TUNES, OPTION_ROWS };
+enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_NITRO, O_THINGS, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_MUSIC, O_TUNES, OPTION_ROWS };
 enum { D_VIEW, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_MIRROR, D_MILES, D_TRICKS, DISPLAY_ROWS };
 enum { S_RUMBLE, S_FORCE, S_TURN, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
 #define CONTROL_ROWS (DO_COUNT + 1)                      /* the device, then what it does */
@@ -248,6 +250,18 @@ static void strength(char *t, int size) { if (g_c->strength) snprintf(t, size, "
 static const char *rain(void) { static const char *const n[] = {"Dry", "Light", "Heavy"}; return n[SDL_clamp(g_c->rain, 0, 2)]; }
 static const char *light(void) { static const char *const n[] = {"Morning", "Day", "Evening", "Night"}; return n[SDL_clamp(g_c->weather, 1, 4) - 1]; }
 
+static void way_map(int i, float x, float y, float size)  /* the gates from above, joined; north is up as on the game's own maps */
+{
+    static race_gate g[GATES]; static int of = -1, n; float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f}, k, at[2], to[2], gold; int j, m, s;
+    if (of != i) of = i, n = gates_way(g_game, front_scenery[g_front.track[i].scenery], g_front.track[i].number, g, &gold);
+    for (j = 0; j < n; j++) for (m = 0; m < 2; m++) lo[m] = SDL_min(lo[m], g[j].pos[2 * m]), hi[m] = SDL_max(hi[m], g[j].pos[2 * m]);
+    if (n < 2) return;
+    k = (size - 24) / SDL_max(SDL_max(hi[0] - lo[0], hi[1] - lo[1]), 1);
+#define ON_MAP(q, o) (o[0] = x + size / 2 + (q[0] - (lo[0] + hi[0]) / 2) * k, o[1] = y + size / 2 - (q[2] - (lo[1] + hi[1]) / 2) * k)
+    box(x, y, size, size, 0, 0, 0, 90);
+    for (j = 0; j + 1 < n; j++) for (ON_MAP(g[j].pos, at), ON_MAP(g[j + 1].pos, to), s = (int)(hypotf(to[0] - at[0], to[1] - at[1]) / 3) + 1, m = 0; m < s; m++) box(at[0] + (to[0] - at[0]) * m / s - .75f, at[1] + (to[1] - at[1]) * m / s - .75f, 1.5f, 1.5f, 200, 200, 200, 170);
+    for (j = n - 1; j >= 0; j--) ON_MAP(g[j].pos, at), box(at[0] - 3, at[1] - 3, 6, 6, j ? 255.f : 60.f, j == n - 1 ? 60.f : j ? 190.f : 220.f, 60, 255);
+}
 static void page_track(int scene)
 {
     static const char *const behind[] = {"", "Italy", "Egypt", "Hawaii", "Miami", "Testcenter", "HHeimRing"}, *const flag[] = {"", "FlagItaly", "FlagEgypt", "FlagHawaii", "flagusa", "flaggermany", "flaggermany"};
@@ -260,12 +274,12 @@ static void page_track(int scene)
     for (i = 0; i < ROWS && top + i < n; i++) {
         const int k = first + top + i; const float y = 130 + 24.f * i;
         if (k == now) bar(470, y, 190);
-        snprintf(t, sizeof t, "%s %d", scenery_name(s), g_front.track[k].number), text(t, 480, y, 170, 24, MIDDLE, 1, k == now ? 255.f : 128.f), spot(470, y, 190, 24, A_ROW + k);
+        text(track_name(k, t, sizeof t), 480, y, 170, 24, MIDDLE, 1, k == now ? 255.f : 128.f), spot(470, y, 190, 24, A_ROW + k);
     }
-    image(g_front.track[now].map, 196, 170, 232, 232, 255, 255, 255, 255);
+    if (g_front.track[now].way) way_map(now, 196, 170, 232); else image(g_front.track[now].map, 196, 170, 232, 232, 255, 255, 255, 255);
     if (g_front.track[now].direction == 1 || g_front.track[now].direction == 2) image(g_front.track[now].direction == 1 ? "TrackMaps/Direction1.tga" : "TrackMaps/Direction2.tga", 372, 136, 64, 64, 255, 255, 255, 255);
     snprintf(t, sizeof t, "%d m", g_front.track[now].metres), text(t, 316, 110, 120, 24, RIGHT, 1, 192);
-    snprintf(t, sizeof t, "%s %d", scenery_name(s), g_front.track[now].number), text(t, 316, 84, 120, 24, RIGHT, 1, 255);
+    text(track_name(now, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 255);
 }
 static void page_car(int scene)
 {
@@ -296,13 +310,16 @@ static void page_car(int scene)
 static void page_race(int scene)
 {
     char t[64]; const int k = track_now();
-    frame(T(g_c->laps ? 57 : 128), "Logos/Drive.tga", T(2), scene, NULL);
-    snprintf(t, sizeof t, "%s %d", scenery_name(scenery_now()), g_front.track[k].number), text(t, 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
-    snprintf(t, sizeof t, "%d", g_c->car[0] == '@' ? g_c->rivals : 0), stage(170, 134, 280, 132), value(T(26), t, 288, R_RIVALS), strength(t, sizeof t), value(T(214), t, 309, R_STRENGTH), value("Light", light(), 351, R_LIGHT), value("Rain", rain(), 372, R_RAIN), value(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), 393, R_TRAFFIC);
-    if (g_c->laps) snprintf(t, sizeof t, "%d", g_c->laps); else snprintf(t, sizeof t, "-");
-    value(T(81), t, 330, R_LAPS);
-    snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), value("Colour", t, 267, R_PAINT);
-    choice("Colour", 108, R_PAINT), choice(T(26), 140, R_RIVALS), choice(T(214), 172, R_STRENGTH), choice(T(81), 204, R_LAPS), choice("Light", 236, R_LIGHT), choice("Rain", 268, R_RAIN), choice(T(1057), 300, R_TRAFFIC), choice(T(14), 332, R_GO);
+    frame(T(g_c->way ? 544 : g_c->laps ? 57 : 128), "Logos/Drive.tga", T(2), scene, NULL);
+    text(track_name(k, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
+    {
+        const int race = g_c->laps && !g_c->way, others = g_c->car[0] == '@' && !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock && others; int r = 0; char how[32];
+        stage(170, 134, 280, 132), snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
+#define SET(label, now, row) (value(label, now, 262 + 18.7f * r, row), choice(label, 98 + 27.f * r, row), r++)
+        SET("Colour", t, R_PAINT), SET("Race type", !race ? "-" : knock ? "Knock-out" : "Laps", R_KIND), snprintf(t, sizeof t, "%d", others), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
+        snprintf(t, sizeof t, race ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(T(14), 98 + 27.f * r + 8, R_GO);
+#undef SET
+    }
 }
 static void option(const char *label, const char *now, int row) { const int n = rows(); const float k = n > 12 ? 12.f / n : 1; value(label, now, 179 + 19.7f * k * row, row), choice(label, 98 + 26 * k * row, row); }
 static const char *tunes(void)
@@ -324,6 +341,7 @@ static void page_options(int scene)
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
     option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), option("Gearbox", g_c->gears == 2 ? "Manual + reverse" : g_c->gears ? "Manual" : "Automatic", O_GEARS), strength(t, sizeof t), option(T(214), t, O_STRENGTH);
     option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
+    option("Track objects", g_c->things ? "On" : "Off", O_THINGS);
     option("Controls", "...", O_CONTROLS), option("Steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
     snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES);
 }
@@ -374,7 +392,7 @@ static int car_of(int i)                                 /* likewise */
 static int track_of(int i)                               /* of a record; -1 = there is no such track */
 {
     int k;
-    for (k = 0; k < g_front.ntracks; k++) if (g_front.track[k].number == g_c->record[i].track && !SDL_strcasecmp(front_scenery[g_front.track[k].scenery], g_c->record[i].scenery)) return k;
+    for (k = 0; k < g_front.ntracks; k++) if (!g_front.track[k].way && g_front.track[k].number == g_c->record[i].track && !SDL_strcasecmp(front_scenery[g_front.track[k].scenery], g_c->record[i].scenery)) return k;
     return -1;
 }
 static void page_records(int scene)
@@ -388,7 +406,7 @@ static void page_records(int scene)
         if (now == i) bar(322, y, 356);
         if ((k = car_of(i)) >= 0) title = g_car[k].title;
         k = track_of(i);
-        if (k < 0) snprintf(t, sizeof t, "%s %d", g_c->record[i].scenery, g_c->record[i].track); else snprintf(t, sizeof t, "%s %d", scenery_name(g_front.track[k].scenery), g_front.track[k].number);
+        if (k < 0) snprintf(t, sizeof t, "%s %d", g_c->record[i].scenery, g_c->record[i].track); else track_name(k, t, sizeof t);
         text(t, 328, y, 90, 24, LEFT, .85f, l), text(title, 424, y, 166, 24, LEFT, .85f, l), text(clock_of(g_c->record[i].time, t, sizeof t), 594, y, 78, 24, RIGHT, .9f, l), spot(322, y, 356, 24, A_ROW + i);
     }
 }
@@ -402,6 +420,7 @@ static void page_result(int scene)
         if (i == g_end.mine) bar(322, y, 356);
         snprintf(t, sizeof t, "%d.", i + 1), text(t, 326, y, 26, 24, RIGHT, .9f, grey), text(l->name, 360, y, 156, 24, LEFT, .9f, grey), text(clock_of(l->time, t, sizeof t), 520, y, 72, 24, RIGHT, .9f, grey), text(clock_of(l->best, t, sizeof t), 600, y, 72, 24, RIGHT, .9f, grey);
     }
+    if (g_end.gold > 0) text(T(34), 520, 262, 72, 24, RIGHT, .9f, 160), text(clock_of(g_end.gold, t, sizeof t), 600, 262, 72, 24, RIGHT, .9f, 160);
     choice(T(g_c->task ? 1033 : 20), 326, 0), choice(T(g_c->task ? 20 : 4), 350, 1), choice(T(803), 380, 2), choice(g_c->kept ? "Replay saved" : "Save replay", 404, 3);
 }
 void menu_result(const menu_show *s) { g_end = *s; }
@@ -594,7 +613,7 @@ void menu_drive(int w, int h, const menu_show *s)
     if (s->cars) {
         const float r = 848 - edge - 16, l = edge + 16;
         if (s->gap) { const float good[4] = {.4f, 1, .4f, 1}, *k = s->behind > 0 ? low : good; snprintf(t, sizeof t, "%+.2f", s->behind), text2(t, r - 310, 10, 110, 32, RIGHT, 1.1f, k, k); }
-        if (s->cars > 1) snprintf(t, sizeof t, "%d/%d", s->place, s->cars), text2(t, l, 10, 120, 44, LEFT, 1.7f, white, white);
+        if (s->cars > 1) snprintf(t, sizeof t, "%d/%d", s->place, s->still ? s->still : s->cars), text2(t, l, 10, 120, 44, LEFT, 1.7f, white, white);
         if (s->gates) snprintf(t, sizeof t, "%s %d/%d", T(544), s->gate, s->gates), text(t, l, s->cars > 1 ? 74.f : 14.f, 200, 22, LEFT, .8f, 128);
         if (!s->gates || s->cars > 1) snprintf(t, sizeof t, "%s %d/%d", T(81), SDL_min(s->lap, s->laps), s->laps), text(t, l, 52, 160, 22, LEFT, .8f, 128);
         if (s->left > 0) { const float *k = s->left < 5 ? low : white; snprintf(t, sizeof t, "%.1f", s->left), text2(t, 324, 14, 200, 50, MIDDLE, 1.8f, k, k); }
@@ -602,9 +621,10 @@ void menu_drive(int w, int h, const menu_show *s)
         text(clock_of(s->time, t, sizeof t), r - 160, 10, 160, 32, RIGHT, 1.2f, 128);
         if (s->gates && s->cars == 1) { if (s->gold > 0) text(T(34), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->gold, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, s->time > s->gold ? 80.f : 128.f); }
         else text(T(176), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->best, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, 128);
+        if (s->news && !s->there) snprintf(t, sizeof t, "%.40s %s", s->news, T(540)), text2(t, 174, 396, 500, 26, MIDDLE, 1, gold, gold);
         if (s->last > 0) text(T(103), r - 190, 62, 100, 22, RIGHT, .7f, 100), text(clock_of(s->last, t, sizeof t), r - 80, 62, 80, 22, RIGHT, .8f, 128);
         if (s->count > 0) snprintf(t, sizeof t, "%d", s->count), text2(t, 324, 120, 200, 110, MIDDLE, 3.6f, white, gold);
-        if (s->there) text2(T(s->wreck ? 537 : s->there == 2 ? 534 : 535), 224, 110, 400, 60, MIDDLE, 2, white, gold), snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
+        if (s->there) text2(T(s->wreck ? 537 : s->there == 3 ? 539 : s->there == 2 ? 534 : 535), 224, 110, 400, 60, MIDDLE, 2, white, gold), snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
     }
     draw_over(g_q, g_nq);
 }
@@ -649,6 +669,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_CAREER && g_nlist) { int k = place_in_list(g_mission) + by * (ROWS - 1); g_mission = g_list[SDL_clamp(k, 0, g_nlist - 1)]; }
     else if (g_page == MENU_MISSION) paint(by);
     else if (g_page == MENU_RACE && row == R_PAINT) paint(by);
+    else if (g_page == MENU_RACE && row == R_KIND) { if (g_c->laps && !g_c->way) { g_c->knock = !g_c->knock; if (g_c->knock && !g_c->rivals) g_c->rivals = 3; } }
     else if (g_page == MENU_RACE && row == R_RIVALS) g_c->rivals = step(g_c->rivals, rivals, 3, by);
     else if (g_page == MENU_RACE && row == R_LAPS) g_c->laps = step(g_c->laps, laps, 6, by);
     else if (g_page == MENU_RACE && row == R_TRAFFIC) g_c->traffic = step(g_c->traffic, busy, 4, by);
@@ -676,6 +697,7 @@ static int turn(int by)                                  /* left, right */
     }
     else if (g_page == MENU_OPTIONS && row == O_GEARS) { g_c->gears = (g_c->gears + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_NITRO) { g_c->nitro = step(g_c->nitro, tank, 3, by); return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_THINGS) { g_c->things = !g_c->things; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_DAMAGE) { g_c->damage = (g_c->damage + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_MUSIC) { g_c->music = step(g_c->music, loud, 5, by), music_volume(g_c->music); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_TUNES) { turn_tunes(by > 0 ? 1 : -1); return MENU_CHANGED; }

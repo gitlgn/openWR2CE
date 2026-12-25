@@ -4,11 +4,12 @@
 #define _CRT_SECURE_NO_WARNINGS
 #endif
 #include <math.h>
+#include <stddef.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "film.h"
-#define FILM_VERSION 1
+#define FILM_VERSION 2                                   /* 1 = without the race */
 static struct { film_start from; film_step *step; int n, room, stopped; } g;
 enum { HAND = 1, NITRO = 2, BY_HAND = 4 /* two bits */, UP = 16, DOWN = 32, RESET = 64 };
 
@@ -52,16 +53,26 @@ int film_save(const char *path)
     return 1;
 }
 static int in(int32_t x, int32_t a, int32_t b) { return x >= a && x <= b; }
+static int plain(char *s, int size) { s[size - 1] = 0; return !strpbrk(s, "/\\:."); }
+static int race_fits(front_race *r)
+{
+    const int all[] = {r->place, r->average, r->drifts, r->ahead, r->damage, r->total, r->lap, r->fast, r->fast_times, r->event, r->init, r->bonus_row, r->carry, r->metres, r->mission, r->order}; int i, ok = 1;
+    for (i = 0; i < (int)(sizeof all / sizeof *all); i++) ok &= in(all[i], -10000000, 10000000);
+    for (i = 0; i < 5; i++) ok &= plain(r->other[i], sizeof r->other[i]);
+    return ok && plain(r->car, sizeof r->car) && in(r->scenery, 1, 6) && in(r->number, 1, 32) && in(r->open, 0, 1) && in(r->laps, 1, 99) && in(r->cars, 1, DRIVE_CARS) && in(r->start, 1, r->cars) && in(r->lead, 0, 36000) && in(r->lead_metres, 0, 10000)
+        && in(r->lead_from, 0, 99) && in(r->mode, 0, 99) && in(r->nitro, 0, 100) && in(r->traffic, 0, 100) && in(r->strength, -1, 200) && in(r->same, 0, 2);
+}
 int film_load(const char *path, char *why, int nwhy)
 {
     FILE *f = fopen(path, "rb"); int32_t head[3], n; film_start s; film_step *q = NULL; int i, ok = 0;
     if (!f) { snprintf(why, nwhy, "%s is missing", path); return 0; }
-    if (fread(head, sizeof head, 1, f) == 1 && head[0] == 0x46325257 && head[1] == FILM_VERSION && head[2] == (int32_t)sizeof s && fread(&s, sizeof s, 1, f) == 1 && fread(&n, 4, 1, f) == 1 && in(n, 1, FILM_MOST) && (q = malloc((size_t)n * sizeof *q)))
+    if (fread(head, sizeof head, 1, f) == 1 && head[0] == 0x46325257 && ((head[1] == FILM_VERSION && head[2] == (int32_t)sizeof s) || (head[1] == 1 && head[2] == (int32_t)offsetof(film_start, knock))) && (memset(&s, 0, sizeof s), fread(&s, (size_t)head[2], 1, f) == 1) && fread(&n, 4, 1, f) == 1 && in(n, 1, FILM_MOST) && (q = malloc((size_t)n * sizeof *q)))
         ok = fread(q, sizeof *q, (size_t)n, f) == (size_t)n;
     fclose(f);
     if (ok) {
         s.scenery[31] = s.car[31] = 0;
         ok = s.scenery[0] && s.car[0] && !strpbrk(s.scenery, "/\\:.") && !strpbrk(s.car, "/\\:.") && in(s.paint, 0, 99) && in(s.track, 1, 32) && in(s.weather, 1, 4) && in(s.laps, 0, 99) && in(s.rivals, 0, DRIVE_CARS - 1) && in(s.nitro, 0, 100) && in(s.traffic, 0, 100) && in(s.there, 0, 1) && in(s.ease, 0, 100) && in(s.strength, 0, 100) && in(s.damage, 0, 2);
+        ok = ok && in(s.on, 0, 2) && in(s.things, 0, 1) && in(s.knock, 0, 1) && (!s.on || race_fits(&s.race));
         for (i = 0; i < 3; i++) ok &= fabsf(s.at[i]) < 1e5f && fabsf(s.ahead[i]) < 1.1f;
     }
     if (!ok) { free(q), snprintf(why, nwhy, "%s is damaged or of another version", path); return 0; }
