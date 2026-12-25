@@ -376,7 +376,7 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
         if (!ok) snprintf(why, nwhy, "no memory for the car");
         for (j = 0; ok && !i && j < c->mesh[0].nverts; j++) c->mesh[0].vert[j].pos[1] += lift;
         if (ok && !i) boxes(c, lift);
-        if (ok && !i) for (memcpy(c->paint, coat, 12), c->max_revs = f.max_revs, c->nspots = wr2_load_spots(path, c->spot, 48), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift, c->spot[j].part = of && c->spot[j].part >= 0 && c->spot[j].part < m.njoints ? of[c->spot[j].part] - 1 : -1;
+        if (ok && !i) for (memcpy(c->paint, coat, 12), c->max_revs = f.max_revs, c->nspots = wr2_load_spots(path, c->spot, CAR_SPOTS), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift, c->spot[j].part = of && c->spot[j].part >= 0 && c->spot[j].part < m.njoints ? of[c->spot[j].part] - 1 : -1;
         free(a), free(t), free(of), of = NULL, wr2_free_mesh(&m);
     }
     if (ok && g_driver) people(game, &f, lift, c);
