@@ -678,6 +678,16 @@ Ours: it is there on a closed track when there are opponents or laps to drive; t
 * Ours: the career's ways across country can be driven outside it as well, against the makers' time; they are in the list of tracks ("G" and a number).
 * The models are the game's (`stdstuff/CHECKPOINT*.MOX`, `Pfeil1.mox`). Ours: the gate to come and the one after it are shown; how the arrow floats over the car; `.cpt` gates are as wide as the road.
 
+## A championship of one's own (src/series.c, `page_series`, `page_table` in src/menu.c; check: tools/series.c)
+
+World Racing 2 has the words for it (race schedule, championship, end of season) and a race mode of that name, but no page in its single player menu; its career has championships. From there: points 30 24 18 12 6 3, the next grid is the last
+result; equal points: the player is ahead (so in N.I.C.E. 2 too).
+Ours: up to 12 races, each with a track of any of the games and its own number of laps (0 = left out); 3 or 7 opponents, the same ones all season; light and rain fixed or changing; points as above or N.I.C.E. 2's 10 6 4 3 2 1; the start
+by the last result, with the leader last, or by lot. First race: the player last, as in a single race, but by lot if so chosen. "All by lot" takes tracks out of the games the opponents come from, never the same scenery twice running.
+A race one leaves does not count and can be driven again. Each race pays as a single one; strength, damage, weapons and traffic are the usual settings. What the championship sets (`g_cups`) never gets into `openwr2ce.ini`.
+Kept in `openwr2ce-series.txt` beside the program. Lots are numbers made of the season's own seed, so a new start of the program changes nothing. A replay has the start places in `film_start.things` from bit 6 on.
+For tests: `--menu championship|table --cup n[:start[:1]]` = race n of a season by lot, 1 = drive it.
+
 ## The career (MissionsDB, MissionRacesDB; src/career.c)
 
 * **Open:** points = prizes + all bonuses ever got. A mission opens at `Score` points, or, with `ReleaseMission`, when that mission is won with gold. The points are meant to need repeating some missions.

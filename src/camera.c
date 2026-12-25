@@ -86,6 +86,9 @@ void camera_follow(const drive_pose *p, float dt, int view, int behind, const fl
     if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING) for (i = 0; i < 3; i++) b[i] = a[i] + (b[i] - a[i]) * h.t * .9f;
     memcpy(o->eye, b, 12), b[1] -= 6;
     if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) o->eye[1] = a[1] + (b[1] - a[1]) * h.t + 6;        /* not into a slope behind the car */
+    memcpy(a, o->eye, 12), memcpy(b, o->eye, 12), a[1] = fmaxf(a[1], p->pos[1] + 11) + 10, b[1] -= 5;                 /* nor under one that rises beside the way there: the ray went through between two faces */
+    if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) o->eye[1] = fmaxf(o->eye[1], a[1] + (b[1] - a[1]) * h.t + 5);
+    memcpy(a, p->pos, 12), a[1] = limit(g.y, a[1] - 6, a[1] + 6) + (view == VIEW_NEAR ? 9 : 11);
     { float level, up = -1e9f; water_splash s; int t; const water_swim *w = drive_swims(0, &s, &t); if (w && w->in) up = w->level; if (water_ && water_over(water_, ground_, o->eye, &level)) up = fmaxf(up, level); if (o->eye[1] < up + 5) o->eye[1] = up + 5; }      /* as in the original it stays above the water */
     yaw = atan2f(a[0] - o->eye[0], a[2] - o->eye[2]), pitch = atan2f(a[1] - 1 - o->eye[1], hypotf(a[0] - o->eye[0], a[2] - o->eye[2])), camera_axes(yaw, pitch, o);
     over_head(p, dt, far_, high, turned, behind, ground_, o);
