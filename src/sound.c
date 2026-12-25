@@ -32,13 +32,14 @@ void sound_open(const char *game, int card)
 }
 void sound_volume(int percent) { const float v = SDL_clamp(percent, 0, 100) / 100.f; g_gain = v * v; }
 
-int sound_load(const char *file)
+int sound_load(const char *file) { return sound_load_from(g_game, file); }
+int sound_load_from(const char *folder, const char *file)
 {
     SDL_AudioSpec in, to = {SDL_AUDIO_F32, 1, 0}; Uint8 *b = NULL, *o = NULL; Uint32 n; int i, on; char path[420];
     if (!g_open) return -1;
     for (i = 0; i < g_ns; i++) if (!SDL_strcasecmp(g_s[i].file, file)) return g_s[i].n > 1 ? i : -1;
     if (g_ns == SAMPLES || strlen(file) >= sizeof g_s->file) return -1;
-    strcpy(g_s[g_ns].file, file), g_s[g_ns].n = 0, snprintf(path, sizeof path, "%s/%s.wav", g_game, file);
+    strcpy(g_s[g_ns].file, file), g_s[g_ns].n = 0, snprintf(path, sizeof path, "%s/%s.wav", folder, file);
     if (SDL_LoadWAV(path, &in, &b, &n) && in.freq > 0 && (to.freq = in.freq) && SDL_ConvertAudioSamples(&in, b, (int)n, &to, &o, &on) && on / 4 > 1) {
         float *d = SDL_malloc((size_t)on + 4);
         if (d) memcpy(d, o, (size_t)on), d[on / 4] = d[0], g_s[g_ns].data = d, g_s[g_ns].rate = in.freq, g_s[g_ns].n = on / 4;

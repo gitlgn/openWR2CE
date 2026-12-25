@@ -128,6 +128,26 @@ static void blast(const float *at, const float *vel)
     for (i = 0; i < 120; i++) { for (k = 0; k < 3; k++) v[k] = vel[k] * .6f + (chance() + chance() - 1) * 17 + (k == 1) * 9 * chance(); add_spark(at, v, .8f, .6f + 1.1f * chance(), glow, 0); }
     g_flash = 1, memcpy(g_flash_at, at, 12);
 }
+void effects_blast(const float at[3], const float vel[3])
+{
+    float p[3], v[3]; int i, k;
+    if (g_rich) { blast(at, vel); return; }
+    for (i = 0; i < 40; i++) { static const float glow[3] = {1, .55f, .2f}; for (k = 0; k < 3; k++) v[k] = vel[k] * .6f + (chance() + chance() - 1) * 14 + (k == 1) * 6 * chance(); add_spark(at, v, .8f, .5f + chance(), glow, 0); }
+    for (i = 0; i < 12; i++) { const float x = .15f + .2f * chance(); around(at, 8, p), add_puff(p, NULL, 8, 12, 1.5f, x, x, x); }
+}
+void effects_zap(const float at[3], float wide, int n)
+{
+    static const float blue[3] = {.45f, .7f, 1}; float p[3], v[3]; int k;
+    while (n-- > 0) { for (around(at, wide, p), k = 0; k < 3; k++) v[k] = (chance() + chance() - 1) * 6; add_spark(p, v, .5f, .15f + .3f * chance(), blue, 0); }
+}
+void effects_trail(const float at[3], const float back[3], int smokes)
+{
+    static const float grey[3] = {.62f, .61f, .60f}, glow[3] = {1, .6f, .25f}; float v[3]; int k;
+    for (k = 0; k < 3; k++) v[k] = back[k] + (chance() - .5f) * 2;
+    add_spark(at, v, .7f, .12f, glow, 0);
+    if (!smokes) return;
+    if (g_rich) add_billow(at, NULL, 1.2f, 7, 1.1f + .5f * chance(), .30f, 0, 4, grey); else add_puff(at, NULL, 1.5f, 5, .8f, .6f, .6f, .6f);
+}
 void effects_burn(int car, const float at[3], const float vel[3], const wr2_damage *h, int wet, float dt)
 {
     const float bad = h ? limit((h->motor - 72) / 28, 0, 1) : 0, fast = sqrtf(dot(vel, vel)); const int dead = h && h->dead; float p[3], v[3], fire; int k;

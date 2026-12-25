@@ -67,7 +67,7 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     d->grip = number(cars, "Grip", row, &lacks), d->grip_rear = number(cars, "GripHintenzuVorneinProzent", row, &lacks), d->slip[0] = number(cars, "Reifenschlupfvorne", row, &lacks), d->slip[1] = number(cars, "Reifenschlupfhinten", row, &lacks);
     d->slip_less[0] = number(cars, "SchlupfredVorne", row, &lacks), d->slip_less[1] = number(cars, "SchlupfredHinten", row, &lacks), d->back_force = number(cars, "R\xfc" "ckstellkr\xe4" "fte_der_Reifen", row, &lacks);
     d->drive = (int)number(cars, "Antrieb", row, &lacks), d->lock = (int)number(cars, "Sperrdiff", row, &lacks), d->torque_percent = (int)number(cars, "Drehmomentfalkor", row, &lacks), d->ratio = number(cars, "Gesamt\xfc" "bersetzungSchaltung", row, &lacks);
-    d->top_speed = number(cars, "kmhTopSpeed", row, &lacks), d->to_100 = number(cars, "Beschleunigung0100", row, &lacks), d->offroad = number(cars, "RaceClass", row, &lacks) > 2;
+    d->top_speed = number(cars, "kmhTopSpeed", row, &lacks), d->to_100 = number(cars, "Beschleunigung0100", row, &lacks), d->klass = (int)number(cars, "RaceClass", row, &lacks), d->offroad = d->klass > 2;
     id = number(cars, "GetriebeTypSchaltungID", row, &lacks), gears = row_of(boxes, "Index", id);
     d->gears = (int)number(boxes, "AnzahlGaenge", gears, &lacks), d->reverse = number(boxes, "RWGang", gears, &lacks);
     for (i = 0; i < 7; i++) { snprintf(path, sizeof path, "%cang%d", i == 2 ? 'g' : 'G', i + 1); if (cell(boxes, path, gears, &f, NULL)) d->gear[i] = f; else if (!lacks) lacks = "Gang"; }

@@ -20,6 +20,7 @@ typedef struct {                                         /* front, rear where th
     int nhull, nfaces; float hull[128][3]; uint16_t face[128][3]; float side[128][3] /* outwards, length 1 */;
     float head[3];                                       /* where the driver's head belongs; all 0 = not known */
     float eye[7]; int eyes;                              /* where the original looks from, dm from the car: driver x y z, bonnet y z, bumper y, behind the car z; 0 = not known */
+    int klass;                                           /* the game's RaceClass */
     int offroad;                                         /* made for rough ground: its springs bear more */
     int sound[4] /* numbers of its engine, exhaust, intake and load sounds in Motoren2/ */, loud /* % */; float sound_revs /* half of those at which the first samples were taken */;
 } wr2_car_data;

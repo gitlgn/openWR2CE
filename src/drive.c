@@ -208,6 +208,42 @@ int drive_washed(int car) { return g_all[car].drive && g_all[car].washed; }
 const water_swim *drive_swims(int car, water_splash *s, int *touches) { *s = g_all[car].splash, *touches = g_all[car].drive ? g_all[car].touches : 0; return &g_all[car].swim; }
 int drive_trunk(int object, const float at[3], const float vel[3], float mass, float slows[3]) { return g_fell && g_lively && g_me->safe <= 0 && fell_hit(g_fell, g_felling, object, at, vel, mass, slows); }
 void drive_shove(const float vel[3]) { static const float none[3]; loose_car c = {0}; g_me->drive->body(&c), g_me->drive->push(none, vel, none, c.pos, none); }
+const drive_hex *drive_hexed;
+/* N.I.C.E. 2's rule for a blow of f at r from the middle: a fifth of what is not towards the middle is lost, that turns the car. Its body, gearbox or engine at 100 % = a wreck */
+void drive_struck(const float at[3], const float dv[3], float keeps, float spin, float hurt, int flat, int mends)
+{
+    static const float none[3]; loose_car c = {0}; float v[3], w[3], r[3], hard[3], l, all = 0; int k; wr2_damage *h;
+    if (!g_me->drive || g_me->safe > 0) return;
+    for (g_me->drive->body(&c), k = 0; k < 3; k++) r[k] = .1f * (at[k] - c.pos[k]);
+    for (l = .8f * dot(r, c.axis[1]), k = 0; k < 3; k++) r[k] -= l * c.axis[1][k];
+    for (l = dot(r, dv) / fmaxf(dot(r, r), .01f), k = 0; k < 3; k++) w[k] = dv[k] - r[k] * l;
+    for (k = 0; k < 3; k++) v[k] = dv[k] - .2f * w[k] + (keeps - 1) * c.vel[k], hard[k] = dv[k] * (g_me->drive == &drive_wr2 ? 1.5f : 2.5f), all += dv[k] * dv[k];
+    {   float t[3]; const float q = 1 / fmaxf(sqrtf(dot(r, r)), .3f);
+        for (k = 0; k < 3; k++) t[k] = (r[(k + 1) % 3] * w[(k + 2) % 3] - r[(k + 2) % 3] * w[(k + 1) % 3]) * q * q * .5f + spin * c.axis[1][k];
+        for (l = sqrtf(dot(t, t)), k = 0; k < 3; k++) w[k] = l > 4 ? t[k] * 4 / l : t[k];
+    }
+    g_me->drive->push(none, v, w, at, all > 1 ? hard : none);
+    h = g_me->drive->damage ? (wr2_damage *)g_me->drive->damage(-1) : NULL;
+    if (!h || !h->on) return;
+    if (mends) for (h->burst = k = 0; k < 4; k++) h->tyre[k] = h->tyre[k] >= 99 ? 0 : h->tyre[k];
+    for (k = 0; k < 4; k++) if (flat >> (k & 1) & 1) h->burst |= 1 << k, h->tyre[k] = 100;
+    h->body += hurt, h->motor += hurt * .6f, wr2_damage_sum(h);
+    if (h->body >= 100) h->dead = 1;
+}
+static void hexed(void)                                  /* after the step: what no pedal does */
+{
+    static const float none[3]; const drive_hex *h = drive_hexed; loose_car c = {0}; float dv[3] = {0}, l; drive_pose p; int k;
+    if (!h || !(h->down > 0 || h->holds || h->dead)) return;
+    memset(&p, 0, sizeof p), g_me->drive->body(&c), g_me->drive->look(&p);
+    if (!p.touching) return;
+    for (k = 0; k < 3; k++) dv[k] -= h->down / DRIVE_RATE * c.axis[1][k];
+    if (h->holds) {                                      /* what goes aside goes ahead */
+        const float a = dot(c.vel, c.axis[0]), f = dot(c.vel, c.axis[2]), b = a * fminf(1, 12.f / DRIVE_RATE), g = sqrtf(fmaxf(0, f * f + a * a - (a - b) * (a - b)));
+        for (k = 0; k < 3; k++) dv[k] += -b * c.axis[0][k] + (f < 0 ? -g - f : g - f) * c.axis[2][k];
+    }
+    if (h->dead && (l = sqrtf(dot(c.vel, c.vel))) > .1f) for (k = 0; k < 3; k++) dv[k] -= c.vel[k] / l * fminf(l, 12.f / DRIVE_RATE);         /* there it stands at once; ours: 12 m/s2 */
+    g_me->drive->push(none, dv, none, c.pos, none);
+}
 static void lively(int seen, const loose_car *was)       /* a part of what the blow took away comes back, where it was hit: so it turns, too */
 {
     static const float none[3]; const wr2_damage *h = g_me->drive->damage(-1); loose_car c = {0}; float dv[3], sum[3] = {0}, spin[3] = {0}, real = 0; int i, k; const int flat = g_me->drive == &drive_nice2;          /* its own physics turns it already: more, and it stands on its tail */
@@ -401,7 +437,7 @@ void drive_step(const drive_input *in, drive_pose *p)
         if (drive_where(g_car, &q) && now.axis[2][0] * q.ahead[0] + now.axis[2][2] * q.ahead[2] > .3f && g_me->spot.offset > g_me->spot.left - 50 && g_me->spot.offset < g_me->spot.right + 50) g_me->drive->aid(&g_me->rival, &g_track, &g_me->spot, in->aid > 1);
     }
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
-    ride(self ? NULL : in), meet_strangers(), meet_cars(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
+    hexed(), ride(self ? NULL : in), meet_strangers(), meet_cars(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
     if (g_lively && g_me->drowned > 2.5f) { if (self) g_me->rival.reset = 1; else { drive_back(), drive_look(p); return; } }       /* fetched out */
     if (self && (g_me->rival.reset || p->pos[1] < -4000)) {  /* back to the ideal line where it is */
         float at[3], f[3]; const wr2_rival keep = g_me->rival;

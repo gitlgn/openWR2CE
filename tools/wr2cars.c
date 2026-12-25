@@ -12,7 +12,7 @@ int main(int n, char **v)
         if (!wr2_car_facts(v[1], v[i], &d, why, sizeof why) || !wr2_load_car(v[1], v[i], 0, &c, why, sizeof why)) { printf("%s: %s\n", v[i], why), bad++; continue; }
         paints = c.npaints;
         for (k = 0; k < c.mesh[0].nparts; k++) none += c.mesh[0].part[k].picture < 0;
-        printf("%-18s %-34s %5.0f kg %d gears of %.2f, drive %d, %3.0f km/h, %4.1f s, %6d corners, %d parts (%d plain), %d pictures, %d paints\n", v[i], c.title, d.mass, d.gears, d.gear[0], d.drive, d.top_speed, d.to_100, c.mesh[0].nverts, c.mesh[0].nparts, none, c.npictures, paints);
+        printf("%-18s %-34s %5.0f kg %d gears of %.2f, drive %d, %3.0f km/h, %4.1f s, class %d, %6d corners, %d parts (%d plain), %d pictures, %d paints\n", v[i], c.title, d.mass, d.gears, d.gear[0], d.drive, d.top_speed, d.to_100, d.klass, c.mesh[0].nverts, c.mesh[0].nparts, none, c.npictures, paints);
         for (car_free(&c), k = 1; k < paints; k++) if (wr2_load_car(v[1], v[i], k, &c, why, sizeof why)) car_free(&c); else printf("   paint %d: %s\n", k, why), bad++;
     }
     printf("%d cars, %d faults\n", n - 2, bad);

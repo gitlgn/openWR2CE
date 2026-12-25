@@ -15,7 +15,7 @@ typedef struct {
     int there, model; wr2_phys c; const wr2_traffic_data *d;
     int way[WAYS] /* the streets it takes, the first is where it is */, lane, wishes /* the lane it changes to */; float t /* 0 .. 1 of that street */, aim, side /* how far beside the line it wants to be now, and is */;
     float allowed, stop /* dm to where it must wait, < 0 = nowhere */, gas, brake, steer, far, busy /* s it was put there ago, backwards */, shock, waits /* s */;
-    float still, still_at[3]; int solid, asleep, counted /* blows */, held /* it must stop at once */, follows, resets, horn, signs /* 1 left, 2 right */; float horn_for, sign_for, stood /* s */, siren;
+    float still, still_at[3]; int solid, asleep, shot /* by a weapon */, counted /* blows */, held /* it must stop at once */, follows, resets, horn, signs /* 1 left, 2 right */; float horn_for, sign_for, stood /* s */, siren;
     float slip[4], sinks[4], load[4];
 } mover;
 typedef struct { int next; float t, side, speed, front, rear; } seen;
@@ -136,7 +136,7 @@ static int put(mover *m, const traffic_racer *r, int n, float from, float to)
       for (i = 0; i < 2; i++) c->mount[i][0] = q->body.half[i], c->mount[i][2] = q->body.z[i], c->radius[i] = up;
       for (k = 0; k < 3; k++) p[k] += ax[1][k] * up;
       wr2_phys_stand(c, p, ax[0], ax[1], ax[2]);
-      m->counted = 0, wr2_damage_new(&c->hurt, g_breaks, 0, 7 + (uint32_t)(m - g_car)), c->hurt.high = up;
+      m->shot = 0, m->counted = 0, wr2_damage_new(&c->hurt, g_breaks, 0, 7 + (uint32_t)(m - g_car)), c->hurt.high = up;
       for (k = 0; k < 3; k++) c->vel[k] = ax[2][k] * 5;
       for (i = 0; i < 4; i++) c->wheel[i] = 5 / (up * .1f); }
     for (i = 0; i < WAYS; i++) m->way[i] = -1;
@@ -476,6 +476,19 @@ static int list(drive_stranger *o, int most)
     return n;
 }
 const drive_strangers traffic_strangers = {meet, bump, list};
+void traffic_struck(int car, const float at[3], const float dv[3], float keeps, float hurt, int stops)
+{
+    mover *m = &g_car[car]; wr2_phys *c = &m->c; float r[3], a[3], b[3], t[3], l = 0; int i, k; static const float along[3];
+    if (car >= g_cars || !m->there) return;
+    for (k = 0; k < 3; k++) r[k] = at[k] - c->pos[k], c->vel[k] = c->vel[k] * keeps + dv[k], l += r[k] * r[k];
+    cross(r, dv, t);
+    for (i = 0; i < 3; i++) for (a[i] = b[i] = 0, k = 0; k < 3; k++) a[i] += c->m[k][i] * r[k], b[i] += c->m[k][i] * dv[k] * 10;
+    for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) c->spin[i] += limit((i == 2 ? -1 : 1) * c->m[k][i] * t[k] * 5 / fmaxf(l, 100), -2, 2);
+    if (c->hurt.on) { if (dot(b, b) > 0) wr2_damage_hit(&c->hurt, a, b, along); c->hurt.motor += hurt, c->hurt.body += hurt, wr2_damage_sum(&c->hurt); }
+    m->shock = 1, m->shot = 1;
+    if (stops || c->hurt.dead) m->asleep = 1;
+}
+int traffic_stopped(int car) { const mover *m = &g_car[car]; return car < g_cars && m->there && m->asleep && (m->shot || m->c.hurt.blows); }
 void traffic_look(int car, traffic_view *v)
 {
     const mover *m = &g_car[car]; const wr2_phys *c = &m->c; drive_pose *p = &v->pose; int i, k; const float up = m->d ? m->d->body.radius[0] : 0;

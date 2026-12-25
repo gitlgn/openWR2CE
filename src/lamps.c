@@ -61,8 +61,9 @@ int lamps_dead(const car_lamps *c, const wr2_point *p)
 }
 static float g_bright;
 void lamps_begin(const float eye[3], const float fwd[3], float bright) { g_bright = bright; memcpy(g_eye, eye, 12), memcpy(g_fwd, fwd, 12), g_n = g_cars = 0; }
-void lamps_car(const car_lamps *c, const float pos[3], const float axis[3][3], const lamp_state *s)
+void lamps_car(const car_lamps *c, const float pos[3], const float axis[3][3] /* longer or shorter than 1: so large is the car */, const lamp_state *s)
 {
+    const float size = sqrtf(axis[0][0] * axis[0][0] + axis[0][1] * axis[0][1] + axis[0][2] * axis[0][2]), one = fabsf(size - 1) < 1e-3f || size < 1e-3f ? 1 : 1 / size;
     int i, k, first = -1; const float d[3] = {pos[0] - g_eye[0], pos[1] - g_eye[1], pos[2] - g_eye[2]}, l = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]), before = d[0] * g_fwd[0] + d[1] * g_fwd[1] + d[2] * g_fwd[2];
     if (l > 6000 || before < -900) return;
     for (i = 0; i < c->n && g_n < ALL; i++) {
@@ -85,7 +86,7 @@ void lamps_car(const car_lamps *c, const float pos[3], const float axis[3][3], c
         e->l.apart = 0;
         for (k = 0; k < 3; k++) {
             e->l.at[k] = pos[k] + axis[0][k] * q->at[0] + axis[1][k] * q->at[1] + axis[2][k] * q->at[2];
-            e->l.dir[k] = beam ? axis[2][k] : axis[0][k] * ahead[0] + axis[1][k] * ahead[1] + axis[2][k] * ahead[2], e->l.right[k] = axis[0][k], e->l.colour[k] = q->colour[k] * much;
+            e->l.dir[k] = beam ? axis[2][k] : axis[0][k] * ahead[0] + axis[1][k] * ahead[1] + axis[2][k] * ahead[2], e->l.dir[k] *= one, e->l.right[k] = axis[0][k] * one, e->l.colour[k] = q->colour[k] * much;
         }
         e->l.beam = beam, e->l.view = -1, e->l.glass = q->size, e->l.reach = beam ? 900.f : !q->main || q->kind == 2 ? 1.7f * q->size : q->kind == 9 ? 220.f : q->kind == 4 ? 50.f : 38.f;
         { const float lens = fmaxf(1.7f * q->size, 14); if (beam) e->l.reach *= s->flash ? 1.6f : 1 - .45f * g_bright; else if (q->kind != 9 && e->l.reach > lens) e->l.reach += (lens - e->l.reach) * g_bright; }

@@ -11,16 +11,16 @@
 enum { BUTTON = 0x1000, AXIS = 0x2000, HAT = 0x3000, WHOLE = 2 /* rests at one end, as pedals do */, DOWN = 1 /* counts to the lower end */ };
 #define UP(a) (AXIS | (a) << 2)
 #define PAD(b) (0x1000 | (int)SDL_GAMEPAD_BUTTON_##b)
-controls g_controls;
+controls g_controls; int g_armed;
 static SDL_Gamepad *g_pad; static SDL_Joystick *g_wheel; static SDL_Haptic *g_haptic; static int g_effect = -1, g_moved[16] /* an axis says nothing before it has moved */;
 static float g_now[DO_COUNT], g_turned, g_shaken[4], g_pulled; static uint8_t g_hit[DO_COUNT]; static int g_listen = -1, g_by; static int16_t g_rest_at[16]; static int g_analog;
 
 void controls_standard(void)
 {
     static const int key[2][DO_COUNT] = {
-        {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL, SDL_SCANCODE_E, SDL_SCANCODE_Q, SDL_SCANCODE_TAB, SDL_SCANCODE_F, SDL_SCANCODE_R, 0, SDL_SCANCODE_H, SDL_SCANCODE_J, SDL_SCANCODE_COMMA, SDL_SCANCODE_PERIOD, SDL_SCANCODE_U},
+        {SDL_SCANCODE_LEFT, SDL_SCANCODE_RIGHT, SDL_SCANCODE_UP, SDL_SCANCODE_DOWN, SDL_SCANCODE_SPACE, SDL_SCANCODE_LCTRL, SDL_SCANCODE_E, SDL_SCANCODE_Q, SDL_SCANCODE_TAB, SDL_SCANCODE_F, SDL_SCANCODE_R, 0, SDL_SCANCODE_H, SDL_SCANCODE_J, SDL_SCANCODE_COMMA, SDL_SCANCODE_PERIOD, SDL_SCANCODE_U, SDL_SCANCODE_Z /* left of X; Y on a German keyboard */, SDL_SCANCODE_X, SDL_SCANCODE_C},
         {SDL_SCANCODE_A, SDL_SCANCODE_D, SDL_SCANCODE_W, SDL_SCANCODE_S}},
-    pad[DO_COUNT] = {UP(SDL_GAMEPAD_AXIS_LEFTX) | DOWN, UP(SDL_GAMEPAD_AXIS_LEFTX), UP(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), UP(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), PAD(SOUTH), PAD(WEST), PAD(RIGHT_SHOULDER), PAD(LEFT_SHOULDER), PAD(BACK), PAD(EAST), PAD(NORTH), PAD(START)},
+    pad[DO_COUNT] = {UP(SDL_GAMEPAD_AXIS_LEFTX) | DOWN, UP(SDL_GAMEPAD_AXIS_LEFTX), UP(SDL_GAMEPAD_AXIS_RIGHT_TRIGGER), UP(SDL_GAMEPAD_AXIS_LEFT_TRIGGER), PAD(SOUTH), PAD(WEST), PAD(RIGHT_SHOULDER), PAD(LEFT_SHOULDER), PAD(BACK), PAD(EAST), PAD(NORTH), PAD(START), 0, 0, 0, 0, 0, PAD(RIGHT_STICK), PAD(DPAD_RIGHT), PAD(DPAD_LEFT)},
     /* as Logitech's G920 and its kin */
     wheel[DO_COUNT] = {UP(0) | DOWN, UP(0), UP(1) | WHOLE | DOWN, UP(2) | WHOLE | DOWN, BUTTON | 0, BUTTON | 2, BUTTON | 4, BUTTON | 5, BUTTON | 3, BUTTON | 1, BUTTON | 7, BUTTON | 6};
     memcpy(g_controls.bind[BY_KEY], key[0], sizeof key[0]), memcpy(g_controls.bind[BY_KEY2], key[1], sizeof key[1]), memcpy(g_controls.bind[BY_PAD], pad, sizeof pad), memcpy(g_controls.bind[BY_WHEEL], wheel, sizeof wheel);
@@ -185,7 +185,7 @@ void controls_look(float *aside, float *up)
     for (k = 0; k < 2; k++) { const float x = g_pad ? SDL_GetGamepadAxis(g_pad, k ? SDL_GAMEPAD_AXIS_RIGHTY : SDL_GAMEPAD_AXIS_RIGHTX) / 32767.f : 0, v = SDL_clamp((fabsf(x) - .15f) / .8f, 0.f, 1.f); a[k] = x < 0 ? -v : v; }
     *aside = a[0], *up = a[1];
 }
-int controls_used(const SDL_Event *e) { int b, k; for (b = 0; b < BY_PAD; b++) for (k = 0; k < DO_COUNT; k++) if (g_controls.bind[b][k] == (int)e->key.scancode) return 1; return 0; }
+int controls_used(const SDL_Event *e) { int b, k; for (b = 0; b < BY_PAD; b++) for (k = 0; k < (g_armed ? DO_COUNT : DO_FIRE); k++) if (g_controls.bind[b][k] == (int)e->key.scancode) return 1; return 0; }
 int controls_as_key(SDL_Event *e)
 {
     SDL_Keycode key = 0; int b;

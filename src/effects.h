@@ -20,6 +20,9 @@ void effects_rich(int on);
 void effects_crash(int car, const float at[3], const float vel[3], float hard /* change of speed, m/s */, const float dust[3] /* colour of the ground */);      /* a blow: sparks, steam, a cloud of dust */
 #define EFFECT_BURNERS (DRIVE_CARS + 16)                 /* more numbers than cars: for the traffic */
 void effects_burn(int car, const float at[3], const float vel[3], const wr2_damage *h, int wet /* no flame lives there */, float dt);          /* after each step: a bad engine smokes, a dead one burns; at: the engine, world, vel m/s */
+void effects_blast(const float at[3], const float vel[3] /* m/s */);        /* something blows up */
+void effects_zap(const float at[3], float wide, int n);  /* blue sparks */
+void effects_trail(const float at[3], const float back[3] /* m/s */, int smokes);        /* once a step behind a missile */
 void effects_splash(const float at[3], const float vel[3] /* m/s */, float hard, float size);        /* something falls into water: at its surface */
 void effects_hull(const float (*line)[2], int n, float level, const float middle[3], const float vel[3], float hard, float dt);      /* drops along the line where the surface cuts a body: the original's rule */
 void effects_bubbles(const float at[3] /* on the surface */, float much, float dt);

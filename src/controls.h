@@ -3,13 +3,13 @@
 #ifndef CONTROLS_H
 #define CONTROLS_H
 #include <SDL3/SDL.h>
-enum { DO_LEFT, DO_RIGHT, DO_GAS, DO_BRAKE, DO_HAND, DO_NITRO, DO_UP /* gears */, DO_DOWN, DO_VIEW, DO_BEHIND /* look back */, DO_RESET, DO_PAUSE, DO_HORN, DO_FLASH /* the headlights */, DO_LEFTWARD /* indicators */, DO_RIGHTWARD, DO_WARN, DO_COUNT };
+enum { DO_LEFT, DO_RIGHT, DO_GAS, DO_BRAKE, DO_HAND, DO_NITRO, DO_UP /* gears */, DO_DOWN, DO_VIEW, DO_BEHIND /* look back */, DO_RESET, DO_PAUSE, DO_HORN, DO_FLASH /* the headlights */, DO_LEFTWARD /* indicators */, DO_RIGHTWARD, DO_WARN, DO_FIRE, DO_NEXT /* weapon */, DO_BEFORE, DO_COUNT };
 enum { BY_KEY, BY_KEY2, BY_PAD, BY_WHEEL, BY_COUNT };    /* each has its own bindings */
 typedef struct {
     int bind[BY_COUNT][DO_COUNT];                        /* 0 = nothing; a key: its scancode; else see controls.c */
     int keys /* keys turn the wheel: 0 at once, 1 gently */, stick /* 0 as it is .. 2 fine around the middle */, turn /* degrees of a steering wheel to each side for a full lock */, rumble /* % */, force /* %, of a wheel; < 0 = the other way round */;
 } controls;
-extern controls g_controls;
+extern controls g_controls; extern int g_armed;          /* 0 = the keys of the weapons do nothing */
 void controls_standard(void);
 void controls_write(char *t, int size);                  /* as lines for the ini, and back */
 void controls_read(const char *ini);

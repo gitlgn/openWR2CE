@@ -12,7 +12,11 @@
 #include "wr2drive/rival.h"
 #define DRIVE_CARS 8
 #define DRIVE_RATE 60                                    /* steps a second */
-typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int horn, flash, signs /* 1 left, 2 right, 3 both */, aid /* brakes for you: 0 no, 1 takes the gas away, 2 brakes too */, loose /* no traction control */, plus /* all wheels driven from the second gear on */; int handbrake, nitro, by_hand /* gears: 0 change by themselves, 1 by hand, but the brake becomes reverse, 2 all by hand */, shift /* 1 up, -1 down: in this step */, reset /* back onto the road first */; } drive_input;
+typedef struct { float steer /* -1 left .. 1 right */, pedal /* -1 brakes, at a stand reverse .. 1 full throttle */; int horn, flash, signs /* 1 left, 2 right, 3 both */, aid /* brakes for you: 0 no, 1 takes the gas away, 2 brakes too */, loose /* no traction control */, plus /* all wheels driven from the second gear on */; int handbrake, nitro, by_hand /* gears: 0 change by themselves, 1 by hand, but the brake becomes reverse, 2 all by hand */, shift /* 1 up, -1 down: in this step */, reset /* back onto the road first */, fire /* held */, arm /* 1 the next weapon, -1 the one before */; } drive_input;
+/* what weapons do to a car's driving (arms.h) */
+typedef struct { float gas, brake, steer, grip /* so many times what it would be */, down /* m/s2, pressed onto the road */, limit /* m/s, no gas above it; 0 = none */; int forced /* nitro burns, all of the gas */, holds /* never slides aside */, dead /* no engine, the wheel stays as it is, brakes */; } drive_hex;
+extern const drive_hex *drive_hexed;                     /* set before the drive_step it counts for; NULL = nothing */
+void drive_struck(const float at[3] /* world, dm */, const float dv[3] /* m/s */, float keeps /* so much of its speed */, float spin /* rad/s about up */, float hurt /* % */, int flat /* 1 left tyres, 2 right */, int mends /* the tyres */);       /* a weapon has hit the car of drive_who */
 typedef struct {
     float nitro /* left, 0 .. 1 */; int boost /* it burns */, hot /* the engine is too hot for it, a car of N.I.C.E. 2 */, loop /* it is in a loop of N.I.C.E. 1 */, brakes;
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;

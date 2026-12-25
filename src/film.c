@@ -27,7 +27,7 @@ void film_add(const drive_input *in, int ease, int strength, int damage, uint8_t
     if (g.n >= g.room) { film_step *q = realloc(g.step, (size_t)(g.room + 7200) * sizeof *q); if (!q) { g.stopped = 1; return; } g.step = q, g.room += 7200; }
     s = &g.step[g.n++], s->steer = rounded(in->steer), s->pedal = rounded(in->pedal), s->check = check;
     s->flags = (uint8_t)((in->handbrake ? HAND : 0) | (in->nitro ? NITRO : 0) | (in->by_hand & 3) * BY_HAND | (in->shift > 0 ? UP : in->shift < 0 ? DOWN : 0) | (in->reset ? RESET : 0));
-    s->aids = (uint8_t)((in->aid & 3) * AID | (in->loose ? LOOSE : 0) | (in->plus ? PLUS : 0) | (in->horn ? HORN : 0) | (in->flash ? FLASH : 0) | (in->signs & 3) * SIGNS), s->spare = 0;
+    s->aids = (uint8_t)((in->aid & 3) * AID | (in->loose ? LOOSE : 0) | (in->plus ? PLUS : 0) | (in->horn ? HORN : 0) | (in->flash ? FLASH : 0) | (in->signs & 3) * SIGNS), s->arms = (uint8_t)((in->fire ? 1 : 0) | (in->arm > 0 ? 2 : in->arm < 0 ? 4 : 0));
     s->ease = (uint8_t)((ease & 127) | (damage & 1) << 7), s->strength = (uint8_t)((strength & 127) | (damage & 2) << 6);
 }
 int film_get(int step, drive_input *in, int *ease, int *strength, int *damage, uint8_t *check)
@@ -36,7 +36,7 @@ int film_get(int step, drive_input *in, int *ease, int *strength, int *damage, u
     if (step < 0 || step >= g.n) return 0;
     memset(in, 0, sizeof *in), in->steer = s->steer / 32767.f, in->pedal = s->pedal / 32767.f, in->handbrake = (s->flags & HAND) != 0, in->nitro = (s->flags & NITRO) != 0, in->by_hand = s->flags / BY_HAND & 3, in->by_hand = in->by_hand > 2 ? 2 : in->by_hand;
     in->shift = s->flags & UP ? 1 : s->flags & DOWN ? -1 : 0, in->reset = (s->flags & RESET) != 0;
-    in->aid = (s->aids & 3) > 2 ? 2 : s->aids & 3, in->loose = (s->aids & LOOSE) != 0, in->plus = (s->aids & PLUS) != 0, in->horn = (s->aids & HORN) != 0, in->flash = (s->aids & FLASH) != 0, in->signs = s->aids / SIGNS & 3;
+    in->aid = (s->aids & 3) > 2 ? 2 : s->aids & 3, in->loose = (s->aids & LOOSE) != 0, in->plus = (s->aids & PLUS) != 0, in->horn = (s->aids & HORN) != 0, in->flash = (s->aids & FLASH) != 0, in->signs = s->aids / SIGNS & 3, in->fire = s->arms & 1, in->arm = s->arms & 2 ? 1 : s->arms & 4 ? -1 : 0;
     *ease = s->ease & 127, *strength = s->strength & 127, *damage = s->ease >> 7 | (s->strength >> 7) << 1, *check = s->check;
     if (*ease > 100) *ease = 100;
     if (*strength > 100) *strength = 100;
@@ -74,7 +74,7 @@ int film_load(const char *path, char *why, int nwhy)
     if (ok) {
         s.scenery[31] = s.car[31] = 0;
         ok = s.scenery[0] && s.car[0] && !strpbrk(s.scenery, "/\\:.") && !strpbrk(s.car, "/\\:.") && in(s.paint, 0, 99) && in(s.track, 1, 32) && in(s.weather, 1, 4) && in(s.laps, 0, 99) && in(s.rivals, 0, DRIVE_CARS - 1) && in(s.nitro, 0, 100) && in(s.traffic, 0, 100) && in(s.there, 0, 1) && in(s.ease, 0, 100) && in(s.strength, 0, 100) && in(s.damage, 0, 2);
-        ok = ok && in(s.on, 0, 2) && in(s.things & ~24, 0, 5) && in(s.knock, 0, 5) && (!s.on || race_fits(&s.race));
+        ok = ok && in(s.on, 0, 2) && in(s.things & ~56, 0, 5) && in(s.knock, 0, 5) && (!s.on || race_fits(&s.race));
         for (i = 0; i < 3; i++) ok &= fabsf(s.at[i]) < 1e5f && fabsf(s.ahead[i]) < 1.1f;
     }
     if (!ok) { free(q), snprintf(why, nwhy, "%s is damaged or of another version", path); return 0; }

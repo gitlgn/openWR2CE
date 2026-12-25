@@ -299,12 +299,12 @@ static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paint
 /* ---- pages */
 enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_BLUR, G_GLASS, GRAPHICS_ROWS };
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}};
-enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_NITRO, O_THINGS, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_MUSIC, O_TUNES, OPTION_ROWS };
+enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_MUSIC, O_TUNES, OPTION_ROWS };
 enum { D_VIEW, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, DISPLAY_ROWS };
 enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
 enum { Y_NAME, Y_TEXT, Y_PLATE, Y_NAMES, Y_LOCK, Y_STATS, PLAYER_ROWS };
 #define CONTROL_ROWS (DO_COUNT + 1)                      /* the device, then what it does */
-static int g_device; static const char *const g_devices[BY_COUNT] = {"Keyboard", "Keyboard 2", "Gamepad", "Wheel"}, *const g_does[DO_COUNT] = {"Left", "Right", "Accelerate", "Brake", "Handbrake", "Nitro", "Gear up", "Gear down", "Next view", "Look back", "Back on road", "Pause", "Horn", "Flash lights", "Indicate left", "Indicate right", "Warning lights"};
+static int g_device; static const char *const g_devices[BY_COUNT] = {"Keyboard", "Keyboard 2", "Gamepad", "Wheel"}, *const g_does[DO_COUNT] = {"Left", "Right", "Accelerate", "Brake", "Handbrake", "Nitro", "Gear up", "Gear down", "Next view", "Look back", "Back on road", "Pause", "Horn", "Flash lights", "Indicate left", "Indicate right", "Warning lights", "Fire", "Next weapon", "Weapon before"};
 static const int g_main[] = {-1, -2, 9 /* career */, 57 /* single race */, 128 /* joyride */, 803 /* replay */, 0 /* records: ours */, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 803, 20 /* restart */, 0 /* photo mode: ours */, 5, 21 /* retire */};
 enum { P_ON, P_WATCH, P_AGAIN, P_PHOTO, P_OPTIONS, P_RETIRE, PAUSE_ROWS };
 enum { M_AGAIN /* ours: straight onto the road */, M_ANY, M_CAREER, M_RACE, M_JOYRIDE, M_FILMS, M_RECORDS, M_OPTIONS, M_EXIT, MAIN_ROWS };
@@ -471,7 +471,7 @@ static void page_options(int scene)
     char t[64];
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
     option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), option("Gearbox", g_c->gears == 2 ? "Manual + reverse" : g_c->gears ? "Manual" : "Automatic", O_GEARS), strength(t, sizeof t), option(T(214), t, O_STRENGTH);
-    option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), option("N.I.C.E. damage", g_c->frail ? "On" : "Off", O_FRAIL), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
+    option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), option("N.I.C.E. damage", g_c->frail ? "On" : "Off", O_FRAIL), option("Weapons", g_c->arms ? "On" : "Off", O_ARMS), option("Opponents' cars", g_c->alike ? "Same class" : "As fast", O_ALIKE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
     option("Track objects", g_c->things ? "On" : "Off", O_THINGS);
     option("Player", "...", O_PLAYER), option("Controls", "...", O_CONTROLS), option("Aids, steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
     snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES);
@@ -778,6 +778,16 @@ void menu_drive(int w, int h, const menu_show *s)
         return;
     }
     if (s->dials) dial(s, 848 - edge - 156 * 1.15f - 12, 480 - 128 * 1.15f - 10, 1.15f);
+    if (s->arm) {                                        /* the weapon in hand, how much is left of it, and the sight */
+        const float x = 330, y = 440, part = s->arm_full > 0 ? (float)s->arm_count / s->arm_full : 0; const float *k = s->arm_busy ? gold : s->arm_count ? white : low;
+        if (s->arm_wait) snprintf(t, sizeof t, "Weapons in %d s", s->arm_wait); else snprintf(t, sizeof t, "%s  %d", s->arm_name, s->arm_count);
+        text2(t, x - 60, y - 24, 308, 24, MIDDLE, .95f, k, k), box(x - 2, y + 2, 192, 8, 0, 0, 0, 130), box(x, y + 4, 188 * part, 4, 230, 200, 90, 230);
+        if (s->chased && fmodf(s->clock, .4f) < .25f) text2("Missile behind you", 224, 392, 400, 24, MIDDLE, 1, low, low);
+        if (s->aim) {
+            const float cx = 424 + 240 * s->aim_at[0], cy = 240 - 240 * s->aim_at[1], r = s->aim == 2 ? 9.f : 6.f; const float c[3] = {s->aim == 2 ? 255.f : 235.f, s->aim == 2 ? 60.f : 235.f, s->aim == 2 ? 40.f : 235.f}, a = s->aim == 2 ? 235.f : 120.f;
+            box(cx - r - 7, cy - .7f, 8, 1.4f, c[0], c[1], c[2], a), box(cx + r - 1, cy - .7f, 8, 1.4f, c[0], c[1], c[2], a), box(cx - .7f, cy - r - 7, 1.4f, 8, c[0], c[1], c[2], a), box(cx - .7f, cy + r - 1, 1.4f, 8, c[0], c[1], c[2], a);
+        }
+    }
     if (s->nitro >= 0) { const float x = 848 - edge - 156, y = s->dials ? 300.f : 452.f; box(x - 2, y - 2, 144, 12, 0, 0, 0, 130), box(x, y, 140 * SDL_min(s->nitro, 1), 8, s->hot ? 230.f : s->boost ? 255.f : 60.f, s->hot ? 40.f : s->boost ? 170.f : 140.f, s->boost || s->hot ? 40.f : 255.f, 230); }
     if (s->mirror > 0) { const float x = 424 - MIRROR_W / 2, c[4] = {s->mirror, s->mirror, s->mirror, 1}; box(x - 3, 5, MIRROR_W + 6, MIRROR_H + 6, 12, 12, 13, 235), quad(DRAW_MIRROR, x, 8, MIRROR_W, MIRROR_H, 1, 0, 0, 1, c, c); }
     if (s->turn.kind) arrow(&s->turn, (s->left > 0 ? 66.f : 15.f) + (s->mirror > 0 ? MIRROR_H + 4 : 0));
@@ -808,9 +818,13 @@ void menu_drive(int w, int h, const menu_show *s)
             snprintf(t, sizeof t, "%d/3", s->third), text(t, r - 310, 42, 40, 22, RIGHT, .7f, 100), text(clock_of(s->part_time, t, sizeof t), r - 270, 42, 70, 22, RIGHT, .8f, 128);
             if (s->rated) snprintf(t, sizeof t, "%+.2f", s->part_behind), text2(t, r - 310, 60, 110, 24, RIGHT, .8f, k, k);
         }
+        if (s->kind == RACE_RUSH) {
+            snprintf(t, sizeof t, "Stopped: %d", s->score), text2(t, 224, 40, 400, 30, MIDDLE, 1.2f, gold, gold);
+            if (!s->there) { const float *k = s->limit_left < 10 ? low : white; snprintf(t, sizeof t, "%d:%02d", (int)ceilf(fmaxf(0, s->limit_left)) / 60, (int)ceilf(fmaxf(0, s->limit_left)) % 60), text2(t, 324, 4, 200, 36, MIDDLE, 1.4f, k, k); }
+        }
         if (s->cars > 1) snprintf(t, sizeof t, "%d/%d", s->place, s->still ? s->still : s->cars), text2(t, l, 10, 120, 44, LEFT, 1.7f, white, white);
         if (s->gates) snprintf(t, sizeof t, "%s %d/%d", T(544), s->gate, s->gates), text(t, l, s->cars > 1 ? 74.f : 14.f, 200, 22, LEFT, .8f, 128);
-        if (!s->gates || s->cars > 1) snprintf(t, sizeof t, "%s %d/%d", T(81), SDL_min(s->lap, s->laps), s->laps), text(t, l, 52, 160, 22, LEFT, .8f, 128);
+        if ((!s->gates || s->cars > 1) && s->kind < RACE_DEATH) snprintf(t, sizeof t, "%s %d/%d", T(81), SDL_min(s->lap, s->laps), s->laps), text(t, l, 52, 160, 22, LEFT, .8f, 128);
         if (s->left > 0) { const float *k = s->left < 5 ? low : white; snprintf(t, sizeof t, "%.1f", s->left), text2(t, 324, 14, 200, 50, MIDDLE, 1.8f, k, k); }
         if (s->limit > 0 && !s->there) text(T(181), r - 190, 82, 100, 22, RIGHT, .7f, 100), text(clock_of(s->limit, t, sizeof t), r - 80, 82, 80, 22, RIGHT, .8f, s->time > s->limit ? 80.f : 128.f);
         text(clock_of(s->time, t, sizeof t), r - 160, 10, 160, 32, RIGHT, 1.2f, 128);
@@ -825,7 +839,9 @@ void menu_drive(int w, int h, const menu_show *s)
             if (s->hunters > 0) snprintf(t, sizeof t, fox ? "The hunters start in %.0f s" : "The fox is off: %.0f s", ceilf(s->hunters)); else if (s->fled > 0) snprintf(t, sizeof t, fox ? "Get ahead: %.0f s" : "Hold the fox: %.0f s", ceilf(s->fled)); else snprintf(t, sizeof t, fox ? "Stay ahead" : "Overtake the fox");
             if (!s->there && s->count < 0) text2(t, 224, 96, 400, 26, MIDDLE, 1, c, c);
         }
-        if (s->there && s->won) text2(s->wreck ? T(537) : s->kind == RACE_FLEE ? s->won > 0 ? "Escaped" : "Caught" : s->kind == RACE_CHASE ? s->won > 0 ? "Fox caught" : "The fox escaped" : s->won > 0 ? "Winner" : T(539), 124, 110, 600, 60, MIDDLE, 2, white, gold);
+        if (s->there && s->won) text2(s->wreck ? T(537) : s->kind == RACE_FLEE ? s->won > 0 ? "Escaped" : "Caught" : s->kind == RACE_CHASE ? s->won > 0 ? "Fox caught" : "The fox escaped" : s->won > 0 ? "Winner" : s->kind == RACE_RUSH ? "Time is up" : T(539), 124, 110, 600, 60, MIDDLE, 2, white, gold);
+        if (s->there && s->won && s->kind >= RACE_DEATH) snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
+        if (s->there && s->won) ;
         else if (s->there) text2(T(s->wreck ? 537 : s->there == 3 ? 539 : s->there == 2 ? 534 : 535), 224, 110, 400, 60, MIDDLE, 2, white, gold), snprintf(t, sizeof t, "%d.", s->place), text2(t, 324, 170, 200, 80, MIDDLE, 2.6f, white, gold);
     }
     draw_over(g_q, g_nq);
@@ -874,7 +890,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_MISSION) paint(by);
     else if (g_page == MENU_RACE && row == R_PAINT) paint(by);
     else if (g_page == MENU_RACE && (row == R_RIMS || row == R_VINYL)) { change(row - R_RIMS, by); return MENU_CHANGED; }
-    else if (g_page == MENU_RACE && row == R_KIND) { if (g_c->laps && !g_c->way) { g_c->knock = ((g_c->rivals ? g_c->knock : 0) + by + RACE_DEATH) % RACE_DEATH; if (g_c->knock && !g_c->rivals) g_c->rivals = 3; } }
+    else if (g_page == MENU_RACE && row == R_KIND) { if (g_c->laps && !g_c->way) { g_c->knock = ((g_c->rivals ? g_c->knock : 0) + by + RACE_KINDS) % RACE_KINDS; if (g_c->knock && !g_c->rivals) g_c->rivals = 3; } }
     else if (g_page == MENU_RACE && row == R_RIVALS) {             /* 0, 3 and 7 of each game, then of both */
         int at = g_c->rivals ? 1 + (g_c->rivals > 3) + 2 * (g_nice[0] ? g_c->others : 0) : 0; const int n = g_nice[0] ? 7 : 3;
         at = (at + by + n) % n, g_c->rivals = !at ? 0 : at & 1 ? 3 : 7;
@@ -915,6 +931,8 @@ static int turn(int by)                                  /* left, right */
     }
     else if (g_page == MENU_OPTIONS && row == O_GEARS) { g_c->gears = (g_c->gears + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_NITRO) { g_c->nitro = step(g_c->nitro, tank, 3, by); return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_ALIKE) { g_c->alike = !g_c->alike; return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_ARMS) { g_c->arms = !g_c->arms; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_FRAIL) { g_c->frail = !g_c->frail; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_THINGS) { g_c->things = !g_c->things; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_DAMAGE) { g_c->damage = (g_c->damage + by + 3) % 3; return MENU_CHANGED; }

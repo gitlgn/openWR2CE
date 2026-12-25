@@ -161,6 +161,29 @@ static void around(float dt, const float *ear)
         sound_once(g_around[i].sample, s->loud * .8f, s->pitch * (s->how & 2 ? .95f + .1f * chance() : 1), at, 15 * s->radius), g_around[i].wait = s->pause[0] + (s->pause[1] - s->pause[0]) * chance();
     }
 }
+static int g_arm[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
+void noise_arms(const char *nice2)
+{
+    static const char *const file[12] = {"", "Explo1", "GUNTREFF", "Plumps", "Emp", "klock", "Schlitz", "MissCont", "Rocket2", "Granat", "OEL", "NAGEL"}; static int done; static float b[SOUND_RATE * 3 / 2]; int i, k; char t[60];
+    if (done) return;
+    for (done = 1, i = 0; i < 12; i++) {
+        const int boom = i == 1, n = boom ? SOUND_RATE * 3 / 2 : i == 7 ? SOUND_RATE / 5 : i == 8 ? SOUND_RATE * 4 / 5 : SOUND_RATE / 7; float low = 0;
+        if (snprintf(t, sizeof t, "Sounds/%s", file[i]), i && nice2 && nice2[0] && (g_arm[i] = sound_load_from(nice2, t)) >= 0) continue;
+        for (k = 0; k < n; k++) {                        /* a bang, a hiss or a tone that dies away */
+            const float x = (float)k / n, r = chance() * 2 - 1, s = (float)k / SOUND_RATE; low += (r - low) * (boom ? .035f - .025f * x : i == 0 ? .45f : i == 8 ? .25f : .12f);
+            b[k] = i == 4 || i == 5 || i == 7 ? .4f * sinf(6.2831853f * (i == 4 ? 1400 - 5000 * s : i == 5 ? 240 : 950) * s) * (1 - x) : low * (boom ? 3.2f : i == 8 ? 1.2f : 1.7f) * powf(1 - x, i == 0 ? 5.f : 2.5f);
+        }
+        snprintf(t, sizeof t, "own/arm%d", i), g_arm[i] = sound_make(t, b, n);
+    }
+}
+void noise_arm(int what, int kind, const float at_[3], int mine)
+{
+    enum { FIRE, BOOM, SPARK, BOUNCE, ZAP, TICK, CUT, WARN }; const float at[3] = {at_[0] * .1f, at_[1] * .1f, at_[2] * .1f}; int s = what;          /* as ARMS_ in arms.h */
+    if (what == TICK && !mine) return;
+    if (what == FIRE) s = kind == 0 || kind == 3 ? 0 : kind == 6 || kind == 7 ? 8 : kind == 8 ? 9 : kind == 1 ? 10 : kind == 2 || kind == 5 ? 11 : 5;
+    sound_once(g_arm[s], (s == 0 ? .35f : s == BOOM ? 1 : .6f) * g_loud.cars, s ? 1 : .95f + .1f * chance(), what == TICK ? NULL : at, s == BOOM ? 30.f : 12.f);
+}
+void noise_chased(int on, float dt) { static float left; if (!on) left = 0; else if ((left -= dt) <= 0) left = .5f, sound_once(g_arm[7], .5f * g_loud.cars, 1, NULL, 1); }
 void noise_horn(int on) { g_horning = on; }
 void noise_sheltered(int on) { g_dry = on; }
 void noise_follow(float dt, int cars, const float eye[3], const float right[3])

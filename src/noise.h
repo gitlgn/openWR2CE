@@ -6,6 +6,9 @@
 #include "wr2.h"
 void noise_ready(const char *game, const wr2_scenery *s);       /* s must stay */
 void noise_follow(float dt, int cars, const float eye[3] /* dm */, const float right[3]);        /* after the steps of this picture; cars 0 = nobody drives */
+void noise_arms(const char *nice2);                       /* the weapons' sounds: N.I.C.E. 2's own if that game is there, else ours */
+void noise_arm(int what /* ARMS_ */, int kind /* ARM_ */, const float at[3] /* dm */, int mine);
+void noise_chased(int on, float dt);                      /* a missile follows the player */
 void noise_horn(int on);                                         /* that of the player's car */
 void noise_sheltered(int on);                                    /* rain does not reach the eye */
 #endif

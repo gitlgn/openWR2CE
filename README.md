@@ -44,6 +44,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3x | brake assist, traction control, all wheels driven as switches; horn, flashing headlights, indicators, warning lights | done |
 | 3y | number plates with own text, player's name, opponents with their names and plates (`src/plate.c`, `tools/plate.c`); statistics, money, cars and tracks to be bought as a switch, off at the start (`src/profile.c`, `tools/profile.c`) | done |
 | 3z | drivers in all cars whose hands turn the wheel, seen from the seat too; 25 kinds of rims, vinyls | done |
+| 3za | fox hunt; N.I.C.E. 2's weapons for all cars, against racers and street traffic, with a switch (`src/arms.c`, `tools/arms.c`); death match and rush hour; opponents of the same class | done |
 | 5a | the 30 tracks of N.I.C.E. 2 as sceneries: also reversed and mirrored, with opponents, night and rain; in the track menu behind WR2's (`src/n2track.c`, `src/world.c`) | done |
 | 5b | cars of N.I.C.E. 2 as opponents, alone or mixed with World Racing 2's, on the tracks of both; opponents for N.I.C.E. 2's cars too (`src/nice2drive/drive_nice2.c`) | done |
 | 5c | the 25 tracks of N.I.C.E. 1 with loops and jumps and its three cars, as an option (`src/nice1/`, `src/drive.c`); nitro for the cars of both; start light as a switch; "Drive now" and "Surprise me" in the main menu | done |
@@ -51,7 +52,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.
 
-Ideas, from the reviews of N.I.C.E. 1 and 2 as well: damage for N.I.C.E. 2's cars, own championships, fox hunt, their own engine sounds.
+Ideas, from the reviews of N.I.C.E. 1 and 2 as well: own championships, their own engine sounds.
 
 ## Build and start
 

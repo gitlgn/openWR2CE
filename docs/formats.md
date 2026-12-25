@@ -572,6 +572,12 @@ it is caught. The fox wins if it is the first over the line for the last time. A
 Our own: a fox that is a wreck is caught, so is one whose hunter finishes first; the choice of the role in the menu ("Race type"), texts for both clocks, the fox in gold on the map.
 Option `--knock 2` = the player is the fox, 3 = hunts.
 
+### Death match, rush hour (`race_wreck`, `judge` in src/race.c, `weapons` in src/main.c)
+
+Death match by N.I.C.E. 2's rule: no laps count, who is a wreck is out, the last one that drives wins; weapons work from 8 s on. A computer driver far ahead of all others waits for them.
+Rush hour is our own: three minutes, a car of the street traffic that is stopped is a point, for whoever hit it with a weapon within the last ten seconds, else for the nearest racer within 15 m. Traffic is at
+least "normal" (70 %) in it. In both, weapons are there and cars break whatever the options say. `--knock 4`, `--knock 5`.
+
 ### Knock-out (`knock` in src/race.c)
 
 As in the original: whoever is last drops out when crossing the line, for the first time after one lap; so L laps cost L cars. Who is out stands still, has no time and is placed behind all others, the first one out last.
@@ -593,6 +599,27 @@ All of this is ours; in the original the two games know nothing of each other.
 * Two cars of which at least one is of N.I.C.E. 2 meet as boxes (`src/wr2drive/box.h`), by the rule of World Racing 2's crash. Two of World Racing 2 meet as before.
 * **Nitro**: N.I.C.E. 2 has its own ("launch control"): three times the engine's and the clutch's force, just as much as World Racing 2's. There it lasts as long as the engine stands the heat; above 0.8 it breaks. Here both limits hold: the tank of the race (World Racing 2's, 13 s a filling), and at a heat of 0.8 it goes out and waits until 0.5, where that game's drivers begin again. The bar is red meanwhile. Computer drivers follow World Racing 2's rule.
 * They show no flames at the exhaust and drag no air along.
+
+## Opponents of the same class (`class_of`, `find_rivals` in src/main.c)
+
+The game's `RaceClass` (CarsDB) is 1 for race cars, 2 road, 3 rally and old ones, 4 off-road; N.I.C.E. 2 has `#KLAS` in the car's text (1 premium, 2 classic, 3 small, 4 formula, 5 to 9 vans, lorries, off-road, karts, special).
+Ours, with a switch ("Opponents' cars"): first cars of the same class, those nearest in 0-100 km/h; only when there are no more of them any others. Between the games: racing, road, off-road, the rest. The career keeps its own choice. `--class 0` = as before.
+
+## Weapons (src/arms.c, src/armshape.c, `weapons` in src/main.c; check: tools/arms.c)
+
+N.I.C.E. 2's weapons by its rules, for the cars of all three games, against racers and street traffic. A switch, off at the start; never in the career. They work from 15 s of a race on (death match, rush hour: 8 s), at once when just driving about.
+No refill in a race. Gatling and nail gun 200 shots, 6 a second, 300 m/s, 0.4 s; oil 5 (90 s, a tenth of the grip), nails 5 (30 s) and mines 10 lie on the road; missiles 8 and EMP missiles 4 follow a target ahead; grenades 30;
+slicer (5 s, cuts the tyres of whoever is touched), tyre repair, on rails (5 s, no sliding), ground effect (5 s, twice the grip); by remote on a target: shrink (15 s, half as large, half the pedal), bungee (a tug), steering swapped (7 s),
+engine 10 % (10 s), brakes 10 % (15 s), nitro forced (5 s); missile control turns away what follows. ACDC, remote and dark night have names there but never worked; they are not handed out.
+Files of that game used if it is installed: `Sounds/` Explo1, GUNTREFF, Plumps, Emp, klock, Schlitz, MissCont, Rocket2, Granat, OEL, NAGEL `.wav`; else made here.
+
+Ours, not the original's:
+* Cars are boxes for shots, there they are meshes. A missile's sideways speed dies away faster (4/s for 1/s): else it circles round a target.
+* An EMP slows a car down with 12 m/s2, there it stands at once. World Racing 2's cars take part through `drive_hexed` (pedals, grip, nitro) and `drive_struck` (a blow, damage, tyres); the engine takes 60 % of what the body takes.
+* The traffic: a missile, a mine or a flat tyre stops a car for good, with its hazard lights on; `traffic_struck`.
+* Computer drivers drop mines and oil less often than there, and in rush hour shoot at the traffic as well.
+* Shapes, names, the sight, "Missile behind you". Keys Z (Y on a German keyboard) fire, X next, C the one before; pad: right stick pressed, d-pad right and left.
+Shots and spells are reckoned in steps with a dice of their own: replays are the same.
 
 ## N.I.C.E. 1 (src/nice1/, src/drive.c)
 Formats: opennice's documentation. `src/nice1/` turns its files into those of N.I.C.E. 2 while reading, so nothing else needs to know them. The folder: `nice1=` in `openwr2ce.ini`, `--nice1`, on Windows else the installed GOG game. Tracks `n2_N1Egypt1` .. `n2_N1Bonus1` (25, each four ways), cars `N1Impala`, `N1Mustang`, `N1Hellcat`.

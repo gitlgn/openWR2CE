@@ -138,7 +138,15 @@ static int step(const drive_input *in)
     g_aid.r = NULL, g_me->car.traction = !in || !in->loose, g_me->car.plus = in && in->plus;
     memset(g_me->car.air, 0, sizeof g_me->car.air), g_me->car.nscrapes = 0;
     for (o = g_all; o < g_all + DRIVE_CARS; o++) if (o->there && o != g_me && !o->ghost && !g_me->ghost) wr2_phys_wake(&g_me->car, &o->car, g_me->favour > 1 ? .5f : 1);       /* the original's cars with more grip have half of it */
-    wr2_phys_step(&g_me->car, 1.f / DRIVE_RATE, ask, body, NULL), wr2_phys_wear(&g_me->car, 1.f / DRIVE_RATE);
+    const float grip = g_me->car.grip, tank = g_me->car.nitro;
+    if (drive_hexed) {
+        const drive_hex *h = drive_hexed; wr2_phys *q = &g_me->car;
+        q->grip *= h->grip, q->want_steer *= h->steer, q->gas *= h->gas, q->brake *= h->brake;
+        if (h->limit > 0 && sqrtf(dot(q->vel, q->vel)) > h->limit) q->gas = 0;
+        if (h->forced) q->gas = 1, q->boost = 1, q->nitro = 1;
+        if (h->dead) q->gas = 0, q->boost = 0, q->want_steer = q->steer;
+    }
+    wr2_phys_step(&g_me->car, 1.f / DRIVE_RATE, ask, body, NULL), g_me->car.grip = grip, g_me->car.nitro = drive_hexed && drive_hexed->forced ? tank : g_me->car.nitro, wr2_phys_wear(&g_me->car, 1.f / DRIVE_RATE);
     for (k = 0; k < 3; k++) ok &= fabsf(c->pos[k]) < 1e5f && fabsf(c->vel[k]) < 1e3f && fabsf(c->spin[k]) < 1e3f;
     for (k = 0; k < 9; k++) ok &= fabsf(c->m[k / 3][k % 3]) < 1.1f;
     for (k = 0; k < 4; k++) { ok &= fabsf(c->wheel[k]) < 1e5f; if (fabsf(c->turn[k]) > 6e3f) g_me->car.turn[k] = fmodf(c->turn[k], 6.2831853f); }

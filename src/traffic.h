@@ -22,6 +22,8 @@ void traffic_step(const traffic_racer *r, int n);       /* 1 / DRIVE_RATE s, aft
 extern const drive_strangers traffic_strangers;          /* for drive_with: the players' cars and they push each other, opponents drive around them */
 void traffic_breaks(int on);                             /* ours: they get dents, and one that has had too much stays where it is. From the next time a car is put on the street */
 const wr2_damage *traffic_damage(int car);
+void traffic_struck(int car, const float at[3], const float dv[3] /* m/s */, float keeps /* of its speed */, float hurt /* % */, int stops /* it drives no more */);       /* by a weapon */
+int  traffic_stopped(int car);                           /* somebody has seen to it that it drives no more */
 void traffic_look(int car, traffic_view *v);
 typedef struct { int there, solid, asleep, waits, street, lane, resets; float far /* from the nearest player */, speed, allowed, aside /* from the line it wants to drive on */, up; } traffic_state;
 void traffic_check(int car, traffic_state *s);           /* for tests */

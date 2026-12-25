@@ -355,6 +355,12 @@ static int step(const drive_input *in)
     if (in) pedals(in); else pedals_self();
     burn((in ? in->nitro : g_me->self.boost) && !g_me->hurt.dead, !in);
     if (g_me->hurt.dead) n2_put_f32(car + 0x228, 0.0);
+    if (drive_hexed) {                       /* that game's weapons: oil, nitro and the motor manager are in its physics */
+        const drive_hex *h = drive_hexed;
+        if (h->grip < 1) SET(0x6f, .01);
+        n2_put_f32(car + 0x174, (h->dead ? (float)D(0x5f) : n2_f32(car + 0x174)) * (h->dead ? 1 : h->steer)), n2_put_f32(car + 0x228, h->dead || (h->limit > 0 && D(0x8e) > h->limit) ? 0 : h->forced ? 1 : n2_f32(car + 0x228) * h->gas), n2_put_f32(car + 0x22c, n2_f32(car + 0x22c) * h->brake);
+        if (h->forced) SET(0x141, .01);
+    }
     SET(0xaf, 0.0);                          /* that clock would put the car onto the track again: done below */
     n2_put_f32(TIME, F(n2_f32(TIME) + 1.0 / DRIVE_RATE));
     if (n2_f32(TIME) > 3600) n2_put_f32(TIME, 0);
