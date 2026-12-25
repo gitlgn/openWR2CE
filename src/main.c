@@ -36,6 +36,7 @@
 #include "drive.h"
 #include "nice2.h"
 #include "menu.h"
+#include "world.h"
 #include "race.h"
 #include "traffic.h"
 #include "gates.h"
@@ -61,7 +62,7 @@ static void view_from(draw_view *v, float yaw, float pitch)
 /* above a point of the track, looking along it */
 static int stand(const wr2_scenery *s, int weather, int track, int node, draw_view *v, float *yaw, float *pitch)
 {
-    int n; wr2_node *t = wr2_load_track(s, weather, track, &n); const float *a, *b;
+    int n; wr2_node *t = world_track(s, weather, track, &n); const float *a, *b;
     if (!t) return 0;
     node = ((node % n) + n) % n, a = t[node].pos, b = t[(node + 3) % n].pos;
     v->eye[0] = a[0], v->eye[1] = a[1] + 25, v->eye[2] = a[2], *yaw = atan2f(b[0] - a[0], b[2] - a[2]), *pitch = -.04f;
@@ -166,7 +167,7 @@ static void street_step(int first)                       /* first: they are put 
 /* all four wheels on the ground; v: a look at it from the side behind */
 static int park(const wr2_scenery *s, int weather, int track, int node, draw_view *v, float *yaw, float *pitch)
 {
-    int n, i, k, r; wr2_node *t = wr2_load_track(s, weather, track, &n); float ax[3][3] = {{0}}, at[3], foot[4][3]; draw_thing g[5];
+    int n, i, k, r; wr2_node *t = world_track(s, weather, track, &n); float ax[3][3] = {{0}}, at[3], foot[4][3]; draw_thing g[5];
     if (!t) return 0;
     node = ((node % n) + n) % n;
     for (k = 0; k < 3; k++) at[k] = t[node].pos[k], ax[2][k] = t[(node + 2) % n].pos[k] - at[k];
@@ -835,7 +836,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     if (!g_fell && (g_fell = fell_make(s))) drive_trees(g_fell, g_ground);
     if (!g_water && (g_water = water_make(s))) drive_water(g_water);
     g_place = s;
-    if (!g_zones) g_zones = wr2_load_zones(s, &g_nzones), g_nzones = g_zones ? g_nzones : 0, drive_zones(g_zones, g_nzones);
+    if (!g_zones && !s->game) g_zones = wr2_load_zones(s, &g_nzones), g_nzones = g_zones ? g_nzones : 0, drive_zones(g_zones, g_nzones);
     drive_breaks(g_on || g_last.damage), drive_who(0), g_race.on = 0, g_wr2 = code[0] == '@', g_max_revs = 7000;
     { wr2_car_data d; char w[200]; if (g_wr2 && wr2_car_facts(g_folder, code + 1, &d, w, sizeof w)) g_max_revs = d.max_revs; }
     if (!drive_start(g_ground, code[0] == '@' ? g_folder : g_nice2, code, why, nwhy)) return 0;
@@ -847,22 +848,22 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
         drive_track(NULL, 0), g_rivals = 0;
         if (!g_ngates) { snprintf(why, nwhy, "the way of gates %s %d is missing or damaged", s->name, r->number); return 0; }
         drive_place(g_gate[0].pos, g_gate[0].ahead);
-    } else if ((g_rivals || g_laps) && (way = wr2_load_track(s, weather, track, &n)) && drive_track(way, n)) {
+    } else if ((g_rivals || g_laps) && (way = world_track(s, weather, track, &n)) && drive_track(way, n)) {
         for (i = 1; i <= g_rivals; i++) { drive_who(i); if (!drive_start(g_ground, g_folder, g_other_code[i - 1], why, nwhy)) { drive_who(0), free(way); return 0; } n = i < start ? i : i + 1, late[i] = r ? late_at(n) : 0, drive_grid(n - 1, r && n == 1 ? (float)r->lead_metres : 0), drive_self(hard() ? hard() / 100.f : .8f, !hard()), drive_look(&g_poses[i - 1][1]); }
         g_line.on = 1, memcpy(g_line.pos, way[0].pos, 12), memcpy(g_line.m, way[0].m, 36), g_line.left = way[0].left / 10.f, g_line.right = way[0].right / 10.f;
         drive_who(0), drive_grid(start - 1, r && start == 1 ? (float)r->lead_metres : 0), late[0] = r ? late_at(start) : 0;
     } else g_rivals = 0, drive_track(NULL, 0), drive_place(g_at, g_ahead);
-    if (r && way && r->mode >= 4) { int nodes; free(way), way = wr2_load_track(s, weather, track, &nodes), g_ngates = way ? gates_track(g_folder, s->name, r->number, way, nodes, g_gate, &g_gold) : 0; }
+    if (r && way && r->mode >= 4) { int nodes; free(way), way = world_track(s, weather, track, &nodes), g_ngates = way ? gates_track(g_folder, s->name, r->number, way, nodes, g_gate, &g_gold) : 0; }
     for (i = 1; i <= g_rivals; i++) drive_who(i), drive_go(0);
     guide_clear();
     if (!r || !r->open) {                                /* also when just driving about; the track itself may be missing then */
-        int nodes = 0, nbends, nboards; wr2_node *t = wr2_load_track(s, weather, track, &nodes); wr2_bend *bend; wr2_board *board;
-        nboards = t ? wr2_load_boards(s, weather, track, nodes, &bend, &nbends, &board) : 0;
+        int nodes = 0, nbends, nboards; wr2_node *t = world_track(s, weather, track, &nodes); wr2_bend *bend; wr2_board *board;
+        nboards = t && !s->game ? wr2_load_boards(s, weather, track, nodes, &bend, &nbends, &board) : 0;
         if (t) guide_track(t, nodes, nboards ? bend : NULL, nboards ? nbends : 0, nboards ? board : NULL, nboards);
         if (nboards) free(bend), free(board);
         free(t);
     }
-    if (!g_streets.nstreets) { char w[300]; if (!wr2_load_streets(g_folder, s->name, &g_streets, w, sizeof w)) memset(&g_streets, 0, sizeof g_streets); }
+    if (!g_streets.nstreets && !s->game) { char w[300]; if (!wr2_load_streets(g_folder, s->name, &g_streets, w, sizeof w)) memset(&g_streets, 0, sizeof g_streets); }
     guide_streets(g_streets.nstreets ? &g_streets : NULL);
     drive_who(0), drive_look(&g_pose[1]), drive_with(g_street ? &traffic_strangers : NULL);
     if (g_street) { traffic_racer t[DRIVE_CARS]; traffic_breaks(g_last.damage == 2), traffic_start(g_ground, r ? r->number : track, t, racers(t)), street_step(1); }
@@ -1239,12 +1240,12 @@ int main(int argc, char **argv)
     }
     weather_set(v.look & LOOK_RAIN ? g_last.rain : WEATHER_DRY, 1), drive_ease(g_ease / 100.f), t0 = SDL_GetTicksNS();
     g_night = weather == 4, weather = g_night ? 2 : weather;          /* the game has no night: its day, without the sun */
-    if (!wr2_load_scenery(g_folder, scen, weather, &s, why, sizeof why)) return stop(quiet, why);
+    if (!world_load(g_folder, g_nice2, scen, weather, track, &s, why, sizeof why)) return stop(quiet, why);
     if (g_night) { night_heaven sky_; if (!night_load(&s, weather, &g_fixed)) return stop(quiet, "out of memory"); night_sky(23, 42, .5f, &sky_), memcpy(v.stars, sky_.stars, sizeof v.stars), v.night = 1; }
     g_things = g_film.file ? film_from()->things : g_last.things && code[0] && g_laps && !(g_on && g_task.r.open);         /* they block roads: not while just driving about */
-    movers_add(&s, weather, g_things ? track : 0, movers);
+    if (!s.game) movers_add(&s, weather, g_things ? track : 0, movers);
     if (!quiet || wav) noise_ready(g_folder, &s);
-    wr2_load_grass(&s, weather, 4, &grass);
+    if (!s.game) wr2_load_grass(&s, weather, 4, &grass);
     while (code[0] && !load_car(code, paint, why, sizeof why)) { if (quiet) return stop(1, why); fprintf(stderr, "%s\n", why), next_car(code, sizeof code, code[0] == '@'), paint = 0; }
     camera_car(&g_car), g_paint = paint;
     lamps_make(&g_lamps[0], g_car.spot, code[0] ? g_car.nspots : 0);
@@ -1252,7 +1253,7 @@ int main(int argc, char **argv)
     if (rivals && code[0]) g_npeople = wr2_load_drivers(g_folder, g_people, (int)SDL_arraysize(g_people)), g_people_from = track * 3;
     if (rivals && code[0]) g_rivals = g_on ? career_rivals() : find_rivals(code, rivals);
     if (rivals && code[0] == '@' && !g_rivals && !g_on) { static const char lone[] = "No opponents: their cars could not be read from the folder Autos of World Racing 2."; fprintf(stderr, "%s\n", lone); if (!quiet) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "openWR2CE", lone, win); }
-    if (code[0]) take_traffic(s.name, g_on ? g_task.r.traffic : g_last.traffic);
+    if (code[0] && !s.game) take_traffic(s.name, g_on ? g_task.r.traffic : g_last.traffic);
     if (g_on && (g_task.r.open || g_task.r.mode >= 4)) gate_models();
     if (code[0]) sign_models();
     effect_pictures();
@@ -1272,7 +1273,7 @@ int main(int argc, char **argv)
     if (driving && shot && soil > 0) for (i = 0; i <= g_rivals; i++) effects_soil(i, soil * .01f);
     if (driving && shot && sick > 0) drive_who(0), drive_hurt(sick);
     if (driving && (pilot || blind) && shot) {
-        int n, k; wr2_node *way = g_on && g_task.r.open ? gates_line(g_gate, g_ngates, &n) : wr2_load_track(&s, weather, track, &n); drive_pilot d; drive_input in = {0};
+        int n, k; wr2_node *way = g_on && g_task.r.open ? gates_line(g_gate, g_ngates, &n) : world_track(&s, weather, track, &n); drive_pilot d; drive_input in = {0};
         if (!way) return stop(quiet, "no such track");
         for (drive_pilot_start(&d, way, n, &g_pose[1]), k = 0; k < pilot * DRIVE_RATE; k++) (g_self > 0 ? (void)0 : drive_pilot_think(&d, &g_pose[1], &in)), live(&in), chase(&g_pose[1], 1.f / DRIVE_RATE, &v, &yaw, &pitch), air(1.f / DRIVE_RATE, &v, (float)w / h, 1), v.time += 1.f / DRIVE_RATE, tape(wav, &v, yaw, pitch), k > pilot * DRIVE_RATE - 25 && k < pilot * DRIVE_RATE - 1 && !blind ? before(&v, yaw, pitch, sky) : (void)0;
         if (ram > 0) for (i = 0; i < g_street; i++) {       /* 15 m before a car of the traffic, towards it */
@@ -1376,7 +1377,7 @@ int main(int argc, char **argv)
                 if (driving) driving = 0, memcpy(g_at, g_pose[1].pos, 12), memcpy(g_ahead, g_pose[1].axis[2], 12), there = 1, show_car(&g_pose[1]);
                 else if (g_ahead[0] || g_ahead[2]) { if ((driving = sit(&s, code, weather, track, why, sizeof why))) chase(&g_pose[1], -1, &v, &yaw, &pitch); else SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "openWR2CE", why, win); }
             }
-            else if (e.key.key == SDLK_T) for (i = 0; i < 32; i++) { track = track % 32 + 1; node = 0; if (code[0] ? park(&s, weather, track, 0, &v, &yaw, &pitch) : stand(&s, weather, track, 0, &v, &yaw, &pitch)) { there = 0; if (driving && !(driving = sit(&s, code, weather, track, why, sizeof why))) fprintf(stderr, "%s\n", why); if (driving) chase(&g_pose[1], -1, &v, &yaw, &pitch); break; } }
+            else if (e.key.key == SDLK_T && !s.game) for (i = 0; i < 32; i++) { track = track % 32 + 1; node = 0; if (code[0] ? park(&s, weather, track, 0, &v, &yaw, &pitch) : stand(&s, weather, track, 0, &v, &yaw, &pitch)) { there = 0; if (driving && !(driving = sit(&s, code, weather, track, why, sizeof why))) fprintf(stderr, "%s\n", why); if (driving) chase(&g_pose[1], -1, &v, &yaw, &pitch); break; } }
             else if (e.key.key == SDLK_C || e.key.key == SDLK_X || (e.key.key == SDLK_L && code[0]) || e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) {
                 int own = e.key.key == SDLK_X || (code[0] == '@' && e.key.key == SDLK_L);
                 if (!own && !nice2_is_game(g_nice2) && !(ask(win, 1) && (remember(1), 1))) break;

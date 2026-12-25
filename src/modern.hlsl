@@ -525,7 +525,7 @@ oout object_placed(oin i, float3 from, bool sun)       /* seen from there, or fr
         n = normalize(normalize(c - at - float3(0, i.centre.y * s * .6, 0)) + (r * i.p.x + u * i.p.y) * s * .05 + float3(0, .35, 0));       /* round like the crown */
     } else {
         p = float3(dot(i.p, i.m0.xyz), dot(i.p, i.m1.xyz), dot(i.p, i.m2.xyz)) + at;
-        if (ON(WIND) && M.damp) p = bent(p, at);         /* trunks and palms */
+        if (ON(WIND) && M.damp == 1) p = bent(p, at);         /* trunks and palms */
         n = float3(dot(i.n, i.m0.xyz), dot(i.n, i.m1.xyz), dot(i.n, i.m2.xyz));
     }
     o.p = p, o.pos = 0, o.n = n, o.uv = i.uv, o.col = float4(i.col.rgb, i.shade);
@@ -538,11 +538,11 @@ float4 object2_ps(oout i) : SV_Target
     float4 x = PICTURE(M.t1).Sample(smp, i.uv); float a = 1, d, sun; float3 v = i.p - eye.xyz, n = normalize(i.n), c, l; float2 e = effect(i.pos, dot(v, fwd.xyz));
     if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
     v = normalize(v);
-    if (!M.leaves && dot(n, v) > .2) n = -n;
+    if (!M.leaves && M.damp != 2 && dot(n, v) > .2) n = -n;
     if (M.leaves) n = -v;
     float3 lit = lamplight(i.pos, i.p, n, n, v, lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)) * (M.leaves ? .7 : 1), .5, M.leaves || M.cut ? 0 : .04);
     if (M.leaves) n = normalize(i.n);
-    sun = M.leaves ? sunlit(i.p + S * (i.size * 1.2 + 3), 0, 1 - i.col.w)          /* a bunch must not shade itself */ * .92 + .08 * (1 - i.col.w) : sun_at(i.pos, dot(i.p - eye.xyz, fwd.xyz), i.p, n, 1 - i.col.w), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)), l = sky_light(n) * (ON(OCCLUSION) ? e.x : 1);
+    sun = M.leaves ? sunlit(i.p + S * (i.size * 1.2 + 3), 0, 1 - i.col.w)          /* a bunch must not shade itself */ * .92 + .08 * (1 - i.col.w) : M.damp == 2 ? sunlit(i.p + S * 25, 0, 1 - i.col.w)           /* nor a flat plant */ : sun_at(i.pos, dot(i.p - eye.xyz, fwd.xyz), i.p, n, 1 - i.col.w), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)), l = sky_light(n) * (ON(OCCLUSION) ? e.x : 1);
     if (ON(RAY_LIGHT) && !M.leaves) l = light_at(i.pos, dot(i.p - eye.xyz, fwd.xyz)) * lerp(1, e.x, .4);
     if (M.leaves) {
         c = living(c * (ON(NATURAL) ? lerp(1, luma(i.col.rgb) * 1.02, .8) * pow(i.col.rgb, 1.4) : pow(i.col.rgb, 2.6)) * .92, .9);                  /* the tree's own light and dark bunches */

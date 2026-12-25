@@ -11,6 +11,8 @@
 #include "gates.h"
 #include "camera.h"
 #include "controls.h"
+#include "world.h"
+#include "n2track.h"
 #include "menu.h"
 #include "plate.h"
 #include "tricks.h"
@@ -123,18 +125,49 @@ static void cars(const char *nice2)
     SDL_free(l.name);
 }
 static int car_now(void) { int i; for (i = 0; i < g_ncars; i++) if (!SDL_strcasecmp(g_car[i].code, g_c->car)) return i; return 0; }
-static int scenery_now(void) { int i; for (i = 1; i < 7; i++) if (!SDL_strcasecmp(front_scenery[i], g_c->scenery)) return i; return 1; }
+/* the tracks of N.I.C.E. 2 behind the others: one group for each of its countries, from 7 on; every track also the other way round and as in a mirror */
+static char g_level[64][24]; static struct { char title[48], folder[24]; } g_land[32]; static int g_nlands;
+static void lands(const char *nice2)
+{
+    static n2track_entry e[64]; const int n = nice2[0] ? n2track_list(nice2, e, 64) : 0; int i, k, j;
+    for (i = 0; i < g_front.ntracks; i++) g_front.track[i].place = front_scenery[g_front.track[i].scenery];
+    for (g_nlands = i = 0; i < n; i++) {
+        if (!g_nlands || strcmp(g_land[g_nlands - 1].folder, e[i].folder)) {
+            char *t;
+            if (g_nlands == 32) break;
+            snprintf(g_land[g_nlands].folder, sizeof g_land->folder, "%s", e[i].folder), t = g_land[g_nlands++].title, snprintf(t, sizeof g_land->title, "%s", e[i].title);
+            k = (int)strlen(t); while (k > 1 && t[k - 1] == 'I') k--;           /* without its number */
+            if (t[k] && t[k - 1] == ' ') t[k - 1] = 0;
+        }
+        for (j = 1; j <= WORLD_WAYS && g_front.ntracks < FRONT_TRACKS; j++) {
+            front_track *r = &g_front.track[g_front.ntracks++];
+            memset(r, 0, sizeof *r), snprintf(g_level[i], sizeof g_level[i], "n2_%.20s", e[i].level), r->scenery = 6 + g_nlands, r->number = j, r->place = g_level[i], r->direction = 3;
+        }
+    }
+}
+static int scenery_now(void) { int i; for (i = 0; i < g_front.ntracks; i++) if (!SDL_strcasecmp(g_front.track[i].place, g_c->scenery)) return g_front.track[i].scenery; return 1; }
 static int track_now(void)
 {
     int i, s = scenery_now(), first = -1;
-    for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { if (first < 0) first = i; if (g_front.track[i].number == g_c->track && !g_front.track[i].way == !g_c->way) return i; }
+    for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { if (first < 0) first = i; if (g_front.track[i].number == g_c->track && !SDL_strcasecmp(g_front.track[i].place, g_c->scenery) && !g_front.track[i].way == !g_c->way) return i; }
     return SDL_max(first, 0);
 }
-static void set_track(int i) { snprintf(g_c->scenery, sizeof g_c->scenery, "%s", front_scenery[g_front.track[i].scenery]), g_c->track = g_front.track[i].number, g_c->way = g_front.track[i].way; }
+static void set_track(int i) { snprintf(g_c->scenery, sizeof g_c->scenery, "%s", g_front.track[i].place), g_c->track = g_front.track[i].number, g_c->way = g_front.track[i].way; }
 
 static void set_car(int i) { if (i < g_ncars && SDL_strcasecmp(g_c->car, g_car[i].code)) g_c->paint = 0, g_paints = 0; if (i < g_ncars) snprintf(g_c->car, sizeof g_c->car, "%s", g_car[i].code); }
-static const char *scenery_name(int s) { static const int id[7] = {0, 256, 257, 258, 259, 260, 261}; return T(id[s]); }
-static const char *track_name(int i, char *t, int size) { const front_track *r = &g_front.track[i]; snprintf(t, size, r->way ? "%s G%d" : "%s %d", scenery_name(r->scenery), r->number); return t; }
+static const char *scenery_name(int s) { static const int id[7] = {0, 256, 257, 258, 259, 260, 261}; return s > 6 ? g_land[s - 7].title : T(id[s]); }
+static const char *track_name(int i, char *t, int size) 
+{
+    const front_track *r = &g_front.track[i]; int k = i, of = 1;
+    if (r->scenery > 6) {
+        static const char *const how[] = {"", ", reversed", ", mirrored", ", mirr. + rev."};
+        for (; k >= WORLD_WAYS && g_front.track[k - WORLD_WAYS].scenery == r->scenery; k -= WORLD_WAYS) of++;
+        snprintf(t, size, "Track %d%s", of, how[(r->number - 1) & 3]);
+        return t;
+    }
+    snprintf(t, size, r->way ? "%s G%d" : "%s %d", scenery_name(r->scenery), r->number);
+    return t;
+}
 
 /* the career's missions, by the points they ask for */
 static int by_points(const void *a, const void *b) { const int x = *(const int *)a, y = *(const int *)b, k = g_front.mission[x].points - g_front.mission[y].points; return k ? k : x - y; }
@@ -164,7 +197,7 @@ int menu_load(const char *game, const char *nice2, menu_choice *c)
     if (g_c) return 1;
     snprintf(g_game, sizeof g_game, "%s", game);
     if (!wr2_load_front(game, &g_front) || !letters()) return 0;
-    snprintf(g_nice, sizeof g_nice, "%s", nice2), g_c = c, cars(nice2);
+    snprintf(g_nice, sizeof g_nice, "%s", nice2), g_c = c, cars(nice2), lands(nice2);
     if (!c->task) set_track(track_now()), set_car(car_now());
     missions();
     return 1;
@@ -182,8 +215,8 @@ void menu_open(int page)
 /* ---- the shop, for who wants to earn the cars and tracks: the switch is on the player's page */
 static int g_sure, g_poor;                               /* asked once already; the money does not do */
 static int points(void) { return g_c->career ? career_points(g_c->career) : 0; }
-static int price(int kind, int i) { return kind == PROFILE_CAR ? g_car[i].own < 0 ? -1 : profile_price(kind, g_front.car[g_car[i].own].score) : g_front.track[i].way ? -1 : profile_price(kind, g_front.track[i].metres); }
-static const char *thing(int kind, int i) { static char t[48]; if (kind == PROFILE_CAR) return g_car[i].code + (g_car[i].code[0] == '@'); snprintf(t, sizeof t, "%s-%d", front_scenery[g_front.track[i].scenery], g_front.track[i].number); return t; }
+static int price(int kind, int i) { return kind == PROFILE_CAR ? g_car[i].own < 0 ? -1 : profile_price(kind, g_front.car[g_car[i].own].score) : g_front.track[i].way || g_front.track[i].scenery > 6 ? -1 : profile_price(kind, g_front.track[i].metres); }
+static const char *thing(int kind, int i) { static char t[48]; if (kind == PROFILE_CAR) return g_car[i].code + (g_car[i].code[0] == '@'); snprintf(t, sizeof t, "%s-%d", g_front.track[i].place, g_front.track[i].number); return t; }
 static int may(int kind, int i) { return !g_c->who || i < 0 || price(kind, i) <= 0 || profile_may(g_c->who, kind, thing(kind, i), NULL); }
 static const char *offer(int kind, int i)                /* what the button says */
 {
@@ -326,12 +359,36 @@ static void way_map(int i, float x, float y, float size)  /* the gates from abov
     for (j = 0; j + 1 < n; j++) for (ON_MAP(g[j].pos, at), ON_MAP(g[j + 1].pos, to), s = (int)(hypotf(to[0] - at[0], to[1] - at[1]) / 3) + 1, m = 0; m < s; m++) box(at[0] + (to[0] - at[0]) * m / s - .75f, at[1] + (to[1] - at[1]) * m / s - .75f, 1.5f, 1.5f, 200, 200, 200, 170);
     for (j = n - 1; j >= 0; j--) ON_MAP(g[j].pos, at), box(at[0] - 3, at[1] - 3, 6, 6, j ? 255.f : 60.f, j == n - 1 ? 60.f : j ? 190.f : 220.f, 60, 255);
 }
+static void line_map(int i, float x, float y, float size)
+{
+    static float p[700][2]; static int of = -1, n; float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f}, k; int j, m, q, s;
+    if (of != i) of = i, n = world_line(g_nice, g_front.track[i].place, g_front.track[i].number, p, 700, &g_front.track[i].metres);
+    if (n < 2) return;
+    for (j = 0; j < n; j++) for (m = 0; m < 2; m++) lo[m] = SDL_min(lo[m], p[j][m]), hi[m] = SDL_max(hi[m], p[j][m]);
+    k = (size - 28) / SDL_max(SDL_max(hi[0] - lo[0], hi[1] - lo[1]), 1);
+#define AT(j, m) (m ? y + size / 2 - (p[(j) % n][1] - (lo[1] + hi[1]) / 2) * k : x + size / 2 + (p[(j) % n][0] - (lo[0] + hi[0]) / 2) * k)
+    box(x, y, size, size, 0, 0, 0, 90);
+    for (q = 0; q < 2; q++) for (j = 0; j < n; j++) {    /* dark below, light above */
+        const float a = AT(j, 0), b = AT(j, 1), c = AT(j + 1, 0) - a, d = AT(j + 1, 1) - b, w = q ? 2.4f : 4.4f;
+        for (s = (int)(hypotf(c, d) / 1.5f) + 1, m = 0; m < s; m++) box(a + c * m / s - w / 2, b + d * m / s - w / 2, w, w, q ? 235.f : 20.f, q ? 235.f : 20.f, q ? 235.f : 20.f, 255);
+    }
+    for (j = 0; j < SDL_min(n, 1 + n / 24); j++) box(AT(j, 0) - 1.6f, AT(j, 1) - 1.6f, 3.2f, 3.2f, 90, 225, 90, 255);         /* the way it goes */
+    box(AT(0, 0) - 3.5f, AT(0, 1) - 3.5f, 7, 7, 60, 220, 60, 255);
+#undef AT
+}
+static const char *flag_of(const char *folder)
+{
+    static const char *const f[][2] = {{"Arizona", "flagusa"}, {"Germany", "flaggermany"}, {"Deutschl", "flaggermany"}, {"Hawaii", "FlagHawaii"}, {"Italien", "FlagItaly"}, {"Egypt", "FlagEgypt"}}; int i;
+    for (i = 0; i < (int)SDL_arraysize(f); i++) if (!SDL_strcasecmp(f[i][0], folder)) return f[i][1];
+    return NULL;
+}
 static void page_track(int scene)
 {
     static const char *const behind[] = {"", "Italy", "Egypt", "Hawaii", "Miami", "Testcenter", "HHeimRing"}, *const flag[] = {"", "FlagItaly", "FlagEgypt", "FlagHawaii", "flagusa", "flaggermany", "flaggermany"};
     char a[64], b[64], t[64]; const int now = track_now(), s = scenery_now(); int i, first = now, n, top;
-    snprintf(a, sizeof a, "sceneries/BG_%s.tga", behind[s]), snprintf(b, sizeof b, "sceneries/%s.tga", flag[s]);
-    frame(T(12), b, offer(PROFILE_TRACK, now), scene, a);
+    if (s < 7) snprintf(a, sizeof a, "sceneries/BG_%s.tga", behind[s]), snprintf(b, sizeof b, "sceneries/%s.tga", flag[s]);
+    else { const char *f = flag_of(g_land[s - 7].folder); if (f) snprintf(b, sizeof b, "sceneries/%s.tga", f); else snprintf(b, sizeof b, "Logos/Drive.tga"); }
+    frame(T(12), b, offer(PROFILE_TRACK, now), scene, s < 7 ? a : NULL);
     while (first > 0 && g_front.track[first - 1].scenery == s) first--;
     for (n = 0; first + n < g_front.ntracks && g_front.track[first + n].scenery == s;) n++;
     head_of_list(scenery_name(s), n), top = window(n, now - first);
@@ -340,7 +397,7 @@ static void page_track(int scene)
         if (k == now) bar(470, y, 190);
         text(track_name(k, t, sizeof t), 480, y, 170, 24, MIDDLE, 1, k == now ? 255.f : may(PROFILE_TRACK, k) ? 128.f : 64.f), spot(470, y, 190, 24, A_ROW + k);
     }
-    if (g_front.track[now].way) way_map(now, 196, 170, 232); else image(g_front.track[now].map, 196, 170, 232, 232, 255, 255, 255, 255);
+    if (g_front.track[now].way) way_map(now, 196, 170, 232); else if (s > 6) line_map(now, 196, 170, 232); else image(g_front.track[now].map, 196, 170, 232, 232, 255, 255, 255, 255);
     if (g_front.track[now].direction == 1 || g_front.track[now].direction == 2) image(g_front.track[now].direction == 1 ? "TrackMaps/Direction1.tga" : "TrackMaps/Direction2.tga", 372, 136, 64, 64, 255, 255, 255, 255);
     snprintf(t, sizeof t, "%d m", g_front.track[now].metres), text(t, 316, 110, 120, 24, RIGHT, 1, 192);
     text(track_name(now, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 255);
@@ -378,8 +435,8 @@ static void page_race(int scene)
     text(track_name(k, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
     {
         const int race = g_c->laps && !g_c->way, others = g_c->car[0] == '@' && !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock && others; int r = 0; char how[32];
-        stage(170, 134, 280, 132), snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
-#define SET(label, now, row) (value(label, now, 256 + 16.4f * r, row), choice(label, 98 + 26.f * r, row), r++)
+        stage(170, 130, 280, 118), snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
+#define SET(label, now, row) (value(label, now, 246 + 16.2f * r, row), choice(label, 98 + 26.f * r, row), r++)
         SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Race type", !race ? "-" : knock ? "Knock-out" : "Laps", R_KIND), snprintf(t, sizeof t, "%d", others), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
         snprintf(t, sizeof t, race ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(T(14), 98 + 26.f * r + 8, R_GO);
 #undef SET
@@ -500,7 +557,7 @@ static int car_of(int i)                                 /* likewise */
 static int track_of(int i)                               /* of a record; -1 = there is no such track */
 {
     int k;
-    for (k = 0; k < g_front.ntracks; k++) if (!g_front.track[k].way && g_front.track[k].number == g_c->record[i].track && !SDL_strcasecmp(front_scenery[g_front.track[k].scenery], g_c->record[i].scenery)) return k;
+    for (k = 0; k < g_front.ntracks; k++) if (!g_front.track[k].way && g_front.track[k].number == g_c->record[i].track && !SDL_strcasecmp(g_front.track[k].place, g_c->record[i].scenery)) return k;
     return -1;
 }
 static void page_records(int scene)
@@ -774,7 +831,7 @@ static int turn(int by)                                  /* left, right */
 {
     static const int rivals[] = {0, 3, 7}, busy[] = {0, 40, 70, 100}, tank[] = {0, 50, 100}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3, 4 /* night */}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
     const int row = g_row[g_page];
-    if (g_page == MENU_TRACK) { int i, s = scenery_now(); s = (s - 1 + by + 6) % 6 + 1; for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { set_track(i); break; } }
+    if (g_page == MENU_TRACK) { int i, s = scenery_now(); s = (s - 1 + by + 6 + g_nlands) % (6 + g_nlands) + 1; for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { set_track(i); break; } }
     else if (g_page == MENU_CAR && g_ncars) { int i = car_now(), k = i; do i = (i + by + g_ncars) % g_ncars; while (i != k && same_group(i, k)); while (i > 0 && same_group(i - 1, i)) i--; set_car(i); }
     else if (g_page == MENU_CAREER && g_nlist) { int k = place_in_list(g_mission) + by * (ROWS - 1); g_mission = g_list[SDL_clamp(k, 0, g_nlist - 1)]; }
     else if (g_page == MENU_MISSION) paint(by);

@@ -22,6 +22,7 @@ typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3]; } w
 
 typedef struct {
     char folder[300], name[64];                          /* .../Scenarios/<name> */
+    int game;                                            /* 2 = of N.I.C.E. 2, see world.h; else 0 */
     int blocks_x, blocks_z, nblocks, nparts, ntex, nkinds, nmats, nobjs, npolys, nverts, nskies, nsurfaces;
     char (*tex)[32], (*kind)[32];
     uint16_t (*prop)[58];                                /* [0] = how the kind of object behaves: 3 turns to the eye, 16 tree */

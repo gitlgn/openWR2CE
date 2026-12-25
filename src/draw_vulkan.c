@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "draw.h"
+#include "world.h"
 #include "night.h"
 #include "shader_spv.h"
 #define SAMPLES VK_SAMPLE_COUNT_4_BIT
@@ -263,15 +264,14 @@ int draw_menu_picture(const wr2_picture *p)
 }
 /* pictures of the scenery that shall become finer */
 static struct { int pic, w, h, levels; } g_coarse[1024]; static int g_ncoarse;
-static int picture(const char *path, int finer)
+static int take_picture(wr2_picture q, int finer)       /* and frees it */
 {
-    wr2_picture p; int r = 0;
-    if (!wr2_load_picture(path, &p)) return 0;
-    r = add_picture(&p);
+    wr2_picture p = q; int r = add_picture(&p);
     if (r && finer && g_ncoarse < COUNT(g_coarse) && p.w >= 16 && p.h >= 16 && p.w <= 512 && p.h <= 512) g_coarse[g_ncoarse].pic = r, g_coarse[g_ncoarse].w = p.w, g_coarse[g_ncoarse].h = p.h, g_coarse[g_ncoarse++].levels = p.levels;
     wr2_free_picture(&p);
     return r;
 }
+static int picture(const char *path, int finer) { wr2_picture p; return wr2_load_picture(path, &p) ? take_picture(p, finer) : 0; }
 
 /* ---- start */
 static void drop_target(target *t)
@@ -873,15 +873,15 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     for (g_low = 1e9f, i = 0; i < s->nverts; i++) g_low = SDL_min(g_low, s->vert[i].pos[1]);
     g_vert = upload(s->vert, s->nverts * sizeof(wr2_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), g_index = upload(x, (size_t)n * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | traced);
     free(order), free(x);
-    for (i = 0; i < s->ntex; i++) { snprintf(path, sizeof path, "%s/All/Textures/%s.ptx", s->folder, s->tex[i]); if (!(tex[i] = picture(path, 1))) ++*missing, fprintf(stderr, "missing %s\n", path); }
+    for (i = 0; i < s->ntex; i++) { wr2_picture p; if (!world_picture(s, i, &p) || !(tex[i] = take_picture(p, 1))) ++*missing, fprintf(stderr, "missing texture %s\n", s->tex[i]); }
     mat = grow(mat, &rmat, nmat + s->nskies + 256, sizeof *mat), memset(mat, 0, rmat * sizeof *mat);
     for (i = 0; i < s->nmats; i++) { memcpy(mat[i].layer, s->mat[i].m, sizeof mat[i].layer), mat[i].mode = s->mat[i].mode & 0xf0; for (k = 0; k < 3; k++) mat[i].tex[k] = s->mat[i].tex[k] < s->ntex ? tex[s->mat[i].tex[k]] : 0; k = s->mat[i].tex[0], mat[i].damp = !mat[i].mode && k < s->ntex && !SDL_strcasecmp(s->tex[k], "Sand4"); }
     for (i = 0; i < s->nmats; i++) if (mat[i].mode == 112 && s->mat[i].tex[0] < s->ntex) {      /* houses: which window each spot of the picture belongs to */
         wr2_picture p, q; int done = 0;
         for (k = 0; k < i && !done; k++) if (mat[k].mode == 112 && s->mat[k].tex[0] == s->mat[i].tex[0]) mat[i].tex[2] = mat[k].tex[2], done = 1;
         if (done) continue;
-        mat[i].tex[2] = 0, snprintf(path, sizeof path, "%s/All/Textures/%s.ptx", s->folder, s->tex[s->mat[i].tex[0]]);
-        if (wr2_load_picture(path, &p)) { if (night_windows(&p, &q)) mat[i].tex[2] = add_picture(&q), wr2_free_picture(&q); wr2_free_picture(&p); }
+        mat[i].tex[2] = 0;
+        if (world_picture(s, s->mat[i].tex[0], &p)) { if (night_windows(&p, &q)) mat[i].tex[2] = add_picture(&q), wr2_free_picture(&q); wr2_free_picture(&p); }
     }
     g_skymat = nmat, nmat += s->nskies;
     for (i = 0; i < s->nskies; i++) snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].sky), mat[g_skymat + i].tex[0] = g_skypic[i] = picture(path, 0);
@@ -889,19 +889,18 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         wr2_mesh m; mesh *d = &g_mesh[i]; int used = 0;
         for (k = 0; k < s->nobjs; k++) used |= s->obj[k].kind == i;
         if (!used) continue;
-        if (!wr2_load_object(s, i, &m)) { ++*missing, fprintf(stderr, "missing object %s\n", s->kind[i]); continue; }
+        if (!world_object(s, i, &m)) { ++*missing, fprintf(stderr, "missing object %s\n", s->kind[i]); continue; }
         d->part = m.part, d->nparts = m.nverts && m.nindex ? m.nparts : 0, d->base = nv, d->first = nx, d->mat = nmat;
         mv = grow(mv, &rv, nv + m.nverts, sizeof *mv), mx = grow(mx, &rx, nx + m.nindex, sizeof *mx), mat = grow(mat, &rmat, nmat + d->nparts, sizeof *mat);
         memcpy(mv + nv, m.vert, m.nverts * sizeof *mv), memcpy(mx + nx, m.index, m.nindex * sizeof *mx), nv += m.nverts, nx += m.nindex;
         for (k = 0; k < m.nverts; k++) { float *p = m.vert[k].pos, *c = m.vert[k].centre, r = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) + sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]); d->radius = SDL_max(d->radius, r), d->high = SDL_max(d->high, SDL_max(p[1], c[1])); }
         for (k = 0; k < d->nparts; k++) {
-            material *q = &mat[nmat + k]; wr2_mesh_part *p = &m.part[k]; char *dot = strrchr(p->tex, '.');
-            memset(q, 0, sizeof *q), q->leaves = p->leaves, q->cut = p->cut, q->gain = p->lod >= 0 ? 1.7f : 1 /* trees carry no colour of their own */, memcpy(q->diffuse, p->diffuse, 12), q->diffuse[3] = 1, q->damp = s->prop[i][0] == 6 || s->prop[i][0] == 16;       /* here: bends in the wind */
-            if (dot) *dot = 0;
+            material *q = &mat[nmat + k]; wr2_mesh_part *p = &m.part[k]; wr2_picture pic_;
+            memset(q, 0, sizeof *q), q->leaves = p->leaves, q->cut = p->cut, q->gain = p->lod >= 0 ? 1.7f : 1 /* trees carry no colour of their own */, memcpy(q->diffuse, p->diffuse, 12), q->diffuse[3] = 1, q->damp = s->game == 2 && s->prop[i][0] == 3 ? 2 : s->prop[i][0] == 6 || s->prop[i][0] == 16;       /* here: 1 bends in the wind, 2 a flat plant that turns to the eye */
             if (!p->tex[0]) continue;
             for (j = 0; j < k && SDL_strcasecmp(m.part[j].tex, p->tex); j++) ;
             if (j < k) q->tex[0] = mat[nmat + j].tex[0];
-            else { snprintf(path, sizeof path, "%s/All/Objects/Textures/%s.ptx", s->folder, p->tex); if (!(q->tex[0] = picture(path, 1))) ++*missing, fprintf(stderr, "missing %s\n", path); }
+            else if (!world_object_picture(s, p, &pic_) || !(q->tex[0] = take_picture(pic_, 1))) ++*missing, fprintf(stderr, "missing texture %s of %s\n", p->tex, s->kind[i]);
         }
         d->bends = s->prop[i][0] == 6 || s->prop[i][0] == 16;
         for (d->leafy = g_rays ? calloc(d->nparts + 1, sizeof *d->leafy) : NULL, k = 0; k < d->nparts; k++) if (m.part[k].leaves) {      /* they turn to whoever looks, a ray finds them standing: each twice, across each other */
@@ -1023,6 +1022,9 @@ static void use(VkCommandBuffer c, int pipe, VkBuffer vert, VkBuffer index)
 }
 static void name(VkCommandBuffer c, uint32_t mat) { vkCmdPushConstants(c, g_layout, STAGES, 0, 4, &mat); }
 
+/* the things of N.I.C.E. 2 have a back that is not there: a banner is two faces in one place, each with its own writing. Plants turn to the eye and are wound the other way */
+static void one_sided(VkCommandBuffer c, int on) { if (g_s.game == 2) vkCmdSetCullMode(c, on ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE); }
+
 /* the cars, their instances lie behind those of all objects; clear: 0 = all but clear glass, 1 = that */
 static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_count *n)
 {
@@ -1065,9 +1067,10 @@ static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, dr
         use(c, 1, g_mvert.b, g_mindex.b);
         for (i = 0; i < g_s.nkinds; i++) for (l = 0; l < 4; l++) {
             const mesh *m = &g_mesh[i]; int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
-            if (b > 0) for (j = 0; j < m->nparts; j++) if (m->part[j].lod < 0 || m->part[j].lod == l)
+            if (b > 0) for (one_sided(c, g_s.prop[i][0] != 3), j = 0; j < m->nparts; j++) if (m->part[j].lod < 0 || m->part[j].lod == l)
                 name(c, m->mat + j), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
         }
+        one_sided(c, 0);
     }
     if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), draw_cars(c, 0, 0, 0, n);
     for (j = 0; j < 2; j++) {                            /* ground and buildings, then the sky, then water */
@@ -1191,8 +1194,9 @@ static void draw_objects(VkCommandBuffer c, int pipe, int pass, draw_count *n)
     use(c, 1, g_mvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[pipe]);
     for (i = 0; i < g_s.nkinds; i++) for (l = 0; l < 4; l++) {
         const mesh *m = &g_mesh[i]; int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
-        if (b > 0) for (j = 0; j < m->nparts; j++) if (m->part[j].lod < 0 || m->part[j].lod == l) tell(c, m->mat + j, pass, 0, 0), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
+        if (b > 0) for (one_sided(c, !pass && g_s.prop[i][0] != 3), j = 0; j < m->nparts; j++) if (m->part[j].lod < 0 || m->part[j].lod == l) tell(c, m->mat + j, pass, 0, 0), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
     }
+    one_sided(c, 0);
 }
 static void draw_solid(VkCommandBuffer c, int ground, int holes, int objects, int pass, draw_count *n)     /* ground (P_COUNT = without) and objects for depth alone */
 {
@@ -1568,6 +1572,10 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         f.right[i] = v->right[i] * tan_x, f.up[i] = v->up[i] * v->tan_y, f.fwd[i] = v->fwd[i];
     }
     f.view_proj[12] = -dot(v->eye, v->right) / tan_x, f.view_proj[13] = -dot(v->eye, v->up) / v->tan_y, f.view_proj[14] = znear, f.view_proj[15] = -dot(v->eye, v->fwd);
+    if (g_s.game == 2 && v->look) {       /* made for a picture without exposure, and we take the sky's light from the horizon: both as bright as in the other game */
+        static const float sun_[3] = {.552f, .53f, .50f}; const float up = .76f / SDL_max(f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f, .2f);
+        for (i = 0; i < 3; i++) f.sun_col[i] *= sun_[i], f.fog_col[i] = SDL_min(f.fog_col[i] * up, .95f);
+    }
     f.eye[3] = 1 / v->reach, f.right[3] = v->time, f.wind[0] = 1, f.wind[2] = .3f;
     if (v->look && v->air) {                             /* what the sky takes away: the sun goes, haze comes and has no colour */
         const float falls = v->look & LOOK_RAIN ? v->air->rain : 0, wet = v->look & LOOK_RAIN ? v->air->wet : 0, grey = (f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f) * .86f; const float over = SDL_min(falls * 1.6f, 1);

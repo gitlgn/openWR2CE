@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "world.h"
 #include "fell.h"
 #include "loose.h"
 #define ACTIVE 128
@@ -40,7 +41,7 @@ static int never(const char *name)
 static void read_model(const wr2_scenery *s, int kind, model *o)
 {
     wr2_mesh m; int i, k, c, pass, n = 0, tree = s->prop[kind][0] == 16, count = 0; float sum[2] = {0};
-    if (!wr2_load_object(s, kind, &m)) return;
+    if (!world_object(s, kind, &m)) return;
     for (i = 0; i < m.nparts; i++) if (m.part[i].first < 0 || m.part[i].count < 0 || m.part[i].count > m.nindex - m.part[i].first) m.part[i].count = 0;
     for (i = 0; i < m.nindex; i++) if (m.index[i] >= (uint32_t)m.nverts) { wr2_free_mesh(&m); return; }
     for (pass = 0; pass < 2 && (!pass || o->pos); pass++) {

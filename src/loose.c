@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "world.h"
 #include "loose.h"
 #include "clip.h"
 #define AWAKE 64
@@ -27,7 +28,7 @@ static int body_of(const wr2_scenery *s, int kind, shape *b)
 {
     static const uint16_t faces[12][3] = {{0, 1, 3}, {0, 3, 2}, {4, 6, 7}, {4, 7, 5}, {0, 4, 5}, {0, 5, 1}, {2, 3, 7}, {2, 7, 6}, {0, 2, 6}, {0, 6, 4}, {1, 5, 7}, {1, 7, 3}};
     wr2_mesh m; char path[400]; uint8_t *f; int i, k, n = 0, len, any = 0; float low;
-    if (!wr2_load_object(s, kind, &m)) return 0;
+    if (!world_object(s, kind, &m)) return 0;
     for (i = 0; i < m.nparts; i++) if (m.part[i].lod <= 0) for (k = m.part[i].first; k < m.part[i].first + m.part[i].count; k++) { const float *p = m.vert[m.index[k]].pos; int c; for (c = 0; c < 3; c++) { if (!any || p[c] < b->lo[c]) b->lo[c] = p[c]; if (!any || p[c] > b->hi[c]) b->hi[c] = p[c]; } any = 1; }
     wr2_free_mesh(&m);
     if (!any) return 0;

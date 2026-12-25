@@ -4,6 +4,7 @@
 #include <math.h>
 #include <stdlib.h>
 #include <string.h>
+#include "world.h"
 #include "loose.h"
 #ifndef _WIN32
 #include <strings.h>
@@ -85,7 +86,7 @@ static void box_of_object(const ground *g, int i, float *lo, float *hi)
 static void make_solid(const wr2_scenery *s, int kind, solid *b)
 {
     wr2_mesh m; int i, k, n = 0, pass, move = s->prop[kind][0];
-    if (move == 3 || move == 5 || loose_kind(s, kind) || !wr2_load_object(s, kind, &m)) return;
+    if (move == 3 || move == 5 || loose_kind(s, kind) || !world_object(s, kind, &m)) return;
     for (pass = 0; pass < 2 && (!pass || b->pos); pass++) {
         for (n = 0, i = 0; i < m.nparts; i++) if (!m.part[i].leaves && !m.part[i].cut && (move == 16 ? m.part[i].lod == 2 : m.part[i].lod <= 0)) for (k = 0; k < m.part[i].count / 3 * 3; k++, n++) if (pass) memcpy(b->pos[n], m.vert[m.index[m.part[i].first + k]].pos, 12);
         if (!pass) b->pos = malloc(((size_t)n + 1) * 12);

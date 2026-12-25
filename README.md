@@ -44,6 +44,7 @@ Status: a viewer for the sceneries, with the original and a modern look, cars of
 | 3x | brake assist, traction control, all wheels driven as switches; horn, flashing headlights, indicators, warning lights | done |
 | 3y | number plates with own text, player's name, opponents with their names and plates (`src/plate.c`, `tools/plate.c`); statistics, money, cars and tracks to be bought as a switch, off at the start (`src/profile.c`, `tools/profile.c`) | done |
 | 3z | drivers in all cars whose hands turn the wheel, seen from the seat too; 25 kinds of rims, vinyls | done |
+| 5a | the 30 tracks of N.I.C.E. 2 as sceneries: also reversed and mirrored, with opponents, night and rain; in the track menu behind WR2's (`src/n2track.c`, `src/world.c`) | done |
 | 4 | decide whether it becomes a game (races, LAN) | open |
 
 What players of the original dislike and what we want to do better: `docs/improvements.md`.

@@ -553,6 +553,14 @@ The player's end is the race's end. Races of the career have mode 7 for it. Ours
 * The 15 opponents (`DriversDB`: name, colour, plate, its text) wear their own. Which one drives in which race is ours: it follows from the track. Their colours are not used yet.
 * Ours: umlauts are written out, accents dropped (the original shows `?`).
 
+## Tracks of N.I.C.E. 2 (src/n2track.c, src/world.c)
+Formats: opennice's documentation. A scenery whose name begins with `n2_` is one of these (`--scenery n2_Austria1`); track 1 as it is, 2 reversed, 3 mirrored, 4 both. Check: `tools/n2track.c`.
+* 1 unit = 1 dm in both games. The road points become the nodes of a `.trk`, so opponents, laps, arrows and map work as on WR2's tracks.
+* The file has one light value for each corner, sun included. It is split into WR2's two (share of the sun, rest); added up in the original look it is the file's again.
+* Things have no back (a banner is two faces in one place); plants (name with `&`) are one flat picture that turns to the eye, lit as if they faced upwards.
+* **Ours:** WR2's clouds stand in for the ball of sky; for the modern look sun and horizon are brought to the brightness of WR2's; warmer light in the morning and evening, while the shadows painted into the ground stay; plants do not shade themselves.
+* Not there: street traffic, zones (pits, nitro), signs before bends, sounds of the surroundings, the pit lane; one drives through plants, trees among them.
+
 ## Drivers, rims, vinyls (src/wr2car.c)
 * `Autos/<car>/Driver/<car>_dr01_1..3.MOX`: body, arms and steering wheel in the car's coordinates, the same corners in three poses: straight, left, right. Blend = steering / 0.3 rad, up to 1.5. `<car>_hd01.MOX`: the head about its neck, which belongs at `KopfXpos`, `KopfYpos`, `KopfZpos` of `_3DCarsDB`. `_dr00_1` is a steering wheel without anybody.
 * Ours: in one's own seat the head is left out and arms and wheel are drawn. 65 cars have no camera for that seat (`CockpitKamera...` are 0): then it looks from the driver's head. A parked car is empty.

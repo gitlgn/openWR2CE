@@ -87,14 +87,14 @@ int wr2_load_front(const char *game, wr2_front *f)
     if (!piece(all, "NDTBVAEn", "TracksDB", &x)) goto out;
 #define V(i) (v + (i) * ROWS)
     n = cells(x, "SceneryID", NULL, V(0), ROWS), cells(x, "TrackNo", NULL, V(1), ROWS), cells(x, "mDistance", NULL, V(2), ROWS), cells(x, "FlagWaypoint", NULL, V(3), ROWS), cells(x, "Direction", NULL, V(4), ROWS), memset(a, 0, ROWS * sizeof *a), cells(x, "TrackMaps", a, NULL, ROWS);
-    for (i = 1; i < n && f->ntracks < 256; i++) if (V(0)[i] >= 1 && V(0)[i] <= 6 && V(1)[i] >= 1 && V(1)[i] <= 32 && !V(3)[i]) {
+    for (i = 1; i < n && f->ntracks < 256 /* the rest is for the other game */; i++) if (V(0)[i] >= 1 && V(0)[i] <= 6 && V(1)[i] >= 1 && V(1)[i] <= 32 && !V(3)[i]) {
         front_track *r = &f->track[f->ntracks++];
         r->scenery = (int)V(0)[i], r->number = (int)V(1)[i], r->metres = (int)V(2)[i], r->direction = (int)V(4)[i], picture_of((char *)script, a[i], r->map, sizeof r->map);
     }
     qsort(f->track, f->ntracks, sizeof *f->track, by_number);                 /* 17 .. 32 = 1 .. 16 the other way round, far behind in the table */
     if (!piece(all, "NDTBVAEn", "CarsDB", &cars) || !piece(all, "NDTBVAEn", "_3DCarsDB", &shapes) || !piece(all, "NDTBVAEn", "MotorenDB", &motors)) goto out;
     career_tables(all, cars, shapes, f, a, v);
-    for (i = 1; i < f->nraces && f->ntracks < 256; i++) if (f->race[i].open && f->race[i].laps > 0) {      /* ours: the career's ways of gates can be driven alone too */
+    for (i = 1; i < f->nraces && f->ntracks < 256 /* the rest is for the other game */; i++) if (f->race[i].open && f->race[i].laps > 0) {      /* ours: the career's ways of gates can be driven alone too */
         const front_race *q = &f->race[i]; front_track *r = &f->track[f->ntracks];
         for (k = 0; k < f->ntracks && !(f->track[k].way && f->track[k].scenery == q->scenery && f->track[k].number == q->number); k++) ;
         if (k == f->ntracks) memset(r, 0, sizeof *r), r->scenery = q->scenery, r->number = q->number, r->metres = q->metres, r->way = i, f->ntracks++;

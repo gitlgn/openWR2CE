@@ -5,6 +5,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "world.h"
 #include "night.h"
 
 #define PI 3.14159265f
@@ -155,7 +156,7 @@ static void from_objects(const wr2_scenery *s, night_lamps *o)
     int j, i, k, t, v;
     for (j = 0; j < (int)(sizeof THING / sizeof *THING); j++) for (k = 0; k < s->nkinds; k++) {
         wr2_mesh m; float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f};
-        if (!same(s->kind[k], THING[j].name) || !wr2_load_object(s, k, &m)) continue;
+        if (!same(s->kind[k], THING[j].name) || !world_object(s, k, &m)) continue;
         for (i = 0; i < m.nparts; i++) if (same(m.part[i].tex, THING[j].tex) && m.part[i].lod <= 0 && m.part[i].first >= 0 && m.part[i].count <= m.nindex - m.part[i].first)
             for (t = m.part[i].first; t < m.part[i].first + m.part[i].count; t++) { const float *p = m.vert[m.index[t]].pos; for (v = 0; v < 3; v++) lo[v] = fminf(lo[v], p[v]), hi[v] = fmaxf(hi[v], p[v]); }
         wr2_free_mesh(&m);
