@@ -25,7 +25,8 @@ float3 room(float3 d, float soft)                         /* what the car mirror
 float4 stage_ps(vout i, bool front : SV_IsFrontFace) : SV_Target
 {
     if (Q.surface == SHADOW) { float a = .75 * smoothstep(1, .35, length(i.uv * 2 - 1)); return float4(0, 0, 0, a); }
-    float4 x = pictures[Q.picture].Sample(smp, i.uv); float a = 1, f, soft = 0; float3 eye = float3(0, Q.view.z + Q.view.w * Q.lens.z, -Q.view.w * Q.lens.w), v = normalize(i.p - eye), n = normalize(i.n), c = pow(saturate(x.rgb * Q.colour.rgb), 2.2), l, m;
+    float4 x = pictures[Q.picture].SampleGrad(smp, frac(i.uv), ddx(i.uv), ddy(i.uv));      /* repeated beyond the edge, as on the road (the sampler of the menu does not): the bus of N.I.C.E. 2 */
+    float a = 1, f, soft = 0; float3 eye = float3(0, Q.view.z + Q.view.w * Q.lens.z, -Q.view.w * Q.lens.w), v = normalize(i.p - eye), n = normalize(i.n), c = pow(saturate(x.rgb * Q.colour.rgb), 2.2), l, m;
     if (Q.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
     { float back = dot(n, v); if (back > .25) n = -n; else if (back > 0) n = normalize(n - v * back * 1.02); }
     l = lerp(float3(.10, .11, .13), float3(.38, .43, .5), n.y * .5 + .5) + float3(1.5, 1.45, 1.35) * saturate(dot(n, normalize(float3(-.45, .75, -.6)))) + float3(.3, .4, .55) * saturate(dot(n, normalize(float3(.8, .3, -.4))));
