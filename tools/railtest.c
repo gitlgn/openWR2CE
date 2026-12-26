@@ -27,7 +27,7 @@ int main(int argc, char **argv)
         for (k = 0; k < 3; k++) at[k] += h.t * (to[k] - at[k]);
         f[0] = sinf(turn), f[1] = 0, f[2] = cosf(turn), drive_place(at, f), memset(&o, 0, sizeof o), drive_look(&o), resets = o.resets;
         for (k = 0; k < 3; k++) v[k] = f[k] * any() * 15, to[k] = k == 1 ? top[1] - low + 6 : 0;
-        v[1] = -2, d->push(to, v, none), n++;
+        v[1] = -2, d->push(to, v, none, at, none), n++;
         for (i = 0; i < 60 * 14; i++) {
             in.pedal = i < 120 ? 0.f : i < 380 ? 1.f : i < 420 ? 0.f : i < 640 ? -1.f : i < 680 ? 0.f : 1.f, in.steer = i < 640 ? 0.f : .6f;
             drive_step(&in, &o), high = fmaxf(high, o.pos[1]), bad |= o.pace > 70;

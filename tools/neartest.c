@@ -10,7 +10,7 @@ int main(int argc, char **argv)
     static wr2_scenery s; static ground_piece q[20000]; char why[300]; ground *g; int i, k, j, n, full = 0, hits = 0, bad = 0, most = 0;
     if (argc < 3 || !wr2_load_scenery(argv[1], argv[2], 1, &s, why, sizeof why) || !(g = ground_make(&s))) return 1;
     for (i = 0; i < 20000; i++) {
-        float mid[3], lo[3], hi[3]; const float *at = i & 1 ? s.obj[rand() % s.nobjs].pos : s.vert[s.index[(unsigned)(rand() * 32768 + rand()) % (3 * (unsigned)s.npolys)]].pos;
+        float mid[3], lo[3], hi[3]; const float *at = i & 1 ? s.obj[rand() % s.nobjs].pos : s.vert[s.index[((unsigned)rand() * 32768u + (unsigned)rand()) % (3 * (unsigned)s.npolys)]].pos;
         for (k = 0; k < 3; k++) mid[k] = at[k] + r(15), lo[k] = mid[k] - 26, hi[k] = mid[k] + 26;
         if ((n = ground_near(g, lo, hi, q, 20000)) < 0) { full++; continue; }
         if (n > most) most = n;

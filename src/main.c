@@ -1571,6 +1571,7 @@ int main(int argc, char **argv)
     float back[6], yaw = 0, pitch = 0, speed = 300, seconds = 0, told = 0; double gpu = 0; char code[32] = "", kept_[700]; draw_view v = {0}; draw_count c; SDL_Window *win = NULL; Uint64 t0; static menu_choice m;
     v.passed = 1.f / DRIVE_RATE, v.tan_y = .52f, v.reach = 14000, remember(0), v.look = g_last.modern ? LOOK_MODERN : LOOK_ORIGINAL;
     for (i = 1; i < argc; i++) quiet |= !strcmp(argv[i], "--shot");
+    for (i = 1; i < argc; i++) if (!strcmp(argv[i], "--help")) return printf("openwr2ce [folder of World Racing 2] [options]: see docs/controls.md\n"), 0;
     for (i = 1; i < argc; i++) {
         const char *a = argv[i]; int left = argc - 1 - i;
         plain &= a[0] != '-' || !strcmp(a, "--career") || !strcmp(a, "--size") || !strcmp(a, "--look") || !strcmp(a, "--nice2") || !strcmp(a, "--menu");
@@ -1672,6 +1673,7 @@ int main(int argc, char **argv)
     if (!quiet) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC)) return stop(1, SDL_GetError());
         if (!(win = SDL_CreateWindow("openWR2CE", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY))) return stop(0, SDL_GetError());
+        SDL_SetWindowMinimumSize(win, 640, 480), SDL_SetWindowAspectRatio(win, 1.25f, 0);      /* narrower, the menu would lose its sides */
         SDL_GetWindowSize(win, &g_small[0], &g_small[1]);
         if (g_last.full) whole(win, 1), SDL_SyncWindow(win);
         SDL_GetWindowSizeInPixels(win, &w, &h);

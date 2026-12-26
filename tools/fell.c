@@ -132,8 +132,8 @@ int main(int argc, char **argv)
                 for (q = 3; q <= 10; q++) { for (c = 0; c < 3; c++) mid[c] = o->pos[c] + up[c] * h * .085f * q; lowest = fminf(lowest, over(g, mid)); }
                 if (end < -5) buried++, worst_under = fminf(worst_under, end);
                 if (end > 10 && lowest > 10 && end < 999) {      /* high up: it has to lean on a wall or another thing */
-                    static const float down[3] = {1, 4, 9}; int leans = 0;
-                    for (q = 0; q < 3 && !leans; q++) {
+                    const float r_ = fminf(w * .5f, 3), down[8] = {r_ + .1f, r_ + .4f, r_ + 1, r_ + 2, 1, 4, 9, 14}; int leans = 0;      /* fine steps: what it leans on may be a thin trunk */
+                    for (q = 0; q < 8 && !leans; q++) {
                         float a[3], b[3];
                         for (c = 0; c < 3; c++) a[c] = o->pos[c] + up[c] * h * .2f, b[c] = o->pos[c] + up[c] * h * 1.05f;
                         a[1] -= down[q], b[1] -= down[q], leans = ground_ray(g, a, b, &hit);

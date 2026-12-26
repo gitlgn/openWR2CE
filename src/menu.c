@@ -403,7 +403,7 @@ static int g_device; static const char *const g_devices[BY_COUNT] = {"Keyboard",
 static const int g_main[] = {-1, -2, 9 /* career */, 8 /* championship */, 57 /* single race */, 128 /* joyride */, 466 /* multiplayer */, -3, 803 /* replay */, 0 /* records: ours */, -4, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 803, 20 /* restart */, 0 /* photo mode: ours */, 5, -1 /* set-up: ours */, 21 /* retire */};
 enum { P_ON, P_WATCH, P_AGAIN, P_PHOTO, P_OPTIONS, P_SETUP, P_RETIRE, PAUSE_ROWS };
 enum { M_AGAIN /* ours: straight onto the road */, M_ANY, M_CAREER, M_SERIES, M_RACE, M_JOYRIDE, M_LAN, M_NICE /* ours: the careers of the two older games */, M_FILMS, M_RECORDS, M_MEDIA /* ours: films and music */, M_OPTIONS, M_EXIT, MAIN_ROWS };
-static const float g_main_y[] = {88, 111, 139, 162, 185, 208, 231, 254, 282, 305, 328, 356, 379}, g_pause_y[] = {108, 144, 180, 216, 252, 288, 332};
+static const float g_main_y[] = {88, 112, 142, 166, 190, 214, 238, 262, 292, 316, 340, 370, 394}, g_pause_y[] = {108, 144, 180, 216, 252, 288, 332};
 /* the plan of a championship: what holds for all of it, its races, then what to do */
 enum { C_CAR, C_PAINT, C_SETUP, C_RIVALS, C_LIGHT, C_RAIN, C_LAPS, C_POINTS, C_GRID, C_RACES };
 enum { E_PLAIN = SETS, E_AGAIN, SETUP_ROWS };           /* the set-up: its parts, as built, in the pause straight onto the road again */
@@ -426,23 +426,25 @@ static void frame(const char *head, const char *icon, const char *ok, int scene,
     image("PCSystem/Backspace.tga", 156, 422, 20, 20, 255, 255, 255, 255), text(T(3), 180, 422, 150, 20, LEFT, .8f, 128), spot(150, 416, 130, 32, A_BACK);
     text(ok, 484, 422, 150, 20, RIGHT, .8f, 128), image("PCSystem/Return.tga", 644, 422, 20, 20, 255, 255, 255, 255), spot(540, 416, 130, 32, A_OK);
 }
-static void bar(float x, float y, float w)
+static void bar_of(float x, float y, float w, float h)
 {
     const float c[4] = {1, 1, 1, 1}; const int n = piece(SKIN_BAR);
-    if (n) quad(n, x - 4, y - 1, w + 12, 26, 0, 0, 1, 1, c, c); else image("BGround/Bar.tga", x, y, w, 24, 128, 0, 0, 255);
+    if (n) quad(n, x - 4, y - 1, w + 12, h + 2, 0, 0, 1, 1, c, c); else image("BGround/Bar.tga", x, y, w, h, 128, 0, 0, 255);
 }
+static void bar(float x, float y, float w) { bar_of(x, y, w, 24); }
+static float g_big = 1;                                  /* smaller where the lines of the right column stand close */
 static void choice(const char *s, float y, int row)      /* a line of the right column */
 {
     const int now = g_row[g_page] == row;
     if (now) bar(470, y, 190);
-    text(s, 480, y, 170, 24, MIDDLE, 1, now ? 255.f : 128.f), spot(470, y, 190, 24, A_ROW + row);
+    text(s, 480, y, 170, 24, MIDDLE, g_big, now ? 255.f : 128.f), spot(470, y, 190, 24, A_ROW + row);
 }
-static float g_letters = 1;                              /* a page with many lines makes them smaller */
-static void value(const char *label, const char *s, float y, int row)                         /* ... and what it stands at, on the left */
+static float g_letters = 1, g_high = 24;                 /* a page with many lines makes them smaller, and the bar no higher than a line */
+static void value(const char *label, const char *s, float y, int row)                         /* ... and what it stands at, on the left: always room between the two */
 {
-    const int now = g_row[g_page] == row;
-    if (now) bar(186, y, 250), image("Navigation/ALeft1.tga", 324, y + 4, 16, 16, 255, 255, 255, 255), image("Navigation/ARight1.tga", 420, y + 4, 16, 16, 255, 255, 255, 255), spot(318, y, 24, 24, A_LEFT), spot(414, y, 26, 24, A_RIGHT);
-    text(label, 192, y + 1, 130, 24, LEFT, .8f * g_letters, now ? 255.f : 128.f), text(s, 340, y, 78, 24, MIDDLE, .9f * g_letters, now ? 255.f : 128.f);
+    const int now = g_row[g_page] == row; const float top = y + 12 - g_high / 2, mark = SDL_min(16, g_high - 2);
+    if (now) bar_of(154, top, 290, g_high), image("Navigation/ALeft1.tga", 306, y + 12 - mark / 2, mark, mark, 255, 255, 255, 255), image("Navigation/ARight1.tga", 440 - mark, y + 12 - mark / 2, mark, mark, 255, 255, 255, 255), spot(300, top, 26, g_high, A_LEFT), spot(420, top, 26, g_high, A_RIGHT);
+    text(label, 160, y, 134, 24, LEFT, .8f * g_letters, now ? 255.f : 104.f), text(s, 328, y, 90, 24, MIDDLE, .82f * g_letters, now ? 255.f : 128.f);
 }
 static int plan_laps(void) { const series *q = g_c->cup; int i, l = 0; for (i = 0; i < q->n; i++) if (q->race[i].laps) { if (l && l != q->race[i].laps) return 0; l = q->race[i].laps; } return l; }      /* of all races, 0 = not the same */
 static const char *const g_medals[] = {"Buttons/MarkGold.tga", "Buttons/MarkSilver.tga", "Buttons/MarkBronze.tga"};
@@ -554,20 +556,21 @@ static void page_race(int scene)
     text(track_name(k, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
     {
         const int race = g_c->laps && !g_c->way, others = !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock == RACE_KNOCK && others, free_ = race && others && g_c->knock >= RACE_DEATH; static const char *const kinds[RACE_KINDS] = {"Laps", "Knock-out", "Fox: escape", "Fox: hunt", "Death match", "Rush hour"}; int r = 0; char how[32];
-        stage(170, 130, 280, 114), g_letters = .78f, snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
-#define SET(label, now, row) (value(label, now, 240 + 15.6f * r, row), choice(label, 96 + 24.6f * r, row), r++)
+        stage(170, 122, 280, 104), g_letters = .8f, g_high = 17.6f, g_big = .92f, snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
+#define SET(label, now, row) (value(label, now, 220 + 17.6f * r, row), choice(label, 96 + 24.6f * r, row), r++)
         SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Set-up", set_up_as(), R_SETUP), SET("Race type", !race || g_visit ? "-" : kinds[race && others ? g_c->knock : 0], R_KIND), snprintf(t, sizeof t, others && g_nice[0] && g_c->others ? "%d %s" : "%d", others, g_c->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
-        snprintf(t, sizeof t, race && !free_ ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 || g_visit ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(g_visit ? "OK" : T(14), 96 + 24.6f * r + 6, R_GO), g_letters = 1;
+        snprintf(t, sizeof t, race && !free_ ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 || g_visit ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(g_visit ? "OK" : T(14), 96 + 24.6f * r + 6, R_GO), g_letters = g_big = 1, g_high = 24;
 #undef SET
     }
 }
-#define SHOWN 13                                         /* a longer page rolls */
+#define SHOWN 12                                         /* a longer page rolls */
 static void option(const char *label, const char *now, int row_)
 {
-    const int n = SDL_min(rows(), SHOWN), from = SDL_clamp(g_row[g_page] - SHOWN / 2, 0, rows() - n), row = row_ - from; const float k = n > 12 ? 12.f / n : 1;
+    const int n = SDL_min(rows(), SHOWN), from = SDL_clamp(g_row[g_page] - SHOWN / 2, 0, rows() - n), row = row_ - from;
     if (row < 0 || row >= n) return;
-    value(label, now, 179 + 19.7f * k * row, row_), choice(label, 98 + 26 * k * row, row_);
-    if (row == n - 1 && row_ < rows() - 1) text("...", 500, 98 + 26 * k * n - 6, 280, 20, MIDDLE, .8f, 144);
+    g_letters = n > 9 ? .9f : 1, g_high = n > 9 ? 19.4f : 22, value(label, now, 183 + g_high * row, row_), g_letters = 1, g_high = 24, choice(label, 98 + 26.f * row, row_);
+    if (!row && from) text("...", 480, 78, 170, 20, MIDDLE, .8f, 144);
+    if (row == n - 1 && row_ < rows() - 1) text("...", 480, 98 + 26.f * n - 8, 170, 20, MIDDLE, .8f, 144);
 }
 static const char *tunes(void)
 {
@@ -660,20 +663,20 @@ static void page_setup(int scene)
     for (i = 0; i < SETS; i++) {
         const float y = 150 + 23.f * i;
         if (i == SET_TYRES) snprintf(t, sizeof t, "%s", tyre[SDL_clamp(s.at[i], 0, TYRES - 1)]); else if (!setup_has(i, wr2)) strcpy(t, "-"); else snprintf(t, sizeof t, s.at[i] ? "%+d" : "0", s.at[i]);
-        value(part[i].name, t, y, i), choice(part[i].name, 98 + 26.f * i, i);
-        if (i != SET_TYRES && setup_has(i, wr2)) for (k = -SET_MOST; k <= SET_MOST; k++) { const int on = k == s.at[i], lit = k && (k > 0 ? k <= s.at[i] : k >= s.at[i]); box(345 + 6.4f * (k + SET_MOST), y + 21, 4.6f, on ? 3.4f : 2, on || lit ? 230.f : 110, on || lit ? 180.f : 110, on || lit ? 40.f : 110, on || lit || !k ? 255.f : 150.f); }
+        g_high = 22, value(part[i].name, t, y, i), g_high = 24, choice(part[i].name, 98 + 26.f * i, i);
+        if (i != SET_TYRES && setup_has(i, wr2)) for (k = -SET_MOST; k <= SET_MOST; k++) { const int on = k == s.at[i], lit = k && (k > 0 ? k <= s.at[i] : k >= s.at[i]); box(341 + 6.4f * (k + SET_MOST), y + 21, 4.6f, on ? 3.4f : 2, on || lit ? 230.f : 110, on || lit ? 180.f : 110, on || lit ? 40.f : 110, on || lit || !k ? 255.f : 150.f); }
     }
     choice("As built", 98 + 26.f * E_PLAIN + 8, E_PLAIN);
     if (rows() > E_AGAIN) choice("Drive again with it", 98 + 26.f * E_AGAIN + 8, E_AGAIN);
-    if (g_c->task) text("The career drives its cars as built", 192, 330, 244, 22, LEFT, .8f, 192);
-    else if (row < SETS && !setup_has(row, wr2)) text("Only cars of World Racing 2 have this", 192, 330, 244, 22, LEFT, .8f, 160);
+    if (g_c->task) text("The career drives its cars as built", 160, 330, 276, 22, LEFT, .8f, 192);
+    else if (row < SETS && !setup_has(row, wr2)) text("Only cars of World Racing 2 have this", 160, 330, 276, 22, LEFT, .8f, 160);
     else if (row < SETS) {
         const int turns = row != SET_TYRES;
-        snprintf(t, sizeof t, "%s", turns ? "-" : ""), text(t, 192, 324, 12, 22, LEFT, .8f, 160), text(part[row].less, turns ? 206.f : 192.f, 324, 230, 22, LEFT, .8f, s.at[row] < 0 ? 240.f : 160.f);
-        snprintf(t, sizeof t, "%s", turns ? "+" : ""), text(t, 192, 344, 12, 22, LEFT, .8f, 160), text(part[row].more, turns ? 206.f : 192.f, 344, 230, 22, LEFT, .8f, s.at[row] > 0 ? 240.f : 160.f);
-        if (!turns && !(g_c->slick && g_c->modern)) text("Of no matter while \"Wet road\" is \"As dry\"", 192, 364, 244, 22, LEFT, .8f, 160);
+        snprintf(t, sizeof t, "%s", turns ? "-" : ""), text(t, 160, 324, 12, 22, LEFT, .8f, 160), text(part[row].less, turns ? 174.f : 160.f, 324, 262, 22, LEFT, .8f, s.at[row] < 0 ? 240.f : 160.f);
+        snprintf(t, sizeof t, "%s", turns ? "+" : ""), text(t, 160, 344, 12, 22, LEFT, .8f, 160), text(part[row].more, turns ? 174.f : 160.f, 344, 262, 22, LEFT, .8f, s.at[row] > 0 ? 240.f : 160.f);
+        if (!turns && !(g_c->slick && g_c->modern)) text("Of no matter while \"Wet road\" is \"As dry\"", 160, 364, 276, 22, LEFT, .8f, 160);
     }
-    if (g_setup_from == MENU_PAUSE && !g_c->task) text("Counts from the next start on", 192, 386, 244, 22, LEFT, .8f, 144);
+    if (g_setup_from == MENU_PAUSE && !g_c->task) text("Counts from the next start on", 160, 386, 276, 22, LEFT, .8f, 144);
 }
 static float lines(const char *s, float x, float y, float w, float size, float grey, float until);
 /* a page of pages.h: its list on the right, or over all of it; on the left a car or a track, facts, a few words */
@@ -681,7 +684,7 @@ static float lines(const char *s, float x, float y, float w, float size, float g
 static int sheet_does(int by);
 static void page_sheet(int scene)
 {
-    menu_sheet *s = &g_sheet; const menu_leaf *p = pages_top(); int i, *row = pages_row(), from; float y = 200, x, w;
+    menu_sheet *s = &g_sheet; const menu_leaf *p = pages_top(); int i, *row = pages_row(), from; float y = 200, x, w, size = .8f; const float gap = 20;
     memset(s, 0, sizeof *s);
     if (!p) return;
     p->fill(s, *row), s->n = SDL_clamp(s->n, 0, SHEET_ROWS), *row = SDL_clamp(*row, 0, SDL_max(s->n - 1, 0));
@@ -695,12 +698,13 @@ static void page_sheet(int scene)
         return;
     }
     frame(s->head, s->wide || s->car[0] || s->scenery[0] ? "" : "Logos/Drive.tga", s->ok[0] ? s->ok : T(2), scene, NULL);
-    x = s->wide ? 184.f : 452.f, w = s->wide ? 484.f : 218.f, from = SDL_clamp(*row - SHEET_SHOWN / 2, 0, SDL_max(s->n - SHEET_SHOWN, 0));
+    x = s->wide ? 184.f : 450.f, w = s->wide ? 490.f : 240.f, from = SDL_clamp(*row - SHEET_SHOWN / 2, 0, SDL_max(s->n - SHEET_SHOWN, 0));
+    for (i = 0; i < s->n; i++) if (s->r[i].right[0]) size = SDL_min(size, SDL_max((w - 12 - gap) / (width(s->r[i].left) + width(s->r[i].right)), .68f));      /* all of a page the same */
     for (i = from; i < s->n && i < from + SHEET_SHOWN; i++) {
-        const sheet_row *r = &s->r[i]; const int now = i == *row && r->can; const float at = 96 + 22.4f * (i - from), grey = now ? 255.f : r->mark ? 230.f : !r->can ? 150.f : r->dim ? 80.f : 144.f; const float a = width(r->left) * .8f + 8, b = r->right[0] ? width(r->right) * .8f + 2 : 0, room = w - 12, part = !b ? 1 : 1 - b / (a + b > room ? a + b : room);
+        const sheet_row *r = &s->r[i]; const int now = i == *row && r->can; const float at = 96 + 22.4f * (i - from), grey = now ? 255.f : r->mark ? 230.f : !r->can ? 150.f : r->dim ? 80.f : 144.f; const float a = width(r->left) * size, b = r->right[0] ? width(r->right) * size : 0, room = w - 12 - (b ? gap : 0), k = a + b > room ? room / (a + b) : 1;
         if (now) bar(x, at, w);
-        text(r->left, x + 6, at, (w - 12) * part - (part < 1 ? 6 : 0), 22, LEFT, .8f, grey);
-        if (r->right[0]) text(r->right, x + 6 + (w - 12) * part, at, (w - 12) * (1 - part), 22, RIGHT, .8f, grey);
+        text(r->left, x + 6, at, b ? a * k + .1f : room, 22, LEFT, size, now || !b || r->mark || r->dim || !r->can ? grey : 104);
+        if (b) text(r->right, x + w - 6 - b * k - .1f, at, b * k + .1f, 22, RIGHT, size, grey);
         if (r->can) spot(x, at, w, 22, A_ROW + i);
     }
     if (from) text("...", x + w + 2, 96, 20, 18, LEFT, .8f, 144);
@@ -821,11 +825,11 @@ static void page_series(int scene)
     frame(T(8), "Logos/Drive.tga", T(2), scene, NULL);
     text(g_ncars ? g_car[car_now()].title : "", 316, 84, 120, 24, RIGHT, 1, 192), snprintf(t, sizeof t, "%s: %d", T(56), q->n), text(t, 316, 108, 120, 22, RIGHT, .8f, 144);
     if (row >= C_RACES && row < C_RACES + q->n) small_map(&q->race[row - C_RACES], 236, 132, 124); else stage(170, 130, 280, 118);
-    g_letters = .82f;
-#define SET(label, now, w) (value(label, now, 258 + 15.6f * r, w), spot(186, 260 + 15.6f * r, 130, 16, A_ROW + w), r++)
+    g_letters = .82f, g_high = 17.6f;
+#define SET(label, now, w) (value(label, now, 248 + 17.6f * r, w), spot(154, 251 + 17.6f * r, 140, 17, A_ROW + w), r++)
     snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), SET(T(13), "Change", C_CAR), SET("Colour", t, C_PAINT), SET("Set-up", set_up_as(), C_SETUP);
     snprintf(t, sizeof t, g_nice[0] && q->others ? "%d %s" : "%d", q->rivals, q->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, C_RIVALS), SET("Light", lights[q->light], C_LIGHT), SET("Rain", rains[q->rain], C_RAIN);
-    snprintf(t, sizeof t, "%d", plan_laps()), SET(T(81), plan_laps() ? t : "Mixed", C_LAPS), SET(T(75), g_table_name[q->table], C_POINTS), SET("Starting order", g_grid_name[q->grid], C_GRID), g_letters = 1;
+    snprintf(t, sizeof t, "%d", plan_laps()), SET(T(81), plan_laps() ? t : "Mixed", C_LAPS), SET(T(75), g_table_name[q->table], C_POINTS), SET("Starting order", g_grid_name[q->grid], C_GRID), g_letters = 1, g_high = 24;
 #undef SET
     for (i = 0; i < q->n; i++, y += 21) {
         const int now = row == C_RACES + i;
@@ -1131,7 +1135,9 @@ int menu_draw(int w, int h, int scene)
     case MENU_MAIN: case MENU_PAUSE:
         frame(T(g_page == MENU_MAIN ? 4 : 22), g_page == MENU_MAIN ? "Logos/FreeRide.tga" : "Logos/Drive.tga", T(2), scene, NULL);
         if (g_page == MENU_MAIN && !g_skinned) image("BGround/TitleLogo.tga", 190, 230, 250, 49, 255, 255, 255, 255);
+        g_big = g_page == MENU_MAIN ? .9f : 1;
         if (g_page == MENU_MAIN) for (i = 0; i < MAIN_ROWS; i++) choice(g_main[i] > 0 ? T(g_main[i]) : g_main[i] == -1 ? "Drive now" : g_main[i] == -2 ? "Surprise me" : g_main[i] == -3 ? "N.I.C.E. games" : g_main[i] == -4 ? "Films, music" : "Records", g_main_y[i], i); else for (i = 0; i < PAUSE_ROWS; i++) if (pauses(i)) choice(g_pause[i] > 0 ? T(g_pause[i]) : g_pause[i] ? "Set-up" : "Photo mode", g_pause_y[i], i);
+        g_big = 1;
         break;
     case MENU_TRACK: page_track(scene); break;
     case MENU_CAR: page_car(scene); break;
