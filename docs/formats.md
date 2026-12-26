@@ -221,7 +221,8 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
 * `damage.txt` names the factors; the original mixes up two: `CRASH_ANIM` is used for the gearbox, `CRASH_GEAR` for the flaps. Kept. Some lines of the file are never used.
 * **Dents:** above 40, all corners nearer than d / 120 (4 .. 10 dm) move along the blow, with a ripple, at most 1.1 dm between the axles, 1.5 dm outside. **Scratches:** `Scratch.ptx` beside each car's pictures, laid out like its
   own; how much of it shows grows with d and the speed along the wall.
-* **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone.
+* **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone. They stand on the rev counter (24 each, from its top left corner): body 120, 20; brakes 128, 36; axle 133, 54; tyre 131, 73; engine 126, 89; gearbox 115, 103;
+  inside the dial the heat 81, 66 (red and blinking from 0.5) and traction control 40, 67 (yellow and black twice a second while it takes gas away). Without the dial ours stand down the left side.
 * **Ours:** damage from the start of a race on; R repairs when no race is on; the pits repair as in the original; The dice that shake the sheet's normals depend on the place, not on chance.
 
 ### Damage of N.I.C.E. 2's cars (`parts_in`, `parts_out`, `blow` in src/nice2drive/drive_nice2.c)
@@ -596,7 +597,8 @@ by their colours: the game's own words for its weathers are not tied to a folder
 
 * Countdown: the seconds left before the player may go, rounded up, are shown from 3 on (with a head start for others from 8 on); `Sounds/cd_three`, `cd_two`, `cd_one`, `cd_go`. Whoever has a head start leaves so much earlier.
 * `stdstuff/tachos/tachorpm1..7.ptx`, 256 x 128: left 100 the needle (hub at 28.5, 107.5), then the dial (middle at 171.5, 72.5; from 145.6 degrees left of the top to 145.6 right), up to 6, 7, 8, 10, 12, 13 and 9 thousand;
-  small box = gear, wide box = speed. `tachokmh`, `tachomph` are the same for the speed, `tachol` smaller ones.
+  small box = gear, wide box = speed. The blue arc in the picture's left part (middle at 67.5, 68.5, 55 to 70 out) lies in front of the grey one as far as the nitro tank is full: 2.39 rad for a full one, from 0.459 below the left end on.
+  The red lamp (5, 5, 12 wide) at 4, 105 shines when the next gear would pull harder than this one (`wr2_phys_up`); for N.I.C.E.'s cars, ours: from 0.93 of the highest revs on. Red arc = ours: too hot for nitro. `tachokmh`, `tachomph` are the same for the speed, `tachol` smaller ones.
 
 Our own: one quiet second before the three; where the numbers stand, with the menu's letters; the dial of N.I.C.E.'s cars, the smallest that holds the engine's highest revs (World Racing 2's have theirs in `MotorenDB`, `Drehzahlmesser`, 1 to 7); a car that has not arrived when the result is shown has no time (the original estimates one);
 after the finish a car of World Racing 2 drives on by itself; the result comes four seconds later.

@@ -20,7 +20,7 @@ typedef struct { float gas, brake, steer, grip /* so many times what it would be
 extern const drive_hex *drive_hexed;                     /* set before the drive_step it counts for; NULL = nothing */
 void drive_struck(const float at[3] /* world, dm */, const float dv[3] /* m/s */, float keeps /* so much of its speed */, float spin /* rad/s about up */, float hurt /* % */, int flat /* 1 left tyres, 2 right */, int mends /* the tyres */);       /* a weapon has hit the car of drive_who */
 typedef struct {
-    float nitro /* left, 0 .. 1 */; int boost /* it burns */, hot /* the engine is too hot for it, a car of N.I.C.E. 2 */, loop /* it is in a loop of N.I.C.E. 1 */, brakes;
+    float nitro /* left, 0 .. 1 */; int boost /* it burns */, hot /* the engine is too hot for it, a car of N.I.C.E. 2 */, loop /* it is in a loop of N.I.C.E. 1 */, brakes, held /* traction control is at work */, up /* the next gear would pull harder */;
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;
     float steer /* of the front wheels, rad */, spring[4] /* a wheel's middle above the origin */, turn[4] /* rad, grows without end */;
     float speed /* m/s, backwards < 0 */, pace /* in any direction */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */; float safe /* s left in which it touches neither cars nor things, after it was put back */, met /* another car, so fast, m/s; since its last own step */;

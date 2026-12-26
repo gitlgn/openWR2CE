@@ -258,6 +258,13 @@ static float driven_revs(const wr2_phys *c)
 }
 static float ratio(const wr2_phys *c, int gear) { return c->ratio[gear + 1]; }
 static float pull(const wr2_phys *c, int gear, float revs) { return ratio(c, gear) * wr2_phys_torque(c, revs * ratio(c, gear), 1); }
+int wr2_phys_up(const wr2_phys *c)
+{
+    const int g = c->gear; float next, now;
+    if (g < 1 || g >= c->gears || ratio(c, g) <= 0) return 0;
+    next = ratio(c, g + 1) * wr2_phys_torque(c, c->revs * ratio(c, g + 1) / ratio(c, g), 1), now = ratio(c, g) * wr2_phys_torque(c, c->revs, 1);
+    return next > now && next > 1;
+}
 static int other_gear(const wr2_phys *c, int by)         /* the next one that still works; 0 = none */
 {
     int g = c->gear + by;
@@ -300,13 +307,14 @@ static void gearbox(wr2_phys *c, float dt)
 static void traction(wr2_phys *c, const float *slip)
 {
     float most[4], x; int i;
+    c->held = 0;
     if (!c->traction || c->boost || c->drive == 2) return;
     for (i = 0; i < 4; i++) {
         float v = c->ahead[i], w = c->radius[i / 2] * .1f * c->wheel[i];
         if (c->load[i] <= 1) { most[i] = .9f; continue; }
         most[i] = w * (w - v) < 0 ? 0 : bite(fminf(1, fabsf(w - v) / (sqrtf(w * w + v * v) + 1e-4f) * fminf(1, fabsf(v)) / slip[i]));
     }
-    x = fmaxf(0, ((c->drive ? most[0] + most[1] : most[2] + most[3]) * .5f - .8f) / .2f), c->power *= limit(1 - x * x, 0, 1);
+    x = fmaxf(0, ((c->drive ? most[0] + most[1] : most[2] + most[3]) * .5f - .8f) / .2f), c->power *= limit(1 - x * x, 0, 1), c->held = x > 0;
 }
 /* what goes through the clutch, and what is left for the engine to turn faster */
 static float through_clutch(const wr2_phys *c, float engine, float dt, float more)

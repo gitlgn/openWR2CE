@@ -975,6 +975,26 @@ static void page_verdict(int scene)
 }
 static void view(int w, int h) { g_w = w, g_h = h, g_scale = h / 480.f, g_left = (w - 848 * g_scale) / 2, g_nq = g_nspots = 0; }
 
+/* the nitro in the tank: a blue arc in the dial's picture, in front of its grey one, from 26 degrees below its left end over the top; drawn in rows, as it is cut off where the tank ends */
+static void arc(int n, float x, float y, float k, float full, const float *c)
+{
+    const float in = 53, out = 72, low = .459f, end = 2.39f * SDL_clamp(full, 0, 1) - low, step = .5f; float up;        /* angles from the left, clockwise */
+    if (full <= 0) return;
+    for (up = -out * sinf(low); up < out; up += step) {
+        const float h = up + step / 2, wide = sqrtf(SDL_max(out * out - h * h, 0)); float a = -wide, b = fabsf(h) < in ? -sqrtf(in * in - h * h) : wide;
+        if (h > 0) { if (end <= 0) break; b = SDL_min(b, -h / tanf(end)); }
+        else { b = SDL_min(b, h / tanf(low)); if (end < 0) a = SDL_max(a, h / tanf(-end)); }
+        if (b > a) quad(n, x + (73 + a) * k, y + (72 - up - step) * k, (b - a) * k, step * k, (67.5f + a) / 256, (68.5f - up - step) / 128, (67.5f + b) / 256, (68.5f - up) / 128, c, c);
+    }
+}
+/* one sign of what is broken: grey = not felt yet, then yellow to red, blinking from 90 % on, black = gone; 6 = the engine's heat, 7 = traction control */
+static void sign(const menu_show *s, int i, float x, float y, float size)
+{
+    static const int cell[8] = {6, 7, 1, 2, 0, 4, 3, 5}; const int n = picture("d_symbol"), on = fmodf(s->clock, .5f) < .25f;
+    const int cold = i == 7 ? !s->held : i == 6 ? s->heat < .2f : !s->hurts || s->felt[i] <= 0, dead = i < 6 && s->hurts && s->part[i] >= 100, off = cold || (!dead && !on && (i == 7 ? 0 : i < 6 ? s->part[i] > 90 : s->heat > .5f)), black = dead || (i == 7 && !cold && !on);
+    const float c[4] = {off && !black ? 48 / 255.f : black ? 0 : 1, off && !black ? 48 / 255.f : black || i == 6 ? 0 : i == 7 ? 1 : 1 - s->felt[i], off && !black ? 48 / 255.f : 0, off && !black ? 192 / 255.f : 1};
+    if (n) quad(n, x, y, size, size, cell[i] * 24 / 256.f, 0, (cell[i] + 1) * 24 / 256.f, .75f, c, c);
+}
 /* ---- while driving. Dial: 256 x 128, on the left the needle, on the right the dial with a small box for the gear and a wide one */
 static void dial(const menu_show *s, float x, float y, float k)
 {
@@ -987,18 +1007,17 @@ static void dial(const menu_show *s, float x, float y, float k)
     snprintf(t, sizeof t, "%.0f", fabsf(s->kmh) * (s->miles ? .621371f : 1)), text(t, x + 50 * k, y + 106 * k, 42 * k, 21 * k, MIDDLE, .72f * k, 128);
     if (s->gear > 0) snprintf(t, sizeof t, "%d", s->gear); else snprintf(t, sizeof t, "%s", s->gear < 0 ? "R" : "N");
     text(t, x + 14 * k, y + 108 * k, 11 * k, 17 * k, MIDDLE, .55f * k, 128);
+    { const float hot[4] = {1, .25f, .2f, 1}; if (s->nitro > 0) arc(n, x, y, k, s->nitro, s->hot ? hot : c); }
+    if (s->up) quad(n, x + 4 * k, y + 105 * k, 12 * k, 12 * k, 5 / 256.f, 5 / 128.f, 17 / 256.f, 17 / 128.f, c, c);
+    for (i = 0; i < 8; i++) { static const float at[8][2] = {{126, 89}, {115, 103}, {133, 54}, {120, 20}, {128, 36}, {131, 73}, {81, 66}, {40, 67}}; sign(s, i, x + at[i][0] * k, y + at[i][1] * k, 24 * k); }        /* as in the original: on the right of the dial, heat and traction control inside it */
     i = g_nq, quad(n, x + (71.5f - 6.5f) * k, y + (72.5f - 58.5f) * k, 13 * k, 79 * k, 22 / 256.f, 49 / 128.f, 35 / 256.f, 1, c, c);
     if (g_nq > i) g_q[i].turn = (SDL_clamp(s->revs / 1000 / upto[best], 0, 1) * 2 - 1) * 2.541f, g_q[i].about[0] = g_left + (x + 71.5f * k) * g_scale, g_q[i].about[1] = (y + 72.5f * k) * g_scale;
 }
-/* what is broken, down the left side as in the original: grey = not felt yet, then yellow to red, blinking from 90 % on, black = gone. The last one is the engine's heat */
+/* without the dial the signs stand down the left side; there is also how much a race of the career allows */
 static void hurts(const menu_show *s, float x, float y)
 {
-    static const int sign[7] = {6, 7, 1, 2, 0, 4, 3}; const int n = picture("d_symbol"), on = fmodf(s->clock, .5f) < .25f; int i; char t[32];
-    for (i = 0; i < 7 && n; i++, y += 35) {
-        const int cold = i < 6 ? s->felt[i] <= 0 : s->heat < .2f, dead = i < 6 && s->part[i] >= 100, off = cold || (!dead && !on && (i < 6 ? s->part[i] > 90 : s->heat > .5f));
-        const float c[4] = {off ? 48 / 255.f : dead ? 0 : 1, off ? 48 / 255.f : dead || i == 6 ? 0 : 1 - s->felt[i], off ? 48 / 255.f : 0, off ? 192 / 255.f : 1};
-        quad(n, x, y, 24, 24, sign[i] * 24 / 256.f, 0, (sign[i] + 1) * 24 / 256.f, .75f, c, c);
-    }
+    int i; char t[32];
+    if (!s->dials) for (i = 0; i < 7; i++, y += 35) sign(s, i, x, y, 24);
     if (s->most < 0) return;
     { const float good[4] = {.4f, 1, .4f, 1}, bad[4] = {1, .3f, .2f, 1}, *c = s->damage <= s->most ? good : bad; snprintf(t, sizeof t, "%d %%", s->damage), text2(t, x, y, 60, 22, LEFT, .8f, c, c), snprintf(t, sizeof t, "/ %d %%", s->most), text(t, x + 50, y, 60, 22, LEFT, .8f, 100); }
 }
@@ -1067,7 +1086,7 @@ void menu_drive(int w, int h, const menu_show *s)
             box(cx - r - 7, cy - .7f, 8, 1.4f, c[0], c[1], c[2], a), box(cx + r - 1, cy - .7f, 8, 1.4f, c[0], c[1], c[2], a), box(cx - .7f, cy - r - 7, 1.4f, 8, c[0], c[1], c[2], a), box(cx - .7f, cy + r - 1, 1.4f, 8, c[0], c[1], c[2], a);
         }
     }
-    if (s->nitro >= 0) { const float x = 848 - edge - 156, y = s->dials ? 300.f : 452.f; box(x - 2, y - 2, 144, 12, 0, 0, 0, 130), box(x, y, 140 * SDL_min(s->nitro, 1), 8, s->hot ? 230.f : s->boost ? 255.f : 60.f, s->hot ? 40.f : s->boost ? 170.f : 140.f, s->boost || s->hot ? 40.f : 255.f, 230); }
+    if (s->nitro >= 0 && !s->dials) { const float x = 848 - edge - 156, y = 452; box(x - 2, y - 2, 144, 12, 0, 0, 0, 130), box(x, y, 140 * SDL_min(s->nitro, 1), 8, s->hot ? 230.f : s->boost ? 255.f : 60.f, s->hot ? 40.f : s->boost ? 170.f : 140.f, s->boost || s->hot ? 40.f : 255.f, 230); }
     if (s->mirror > 0) { const float x = 424 - MIRROR_W / 2, c[4] = {s->mirror, s->mirror, s->mirror, 1}; box(x - 3, 5, MIRROR_W + 6, MIRROR_H + 6, 12, 12, 13, 235), quad(DRAW_MIRROR, x, 8, MIRROR_W, MIRROR_H, 1, 0, 0, 1, c, c); }
     if (s->turn.kind) arrow(&s->turn, (s->left > 0 ? 66.f : 15.f) + (s->mirror > 0 ? MIRROR_H + 4 : 0));
     if (s->map) map(s->map, 848 - edge - 16 - GUIDE_MAP, (s->cars ? 108.f : 14.f) + GUIDE_MAP);

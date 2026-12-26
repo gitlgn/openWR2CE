@@ -33,6 +33,7 @@ struct wr2_phys {
     float nitro /* left, 1 = 13 s of it */; int boost /* it burns now; the driver's, taken back when there is none left */;
     wr2_damage hurt;
     int nscrapes; struct { float at[3], hard[3], normal[3], along[3]; } scrape[4];      /* where the body met something hard in this step, world: how much that changed its speed, m/s as the damage counts it, and how it slides along there */
+    int held;                        /* traction control takes gas away just now */
 };
 
 void  wr2_phys_setup(wr2_phys *c, const wr2_car_data *d, float ease /* 0 .. 1, the game's slider between simulation and arcade */);
@@ -53,4 +54,5 @@ float wr2_phys_collide(wr2_phys *c, const wr2_car_data *d, const float (*tri)[3]
 int   wr2_phys_overlap(const wr2_phys *a, const wr2_car_data *da, const wr2_phys *b, const wr2_car_data *db, float at[3]);      /* do two cars touch, and where (world) */
 float wr2_phys_crash(wr2_phys *a, const wr2_car_data *da, wr2_phys *b, const wr2_car_data *db);     /* a has moved: is put beside b, then they push each other. How fast they met, m/s; < 0 = did not touch */
 float wr2_phys_torque(const wr2_phys *c, float revs, float gas);
+int   wr2_phys_up(const wr2_phys *c);                    /* the next gear would pull harder than this one: the light on the rev counter */
 #endif
