@@ -468,7 +468,7 @@ The original: dead zone 10 %, keys reach full lock within an eighth of a second 
 (.3 s + .6 s |s|) / (1 + (v / 30 m/s)^2) without any help. Gas and brake are squared. A gamepad's heavy motor follows bumps and hits (dies away by 1.5 a second), the light one the
 tyres' slip (2 a second). A wheel gets the front tyres' aligning force through the curve of the tyres (t^0.3, less beyond the grip), minus .1 x the yaw rate, and a sine of 10 Hz for bumps.
 Ours: everything can be bound anew for keys (two sets), gamepad and wheel, kept in openwr2ce.ini (a key = its scancode; 0x1000 | button, 0x2000 | axis << 2 | whole range << 1 | lower end, 0x3000 | hat << 4 | bit).
-Keys turn the wheel gradually, "Gentle" the slower the faster the car goes. A wheel is turned back through the squaring, so its degrees and those of the front wheels go together.
+Keys (Options, Aids, steering; check: `tools/steer.c`): "Original" as above; "Medium", the start value: as quick at low speed, at 200 km/h a third of a second, and evenly, so that a tap counts at once but throws the car less far; "Gentle": much slower the faster the car goes, a tap does next to nothing. A wheel is turned back through the squaring, so its degrees and those of the front wheels go together.
 Rumble also reaches the triggers (sliding under the brake, spinning under gas); the wheel gets a force that grows with the front tyres' angle, is greatest at 5 degrees and falls when they slide.
 
 ## Gears by hand (`wr2_phys_shift`, `hand` in drive_wr2.c)

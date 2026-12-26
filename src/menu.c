@@ -718,11 +718,11 @@ static void page_sheet(int scene)
 }
 static void page_steering(int scene)
 {
-    static const char *const stick[3] = {"Direct", "Medium", "Fine"}; char t[32];
+    static const char *const stick[3] = {"Direct", "Medium", "Fine"}, *const keys[KEYS_KINDS] = {"Original", "Medium", "Gentle"}; char t[32];
     frame("Aids, steering", "Logos/GameControl.tga", T(2), scene, NULL);
     option("Brake assist", !g_c->aid ? "Off" : g_c->aid == 1 ? "Eases the gas" : "Brakes", S_AID), option("Traction control", g_c->loose ? "Off" : "On", S_TRACTION), option("All wheels driven", g_c->plus ? "From 2nd gear" : "As the car", S_PLUS);
     snprintf(t, sizeof t, "%d %%", g_controls.rumble), option("Pad rumble", g_controls.rumble ? t : "Off", S_RUMBLE), snprintf(t, sizeof t, "%d %%", g_controls.force), option("Wheel force", g_controls.force ? t : "Off", S_FORCE);
-    snprintf(t, sizeof t, "%d", g_controls.turn * 2), option("Wheel degrees", t, S_TURN), option("Pad stick", stick[g_controls.stick], S_STICK), option("Keys", g_controls.keys ? "Gentle" : "Direct", S_KEYS), option("Standard", "All controls", S_STANDARD);
+    snprintf(t, sizeof t, "%d", g_controls.turn * 2), option("Wheel degrees", t, S_TURN), option("Pad stick", stick[g_controls.stick], S_STICK), option("Keys", keys[SDL_clamp(g_controls.keys, 0, KEYS_KINDS - 1)], S_KEYS), option("Standard", "All controls", S_STANDARD);
 }
 static void page_graphics(int scene)
 {
@@ -1323,7 +1323,7 @@ static int turn(int by)                                  /* left, right */
         if (row == S_AID) { g_c->aid = (g_c->aid + by + 3) % 3; return MENU_CHANGED; }
         if (row == S_TRACTION) { g_c->loose = !g_c->loose; return MENU_CHANGED; }
         if (row == S_PLUS) { g_c->plus = !g_c->plus; return MENU_CHANGED; }
-        if (row == S_RUMBLE) g_controls.rumble = step(g_controls.rumble, much, 5, by); else if (row == S_FORCE) g_controls.force = step(g_controls.force, pull, 7, by); else if (row == S_TURN) g_controls.turn = step(g_controls.turn, turn_, 6, by); else if (row == S_STICK) g_controls.stick = (g_controls.stick + by + 3) % 3; else if (row == S_KEYS) g_controls.keys = !g_controls.keys; else return MENU_STAY;
+        if (row == S_RUMBLE) g_controls.rumble = step(g_controls.rumble, much, 5, by); else if (row == S_FORCE) g_controls.force = step(g_controls.force, pull, 7, by); else if (row == S_TURN) g_controls.turn = step(g_controls.turn, turn_, 6, by); else if (row == S_STICK) g_controls.stick = (g_controls.stick + by + 3) % 3; else if (row == S_KEYS) g_controls.keys = (g_controls.keys + by + KEYS_KINDS) % KEYS_KINDS; else return MENU_STAY;
         return MENU_CHANGED;
     }
     else if (g_page == MENU_OPTIONS && row == O_GEARS) { g_c->gears = (g_c->gears + by + 3) % 3; return MENU_CHANGED; }

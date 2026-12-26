@@ -24,7 +24,7 @@ void controls_standard(void)
     /* as Logitech's G920 and its kin */
     wheel[DO_COUNT] = {UP(0) | DOWN, UP(0), UP(1) | WHOLE | DOWN, UP(2) | WHOLE | DOWN, BUTTON | 0, BUTTON | 2, BUTTON | 4, BUTTON | 5, BUTTON | 3, BUTTON | 1, BUTTON | 7, BUTTON | 6};
     memcpy(g_controls.bind[BY_KEY], key[0], sizeof key[0]), memcpy(g_controls.bind[BY_KEY2], key[1], sizeof key[1]), memcpy(g_controls.bind[BY_PAD], pad, sizeof pad), memcpy(g_controls.bind[BY_WHEEL], wheel, sizeof wheel);
-    g_controls.keys = 1, g_controls.stick = 1, g_controls.turn = 270, g_controls.rumble = 100, g_controls.force = 60;
+    g_controls.keys = KEYS_MEDIUM, g_controls.stick = 1, g_controls.turn = 270, g_controls.rumble = 100, g_controls.force = 60;
 }
 static const char *const g_line[BY_COUNT] = {"keys", "keys2", "pad", "wheel"};
 void controls_write(char *t, int size)
@@ -38,7 +38,7 @@ void controls_read(const char *ini)
     controls_standard();
     if (!ini) return;
     if ((p = strstr(ini, "\nsteering=")) && sscanf(p + 10, "%d %d %d %d %d", v, v + 1, v + 2, v + 3, v + 4) == 5)
-        g_controls.keys = v[0] != 0, g_controls.stick = SDL_clamp(v[1], 0, 2), g_controls.turn = SDL_clamp(v[2], 45, 540), g_controls.rumble = SDL_clamp(v[3], 0, 100), g_controls.force = SDL_clamp(v[4], -100, 100);
+        g_controls.keys = SDL_clamp(v[0], 0, KEYS_KINDS - 1), g_controls.stick = SDL_clamp(v[1], 0, 2), g_controls.turn = SDL_clamp(v[2], 45, 540), g_controls.rumble = SDL_clamp(v[3], 0, 100), g_controls.force = SDL_clamp(v[4], -100, 100);
     for (b = 0; b < BY_COUNT; b++) {
         snprintf(name, sizeof name, "\n%s=", g_line[b]);
         if ((p = strstr(ini, name))) for (p += strlen(name), k = 0; k < DO_COUNT; k++, p = e) { const long x = strtol(p, &e, 10); if (e == p || memchr(p, '\n', e - p)) break; g_controls.bind[b][k] = b < BY_PAD ? x > 0 && x < SDL_SCANCODE_COUNT ? (int)x : 0 : x >= BUTTON && x < 0x4000 ? (int)x : 0; }
@@ -151,11 +151,13 @@ void controls_poll(const bool *key, float speed, float dt)
         if (x > .5f && g_now[k] <= .5f) g_hit[k] = 1;
         g_now[k] = x;
     }
-    /* keys and buttons turn the steering wheel gradually; gently: slower the faster the car goes, or a tap throws it across the road */
+    /* keys and buttons turn the steering wheel gradually. As in the original: full lock in an eighth of a second at any speed. Medium: nearly as quick, a little less the faster
+       the car goes, and evenly, see controls_steer. Gently: much slower the faster it goes */
     for (b = 0; b < BY_COUNT; b++) if (b < BY_PAD || !smooth_axis(b, DO_LEFT)) want += side[b];
     want = SDL_clamp(want, -1.f, 1.f);
-    most = want == 0 || want * g_turned < 0 ? 6.f : 3.f;
-    if (g_controls.keys && want != 0 && want * g_turned >= 0) most /= 1 + fabsf(speed) / 28;
+    if (g_controls.keys == KEYS_ORIGINAL) most = 8;
+    else if (want == 0 || want * g_turned < 0) most = g_controls.keys == KEYS_GENTLE ? 6.f : 8.f;
+    else most = g_controls.keys == KEYS_GENTLE ? 3 / (1 + fabsf(speed) / 28) : 6 / (1 + fabsf(speed) / 60);
     most *= dt, want -= g_turned, g_turned += SDL_clamp(want, -most, most);
 }
 void controls_forget(void) { memset(g_hit, 0, sizeof g_hit); }
@@ -164,7 +166,7 @@ float controls_value(int what) { return g_now[what]; }
 float controls_steer(void)
 {
     static const float curve[3] = {1, 1.35f, 1.8f}; float x; const bool none[SDL_SCANCODE_COUNT] = {0};
-    if (g_turned != 0) return g_turned;
+    if (g_turned != 0) return g_controls.keys != KEYS_MEDIUM ? g_turned : g_turned < 0 ? -sqrtf(-g_turned) : sqrtf(g_turned);      /* the physics squares it: so the wheels answer at once */
     if (g_wheel && smooth_axis(BY_WHEEL, DO_LEFT)) {     /* the wheels follow it evenly: the physics squares what it gets, for keys and sticks */
         x = (held(BY_WHEEL, DO_RIGHT, none) - held(BY_WHEEL, DO_LEFT, none)) * 450 / g_controls.turn, x = SDL_clamp(x, -1.f, 1.f);
         if (fabsf(x) > .004f || !g_pad) return x < 0 ? -sqrtf(-x) : sqrtf(x);
