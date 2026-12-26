@@ -51,5 +51,6 @@
 | 6b | films and music of all three games in the menu (`src/media.c`, `src/video.c`) | done; `.wmv` needs ffmpeg on Linux |
 | 6c | ranking, hired cars, test drives, demo race, tips, five languages, pit lanes and sounds of N.I.C.E. 2's tracks, N.I.C.E. 1's houses by night | done |
 | 6d | the menu in the style of N.I.C.E. 2 or N.I.C.E. 1, as an option (`src/skin.c`) | done |
-| 4 | decide whether it becomes a game (races, LAN) | open |
+| 4 | decide whether it becomes a game (races, LAN) | done, see 8 |
 | 7 | hidden content: four cars of World Racing 2 the menu did not have, all 31 vehicles of the street, a camper and a wagon out of N.I.C.E. 2's levels, the fourth track of Austria, street traffic on the circuits and N.I.C.E. 1's own night skies as switches; lights for all cars of N.I.C.E. (`src/guests.c`, `src/alps4.c`, `tools/guests.c`) | done |
+| 8 | races in the LAN for up to 8, with computer drivers (`src/lan.c`, `src/lobby.c`, `tools/lan.c`) | done; tested with several programs on one computer, not yet on two |

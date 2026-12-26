@@ -618,6 +618,24 @@ least "normal" (70 %) in it. In both, weapons are there and cars break whatever 
 As in the original: whoever is last drops out when crossing the line, for the first time after one lap; so L laps cost L cars. Who is out stands still, has no time and is placed behind all others, the first one out last.
 The player's end is the race's end. Races of the career have mode 7 for it. Ours: the same in a single race ("Race type"), as many laps as opponents.
 
+## Races in the LAN (src/lan.c, src/lobby.c, `lan_...` in src/main.c, `drive_told` in src/drive.c; check: tools/lan.c)
+
+What the original does (read from the program, not tried in a running game): up to 6 players, a star around one host, all of a race over TCP; UDP only to look for games (54321, 54322). Its lobby on the internet was a program of its own on GameSpy's servers, which are gone. Each computer sends its own car at most every 20 ms: time, place, speeds, how it stands, gear, pedals, flags. A foreign car runs along in the local physics with those pedals and speeds, what it is off by goes away with 5 per second, and after 1.5 s of silence it lets go of the pedals. Everybody reports ready, then the host sets the start half a second ahead.
+
+Ours, the same idea with our own messages (they are not compatible with the original's):
+
+* Up to 8 cars, computer drivers among them; those are reckoned by the host. UDP, ports 52120 .. 52123, about 30 messages a second, a car is 72 bytes. Every message says how things are, none says what changed: nothing has to be sent again.
+* A foreign car is driven by the same physics with its driver's pedals and drawn to where its own computer says it is, 18 % of the way a step; further off than 6 m, or put back there, it jumps. Two programs on one computer: a few cm apart, below 1 m in crashes, also with 40 .. 70 ms of delay and every tenth message lost.
+* What breaks, when a car is put back, its laps and times are the word of its own computer. Collisions are reckoned by each for itself. Dents, felled trees and what was knocked over are each computer's own: they can differ.
+* The steps since the start come from a clock that all share (the host's; the quickest answers say how far off it is). Who was held up catches up.
+* The host's rules count for all: track, light, rain and how it goes (`seed`), wet road, laps, computer drivers and their strength (none is favoured), damage, nitro, driving help, things on the track. Everybody's own settings are back afterwards.
+* No street traffic, weapons, other kinds of race, set-up during the race, photo mode or replay. The menu does not stop the race.
+* A player who is silent for 10 s is out, a computer driver takes the car over. If the host goes, everybody drives on alone. After the race all come back into the same lobby (the program starts anew between races: `--lan` with what `lan_way_back` says).
+* A car that is not installed is shown as one's own model; a track that is not there keeps the player from being ready.
+* Only private addresses are answered (10, 172.16, 192.168, 169.254, 100.64 for VPNs, this computer). Every number that comes in is checked. No password and no encryption: for the own house only.
+* Menu: "Multiplayer" with the game's own words; the lobby leads to the original's pages for track, car, race and options (`menu_visit`).
+* Tests: `--lan host:0 --lan-players 2 --pilot 20 --shot a.bmp` and `--lan 127.0.0.1 --pilot 20 --shot b.bmp`; `OPENWR2CE_LAN_BAD=ms:ms:%` = a bad line, `OPENWR2CE_LAN_LOG=1` = where each car is. With `OPENWR2CE_QUIET` it stays inside the computer.
+
 ## Number plates (`stdstuff/Plate01..12.tga`, `platefont1.TGA`; src/plate.c)
 * 256 x 64. The font is 32 high, 59 letters from `!` to `[` (drawn as "..."), without cells: each run of columns with ink is one. A space is 8 wide. The text is centred in a field of the plate, squeezed if it is longer; its ink darkens towards black.
 * It takes the place of the picture `noplate.tga`. A car has parts `nplate_eu_*` and `nplate_us_*` in the same place, the plate decides which is drawn (1, 5, 6, 9 are European). 86 of the 90 cars have one.

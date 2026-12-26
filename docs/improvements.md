@@ -44,7 +44,7 @@ Rows 1 to 4 are built since the opponents came (2026-12-23), outside a career; t
 | 9 | keyboard (R) | full lock at once, scrubs off speed | gentler steering for keys (done) |
 | 10 | automatic gearbox (R) | shifts to and fro | gears by hand as a choice (done); our own automatic later |
 | 11 | controls (R) | pad not found, keys hard to change, wheels | keys, pads and wheels set in the game (done) |
-| 12 | playing together (R) | online and LAN are missing in the Champion Edition | LAN as in opennice |
+| 12 | playing together (R) | online and LAN are missing in the Champion Edition | done: LAN, `src/lan.c` |
 | 13 | view (R) | no cockpit | driver, bonnet, bumper (done) |
 | 14 | sound (R) | music and crash sounds | own music folder |
 

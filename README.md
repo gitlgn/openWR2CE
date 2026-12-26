@@ -5,7 +5,7 @@ cars, weapons and careers of its forerunners *N.I.C.E. 2* and *N.I.C.E. 1*. For 
 
 **No game is included.** The program reads the files of your own installation of World Racing 2 (that of Steam works, with the free Synetic Pack too). N.I.C.E. 2 and N.I.C.E. 1 are optional.
 
-Status: for one player, everything of the original is there. No release yet, no multiplayer.
+Status: for one player, everything of the original is there. Several can race in the LAN (new, not yet tried on two computers). No release yet.
 
 ## Original and modern
 
@@ -88,7 +88,7 @@ The fourth track of Austria:
 * `docs/formats.md`: the games' files and rules, and where we differ from them.
 * `docs/improvements.md`: what players of the original dislike and what we want to do better.
 
-Open: more test drives by people, multiplayer. Ideas, not planned: telemetry, rewinding.
+Open: more test drives by people, above all in the LAN. Ideas, not planned: telemetry, rewinding.
 
 ## Build and start
 

@@ -12,7 +12,7 @@ static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS], g_clear[DRIVE_CARS][2];
-static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; float stood /* s, in the pits */; } g_all[DRIVE_CARS], *g_me = g_all;
+static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; float stood /* s, in the pits */; struct { int on, news, dead; float age /* s since the last word */; drive_state s; } far; } g_all[DRIVE_CARS], *g_me = g_all;
 
 static float g_wet, (*g_pool)(float, float, float); static struct { int count, roof; } g_dry[DRIVE_CARS];
 static struct { int want /* TYRES_ */, rain, on; } g_tyres[DRIVE_CARS];
@@ -585,12 +585,72 @@ static void swim(int touching)
     if (g_me->touches == 2 && g_me->splash.hard > 2) drive_banged(BANG_WATER, 0, g_me->splash.at, g_me->splash.hard);
     g_me->drowned = g_me->swim.in && g_me->swim.under > .97f && g_me->swim.used > 22 ? g_me->drowned + 1.f / DRIVE_RATE : 0;
 }
+/* ---- a car of another computer */
+void drive_foreign(int on) { if (g_me->far.on && !on) g_me->drive->wants(NULL, 1); g_me->far.on = on; }
+void drive_tell(drive_state *s)
+{
+    drive_pose p; loose_car b = {0}; const wr2_damage *h = g_me->drive->damage ? g_me->drive->damage(-1) : NULL; int i;
+    memset(s, 0, sizeof *s), drive_look(&p), g_me->drive->body(&b), g_me->drive->wants(s, 0);
+    memcpy(s->pos, p.pos, 12), memcpy(s->axis, p.axis, sizeof s->axis), memcpy(s->vel, b.vel, 12), memcpy(s->spin, b.spin, 12);
+    s->safe = g_me->safe, s->resets = g_me->resets, s->laps = g_me->spot.laps, s->along = g_me->spot.along / 10;
+    if (h && h->on) { s->dead = h->dead, s->burst = h->burst, s->part[0] = h->motor, s->part[1] = h->gearbox, s->part[2] = h->springs, s->part[3] = h->body, s->part[4] = h->brakes; for (i = 0; i < 4; i++) s->tyre[i] = h->tyre[i]; }
+}
+/* t s later: straight on with the speed it had, turning as it turned */
+static void later(drive_state *s, float t)
+{
+    int i, k;
+    for (k = 0; k < 3; k++) s->pos[k] += s->vel[k] * 10 * t;
+    for (i = 0; i < 3; i++) { const float *a = s->axis[i], *w = s->spin; const float d[3] = {w[1] * a[2] - w[2] * a[1], w[2] * a[0] - w[0] * a[2], w[0] * a[1] - w[1] * a[0]}; for (k = 0; k < 3; k++) s->axis[i][k] += d[k] * t; }
+    for (i = 2; i > 0; i--) { float x; unit(s->axis[2]), x = dot(s->axis[1], s->axis[2]); for (k = 0; k < 3; k++) s->axis[1][k] -= x * s->axis[2][k]; unit(s->axis[1]); }
+    for (k = 0; k < 3; k++) s->axis[0][k] = s->axis[1][(k + 1) % 3] * s->axis[2][(k + 2) % 3] - s->axis[1][(k + 2) % 3] * s->axis[2][(k + 1) % 3];
+}
+static void parts_told(void)                             /* its own computer says what is broken: here only the dents are found out */
+{
+    wr2_damage *h = g_me->drive->damage ? (wr2_damage *)g_me->drive->damage(-1) : NULL; const drive_state *s = &g_me->far.s; int i;
+    if (!h || !h->on || !g_me->far.news) return;
+    h->motor = s->part[0], h->gearbox = s->part[1], h->springs = s->part[2], h->body = s->part[3], h->brakes = s->part[4], h->burst = s->burst;
+    for (i = 0; i < 4; i++) h->tyre[i] = s->tyre[i];
+    wr2_damage_sum(h), h->dead = s->dead;
+}
+void drive_told(const drive_state *s, float age)
+{
+    const int first = !g_me->far.news, before = g_me->far.s.resets; float way; drive_state q = *s;
+    later(&q, fmaxf(0, fminf(.25f, age))), g_me->far.s = q, g_me->far.news = 1, g_me->far.age = 0, g_me->safe = s->safe, g_me->drive->wants(&q, 1), parts_told();
+    if (first || s->resets != before) g_me->far.dead = 1;          /* it was put somewhere else: go there at once */
+    if (!g_track.n || g_me->spot.at < 0) return;
+    way = (s->laps - g_me->spot.laps) * g_track.length + s->along * 10 - g_me->spot.along, g_me->spot.laps += (int)floorf(way / g_track.length + .5f);
+}
+/* a part of the way in each step: nothing is seen of it. Only what is far off, or was put back, jumps */
+static void drawn(drive_pose *p)
+{
+    drive_state *s = &g_me->far.s; loose_car b = {0}; float move[3], vel[3], spin[3], axis[3][3], l = 0, x; static const float none[3]; int i, k, jumps;
+    if (!g_me->far.news) return;
+    if ((g_me->far.age += 1.f / DRIVE_RATE) > .3f) {     /* silence: it lets the gas go, later it stops */
+        drive_state q = *s; q.wants.gas = 0, q.wants.boost = 0, q.wants.brake = g_me->far.age > 1.5f ? .6f : 0, g_me->drive->wants(&q, 1);
+        return;
+    }
+    g_me->drive->body(&b), later(s, 1.f / DRIVE_RATE);
+    for (k = 0; k < 3; k++) move[k] = s->pos[k] - p->pos[k], l += move[k] * move[k], vel[k] = s->vel[k] - b.vel[k], spin[k] = s->spin[k] - b.spin[k];
+    jumps = g_me->far.dead || l > 60 * 60, x = jumps ? 1 : .18f, g_me->far.dead = 0;
+    for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) axis[i][k] = p->axis[i][k] + (s->axis[i][k] - p->axis[i][k]) * x;
+    for (unit(axis[2]), l = dot(axis[1], axis[2]), k = 0; k < 3; k++) axis[1][k] -= l * axis[2][k];
+    for (unit(axis[1]), k = 0; k < 3; k++) axis[0][k] = axis[1][(k + 1) % 3] * axis[2][(k + 2) % 3] - axis[1][(k + 2) % 3] * axis[2][(k + 1) % 3];
+    for (k = 0; k < 3; k++) move[k] *= x, vel[k] *= jumps ? 1 : .3f, spin[k] *= jumps ? 1 : .3f;
+    g_me->drive->push(move, none, none, b.pos, none), g_me->drive->turn(axis), g_me->drive->push(none, vel, spin, b.pos, none);
+    if (jumps) { g_me->resets++; if (g_track.n && g_me->spot.at >= 0) { const float *q = g_track.node[g_me->spot.at].pos, d[3] = {s->pos[0] - q[0], s->pos[1] - q[1], s->pos[2] - q[2]}; if (dot(d, d) > 1500.f * 1500) g_me->spot.at = -1; } }
+}
 void drive_step(const drive_input *in, drive_pose *p)
 {
     static const drive_input none; drive_input wet; loose_car was = {0}; int blows = -1, i, thing = 0; float up; g_quiet[g_car] = fmaxf(0, g_quiet[g_car] - 1.f / DRIVE_RATE), g_calm[g_car] = fminf(1e4f, g_calm[g_car] + 1.f / DRIVE_RATE), g_clear[g_car][0] = fminf(1e4f, g_clear[g_car][0] + 1.f / DRIVE_RATE), g_clear[g_car][1] = fminf(1e4f, g_clear[g_car][1] + 1.f / DRIVE_RATE); const int self = g_me->self && g_track.n;
     if (g_me->drive->ghost) { int inside = g_me->drive->ghost(g_me->safe > 0); if (g_me->safe > 0 && g_me->safe < 1) inside |= stranger_near(); if (g_me->safe > 0) { g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE); if (inside && g_me->safe < 1) g_me->safe += 1; } }
     else g_me->safe = fmaxf(0, g_me->safe - 1.f / DRIVE_RATE);
     refill(), look_up(), tyres();
+    if (g_me->far.on) {                                  /* no driver of ours, and nothing here puts it back */
+        const int ok = g_me->drive->step(NULL);
+        if (!ok && g_me->far.news) { float m[3][3]; memcpy(m, g_me->far.s.axis, sizeof m), g_me->drive->place(g_me->far.s.pos, m), g_me->far.dead = 1; }
+        meet_strangers(), meet_cars(), meet_things(), zones(), parts_told(), drive_look(p), swim(p->touching), drive_look(p), drawn(p), drive_look(p), find();
+        return;
+    }
     if (self) think();
     { const wr2_damage *h = g_lively && g_me->drive->damage ? g_me->drive->damage(-1) : NULL; if (h && h->on) g_me->drive->body(&was), blows = h->blows; }
     if (g_lively && !self && in && g_me->swim.in && g_me->swim.under > .35f && g_me->swim.used < 24) wet = *in, wet.pedal = fminf(0, wet.pedal), wet.nitro = 0, in = &wet;      /* the engine has drowned; once the car has sunk to the bottom of a ford it may crawl out, as in the original */

@@ -66,6 +66,15 @@ static inline int n2pits_mend(float part[6], float stood, float dt)
 void drive_spare(int back);                              /* the car of drive_who: 0 = what is broken now is kept, 1 = it is again as it was then (a barrier deflector) */
 void drive_worn(const float part[6]);                   /* after drive_repair: what is broken from the start, % (engine, tyres, brakes, springs, body, gearbox); nothing if the car cannot break */
 void drive_nitro(float full /* 0 .. 1 */, int slowly /* within two seconds */);         /* so much in the tank */
+/* a car that another computer drives (lan.h). It goes on with its driver's pedals by the same physics and is drawn to where that computer says it is; what
+ * breaks and when it is put back is that computer's word, too */
+typedef struct {
+    float pos[3] /* as in drive_pose */, axis[3][3], vel[3], spin[3] /* world, rad/s */, along /* m of this lap */, safe; int laps, resets, dead, burst; float part[6] /* % engine, gearbox, springs, body, brakes; the last one free */, tyre[4];
+    struct { float steer /* rad */, gas, brake, nitro /* what is in the tank */; int hand, boost, gear; } wants;
+} drive_state;
+void drive_foreign(int on);                              /* the car of drive_who is such a one from now on; after drive_start */
+void drive_tell(drive_state *s);                         /* how the car of drive_who is */
+void drive_told(const drive_state *s, float age /* s ago */);
 void drive_go(int go);                                                   /* 0 = this one waits for the start */
 typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
@@ -119,6 +128,8 @@ typedef struct {
     void (*aid)(wr2_rival *r, const wr2_track *t, const wr2_spot *at, int full);        /* before a step: brakes in time, as the computer would. NULL = knows none */
     void (*spell)(const drive_spell *s);                 /* after each step. NULL = feels none */
     void (*tune)(const setup *s);
+    void (*wants)(drive_state *s, int set);              /* what its driver does. set: from now on it does as s says, until the next word; s = NULL: it is driven here again */
+    void (*turn)(const float axis[3][3]);                /* so it stands, around its origin */
 } drive_physics;
 extern const drive_physics drive_nice2, drive_wr2;
 float drive_nice2_to_100(const char *game, const char *code);            /* s from a stand on the level, tried out; 0 = no such car */

@@ -8,7 +8,7 @@
 #include "../drive.h"
 #include "../wr2.h"
 
-typedef struct { wr2_phys car; wr2_car_data data; float hold[4] /* the ground's grip */, lift /* the body's origin over the road */, met, favour /* times the grip */; setup set; int kind[4], sounds[4], surface[4], tex[4], scrapes, there, ghost; ground_hit touch; } one;
+typedef struct { wr2_phys car; wr2_car_data data; float hold[4] /* the ground's grip */, lift /* the body's origin over the road */, met, favour /* times the grip */; setup set; int kind[4], sounds[4], surface[4], tex[4], scrapes, there, ghost, foreign /* another computer drives it */; ground_hit touch; } one;
 static one g_all[DRIVE_CARS], *g_me = g_all; static float g_ease = .5f; static const ground *g_ground;
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -130,6 +130,7 @@ static void put(const float at[3], float m[3][3])
 /* gears by hand. The original refuses nothing; ours: a gear that would tear the engine apart, and reverse at speed, do not go in */
 static void hand(wr2_phys *c, const drive_input *in)
 {
+    if (!in && g_me->foreign) { c->by_itself = c->self_reverse = 0; return; }
     c->by_itself = !in || !in->by_hand, c->self_reverse = !in || in->by_hand < 2;
     if (!in) return;
     if (!in->by_hand) { if (c->gear < 1 && c->reversing != 1) c->gear = 1; return; }
@@ -221,4 +222,21 @@ static void spell(const drive_spell *s)
     c->doubled = s->doubled, c->banked = s->banked, c->falls = s->gravity;
     if (s->mends) wr2_damage_mend(&c->hurt, 20.f / DRIVE_RATE);
 }
-const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro, wheels, aid, spell, tune};
+static void wants(drive_state *s, int set)
+{
+    wr2_phys *c = &g_me->car;
+    if (!s) { g_me->foreign = 0; return; }
+    if (!set) { s->wants.steer = c->want_steer, s->wants.gas = c->gas, s->wants.brake = c->brake, s->wants.hand = c->handbrake > .5f, s->wants.boost = c->boost, s->wants.gear = c->gear, s->wants.nitro = c->nitro; return; }
+    g_me->foreign = 1, c->want_steer = fmaxf(-1, fminf(1, s->wants.steer)), c->gas = s->wants.gas, c->brake = s->wants.brake, c->handbrake = (float)(s->wants.hand != 0), c->boost = s->wants.boost, c->gear = s->wants.gear < -1 ? -1 : s->wants.gear > c->gears ? c->gears : s->wants.gear, c->reversing = 0, c->nitro = s->wants.nitro;
+}
+static void turn(const float axis[3][3])
+{
+    wr2_phys *c = &g_me->car; float d[3], l[3]; int i, k, w;
+    for (w = 0; w < 4; w++) {                            /* where its wheels touch goes with it */
+        for (k = 0; k < 3; k++) d[k] = c->last[w][k] - c->pos[k];
+        for (i = 0; i < 3; i++) l[i] = c->m[0][i] * d[0] + c->m[1][i] * d[1] + c->m[2][i] * d[2];
+        for (k = 0; k < 3; k++) c->last[w][k] = c->pos[k] + axis[0][k] * l[0] + axis[1][k] * l[1] + axis[2][k] * l[2];
+    }
+    for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) c->m[k][i] = axis[i][k];
+}
+const drive_physics drive_wr2 = {start, put, step, look, as_body, push, who, leave, ghost, favour, think, damage, noise, nitro, wheels, aid, spell, tune, wants, turn};

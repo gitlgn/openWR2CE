@@ -28,7 +28,7 @@
 uint8_t *n2_base;                                        /* address a is n2_base + a */
 static const ground *g_ground;
 /* each car has a world of its own, of which it is the only car */
-static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], was[4], lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot; struct { float steer /* rad */, gas, brake; int boost; } self; wr2_damage hurt; float told[6] /* its parts as the physics had them last */; char folder[400], engine[80], horn[80]; float tuned; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
+static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], was[4], lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot, foreign /* another computer drives it */, gear, hand; struct { float steer /* rad */, gas, brake; int boost; } self; wr2_damage hurt; float told[6] /* its parts as the physics had them last */; char folder[400], engine[80], horn[80]; float tuned; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
 #define g_memory g_me->memory
 #define g_point  g_me->point
 #define g_poly   g_me->poly
@@ -360,7 +360,7 @@ static void pedals_self(void)
 {
     const uint32_t car = CAR;
     n2_put_u32(0x4d3e3c, 0x10100), n2_put_f32(car + 0x174, fmaxf(-.6f, fminf(.6f, g_me->self.steer))), n2_put_f32(car + 0x2b8, 0.5), n2_put_f32(car + 0x2c0, 0.5);
-    if (n2_i16(car + 0x220) < 1) n2_put_i16(car + 0x220, 1);
+    if (g_me->foreign) n2_put_u32(0x4d3e3c, 0x10000), n2_put_f32(car + 0x2c0, g_me->hand ? -0.5 : 0.5); else if (n2_i16(car + 0x220) < 1) n2_put_i16(car + 0x220, 1);
     n2_put_i16(car + 0x3d8, 0), n2_put_f32(car + 0x228, g_me->self.gas), n2_put_f32(car + 0x22c, g_me->self.brake);
 }
 
@@ -464,7 +464,16 @@ static int wheels(drive_wheel w[4], drive_scrape s[4])
     }
     return 0;
 }
-const drive_physics drive_nice2 = {.wheels = wheels, .start = start, .place = place, .step = step, .look = look, .body = as_body, .push = push, .noise = noise, .who = who, .leave = leave, .favour = favour, .think = think, .damage = damage, .nitro = nitro, .tune = tune};
+static void wants(drive_state *s, int set)
+{
+    const uint32_t car = CAR;
+    if (!s) { g_me->foreign = 0; return; }
+    if (!set) { s->wants.steer = n2_f32(car + 0x174), s->wants.gas = n2_f32(car + 0x228), s->wants.brake = n2_f32(car + 0x22c), s->wants.hand = n2_f32(car + 0x2c0) < 0, s->wants.boost = g_me->burns, s->wants.gear = n2_i16(car + 0x220), s->wants.nitro = g_me->tank; return; }
+    g_me->foreign = 1, g_me->self.steer = s->wants.steer, g_me->self.gas = s->wants.gas, g_me->self.brake = s->wants.brake, g_me->self.boost = s->wants.boost, g_me->hand = s->wants.hand, g_me->tank = s->wants.nitro;
+    { const int most = n2_i16(car + 0x222), gear = s->wants.gear < -1 ? -1 : s->wants.gear > most ? most : s->wants.gear; if (n2_i16(car + 0x220) != gear) n2_put_i16(car + 0x220, (int16_t)gear); }
+}
+static void turn(const float axis[3][3]) { const uint32_t car = CAR; int i, k; for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) SET(ROT + 3 * k + i, axis[i][k]); }
+const drive_physics drive_nice2 = {.wants = wants, .turn = turn, .wheels = wheels, .start = start, .place = place, .step = step, .look = look, .body = as_body, .push = push, .noise = noise, .who = who, .leave = leave, .favour = favour, .think = think, .damage = damage, .nitro = nitro, .tune = tune};
 static double D8E(uint32_t car) { return D(0x8e); }      /* its pace */
 /* s; 0 = the car cannot be read */
 float drive_nice2_to_100(const char *game, const char *code)

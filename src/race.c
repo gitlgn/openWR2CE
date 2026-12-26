@@ -17,6 +17,7 @@ void race_kind(race *r, int kind)
     r->kind = kind, r->knock = kind == RACE_KNOCK, r->fox = kind == RACE_FLEE ? 0 : kind == RACE_CHASE ? 1 : -1;
     if (kind >= RACE_DEATH) r->laps = 1 << 20;           /* they do not count */
 }
+void race_told(race *r, int i, int laps, int there, int out, float time, float last, float best) { race_car *c = &r->car[i]; r->told |= 1 << i, c->laps = laps, c->there = there && !out, c->time = time, c->last = last, c->best = best, c->wreck = out; }
 float race_late(int kind, int place) { return (kind == RACE_FLEE || kind == RACE_CHASE) && place > 1 ? RACE_HEAD : 0; }
 void race_wreck(race *r, int i)
 {
@@ -88,7 +89,7 @@ int race_step(race *r, const drive_spot *spot, const float *speed, float dt)
     for (i = 0; i < r->cars; i++) {
         race_car *c = &r->car[i];
         c->way = (double)spot[i].laps * spot[i].lap + spot[i].along;
-        if (c->there || c->dropped || spot[i].laps <= c->laps) continue;
+        if (r->told >> i & 1 || c->there || c->dropped || spot[i].laps <= c->laps) continue;
         {   /* the moment it crossed the line, not the end of the step */
             const float over = speed[i] > 1 ? spot[i].along / speed[i] : 0, at = r->time - (over < 0 ? 0 : over > dt ? dt : over), lap = at - c->since;
             c->laps++, c->last = lap, c->since = at; if (!c->best || lap < c->best) c->best = lap;
