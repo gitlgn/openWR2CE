@@ -69,8 +69,8 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     if (cell(cars, "CarName", row, NULL, &t)) { char name[48]; utf8(name, sizeof name, t); if (!strncmp(name, d->title, strlen(d->title))) d->title[0] = 0;       /* some names begin with the maker */
         snprintf(d->title + strlen(d->title), sizeof d->title - strlen(d->title), "%s%s", d->title[0] ? " " : "", name); }
     {   /* a car may lack them */
-        static const char *const from[7] = {"CockpitKameraXpos", "CockpitKameraHoehe", "CockpitKameraEntfernung", "MhaubenKameraHoehe", "MhaubenKameraEntfernung", "InnenKameraHoehe", "VerfolgerKameraEntfernung"}; const char *none = NULL;
-        for (i = 0; i < 7; i++) if (!(fabsf(d->eye[i] = number(shapes, from[i], shape, &none)) < 100)) d->eye[i] = 0;
+        static const char *const from[8] = {"CockpitKameraXpos", "CockpitKameraHoehe", "CockpitKameraEntfernung", "MhaubenKameraHoehe", "MhaubenKameraEntfernung", "InnenKameraHoehe", "VerfolgerKameraEntfernung", "VerfolgerKameraHoehe"}; const char *none = NULL;
+        for (i = 0; i < 8; i++) if (!(fabsf(d->eye[i] = number(shapes, from[i], shape, &none)) < 100)) d->eye[i] = 0;
         { static const char *const at[3] = {"KopfXpos", "KopfYpos", "KopfZpos"}; const char *no = NULL; for (i = 0; i < 3; i++) if (!(fabsf(d->head[i] = number(shapes, at[i], shape, &no)) < 50)) d->head[i] = 0; }
         d->eyes = !none && d->eye[1] > 0 && d->eye[3] > 0 && d->eye[5] > 0;
     }
@@ -399,7 +399,7 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
         free(a), free(t), free(of), of = NULL, wr2_free_mesh(&m);
     }
     if (ok && g_driver) people(game, &f, lift, c);
-    c->eye[1] += lift, c->eye[3] += lift, c->eye[5] += lift;
+    c->eye[1] += lift, c->eye[3] += lift, c->eye[5] += lift, c->eye[7] += lift;
     for (i = 0; i < 4; i++) c->wheel[i].mesh = i + 1, c->wheel[i].radius = f.radius[i / 2], c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.radius[i / 2] - f.out, c->wheel[i].at[2] = f.z[i / 2];
     if (!ok) car_free(c);
     return ok;

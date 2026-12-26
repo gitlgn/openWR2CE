@@ -9,21 +9,24 @@
 #include <string.h>
 #include "film.h"
 #include "weather.h"
-#define FILM_VERSION 3                                   /* older ones cannot be played: the cars had no traction control then and went another way */
-static struct { film_start from; film_step *step; int n, room, stopped; } g;
+#define FILM_VERSION 4                                   /* 3: see film_rolls */
+#define FILM_OLDEST 3                                    /* older ones cannot be played: the cars had no traction control then and went another way */
+static struct { film_start from; film_step *step; int n, room, stopped, rolls; } g;
 enum { HAND = 1, NITRO = 2, BY_HAND = 4 /* two bits */, UP = 16, DOWN = 32, RESET = 64 };
 enum { AID = 1 /* two bits */, LOOSE = 4, PLUS = 8, HORN = 16, FLASH = 32, SIGNS = 64 /* two bits */ };
 
 static campaign_race g_race;
 void film_race_is(const campaign_race *r) { g_race = *r; }
 const campaign_race *film_race(void) { return &g_race; }
-void film_begin(const film_start *s) { g.from = *s, g.n = g.stopped = 0; }
+void film_begin(const film_start *s) { g.from = *s, g.n = g.stopped = g.rolls = 0; }
 void film_stop(void) { g.stopped = 1; }
 int  film_length(void) { return g.n; }
+int  film_rolls(void) { return g.rolls; }
 int  film_whole(void) { return !g.stopped; }
 const film_start *film_from(void) { return &g.from; }
 static int16_t rounded(float x) { x = x < -1 ? -1 : x > 1 ? 1 : x; return (int16_t)lrintf(x * 32767); }
-void film_round(drive_input *in) { in->steer = rounded(in->steer) / 32767.f, in->pedal = rounded(in->pedal) / 32767.f; }
+static int sevenths(const drive_input *in) { return in->pedal < 0 && in->gas > 0 ? in->gas >= 1 ? 7 : (int)(in->gas * 7 + .5f) : 0; }
+void film_round(drive_input *in) { in->steer = rounded(in->steer) / 32767.f, in->pedal = rounded(in->pedal) / 32767.f, in->gas = sevenths(in) / 7.f; }
 void film_add(const drive_input *in, int ease, int strength, int damage, uint8_t check)
 {
     film_step *s;
@@ -31,7 +34,7 @@ void film_add(const drive_input *in, int ease, int strength, int damage, uint8_t
     if (g.n >= g.room) { film_step *q = realloc(g.step, (size_t)(g.room + 7200) * sizeof *q); if (!q) { g.stopped = 1; return; } g.step = q, g.room += 7200; }
     s = &g.step[g.n++], s->steer = rounded(in->steer), s->pedal = rounded(in->pedal), s->check = check;
     s->flags = (uint8_t)((in->handbrake ? HAND : 0) | (in->nitro ? NITRO : 0) | (in->by_hand & 3) * BY_HAND | (in->shift > 0 ? UP : in->shift < 0 ? DOWN : 0) | (in->reset ? RESET : 0));
-    s->aids = (uint8_t)((in->aid & 3) * AID | (in->loose ? LOOSE : 0) | (in->plus ? PLUS : 0) | (in->horn ? HORN : 0) | (in->flash ? FLASH : 0) | (in->signs & 3) * SIGNS), s->arms = (uint8_t)((in->fire ? 1 : 0) | (in->arm > 0 ? 2 : in->arm < 0 ? 4 : 0));
+    s->aids = (uint8_t)((in->aid & 3) * AID | (in->loose ? LOOSE : 0) | (in->plus ? PLUS : 0) | (in->horn ? HORN : 0) | (in->flash ? FLASH : 0) | (in->signs & 3) * SIGNS), s->arms = (uint8_t)((in->fire ? 1 : 0) | (in->arm > 0 ? 2 : in->arm < 0 ? 4 : 0) | (in->hand & 3) << 3 | sevenths(in) << 5);
     s->ease = (uint8_t)((ease & 127) | (damage & 1) << 7), s->strength = (uint8_t)((strength & 127) | (damage & 2) << 6);
 }
 int film_get(int step, drive_input *in, int *ease, int *strength, int *damage, uint8_t *check)
@@ -40,7 +43,7 @@ int film_get(int step, drive_input *in, int *ease, int *strength, int *damage, u
     if (step < 0 || step >= g.n) return 0;
     memset(in, 0, sizeof *in), in->steer = s->steer / 32767.f, in->pedal = s->pedal / 32767.f, in->handbrake = (s->flags & HAND) != 0, in->nitro = (s->flags & NITRO) != 0, in->by_hand = s->flags / BY_HAND & 3, in->by_hand = in->by_hand > 2 ? 2 : in->by_hand;
     in->shift = s->flags & UP ? 1 : s->flags & DOWN ? -1 : 0, in->reset = (s->flags & RESET) != 0;
-    in->aid = (s->aids & 3) > 2 ? 2 : s->aids & 3, in->loose = (s->aids & LOOSE) != 0, in->plus = (s->aids & PLUS) != 0, in->horn = (s->aids & HORN) != 0, in->flash = (s->aids & FLASH) != 0, in->signs = s->aids / SIGNS & 3, in->fire = s->arms & 1, in->arm = s->arms & 2 ? 1 : s->arms & 4 ? -1 : 0;
+    in->aid = (s->aids & 3) > 2 ? 2 : s->aids & 3, in->loose = (s->aids & LOOSE) != 0, in->plus = (s->aids & PLUS) != 0, in->horn = (s->aids & HORN) != 0, in->flash = (s->aids & FLASH) != 0, in->signs = s->aids / SIGNS & 3, in->fire = s->arms & 1, in->arm = s->arms & 2 ? 1 : s->arms & 4 ? -1 : 0, in->hand = s->arms >> 3 & 3, in->gas = (s->arms >> 5) / 7.f;
     *ease = s->ease & 127, *strength = s->strength & 127, *damage = s->ease >> 7 | (s->strength >> 7) << 1, *check = s->check;
     if (*ease > 100) *ease = 100;
     if (*strength > 100) *strength = 100;
@@ -52,7 +55,7 @@ uint8_t film_check(uint8_t c, const drive_pose *p) { uint32_t b[4], h = c; int i
 /* "WR2F", version, how long the start is, the start, how many steps, the steps */
 int film_save(const char *path)
 {
-    const int32_t head[3] = {0x46325257, FILM_VERSION, (int32_t)sizeof g.from}, n = g.n; FILE *f = g.n ? fopen(path, "wb") : NULL; int ok;
+    const int32_t head[3] = {0x46325257, g.rolls ? 3 : FILM_VERSION, (int32_t)sizeof g.from}, n = g.n; FILE *f = g.n ? fopen(path, "wb") : NULL; int ok;
     if (!f) return 0;
     ok = fwrite(head, sizeof head, 1, f) == 1 && fwrite(&g.from, sizeof g.from, 1, f) == 1 && fwrite(&n, 4, 1, f) == 1 && fwrite(g.step, sizeof *g.step, (size_t)n, f) == (size_t)n;
     if (g.from.on == 3) { const int32_t size = sizeof g_race; ok = ok && fwrite(&size, 4, 1, f) == 1 && fwrite(&g_race, sizeof g_race, 1, f) == 1; }
@@ -73,7 +76,7 @@ int film_load(const char *path, char *why, int nwhy)
 {
     FILE *f = fopen(path, "rb"); int32_t head[3], n; film_start s; static campaign_race r; film_step *q = NULL; setup q_; int i, ok = 0;
     if (!f) { snprintf(why, nwhy, "%s is missing", path); return 0; }
-    if (fread(head, sizeof head, 1, f) == 1 && head[0] == 0x46325257 && head[1] == FILM_VERSION && head[2] == (int32_t)sizeof s && fread(&s, sizeof s, 1, f) == 1 && fread(&n, 4, 1, f) == 1 && in(n, 1, FILM_MOST) && (q = malloc((size_t)n * sizeof *q)))
+    if (fread(head, sizeof head, 1, f) == 1 && head[0] == 0x46325257 && in(head[1], FILM_OLDEST, FILM_VERSION) && head[2] == (int32_t)sizeof s && fread(&s, sizeof s, 1, f) == 1 && fread(&n, 4, 1, f) == 1 && in(n, 1, FILM_MOST) && (q = malloc((size_t)n * sizeof *q)))
         ok = fread(q, sizeof *q, (size_t)n, f) == (size_t)n;
     if (ok && s.on == 3) { int32_t size = 0; ok = fread(&size, 4, 1, f) == 1 && size == (int32_t)sizeof r && fread(&r, sizeof r, 1, f) == 1 && campaign_fits(&r); }
     fclose(f);
@@ -84,7 +87,7 @@ int film_load(const char *path, char *why, int nwhy)
         for (i = 0; i < 3; i++) ok &= fabsf(s.at[i]) < 1e5f && fabsf(s.ahead[i]) < 1.1f;
     }
     if (!ok) { free(q), snprintf(why, nwhy, "%s is damaged or of another version", path); return 0; }
-    free(g.step), g.step = q, g.n = g.room = n, g.from = s, g.stopped = 1; if (s.on == 3) g_race = r;
+    free(g.step), g.step = q, g.n = g.room = n, g.from = s, g.stopped = 1, g.rolls = head[1] < 4; if (s.on == 3) g_race = r;
     return 1;
 }
 

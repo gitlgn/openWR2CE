@@ -1,12 +1,14 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * openWR2CE - how fast does a car answer to the keys? Drives cars of World Racing 2 on flat asphalt with each kind of steering by keys (src/controls.c), without a picture.
+ * openWR2CE - how does a car answer to keys, gamepad and steering wheel? Drives cars of World Racing 2 on flat asphalt with what src/controls.c makes of them, without a picture.
  *   steer <World Racing 2> <slider 0 .. 1> <car> [car ..]
- * One line for each speed and kind: s until a held key has turned the front wheels to nine tenths of what they reach in half a second, s until the car is 1 m aside,
- * m aside a second after a tap of .1 s, km/h lost in a second with the key held. */
+ * First the devices: SDL's virtual gamepad and wheel are moved, and what reaches the front wheels is held against the original's rules (docs/formats.md, Controls); a pedal's key too.
+ * Then one line for each speed and kind of steering by keys: s until a held key has turned the front wheels to nine tenths of what they reach in half a second, s until the car is
+ * 1 m aside, m aside a second after a tap of .1 s, km/h lost in a second with the key held. */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include "../src/controls.h"
+#include "../src/drive.h"
 #include "../src/wr2drive/physics.h"
 void car_free(car *c) { (void)c; }
 static int flat(void *who, int wheel, const float a[3], const float b[3], wr2_touch *t)
@@ -18,17 +20,57 @@ static int flat(void *who, int wheel, const float a[3], const float b[3], wr2_to
     return 1;
 }
 static bool g_key[SDL_SCANCODE_COUNT];
+static float even(float x, int hand) { return hand != HAND_EVEN ? x : x < 0 ? -sqrtf(-x) : sqrtf(x); }      /* as drive_wr2.c does it */
+static SDL_JoystickID plug(SDL_JoystickType type)
+{
+    SDL_VirtualJoystickDesc d; SDL_INIT_INTERFACE(&d); d.type = (Uint16)type, d.naxes = 6, d.nbuttons = 15, d.name = "check";
+    return SDL_AttachVirtualJoystick(&d);
+}
+static void heard(void) { SDL_Event e; SDL_UpdateJoysticks(); while (SDL_PollEvent(&e)) controls_event(&e); controls_poll(g_key, 0, 1 / 60.f); }
+static void off(const char *what, float at, float is, float should, int *bad) { if (fabsf(is - should) > .004f) printf("%s at %.2f: %.3f, the original %.3f\n", what, at, is, should), ++*bad; }
+static int devices(void)
+{
+    int bad = 0, k, n = 0, hand, type; const float dead = .1f;
+    for (type = 0; type < 2; type++) {
+        const SDL_JoystickID id = plug(type ? SDL_JOYSTICK_TYPE_WHEEL : SDL_JOYSTICK_TYPE_GAMEPAD); SDL_Joystick *j = id ? SDL_OpenJoystick(id) : NULL; float was = 0;
+        if (!j) return printf("no virtual device: %s\n", SDL_GetError()), 1;
+        if (type) SDL_SetJoystickVirtualAxis(j, 1, 32767), SDL_SetJoystickVirtualAxis(j, 2, 32767);
+        heard();
+        if (!controls_has(type ? BY_WHEEL : BY_PAD)) printf("%s was not taken\n", type ? "the wheel" : "the gamepad"), bad++;
+        for (g_controls.turn = 450, k = -20; k <= 20; k++, n++) {
+            const float s = k / 20.f, a = fmaxf(0, fabsf(s) - dead) / (1 - dead); float x;
+            SDL_SetJoystickVirtualAxis(j, 0, (Sint16)(s * 32767)), heard(), x = controls_steer(&hand);
+            if (type) off("wheel", s, x, s, &bad); else x = even(x, hand), off("gamepad", s, x * fabsf(x), s < 0 ? -a * a : a * a, &bad);
+            if (hand != (type ? HAND_WHEEL : HAND_KEYS)) printf("wrong rule: %d\n", hand), bad++;
+            if (x < was && k > -20) printf("not steady at %.2f\n", s), bad++;
+            was = x;
+        }
+        for (k = 0; k <= 20; k++, n++) {                 /* the gas: a trigger from 0 to 1, a pedal of a wheel from 1 to -1 */
+            const float s = k / 20.f;
+            SDL_SetJoystickVirtualAxis(j, type ? 1 : SDL_GAMEPAD_AXIS_RIGHT_TRIGGER, (Sint16)(type ? 32767 - s * 65534 : -32768 + s * 65535)), heard();
+            if (!type) off("trigger", s, controls_value(DO_GAS), fmaxf(0, s - dead) / (1 - dead), &bad); else if (k == 0 || k == 20) off("pedal", s, controls_value(DO_GAS), s, &bad);
+        }
+        SDL_SetJoystickVirtualAxis(j, 0, 0), heard(), SDL_CloseJoystick(j), SDL_DetachVirtualJoystick(id), heard();
+        if (controls_has(type ? BY_WHEEL : BY_PAD)) printf("still there after it was pulled out\n"), bad++;
+    }
+    for (g_key[SDL_SCANCODE_UP] = g_key[SDL_SCANCODE_DOWN] = 1, k = 1; k <= 12; k++, n++) heard(), off("gas by key", k / 60.f, controls_value(DO_GAS), fminf(1, k * 8 / 60.f), &bad), off("brake by key", k / 60.f, controls_value(DO_BRAKE), fminf(1, k * 8 / 60.f), &bad);
+    for (g_key[SDL_SCANCODE_UP] = g_key[SDL_SCANCODE_DOWN] = 0, k = 0; k < 12; k++) heard();
+    printf("devices: %d places tried, %d not as in the original\n", n, bad);
+    return bad;
+}
 static void step(wr2_phys *c, int way, float gas)
 {
     g_key[SDL_SCANCODE_LEFT] = way < 0, g_key[SDL_SCANCODE_RIGHT] = way > 0;
     controls_poll(g_key, sqrtf(c->vel[0] * c->vel[0] + c->vel[2] * c->vel[2]), 1 / 60.f);
-    wr2_phys_driver(c, controls_steer(), gas, 0, 0), wr2_phys_step(c, 1 / 60.f, flat, NULL, NULL);
+    { int hand; const float x = controls_steer(&hand); wr2_phys_driver(c, even(x, hand), gas, 0, 0); }
+    wr2_phys_step(c, 1 / 60.f, flat, NULL, NULL);
 }
 int main(int argc, char **argv)
 {
     static const float r[3] = {1, 0, 0}, u[3] = {0, 1, 0}, f[3] = {0, 0, 1}; static const char *const name[KEYS_KINDS] = {"original", "medium", "gentle"}; int i, j, k, kind, bad = 0;
     if (argc < 4) return printf("see the head of steer.c\n"), 2;
-    controls_standard();
+    if (!SDL_Init(SDL_INIT_GAMEPAD)) return printf("%s\n", SDL_GetError()), 2;
+    controls_standard(), bad = devices(), controls_standard();
     for (i = 3; i < argc; i++) for (j = 0; j < 4; j++) for (kind = 0; kind < KEYS_KINDS; kind++) {
         static const float speeds[4] = {60, 100, 150, 200}; wr2_car_data d; wr2_phys c, s; char why[300]; float start[3] = {0}, most = 0, turned[30], t90 = 0, aside = 0, tap, lost, v;
         if (!wr2_car_facts(argv[1], argv[i], &d, why, sizeof why)) { printf("%s: %s\n", argv[i], why), bad++; break; }

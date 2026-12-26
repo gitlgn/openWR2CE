@@ -13,7 +13,7 @@ typedef struct {                                         /* what a drive starts 
     int32_t ease, strength, damage;                      /* at the start; a step may change them */
     int32_t knock /* RACE_...: which kind of race */, things /* bit 0: those of the track stand there; above it where the opponents come from: 0 World Racing 2, 1 N.I.C.E. 2, 2 both; bit 3: N.I.C.E. 2's break; bit 4: weapons; bit 5: opponents of the same class; from bit 6 on 3 bits for each car: its start place - 1, all 0 = as usual */, on /* 1 = the race below, one of the career; 2 = its opponents a tenth weaker; 3 = the race film_race gives */; front_race race;
 } film_start;
-typedef struct { int16_t steer, pedal; uint8_t flags, ease, strength, check /* of where all cars were after it */, aids, arms /* 1 fire, 2 the next one, 4 the one before */; } film_step;      /* ease and strength: 7 bits, above them those of the damage */
+typedef struct { int16_t steer, pedal; uint8_t flags, ease, strength, check /* of where all cars were after it */, aids, arms /* 1 fire, 2 the next one, 4 the one before; what steers x 8 (two bits), gas with the brake in sevenths x 32 */; } film_step;      /* ease and strength: 7 bits, above them those of the damage */
 void film_begin(const film_start *s);                    /* what there was is gone */
 void film_race_is(const campaign_race *r);               /* after film_begin, with on = 3 */
 const campaign_race *film_race(void);
@@ -21,6 +21,7 @@ void film_round(drive_input *in);                        /* what is driven has t
 void film_add(const drive_input *in, int ease, int strength, int damage, uint8_t check);
 void film_stop(void);                                    /* something that no step can say has changed: nothing more is added */
 int  film_length(void);                                  /* steps */
+int  film_rolls(void);                                   /* a file of version 3: before the start no handbrake held the cars */
 int  film_whole(void);                                   /* it goes until now, not stopped and not full */
 const film_start *film_from(void);
 int  film_get(int step, drive_input *in, int *ease, int *strength, int *damage, uint8_t *check);        /* 0 = it ends there */

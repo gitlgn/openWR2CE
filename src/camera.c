@@ -4,8 +4,9 @@
 #include <string.h>
 #include "camera.h"
 #define TAN 0.52f                                        /* half the picture's height, at a stand */
-static struct { float head[3], bonnet[3], bumper[3], tail[3], tall, back; int inside; } g_seat;
+static struct { float head[3], bonnet[3], bumper[3], tail[3], tall, back, rope[2]; int inside; } g_seat;
 static struct { float yaw, y, turn, over /* 1 = in a loop */, ahead[3], top[3], was[3], vel[3], tilt[2][3], look; int view, behind; } g;
+int camera_ours; static struct { float q[3], up[3], zoom, burn; } g_rope;
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2] - a[2] * b[1], o[1] = a[2] * b[0] - a[0] * b[2], o[2] = a[0] * b[1] - a[1] * b[0]; }
 static void unit(float *a) { const float l = fmaxf(sqrtf(dot(a, a)), 1e-6f); a[0] /= l, a[1] /= l, a[2] /= l; }
@@ -30,6 +31,7 @@ void camera_car(const car *c)
     if (c->eyes && (c->eye[0] != 0 || c->eye[2] != 0)) memcpy(g_seat.head, c->eye, 12), g_seat.head[1] = limit(g_seat.head[1], a[1] + .4f * (b[1] - a[1]), a[1] + .68f * (b[1] - a[1]));     /* half of them have no such place; some would sit in the roof */
     if (c->eyes) g_seat.bonnet[1] = c->eye[3], g_seat.bonnet[2] = c->eye[4], g_seat.bumper[1] = c->eye[5];      /* World Racing 2 knows it for each car */
     g_seat.tall = fmaxf(hi[1] - 17, 0), g_seat.tall = fminf(g_seat.tall, 20), g_seat.back = limit(-lo[2] - 28, 0, 40);     /* buses, vans, lorries: seen from higher up and further away */
+    g_seat.rope[0] = c->eyes && c->eye[6] > 10 ? c->eye[6] : 38 + g_seat.back + 2 * g_seat.tall, g_seat.rope[1] = c->eyes && c->eye[7] > 4 ? c->eye[7] : 16 + 1.2f * g_seat.tall;      /* N.I.C.E. knows no such place: what World Racing 2 gives most cars */
     g_seat.tail[1] = lo[1] + (hi[1] - lo[1]) * .8f, g_seat.tail[2] = lo[2] - 1;
 }
 int camera_can(int view) { return view < VIEW_INSIDE || g_seat.inside; }
@@ -68,6 +70,23 @@ static void over_head(const drive_pose *p, float dt, float far_, float high, con
     for (unit(f), k = 0; k < 3; k++) o->eye[k] += (b[k] - o->eye[k]) * w, o->fwd[k] += (f[k] - o->fwd[k]) * w, o->up[k] += (u[k] - o->up[k]) * w;
     unit(o->fwd), cross(o->up, o->fwd, o->right), unit(o->right), cross(o->fwd, o->right, o->up);
 }
+/* the original's: as if drawn behind on a rope. Only the direction trails the way the car takes, the distance never. The lens gets wider with speed and nitro */
+static void roped(const drive_pose *p, float dt, int far_, int behind, const float turned[2], camera_look *o, float *yaw, float *pitch)
+{
+    const float still = dt < 0 ? 1 : fminf(1, 2 * dt), high = g_seat.rope[1] * (far_ ? 1.35f : 1), away = g_seat.rope[0] * (far_ ? 1.25f : 1) * (g_rope.zoom + .9f) / 1.8f; float n[3], d[3], u, s, c, x; int k;
+    memcpy(n, p->axis[1], 12);
+    if (n[1] < 0) for (k = 0; k < 3; k++) n[k] = -n[k];
+    n[1] += .5f, unit(n);
+    if (dt < 0) memcpy(g_rope.up, n, 12); else for (k = 0; k < 3; k++) g_rope.up[k] += (n[k] - g_rope.up[k]) * still;
+    unit(g_rope.up);
+    for (k = 0; k < 3; k++) d[k] = dt < 0 ? -p->axis[2][k] : g_rope.q[k] - p->pos[k];
+    for (u = dot(d, g_rope.up), k = 0; k < 3; k++) d[k] -= u * g_rope.up[k];
+    if (dot(d, d) < 1) for (k = 0; k < 3; k++) d[k] = -p->axis[2][k];
+    for (unit(d), k = 0; k < 3; k++) g_rope.q[k] = p->pos[k] + d[k] * 25;
+    s = sinf(turned[0] + (behind ? 3.14159265f : 0)), c = cosf(turned[0] + (behind ? 3.14159265f : 0)), x = d[0], d[0] = x * c + d[2] * s, d[2] = d[2] * c - x * s;       /* looks aside or back */
+    for (k = 0; k < 3; k++) o->eye[k] = p->pos[k] + d[k] * away * cosf(turned[1]) + g_rope.up[k] * (high + away * sinf(turned[1]));
+    *yaw = atan2f(-d[0], -d[2]), *pitch = asinf(limit(-d[1], -1, 1)) - (far_ ? .22f : .15f) - turned[1];
+}
 void camera_follow(const drive_pose *p, float dt, int view, int behind, const float turned[2], const ground *ground_, const water *water_, camera_look *o)
 {
     const float heading = atan2f(p->axis[2][0], p->axis[2][2]), fast = limit(p->pace / 75, 0, 1), q = dt < 0 ? 1 : 1 - expf(-dt * 12), k_ = dt < 0 ? 1 : 1 - expf(-dt * 5); float want, slide = 0, a[3], b[3], far_, high, l = 0, yaw, pitch; ground_hit h; int i;
@@ -75,6 +94,11 @@ void camera_follow(const drive_pose *p, float dt, int view, int behind, const fl
     else if (dt > 0) for (i = 0; i < 3; i++) g.vel[i] += ((p->pos[i] - g.was[i]) / dt * .1f - g.vel[i]) * (1 - expf(-dt * 10));
     memcpy(g.was, p->pos, 12);
     o->tan_y = TAN * (1 + (view < VIEW_INSIDE ? .15f : .10f) * fast * fast) * (view == VIEW_INSIDE ? 1.25f : 1);          /* the world rushes by */
+    if (!camera_ours) {                                  /* the original's lens: at 1 it sees 90 degrees from side to side of 4:3 */
+        const float a_ = limit((p->pace - 2) / 10, 0, 1), b_ = limit(p->pace / 139, 0, 1) * limit(p->pace / 139, 0, 1);
+        g_rope.burn = dt < 0 ? 0 : limit(g_rope.burn + (p->boost ? .66f : -1) * dt, 0, 1), g_rope.zoom = view == VIEW_INSIDE ? .7f : .9f / (1 + a_ * a_ * fmaxf(g_rope.burn * g_rope.burn, b_) * .25f);
+        o->tan_y = .75f / g_rope.zoom * (view == VIEW_INSIDE ? .625f : 1);
+    }
     if (p->axis[1][1] > .2f) g.yaw += remainderf(heading - g.yaw, 6.2831853f) * k_;            /* not while it rolls over */
     g.y += (p->pos[1] - g.y) * q;
     if (view >= VIEW_INSIDE) { seated(p, dt, view, behind, turned, o); return; }
@@ -84,6 +108,7 @@ void camera_follow(const drive_pose *p, float dt, int view, int behind, const fl
     want = g.yaw + g.turn + turned[0] + (behind ? 3.14159265f : 0);
     memcpy(a, p->pos, 12), a[1] = limit(g.y, a[1] - 6, a[1] + 6) + (view == VIEW_NEAR ? 9 : 11) + .4f * g_seat.tall;
     b[0] = a[0] - sinf(want) * far_ * cosf(turned[1]), b[2] = a[2] - cosf(want) * far_ * cosf(turned[1]), b[1] = a[1] + high + far_ * sinf(turned[1]);
+    if (!camera_ours) roped(p, dt, view == VIEW_FAR, behind, turned, o, &yaw, &pitch), memcpy(b, o->eye, 12), far_ = g_seat.rope[0], high = g_seat.rope[1] - 5;
     if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING) for (i = 0; i < 3; i++) b[i] = a[i] + (b[i] - a[i]) * h.t * .9f;
     memcpy(o->eye, b, 12), b[1] -= 6;
     if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) o->eye[1] = a[1] + (b[1] - a[1]) * h.t + 6;        /* not into a slope behind the car */
@@ -91,7 +116,8 @@ void camera_follow(const drive_pose *p, float dt, int view, int behind, const fl
     if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) o->eye[1] = fmaxf(o->eye[1], a[1] + (b[1] - a[1]) * h.t + 5);
     memcpy(a, p->pos, 12), a[1] = limit(g.y, a[1] - 6, a[1] + 6) + (view == VIEW_NEAR ? 9 : 11) + .4f * g_seat.tall;
     { float level, up = -1e9f; water_splash s; int t; const water_swim *w = drive_swims(0, &s, &t); if (w && w->in) up = w->level; if (water_ && water_over(water_, ground_, o->eye, &level)) up = fmaxf(up, level); if (o->eye[1] < up + 5) o->eye[1] = up + 5; }      /* as in the original it stays above the water */
-    yaw = atan2f(a[0] - o->eye[0], a[2] - o->eye[2]), pitch = atan2f(a[1] - 1 - o->eye[1], hypotf(a[0] - o->eye[0], a[2] - o->eye[2])), camera_axes(yaw, pitch, o);
+    if (camera_ours) yaw = atan2f(a[0] - o->eye[0], a[2] - o->eye[2]), pitch = atan2f(a[1] - 1 - o->eye[1], hypotf(a[0] - o->eye[0], a[2] - o->eye[2]));
+    camera_axes(yaw, pitch, o);
     over_head(p, dt, far_, high, turned, behind, ground_, o);
 }
 void camera_watch(const float eye[3], const float at[3], float dt, camera_look *o)

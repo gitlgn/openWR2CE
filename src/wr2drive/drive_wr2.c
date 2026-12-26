@@ -146,7 +146,8 @@ static int step(const drive_input *in)
 {
     const wr2_phys *c = &g_me->car; const one *o; int k, ok = 1;
     g_me->met = 0, hand(&g_me->car, in);
-    if (in) g_me->car.boost = in->nitro && g_me->car.nitro > 0, wr2_phys_driver(&g_me->car, in->steer, fmaxf(0, in->pedal), fmaxf(0, -in->pedal), in->handbrake);
+    if (in) g_me->car.boost = in->nitro && g_me->car.nitro > 0, wr2_phys_driver(&g_me->car, in->hand == HAND_EVEN ? in->steer < 0 ? -sqrtf(-in->steer) : sqrtf(in->steer) : in->steer, in->pedal < 0 ? in->gas : in->pedal, fmaxf(0, -in->pedal), in->handbrake);
+    if (in && in->hand == HAND_WHEEL) { const float v = sqrtf(dot(c->vel, c->vel)) / 30, x = fmaxf(-1, fminf(1, in->steer)); g_me->car.want_steer = fmaxf(-.6f, fminf(.6f, (.3f * x + .6f * x * fabsf(x)) / (1 + v * v))); }      /* the original's rule for steering wheels: nothing holds it back, nothing helps */
     if (in && g_aid.r) wr2_rival_aid(g_aid.r, &g_me->car, g_aid.t, g_aid.at, g_aid.full);
     g_aid.r = NULL, g_me->car.traction = !in || !in->loose, g_me->car.plus = in && in->plus;
     memset(g_me->car.air, 0, sizeof g_me->car.air), g_me->car.nscrapes = 0;

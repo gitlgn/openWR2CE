@@ -20,7 +20,7 @@ typedef struct {
     wr2_mesh_vertex *hold[2];                            /* the driver's corners with the wheel turned left and right */
     car_wheel wheel[4];                                  /* front left, front right, rear left, rear right */
     float paint[3], max_revs;
-    float eye[7]; int eyes;                              /* where its game looks from: driver x y z, bonnet y z, bumper y, behind it z; eyes 0 = says nothing */
+    float eye[8]; int eyes;                              /* where its game looks from: driver x y z, bonnet y z, bumper y, behind it z and y; eyes 0 = says nothing */
     wr2_point spot[CAR_SPOTS]; int nspots;                       /* its lamps and exhausts; part = joint or -1 */
     car_joint joint[CAR_JOINTS]; int njoints;
 } car;

@@ -185,7 +185,7 @@ At most 28 corners and 42 triangles, not always closed.
 ## How a car drives
 
 Checked by running single functions of the original beside `src/wr2drive/physics.c`. One step for each picture up to 1/30 s, inside it 24 for the
-tyres. The numbers of `WR2.ds` do not go in as they are: the game's slider between simulation and arcade (here in the middle, 50 %)
+tyres. The numbers of `WR2.ds` do not go in as they are: the game's slider between simulation and arcade (`SliderDriveModel` in `GameOptions`: it starts at 100 % = arcade, here too)
 changes inertia, grip, slip and torque; see `wr2_phys_setup`. The grip of a ground type counts squared. A tyre pulls with slip^0.3 up to the
 slip in the table, which gets smaller the faster it turns. Gears change where the next one pulls 5 % better. In the air a car falls twice as fast. Trigger zones of kind 3 switch that off (see "Trigger zones"), such as over the 130 m jump on Hawaii: with 49 m/s at the ramp, the speed marked in the track, a car lands on the other side; slower ones fall short.
 The listed 0-100 times hold with the slider at simulation (median 0.99 of the list); in the middle the cars need 0.87 of it, at arcade 0.73. The top speed
@@ -468,7 +468,7 @@ The original: dead zone 10 %, keys reach full lock within an eighth of a second 
 (.3 s + .6 s |s|) / (1 + (v / 30 m/s)^2) without any help. Gas and brake are squared. A gamepad's heavy motor follows bumps and hits (dies away by 1.5 a second), the light one the
 tyres' slip (2 a second). A wheel gets the front tyres' aligning force through the curve of the tyres (t^0.3, less beyond the grip), minus .1 x the yaw rate, and a sine of 10 Hz for bumps.
 Ours: everything can be bound anew for keys (two sets), gamepad and wheel, kept in openwr2ce.ini (a key = its scancode; 0x1000 | button, 0x2000 | axis << 2 | whole range << 1 | lower end, 0x3000 | hat << 4 | bit).
-Keys (Options, Aids, steering; check: `tools/steer.c`): "Original" as above; "Medium", the start value: as quick at low speed, at 200 km/h a third of a second, and evenly, so that a tap counts at once but throws the car less far; "Gentle": much slower the faster the car goes, a tap does next to nothing. A wheel is turned back through the squaring, so its degrees and those of the front wheels go together.
+Keys (Options, Aids, steering; check: `tools/steer.c`): "Original" as above; "Medium", the start value: as quick at low speed, at 200 km/h a third of a second, and evenly, so that a tap counts at once but throws the car less far; "Gentle": much slower the faster the car goes, a tap does next to nothing. Gamepad ("Pad stick: Original"), steering wheel ("Wheel steering: Original") and pedals follow the rules above, gas and brake at once too; `tools/steer.c` holds them against it with SDL's virtual devices. Ours: "Medium" and "Fine" for the stick; "Helped" for a wheel: the front wheels turn only as far as the tyres hold and the car helps in a slide. N.I.C.E. 2's cars use that game's own curve; how fast its keys turned the wheel is not known.
 Rumble also reaches the triggers (sliding under the brake, spinning under gas); the wheel gets a force that grows with the front tyres' angle, is greatest at 5 degrees and falls when they slide.
 
 ## Gears by hand (`wr2_phys_shift`, `hand` in drive_wr2.c)
@@ -480,7 +480,7 @@ N.I.C.E. 2's cars: that game's own rule (gear at 0x220, clutch 0, cut .5; not wh
 
 * Brake assist, as in the original: the computer's look ahead at the player's place. First level: no more gas than it would give; second: also .95 of its brake. Steering is left alone. Ours: only on the road and the right way round.
 * Traction control (`traction` in physics.c): less gas while the driven wheels spin, from .8 of the most grip on; not with nitro, not with all wheels driven. The player's can be switched off, the computer drivers always have it.
-* "All wheels driven" is the original's Arcade Plus: from the second gear on (and in the first after it, above 2.5 m/s) all wheels are driven. The original starts with it on, ours with it off.
+* "All wheels driven" is the original's Arcade Plus: from the second gear on (and in the first after it, above 2.5 m/s) all wheels are driven. The original starts with it on, so does this.
 * Horn (`Sounds/fz_hup2`, heard 30 m, .8) and headlights while held; indicators and warning lights on and off with the same key. Nobody answers them, in the original neither. A replay shows them.
   Which bit is left and which right in the original is a guess. How much brighter flashing headlights are is ours.
 
@@ -488,8 +488,9 @@ N.I.C.E. 2's cars: that game's own rule (gear at 0x220, clutch 0, cut .5; not wh
 The original (one key goes round): bumper, chase 1, chase 2, driver, bonnet; looking back is held. Places in WR2.ds, `_3DCarsDB`, dm from the car: `CockpitKameraXpos` / `Hoehe` / `Entfernung`, `MhaubenKameraHoehe` / `Entfernung`,
 `InnenKameraHoehe` (that is the bumper, above the front axle), `VerfolgerKameraEntfernung` / `Hoehe`. About half of the cars have no driver's place (all 0): there it comes from the windows, .62 of their height, 11 dm behind the front end of
 the glass, and no place may be higher than .68 of the windows. Zoom .9, for the driver .7 (= wider). At speed and with nitro the picture widens by up to a quarter.
-Ours: far and near follow a little behind and look into a drift; the driver's head holds half against nodding and rolling and looks slightly into the bend; right stick or mouse look around.
-The picture widens with speed only in the modern look. The near plane is 1.2 dm there, 2 dm in the original look.
+Lens: half the picture's height / distance = .75 / zoom (driver .47 / zoom), so 80 degrees from top to bottom; the width follows the screen. Chase: the car draws the camera on a rope of 25 dm, only its direction trails; distance x 1.25 and height x 1.35 for the second one, .15 and .22 rad down.
+Built that way (`roped`; Options, Display, "Camera: Original"), with ours: it keeps out of ground, walls and water, looking back is from the same height, places for N.I.C.E.'s cars. "Calm" is ours: far and near stand further away with a narrower lens, follow a little behind and look into a drift; the driver's head holds half against nodding and rolling and looks slightly into the bend; right stick or mouse look around.
+"Calm" widens the picture with speed only in the modern look. The near plane is 1.2 dm there, 2 dm in the original look.
 
 ## Replays (src/film.c, `film_play` in src/main.c)
 The original writes down where everything was, ten times a second, half an hour at most (`ReplayRec`, `Replays/Replay<n>.rpy`), and shows it with cameras at the nodes of the track, 16 dm up, left, right or on

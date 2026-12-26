@@ -395,8 +395,8 @@ static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paint
 enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}};
 enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_ENGINES, O_MUSIC, O_TUNES, O_MENU, OPTION_ROWS };
-enum { D_VIEW, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, DISPLAY_ROWS };
-enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
+enum { D_VIEW, D_CAMERA, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, DISPLAY_ROWS };
+enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_HELPED, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
 enum { Y_NAME, Y_TEXT, Y_PLATE, Y_NAMES, Y_LOCK, Y_STATS, PLAYER_ROWS };
 #define CONTROL_ROWS (DO_COUNT + 1)                      /* the device, then what it does */
 static int g_device; static const char *const g_devices[BY_COUNT] = {"Keyboard", "Keyboard 2", "Gamepad", "Wheel"}, *const g_does[DO_COUNT] = {"Left", "Right", "Accelerate", "Brake", "Handbrake", "Nitro", "Gear up", "Gear down", "Next view", "Look back", "Back on road", "Pause", "Horn", "Flash lights", "Indicate left", "Indicate right", "Warning lights", "Fire", "Next weapon", "Weapon before"};
@@ -635,7 +635,7 @@ static void page_display(int scene)
 {
     static const char *const view[VIEW_COUNT] = {"Far", "Near", "Driver", "Bonnet", "Bumper"};
     frame("Display", "Logos/GameControl.tga", T(2), scene, NULL);
-    option("View", view[SDL_clamp(g_c->view, 0, VIEW_COUNT - 1)], D_VIEW), option("Dials", g_c->dials ? "On" : "Off", D_DIALS), option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), D_ARROWS);
+    option("View", view[SDL_clamp(g_c->view, 0, VIEW_COUNT - 1)], D_VIEW), option("Camera", g_c->extra[EXTRA_CAMERA] ? "Calm" : "Original", D_CAMERA), option("Dials", g_c->dials ? "On" : "Off", D_DIALS), option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), D_ARROWS);
     option(T(379), g_c->map ? "On" : "Off", D_MAP), option(T(469), g_c->ideal ? "On" : "Off", D_IDEAL), option("Ghost car", g_c->ghost > 1 ? "Always" : g_c->ghost ? "When alone" : "Off", D_GHOST), option("Gap to best lap", g_c->delta ? "On" : "Off", D_GAP), option("Driving mirror", g_c->mirror ? "On" : "Off", D_MIRROR), option("Speed in", g_c->miles ? "mph" : "km/h", D_MILES), option("Tricks", g_c->tricks > 1 ? "Original" : g_c->tricks ? "Forgiving" : "Off", D_TRICKS), option("Start", g_c->retro ? "Lights" : "Numbers", D_LIGHT);
 }
 static void page_films(int scene)
@@ -718,11 +718,11 @@ static void page_sheet(int scene)
 }
 static void page_steering(int scene)
 {
-    static const char *const stick[3] = {"Direct", "Medium", "Fine"}, *const keys[KEYS_KINDS] = {"Original", "Medium", "Gentle"}; char t[32];
+    static const char *const stick[3] = {"Original", "Medium", "Fine"}, *const keys[KEYS_KINDS] = {"Original", "Medium", "Gentle"}; char t[32];
     frame("Aids, steering", "Logos/GameControl.tga", T(2), scene, NULL);
     option("Brake assist", !g_c->aid ? "Off" : g_c->aid == 1 ? "Eases the gas" : "Brakes", S_AID), option("Traction control", g_c->loose ? "Off" : "On", S_TRACTION), option("All wheels driven", g_c->plus ? "From 2nd gear" : "As the car", S_PLUS);
     snprintf(t, sizeof t, "%d %%", g_controls.rumble), option("Pad rumble", g_controls.rumble ? t : "Off", S_RUMBLE), snprintf(t, sizeof t, "%d %%", g_controls.force), option("Wheel force", g_controls.force ? t : "Off", S_FORCE);
-    snprintf(t, sizeof t, "%d", g_controls.turn * 2), option("Wheel degrees", t, S_TURN), option("Pad stick", stick[g_controls.stick], S_STICK), option("Keys", keys[SDL_clamp(g_controls.keys, 0, KEYS_KINDS - 1)], S_KEYS), option("Standard", "All controls", S_STANDARD);
+    snprintf(t, sizeof t, "%d", g_controls.turn * 2), option("Wheel degrees", t, S_TURN), option("Wheel steering", g_controls.helped ? "Helped" : "Original", S_HELPED), option("Pad stick", stick[g_controls.stick], S_STICK), option("Keys", keys[SDL_clamp(g_controls.keys, 0, KEYS_KINDS - 1)], S_KEYS), option("Standard", "All controls", S_STANDARD);
 }
 static void page_graphics(int scene)
 {
@@ -1300,7 +1300,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_GRAPHICS && row == G_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }
     else if (g_page == MENU_DISPLAY) {
         static const int how[] = {GUIDE_OFF, GUIDE_ARCADE, GUIDE_CLASSIC};
-        if (row == D_VIEW) g_c->view = (g_c->view + by + VIEW_COUNT) % VIEW_COUNT; else if (row == D_DIALS) g_c->dials = !g_c->dials; else if (row == D_ARROWS) g_c->arrows = step(g_c->arrows, how, 3, by); else if (row == D_MAP) g_c->map = !g_c->map; else if (row == D_GHOST) g_c->ghost = (g_c->ghost + by + 3) % 3; else if (row == D_GAP) g_c->delta = !g_c->delta; else if (row == D_LIGHT) g_c->retro = !g_c->retro; else if (row == D_MIRROR) g_c->mirror = !g_c->mirror; else if (row == D_MILES) g_c->miles = !g_c->miles; else if (row == D_TRICKS) g_c->tricks = (g_c->tricks + by + 3) % 3; else g_c->ideal = !g_c->ideal;
+        if (row == D_VIEW) g_c->view = (g_c->view + by + VIEW_COUNT) % VIEW_COUNT; else if (row == D_CAMERA) g_c->extra[EXTRA_CAMERA] = !g_c->extra[EXTRA_CAMERA]; else if (row == D_DIALS) g_c->dials = !g_c->dials; else if (row == D_ARROWS) g_c->arrows = step(g_c->arrows, how, 3, by); else if (row == D_MAP) g_c->map = !g_c->map; else if (row == D_GHOST) g_c->ghost = (g_c->ghost + by + 3) % 3; else if (row == D_GAP) g_c->delta = !g_c->delta; else if (row == D_LIGHT) g_c->retro = !g_c->retro; else if (row == D_MIRROR) g_c->mirror = !g_c->mirror; else if (row == D_MILES) g_c->miles = !g_c->miles; else if (row == D_TRICKS) g_c->tricks = (g_c->tricks + by + 3) % 3; else g_c->ideal = !g_c->ideal;
         return MENU_CHANGED;
     }
     else if (g_page == MENU_PLAYER) {
@@ -1323,7 +1323,7 @@ static int turn(int by)                                  /* left, right */
         if (row == S_AID) { g_c->aid = (g_c->aid + by + 3) % 3; return MENU_CHANGED; }
         if (row == S_TRACTION) { g_c->loose = !g_c->loose; return MENU_CHANGED; }
         if (row == S_PLUS) { g_c->plus = !g_c->plus; return MENU_CHANGED; }
-        if (row == S_RUMBLE) g_controls.rumble = step(g_controls.rumble, much, 5, by); else if (row == S_FORCE) g_controls.force = step(g_controls.force, pull, 7, by); else if (row == S_TURN) g_controls.turn = step(g_controls.turn, turn_, 6, by); else if (row == S_STICK) g_controls.stick = (g_controls.stick + by + 3) % 3; else if (row == S_KEYS) g_controls.keys = (g_controls.keys + by + KEYS_KINDS) % KEYS_KINDS; else return MENU_STAY;
+        if (row == S_RUMBLE) g_controls.rumble = step(g_controls.rumble, much, 5, by); else if (row == S_FORCE) g_controls.force = step(g_controls.force, pull, 7, by); else if (row == S_TURN) g_controls.turn = step(g_controls.turn, turn_, 6, by); else if (row == S_HELPED) g_controls.helped = !g_controls.helped; else if (row == S_STICK) g_controls.stick = (g_controls.stick + by + 3) % 3; else if (row == S_KEYS) g_controls.keys = (g_controls.keys + by + KEYS_KINDS) % KEYS_KINDS; else return MENU_STAY;
         return MENU_CHANGED;
     }
     else if (g_page == MENU_OPTIONS && row == O_GEARS) { g_c->gears = (g_c->gears + by + 3) % 3; return MENU_CHANGED; }
