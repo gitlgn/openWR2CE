@@ -22,4 +22,16 @@ static folders folders_in(const char *dir)               /* free name with SDL_f
     if (f.n) SDL_qsort(f.name, (size_t)f.n, FOLDER_NAME, folders_by_name);
     return f;
 }
+static inline folders folders_of(const char *game, const char *what)    /* "Autos" or "3DFelgen", with those of the "Synetic Pack" (DLC1, as wr2.c reads them) */
+{
+    char dir[700]; folders f; int i, n;
+    snprintf(dir, sizeof dir, "%s/%s", game, what), f = folders_in(dir);
+    snprintf(dir, sizeof dir, "%s/DLC1/%s", game, what);
+    if (!SDL_GetPathInfo(dir, NULL)) return f;
+    if (!SDL_EnumerateDirectory(dir, folders_one, &f)) fprintf(stderr, "%s cannot be read (completely): %s\n", dir, SDL_GetError());
+    if (f.n) SDL_qsort(f.name, (size_t)f.n, FOLDER_NAME, folders_by_name);
+    for (i = n = 0; i < f.n; i++) if (!n || SDL_strcasecmp(f.name[i], f.name[n - 1])) { if (i != n) memcpy(f.name[n], f.name[i], FOLDER_NAME); n++; }
+    f.n = n;
+    return f;
+}
 #endif

@@ -640,9 +640,9 @@ static int class_of(int nice, const char *code, int own, int both)
 #define OTHER_CLASS 10.f                                 /* only when there are no more of its own */
 static int find_wr2(const char *code, int want)
 {
-    char dir[600], why[300]; folders l; int i, k, got = 0; wr2_car_data mine, d; float *off;
+    char why[300]; folders l; int i, k, got = 0; wr2_car_data mine, d; float *off;
     if (code[0] != '@' || !wr2_car_facts(g_folder, code + 1, &mine, why, sizeof why)) return 0;
-    snprintf(dir, sizeof dir, "%s/Autos", g_folder), l = folders_in(dir), off = SDL_calloc((size_t)l.n + 1, sizeof *off);
+    l = folders_of(g_folder, "Autos"), off = SDL_calloc((size_t)l.n + 1, sizeof *off);
     for (i = 0; off && i < l.n; i++) off[i] = strlen(l.name[i]) + 2 < sizeof g_other_code[0] && SDL_strcasecmp(l.name[i], code + 1) && wr2_car_facts(g_folder, l.name[i], &d, why, sizeof why) ? fabsf(logf(d.to_100 / mine.to_100)) + fabsf(logf(d.top_speed / mine.top_speed)) + ((g_rough || g_alike) && d.klass != (g_rough ? 4 : mine.klass) ? OTHER_CLASS : 0) : 1e9f;
     while (l.n && off && got < want) {
         for (k = 0, i = 1; i < l.n; i++) if (off[i] < off[k]) k = i;
@@ -668,7 +668,7 @@ static int find_rivals(const char *code, int want, int others)
     for (k = 0; k < 2; k++) {                            /* first those of World Racing 2 */
         folders l; candidate *more;
         if ((!k && others == 1) || (k && !others)) continue;
-        snprintf(dir, sizeof dir, "%s/Autos", k ? g_nice2 : g_folder), l = folders_in(dir);
+        snprintf(dir, sizeof dir, "%s/Autos", k ? g_nice2 : g_folder), l = k ? folders_in(dir) : folders_of(g_folder, "Autos");
         if (k) for (i = 0; i < nice1_cars(); i++) folders_one(&l, dir, nice1_car(i));
         if ((more = SDL_realloc(c, ((size_t)n + (size_t)l.n + 1) * sizeof *c))) for (c = more, i = 0; i < l.n; i++) {
             float s;
@@ -1220,7 +1220,7 @@ static void next_car(char *code, int size, int own)
     char dir[600], best[32] = ""; const char *now = own ? code + (code[0] == '@') : code; folders l; int i;
     if (own != (code[0] == '@')) now = "";
     snprintf(dir, sizeof dir, "%s/Autos", own ? g_folder : g_nice2);
-    for (l = folders_in(dir), i = 0; i < l.n; i++) if (strlen(l.name[i]) + 1 < sizeof best && SDL_strcasecmp(l.name[i], now) > 0) { snprintf(best, sizeof best, "%s", l.name[i]); break; }
+    for (l = own ? folders_of(g_folder, "Autos") : folders_in(dir), i = 0; i < l.n; i++) if (strlen(l.name[i]) + 1 < sizeof best && SDL_strcasecmp(l.name[i], now) > 0) { snprintf(best, sizeof best, "%s", l.name[i]); break; }
     if (!own) for (i = 0; i < nice1_cars(); i++) if (SDL_strcasecmp(nice1_car(i), now) > 0 && (!best[0] || SDL_strcasecmp(nice1_car(i), best) < 0)) snprintf(best, sizeof best, "%s", nice1_car(i));
     SDL_free(l.name), snprintf(code, size, "%s%s", own && best[0] ? "@" : "", best);
 }

@@ -58,9 +58,19 @@ static FILE *open_file(const char *path)
 }
 #endif
 
+/* Steam keeps the cars and rims of the "Synetic Pack" in a folder of their own, DLC1/Autos and DLC1/3DFelgen: looked at after the game's own */
+static FILE *open_pack(const char *path)
+{
+    static const char *const part[] = {"/Autos/", "/3DFelgen/"}; char p[700]; const char *a, *at = NULL; int i, n;
+    for (i = 0; i < 2; i++) for (a = path; (a = strstr(a, part[i])); a++) if (a > at || !at) at = a;
+    if (!at) return NULL;
+    n = snprintf(p, sizeof p, "%.*s/DLC1%s", (int)(at - path), path, at);
+    return n > 0 && n < 600 ? open_file(p) : NULL;
+}
 static uint8_t *load(const char *path, int *n)
 {
     FILE *f = open_file(path); uint8_t *b; long k;
+    if (!f) f = open_pack(path);
     if (!f) return NULL;
     fseek(f, 0, SEEK_END), k = ftell(f), rewind(f);
     if (k < 0 || k > 0x7ffffff0) { fclose(f); return NULL; }

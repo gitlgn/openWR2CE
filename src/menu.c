@@ -331,8 +331,9 @@ static void dress(void)                                  /* after another car */
     if (!g_c->who || !strcmp(g_dress.car, g_c->car)) return;
     snprintf(g_dress.car, sizeof g_dress.car, "%s", g_c->car), SDL_free(g_dress.all[1].name), memset(&g_dress.all[1], 0, sizeof g_dress.all[1]), g_dress.now[0][0] = g_dress.now[1][0] = 0;
     if (!own) return;
-    if (!g_dress.all[0].name) snprintf(dir, sizeof dir, "%s/3DFelgen", g_game), g_dress.all[0] = folders_in(dir);
+    if (!g_dress.all[0].name) g_dress.all[0] = folders_of(g_game, "3DFelgen");
     snprintf(dir, sizeof dir, "%s/Autos/%s/textures_PC/Vinyls", g_game, g_c->car + 1);
+    if (!SDL_GetPathInfo(dir, NULL)) snprintf(dir, sizeof dir, "%s/DLC1/Autos/%s/textures_PC/Vinyls", g_game, g_c->car + 1);
     if (SDL_GetPathInfo(dir, NULL)) { SDL_EnumerateDirectory(dir, a_vinyl, &g_dress.all[1]); if (g_dress.all[1].n) SDL_qsort(g_dress.all[1].name, (size_t)g_dress.all[1].n, FOLDER_NAME, folders_by_name); }
     if ((p = profile_car_of(g_c->who, g_c->car + 1))) snprintf(g_dress.now[0], FOLDER_NAME, "%.31s", p->rim), snprintf(g_dress.now[1], FOLDER_NAME, "%.31s", p->vinyl);
 }
