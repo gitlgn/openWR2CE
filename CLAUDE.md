@@ -5,7 +5,7 @@ First read `local/HANDOVER.md` if it exists, then `README.md` and `docs/formats.
 * **Work in the background.** Never open a window or dialog without the owner's consent. Run the program only with
   `OPENWR2CE_QUIET=1` set and `--shot`; `local/shots.sh` does both.
 * **First look up how the original does it, then build it.** Something of our own only where the original has nothing or the owner wants it different; say so in `docs/formats.md`.
-* Never commit or publish data of the game, pictures of it, or disassembler output. Only own code and descriptions of formats.
+* Never commit or publish data of the game, pictures of it, or disassembler output. Only exception (owner's word): openWR2CE's own screenshots for the README in `docs/img`. Only own code and descriptions of formats.
   Kromster80/wr_toolkit has no licence: read for facts only, never copy its code.
 * No private data in the repository (names, local paths). Never publish, push or release without the owner's word.
 * `src/world.c` = which game a scenery comes from (`n2_...` = N.I.C.E. 2, read by `src/n2track.c`, check: `tools/n2track.c`): load ground, tracks and objects through it, never `wr2_load_track` or `wr2_load_object` directly.

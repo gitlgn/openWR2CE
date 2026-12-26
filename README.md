@@ -7,6 +7,38 @@ cars, weapons and careers of its forerunners *N.I.C.E. 2* and *N.I.C.E. 1*. For 
 
 Status: for one player, everything of the original is there. No release yet, no multiplayer.
 
+## Original and modern
+
+The same place in both looks; one key (G) changes between them.
+
+| Original look | Modern look |
+|---|---|
+| <img src="docs/img/village-original.jpg" alt="Village in Italy, original look"> | <img src="docs/img/village-modern.jpg" alt="Village in Italy, modern look"> |
+| <img src="docs/img/road-original.jpg" alt="Road in Italy, original look"> | <img src="docs/img/road-modern.jpg" alt="Road in Italy, modern look"> |
+| <img src="docs/img/miami-original.jpg" alt="Crossing in Miami, original look"> | <img src="docs/img/miami-modern.jpg" alt="Crossing in Miami, modern look"> |
+
+Both are pictures of openWR2CE. The left one is the original's way of drawing its scenery, rebuilt here, not a picture of the game itself.
+
+### Night and rain
+
+| Miami by night | Rain in Italy |
+|---|---|
+| <img src="docs/img/night.jpg" alt="Miami by night under street lamps"> | <img src="docs/img/rain.jpg" alt="Rain in Italy, puddles that mirror"> |
+
+| Sparks on a wet road | N.I.C.E. 1's red night sky |
+|---|---|
+| <img src="docs/img/sparks.jpg" alt="Sparks light up a wet road"> | <img src="docs/img/redsky.jpg" alt="Red night sky over the family wagon"> |
+
+### Hidden content
+
+| The camper of N.I.C.E. 2 | School bus on Hawaii |
+|---|---|
+| <img src="docs/img/camper.jpg" alt="The camper"> | <img src="docs/img/schoolbus.jpg" alt="School bus on Hawaii"> |
+
+The fourth track of Austria:
+
+<img src="docs/img/austria4.jpg" alt="The fourth track of Austria" width="60%">
+
 ## Best of
 
 ### Found in the files, never to be had in the games
