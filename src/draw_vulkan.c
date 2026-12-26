@@ -80,7 +80,7 @@ static buffer g_vert, g_index, g_mvert, g_mindex, g_mats;
 static run *g_run; static int g_nrun;
 static mesh *g_mesh;
 static int *g_first, *g_slot, g_skymat;                    /* g_first: one table for each of the five views */
-static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static float g_low;
+static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static struct { uint32_t picture; float haze[3]; } g_heaven[2]; static float g_low;
 static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
 
 /* the modern look */
@@ -921,6 +921,15 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         if (world_object_picture(s, &part, &p)) { if ((k = take_picture(p, 1))) mat[i].tex[2] = k, mat[i].damp = 3; }
         else if (!SDL_strncasecmp(s->tex[t], "werbung", 7) || !SDL_strcasecmp(s->tex[t], "signs")) mat[i].tex[2] = tex[t], mat[i].damp = 3;
     }
+    memset(g_heaven, 0, sizeof g_heaven);
+    if (s->game == 2 && (!SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "N1", 2) || !SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "R1", 2))) for (i = 0; i < 2; i++) {      /* its two skies by night */
+        wr2_mesh_part part = {0}; wr2_picture p; double sum[3] = {0}; int x, n = 0;
+        snprintf(part.tex, sizeof part.tex, i ? "backN2" : "backN");
+        if (!world_object_picture(s, &part, &p)) continue;
+        for (x = p.w * (p.h / 2); x < p.w * (p.h * 3 / 4); x += 7, n++) for (k = 0; k < 3; k++) { const float c = p.data[0][4 * x + 2 - k] / 255.f; sum[k] += c * c; }
+        for (k = 0; k < 3; k++) g_heaven[i].haze[k] = n ? (float)(sum[k] / n) : 0;
+        g_heaven[i].picture = take_picture(p, 1);
+    }
     g_skymat = nmat, nmat += s->nskies;
     for (i = 0; i < s->nskies; i++) snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].sky), mat[g_skymat + i].tex[0] = g_skypic[i] = picture(path, 0);
     for (i = 0; i < s->nkinds; i++) {
@@ -1642,10 +1651,12 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         for (i = 0; i < 3; i++) f.sun_col[i] *= 1 - .62f * over, f.fog_col[i] += (grey * (i == 2 ? 1.05f : 1) - f.fog_col[i]) * over * .85f, f.moves[i] = v->moves[i];
         f.eye[3] *= 1 + .75f * falls, memcpy(f.rings, v->air->ring, sizeof f.rings);
     }
+#define HEAVEN .22f                                       /* so bright are the pictures of N.I.C.E. 1's night; as in modern.hlsl */
     if (v->look & LOOK_NIGHT && v->night > 0) {          /* the moon stands where the sun stood: the shadows painted into the ground stay right */
         static const float moon[3] = {.172f, .190f, .218f}, haze_[3] = {.138f, .160f, .200f}; const float gone = f.rain[2];
         for (i = 0; i < 3; i++) f.sun_col[i] += (moon[i] * (1 - .35f * gone) - f.sun_col[i]) * v->night, f.fog_col[i] += (haze_[i] * (1 + .2f * gone) - f.fog_col[i]) * v->night, memcpy(f.stars[i], v->stars[i], 12);
         f.night[0] = v->night;
+        if (v->heaven > 0 && v->heaven < 3 && g_heaven[v->heaven - 1].picture) for (f.night[1] = (float)g_heaven[v->heaven - 1].picture, i = 0; i < 3; i++) f.fog_col[i] += (sqrtf(g_heaven[v->heaven - 1].haze[i] * HEAVEN) - f.fog_col[i]) * .7f * (1 - gone);
     }
     sight(v, tan_x, see), count = n->objects = gather(v->eye, see, 5, g_first, (instance *)g_f->inst.map, 0);
     {   /* reckoned smaller, pictures must be looked at as finely as in the whole size */

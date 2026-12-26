@@ -4,7 +4,7 @@
 #include <string.h>
 #include "camera.h"
 #define TAN 0.52f                                        /* half the picture's height, at a stand */
-static struct { float head[3], bonnet[3], bumper[3], tail[3]; int inside; } g_seat;
+static struct { float head[3], bonnet[3], bumper[3], tail[3], tall, back; int inside; } g_seat;
 static struct { float yaw, y, turn, over /* 1 = in a loop */, ahead[3], top[3], was[3], vel[3], tilt[2][3], look; int view, behind; } g;
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2] - a[2] * b[1], o[1] = a[2] * b[0] - a[0] * b[2], o[2] = a[0] * b[1] - a[1] * b[0]; }
@@ -29,6 +29,7 @@ void camera_car(const car *c)
     g_seat.bumper[1] = lo[1] + (hi[1] - lo[1]) * .36f, g_seat.bumper[2] = hi[2] + 1;
     if (c->eyes && (c->eye[0] != 0 || c->eye[2] != 0)) memcpy(g_seat.head, c->eye, 12), g_seat.head[1] = limit(g_seat.head[1], a[1] + .4f * (b[1] - a[1]), a[1] + .68f * (b[1] - a[1]));     /* half of them have no such place; some would sit in the roof */
     if (c->eyes) g_seat.bonnet[1] = c->eye[3], g_seat.bonnet[2] = c->eye[4], g_seat.bumper[1] = c->eye[5];      /* World Racing 2 knows it for each car */
+    g_seat.tall = fmaxf(hi[1] - 17, 0), g_seat.tall = fminf(g_seat.tall, 20), g_seat.back = limit(-lo[2] - 28, 0, 40);     /* buses, vans, lorries: seen from higher up and further away */
     g_seat.tail[1] = lo[1] + (hi[1] - lo[1]) * .8f, g_seat.tail[2] = lo[2] - 1;
 }
 int camera_can(int view) { return view < VIEW_INSIDE || g_seat.inside; }
@@ -79,16 +80,16 @@ void camera_follow(const drive_pose *p, float dt, int view, int behind, const fl
     if (view >= VIEW_INSIDE) { seated(p, dt, view, behind, turned, o); return; }
     for (i = 0; i < 3; i += 2) l += g.vel[i] * g.vel[i];
     if (l > 64 && p->speed > 5) slide = limit(remainderf(atan2f(g.vel[0], g.vel[2]) - heading, 6.2831853f), -.6f, .6f) * .35f;         /* in a drift one looks where it goes */
-    g.turn += (slide - g.turn) * (dt < 0 ? 1 : 1 - expf(-dt * 3)), far_ = (60 + fminf(fabsf(p->speed), 60) * .25f) * (view == VIEW_NEAR ? .7f : 1), high = view == VIEW_NEAR ? 6.5f : 9;
+    g.turn += (slide - g.turn) * (dt < 0 ? 1 : 1 - expf(-dt * 3)), far_ = (60 + fminf(fabsf(p->speed), 60) * .25f) * (view == VIEW_NEAR ? .7f : 1) + 1.8f * g_seat.tall + .8f * g_seat.back, high = (view == VIEW_NEAR ? 6.5f : 9) + .8f * g_seat.tall;
     want = g.yaw + g.turn + turned[0] + (behind ? 3.14159265f : 0);
-    memcpy(a, p->pos, 12), a[1] = limit(g.y, a[1] - 6, a[1] + 6) + (view == VIEW_NEAR ? 9 : 11);
+    memcpy(a, p->pos, 12), a[1] = limit(g.y, a[1] - 6, a[1] + 6) + (view == VIEW_NEAR ? 9 : 11) + .4f * g_seat.tall;
     b[0] = a[0] - sinf(want) * far_ * cosf(turned[1]), b[2] = a[2] - cosf(want) * far_ * cosf(turned[1]), b[1] = a[1] + high + far_ * sinf(turned[1]);
     if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING) for (i = 0; i < 3; i++) b[i] = a[i] + (b[i] - a[i]) * h.t * .9f;
     memcpy(o->eye, b, 12), b[1] -= 6;
     if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) o->eye[1] = a[1] + (b[1] - a[1]) * h.t + 6;        /* not into a slope behind the car */
     memcpy(a, o->eye, 12), memcpy(b, o->eye, 12), a[1] = fmaxf(a[1], p->pos[1] + 11) + 10, b[1] -= 5;                 /* nor under one that rises beside the way there: the ray went through between two faces */
     if (ground_ && ground_ray(ground_, a, b, &h) && h.kind != GROUND_THING && h.normal[1] > .5f) o->eye[1] = fmaxf(o->eye[1], a[1] + (b[1] - a[1]) * h.t + 5);
-    memcpy(a, p->pos, 12), a[1] = limit(g.y, a[1] - 6, a[1] + 6) + (view == VIEW_NEAR ? 9 : 11);
+    memcpy(a, p->pos, 12), a[1] = limit(g.y, a[1] - 6, a[1] + 6) + (view == VIEW_NEAR ? 9 : 11) + .4f * g_seat.tall;
     { float level, up = -1e9f; water_splash s; int t; const water_swim *w = drive_swims(0, &s, &t); if (w && w->in) up = w->level; if (water_ && water_over(water_, ground_, o->eye, &level)) up = fmaxf(up, level); if (o->eye[1] < up + 5) o->eye[1] = up + 5; }      /* as in the original it stays above the water */
     yaw = atan2f(a[0] - o->eye[0], a[2] - o->eye[2]), pitch = atan2f(a[1] - 1 - o->eye[1], hypotf(a[0] - o->eye[0], a[2] - o->eye[2])), camera_axes(yaw, pitch, o);
     over_head(p, dt, far_, high, turned, behind, ground_, o);

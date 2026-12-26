@@ -14,6 +14,7 @@
 #include "world.h"
 #include "n2track.h"
 #include "nice1/nice1.h"
+#include "guests.h"
 #include "menu.h"
 #include "plate.h"
 #include "tricks.h"
@@ -155,22 +156,27 @@ static void spot(float x, float y, float w, float h, int act) { if (g_nspots < (
 
 /* ---- what there is to choose */
 static int same_group(int car, int other) { return !strcmp(g_car[car].group, g_car[other].group); }
-static int by_title(const void *a, const void *b) { return SDL_strcasecmp(((const entry *)a)->title, ((const entry *)b)->title); }
+/* the groups one after the other: N.I.C.E. 2, 1, lost cars, those of the street */
+static int rank(const entry *e) { return e->code[0] == '~' ? guest_lost(e->code) ? 2 : 3 : !strcmp(e->group, "N.I.C.E. 1"); }
+static int by_title(const void *a, const void *b) { return rank(a) != rank(b) ? rank(a) - rank(b) : SDL_strcasecmp(((const entry *)a)->title, ((const entry *)b)->title); }
 static void cars(const char *nice2)
 {
-    int i, n = 0, own = g_front.ncars; char dir[340]; folders l = {0};
+    int i, n = 0, own = g_front.ncars, lent; char dir[340] = ""; folders l = {0};
     if (nice2[0] && nice2_is_game(nice2)) snprintf(dir, sizeof dir, "%s/Autos", nice2), l = folders_in(dir);
     for (i = 0; i < nice1_cars(); i++) folders_one(&l, dir, nice1_car(i));
+    lent = g_c && g_c->extra[EXTRA_NO_GUESTS] ? 0 : guests(nice2[0] && nice2_is_game(nice2) ? nice2 : NULL);
+    for (i = 0; i < lent; i++) folders_one(&l, "", guest(i));
     n = l.n;
     if (!(g_car = calloc((size_t)own + n + 1, sizeof *g_car))) { SDL_free(l.name); return; }
     for (i = 0; i < own; i++) { entry *e = &g_car[g_ncars++]; const front_car *c = &g_front.car[i]; e->own = i, snprintf(e->code, sizeof e->code, "@%.30s", c->code), snprintf(e->group, sizeof e->group, "%s", c->maker), snprintf(e->title, sizeof e->title, "%s", c->title); }
     for (i = 0; i < n; i++) if (strlen(l.name[i]) < sizeof g_car->code) {
         entry *e = &g_car[g_ncars];
-        if (nice2_name(nice2, l.name[i], e->title, sizeof e->title)) { e->own = -1, snprintf(e->code, sizeof e->code, "%s", l.name[i]), snprintf(e->group, sizeof e->group, "%s", i < n - nice1_cars() ? "N.I.C.E. 2" : "N.I.C.E. 1"); if (!e->title[0]) snprintf(e->title, sizeof e->title, "%s", l.name[i]); g_ncars++; }
+        if (nice2_name(nice2, l.name[i], e->title, sizeof e->title)) { e->own = -1, snprintf(e->code, sizeof e->code, "%s", l.name[i]), snprintf(e->group, sizeof e->group, "%s", l.name[i][0] == '~' ? guest_lost(l.name[i]) ? "Lost cars" : "Street vehicles" : i < n - lent - nice1_cars() ? "N.I.C.E. 2" : "N.I.C.E. 1"); if (!e->title[0]) snprintf(e->title, sizeof e->title, "%s", l.name[i]); g_ncars++; }
     }
     if (g_ncars > own) qsort(g_car + own, g_ncars - own, sizeof *g_car, by_title);
     SDL_free(l.name);
 }
+void menu_cars_again(void) { free(g_car), g_car = NULL, g_ncars = 0, cars(g_nice); }
 static int car_now(void) { int i; for (i = 0; i < g_ncars; i++) if (!SDL_strcasecmp(g_car[i].code, g_c->car)) return i; return 0; }
 /* the tracks of N.I.C.E. 2 behind the others: one group for each of its countries, from 7 on; every track also the other way round and as in a mirror */
 static char g_level[64][24]; static struct { char title[48], folder[24]; } g_land[32]; static int g_nlands;
@@ -327,13 +333,13 @@ static SDL_EnumerationResult SDLCALL a_vinyl(void *into, const char *dir, const 
 }
 static void dress(void)                                  /* after another car */
 {
-    char dir[420]; const profile_car *p; const int own = g_c->car[0] == '@';
+    char dir[420], folder[32]; const profile_car *p; const int own = g_c->car[0] == '@';
     if (!g_c->who || !strcmp(g_dress.car, g_c->car)) return;
     snprintf(g_dress.car, sizeof g_dress.car, "%s", g_c->car), SDL_free(g_dress.all[1].name), memset(&g_dress.all[1], 0, sizeof g_dress.all[1]), g_dress.now[0][0] = g_dress.now[1][0] = 0;
     if (!own) return;
     if (!g_dress.all[0].name) g_dress.all[0] = folders_of(g_game, "3DFelgen");
-    snprintf(dir, sizeof dir, "%s/Autos/%s/textures_PC/Vinyls", g_game, g_c->car + 1);
-    if (!SDL_GetPathInfo(dir, NULL)) snprintf(dir, sizeof dir, "%s/DLC1/Autos/%s/textures_PC/Vinyls", g_game, g_c->car + 1);
+    snprintf(dir, sizeof dir, "%s/Autos/%s/textures_PC/Vinyls", g_game, wr2_car_folder(g_c->car + 1, folder));
+    if (!SDL_GetPathInfo(dir, NULL)) snprintf(dir, sizeof dir, "%s/DLC1/Autos/%s/textures_PC/Vinyls", g_game, folder);
     if (SDL_GetPathInfo(dir, NULL)) { SDL_EnumerateDirectory(dir, a_vinyl, &g_dress.all[1]); if (g_dress.all[1].n) SDL_qsort(g_dress.all[1].name, (size_t)g_dress.all[1].n, FOLDER_NAME, folders_by_name); }
     if ((p = profile_car_of(g_c->who, g_c->car + 1))) snprintf(g_dress.now[0], FOLDER_NAME, "%.31s", p->rim), snprintf(g_dress.now[1], FOLDER_NAME, "%.31s", p->vinyl);
 }
@@ -576,7 +582,7 @@ static void page_options(int scene)
     option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), option("N.I.C.E. damage", g_c->frail ? "On" : "Off", O_FRAIL), option("Weapons", g_c->arms ? "On" : "Off", O_ARMS), option("Opponents' cars", g_c->alike ? "Same class" : "As fast", O_ALIKE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
     option("Track objects", g_c->things ? "On" : "Off", O_THINGS), option("Wet road", g_c->slick ? "Slippery" : "As dry", O_SLICK);
     option("Player", "...", O_PLAYER), option("Controls", "...", O_CONTROLS), option("Aids, steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
-    snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), option("N.I.C.E. engines", g_c->engines ? "Own" : "World Racing 2", O_ENGINES), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Menu, films", "...", O_MENU);
+    snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), option("N.I.C.E. engines", g_c->engines ? "Own" : "World Racing 2", O_ENGINES), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Extras", "...", O_MENU);
 }
 /* who drives: name and plate are typed, the car beside them wears it at once */
 static void page_player(int scene)

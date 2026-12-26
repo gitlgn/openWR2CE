@@ -678,6 +678,29 @@ Formats: opennice's documentation. A scenery whose name begins with `n2_` is one
 * **The pit lane** (src/n2pits.c; check: tools/n2pits.c): `#TANK` in `<level>.txt`. The stretch where cars are mended becomes zones of kind 7 with one sign over it. A car of N.I.C.E. is mended only while it stands, a tenth of what is above 30 % each second and never below 30 %; a burst tyre is whole after 2 s (`n2pits_mend`, after opennice). In WR2's own pits the rule for these cars is the same, and bottles and pipes of nitro on its tracks fill their tank too.
 * **Sounds of the surroundings** (src/n2ambient.c; check: tools/n2ambient.c): `Sounds.txt`, `<level>.SND`: at a spot, along a stretch of the road, or now and then. Rules and numbers are opennice's; N.I.C.E. 1's tracks have none.
 
+### The fourth track of Austria (src/alps4.c, from opennice: change both)
+`Austria.SYN` holds a level more than `Strecken.txt` names: `austria4`, 1300 road points, 4.35 km, unfinished. There are a road, ground, light, houses and a petrol station; there are not: a level for the way back, a racing line, a pit lane and tunnels (no `.txt`), sounds (an empty `.SND`), land under the mountain road; only 105 things stand there, and the last four road points lie beyond the start line. It is finished while it is read, always the same way, and shown as a fourth line of Austria's group (`--scenery n2_Austria4`), only if the archive holds it. Check: `tools/n2track.c`, `tools/n2pits.c`, `tools/n2ambient.c`.
+* **All of this is ours** (thought out for opennice): the round closed; the racing line = the rod that bends least between the kerbs; 660 trees, bushes, cows and spectators by lot, always the same; rails with posts on the outer side of curves, boards with arrows behind them; the pit lane at the petrol station; three tunnels; wind, echo, birds, a farm. The arch at the start is the first track's.
+* The land below: a grid of 6.4 m, 1.4 m under the lowest face of the mesh, stretched like a cloth where there is none. A level's file has room for 65535 faces, so beyond the mesh only every fourth line of the grid is used. Unlike in opennice it is solid, as are posts, boards and arch.
+* A level for the way back (`R...`) has the same road points, point 0 first and then backwards; right and forward of the frame negated, distances summed anew, the number of the racing line unchanged: whoever reads it turns its sign.
+
+## Hidden cars (src/guests.c, `wr2_car_twins` in src/wr2car.c; check: tools/guests.c)
+**Second versions.** Four rows of CarsDB share their folder in `Autos` (`_3DCarID`) with an earlier one, but have figures of their own: Haase Type IV Turbo, R4-I Pro, Windplow R, Sieben Roadster. Their code here is the folder and a `+` (`Golf_R32+`); the driving values are those of the second row with that `_3DCarID` in the file of values. Nine races of the career use one of them.
+
+**Vehicles of the street.** All 31 of `Traffic/` can be driven, code `~` and the folder's name. Four are more than traffic: N.I.C.E. 2's table AutoDB still has figures for the delivery van, the ambulance, the highway police and the off-road van, none of which can be had there. The original never lets anybody drive any of them. **Ours:** the names, and that they drive with the physics of N.I.C.E. 2, for which `text()` in guests.c writes a file of values: mass, gears, torque, springs, wheels and drag from the list of the vehicle; grip and brakes from AutoDB where it has the car, else WR2's grip times 40 and brakes as most cars have; the three numbers of WR2's `#GRIP` become six. `#SOUN` of that list has one or two numbers before the name of the engine.
+
+**Camper and family wagon.** Both only stand about in levels of N.I.C.E. 2, fused with the ground there: 75 faces with the picture `bus` in Kanada, 77 with `kombi` in Hawaii. They are cut out while reading. The camper has no wheels: it gets those of `panth`, and arches painted into its picture; the wagon's own turn. Their figures are borrowed (delivery van; blue saloon with 1900 kg). All of this is ours.
+
+**Lamps of cars that have them as numbers** (`nice2_lamps`): `#LITS` of N.I.C.E. 2 = tail lights (x, y above the middle of the wheel, z), then headlights, on both sides. The original lets them glow; that they light up the road at night, and the indicators beside them, are ours.
+
+**The view from behind** (ours): for bodies higher than 1.7 m or longer behind than 2.8 m further away and higher up.
+
+**Traffic on Hockenheim and the test centre.** `Traffic/Streets` has their nets (`.str`), but no list of vehicles (`.slt`); the original has no traffic there. As a switch, off at first, they get Italy's list.
+
+**N.I.C.E. 1's skies by night.** Beside each picture of `BACKDROPS` lies one with an `N` (before a `_` at the end, if there is one): the red night of the original. China and Cactus have a second one, `N2`, grey, which nothing uses. The switch offers stars (ours, at first), the red ones and the grey ones; where there is no grey one the red one is taken.
+
+**What is not hidden:** four races of MissionRacesDB have MissionIndex 0 ("No Break", "No Repair", "On the Road to Success", "Head First"). They are what the endless missions go on with: a race's EventCode above 20 is the row of the next race.
+
 ## Drivers, rims, vinyls (src/wr2car.c)
 * `Autos/<car>/Driver/<car>_dr01_1..3.MOX`: body, arms and steering wheel in the car's coordinates, the same corners in three poses: straight, left, right. Blend = steering / 0.3 rad, up to 1.5. `<car>_hd01.MOX`: the head about its neck, which belongs at `KopfXpos`, `KopfYpos`, `KopfZpos` of `_3DCarsDB`. `_dr00_1` is a steering wheel without anybody.
 * Ours: in one's own seat the head is left out and arms and wheel are drawn. 65 cars have no camera for that seat (`CockpitKamera...` are 0): then it looks from the driver's head. A parked car is empty.

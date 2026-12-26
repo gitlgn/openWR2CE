@@ -1270,6 +1270,12 @@ uint8_t *n1_file(const char *path, size_t *size)
             snprintf(sub, sizeof sub, "BackDrops\\%s.tga", g_scen[s].sky);
             return sky_picture(n1_load(sub, size), size);
         }
+        if (!_stricmp(rest + 9, "backN.TGA") || !_stricmp(rest + 9, "backN2.TGA")) {      /* the same by night; N2 lies there unused for two of them */
+            const char *sky = g_scen[s].sky; const int l = (int)strlen(sky), line = l && sky[l - 1] == '_'; uint8_t *b = NULL;       /* GricheN_ */
+            if (rest[14] == '2') snprintf(sub, sizeof sub, "BackDrops\\%sN2.tga", sky), b = line ? NULL : n1_load(sub, size);
+            if (!b) snprintf(sub, sizeof sub, "BackDrops\\%.*sN%s.tga", l - line, sky, line ? "_" : ""), b = n1_load(sub, size);
+            return sky_picture(b, size);
+        }
         if (!_strnicmp(rest + 9, "N1ROAD_", 7) && rest[16] >= '0' && rest[16] < '0' + PAGES && !_stricmp(rest + 17, ".TGA"))
             snprintf(sub, sizeof sub, "TXPAGES\\%s.tga", g_scen[s].page[rest[16] - '0']);
         else

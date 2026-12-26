@@ -1,66 +1,62 @@
-# openWR2CE (proof of concept)
+# openWR2CE
 
-A new racing game on the sceneries of *World Racing 2 - Champion Edition* (Synetic), with its own engine. Not a copy of the
-original's program: only its files are read. **The game itself is not included**; you need your own installation.
+*World Racing 2 - Champion Edition* (Synetic) with a new engine: its six sceneries, cars, career and menu, a modern picture beside the original one, and as options the tracks,
+cars, weapons and careers of its forerunners *N.I.C.E. 2* and *N.I.C.E. 1*. For Windows and Linux (there tried with a software renderer only).
 
-Status: a viewer for the sceneries, with the original and a modern look, cars of *N.I.C.E. 2* (also Synetic, also your own installation) and the game's own cars to drive in them.
+**No game is included.** The program reads the files of your own installation of World Racing 2 (that of Steam works, with the free Synetic Pack too). N.I.C.E. 2 and N.I.C.E. 1 are optional.
 
-| Step | | |
-|---|---|---|
-| 1 | read and show all six sceneries, free camera | done |
-| 2a | Vulkan and SDL3 instead of Direct3D, so that it also runs on Linux | done; on Linux checked with pictures of Mesa's software renderer, not yet on a real card |
-| 2b | modern picture, before / after | done for all sceneries; fine tuning later, together with weather effects |
-| 3a | a N.I.C.E. 2 car on the road, with light, shadow and mirroring paint | done, all 47 cars |
-| 3b | drive it, with the physics of [opennice](https://github.com/gitlgn/opennice) | done, usable for now |
-| 3c 1 | WR2's own cars on the road, with their paints and all their driving values | done, all 90 cars |
-| 3c 2 | WR2's own physics for its cars, compared with the original piece by piece | done; N.I.C.E. 2 cars keep opennice's |
-| 3c 3 | automatic drives of all WR2 cars against their listed top speed and acceleration (`tools/wr2speed.c`) | done: the list holds for the game's slider at simulation; 67 of 89 cars within 4 % and 8 %, the others miss it in the original too |
-| 3c 4 | things to knock over or push away: signs, beacons, crates, parked cars (`src/loose.c`, `tools/loosetest.c`) | done |
-| 3c 5 | the car's body meets walls and things as in the original (`wr2_phys_collide`, `tools/railtest.c`) | done |
-| 3c 6 | cars push each other as in the original | done |
-| 3c 7 | up to 7 opponents that drive the tracks after the original's rules, without rubber band and extra grip (`src/wr2drive/rival.c`) | done: laps, place and strength |
-| 3d | the menu, after WR2's own: its pictures, letters and texts are read from the installed game | done: race or free drive, track, car, opponents, options, pause, the car in 3D with its colours, sounds. |
-| 3e | a race: countdown, laps, times, places, finish, result; rev counter | done |
-| 3f | the career: all 73 missions with the original's rules, ways of gates, championships, head starts | done, drift points included |
-| 3g | damage: wear, crashes, what they do to the driving, dents, scratches, symbols; can be switched off (`src/wr2drive/damage.c`, `src/dents.c`) | done, pits included |
-| 3g 2 | crashes: doors, bonnets and bumpers swing and fall off, windows break; as in the original or stronger, a choice in the options (`src/crash.c`) | done |
-| 3h | sound while driving: engines, gears, tyres, wind, blows, things, the scenery's birds, bells and springs (`src/noise.c`, `src/sound.c`) | done; N.I.C.E. 2 cars borrow an engine |
-| 3i | smoke, dust, stones, sparks, marks of the tyres, flames from the exhaust (`src/effects.c`) | done |
-| 3j | street traffic with right of way, overtaking and horns; its amount is set in the menu (`src/wr2drive/traffic.c`, `tools/traffic.c`) | done, with indicators and sirens |
-| 3j 2 | replays of whole drives with television cameras, slow motion and every view, to be kept; ghost car of the best lap (`src/film.c`) | done |
-| 3k | showing the way: arrows before bends or light arrows beside them, map, ideal line, each with its switch (`src/guide.c`, `tools/guide.c`) | done |
-| 3l | the start light over the line; the grid before it (`src/main.c`, `src/drive.c`) | done |
-| 3m | music: WR2's, the soundtracks of N.I.C.E. 2 and N.I.C.E. 1 (game folder or Steam) and one's own (`MyMusic`), chosen in the options (`src/music.c`, `tools/music.c`) | done |
-| 3n | car lamps in the modern look: glowing glass, beams, shadows, mirrored on wet ground (`src/lamps.c`) | done |
-| 3o | the modern look adds up its frames: quiet edges, less glitter in fences and grass; motion blur, off, light or strong | done |
-| 3p | ray tracing: shadows that grow soft with distance, light from other things, true mirror images in paint, glass and water; off, light and shadows, or full; only on cards that can | done |
-| 3q | the whole screen: Alt+Enter, F11 or the menu | done |
-| 3r | night: moon and stars, street lamps, floodlights, lit windows, high beam that dips by itself (`src/night.c`, `tools/night.c`) | done |
-| 3s | crashes, part two: smoke, fire and sparks that give light, dirt, cars that float and sink (`src/water.c`), trees that break (`src/fell.c`), traffic that gets dented | done |
-| 3t | the scenery's pictures made finer while loading, relief on rock and walls, natural green (`src/fine.hlsl`) | done |
-| 3u | smaller frames put together to a full picture, switches for the graphics in the menu | done |
-| 3v | tricks with points: overtaking, two wheels, jumps, several at once (`src/tricks.c`, `tools/tricks.c`); driving mirror; mph | done |
-| 3w | banners and beacons of each track, aircraft, balloons, ships and tractors that move (`src/movers.c`, `src/wr2extra.c`, `tools/extra.c`); knock-out races; ways of gates outside the career; signs over pits and nitro; warning before jumps | done |
-| 3x | brake assist, traction control, all wheels driven as switches; horn, flashing headlights, indicators, warning lights | done |
-| 3y | number plates with own text, player's name, opponents with their names and plates (`src/plate.c`, `tools/plate.c`); statistics, money, cars and tracks to be bought as a switch, off at the start (`src/profile.c`, `tools/profile.c`) | done |
-| 3z | drivers in all cars whose hands turn the wheel, seen from the seat too; 25 kinds of rims, vinyls | done |
-| 3za | fox hunt; N.I.C.E. 2's weapons for all cars, against racers and street traffic, with a switch (`src/arms.c`, `tools/arms.c`); death match and rush hour; opponents of the same class | done |
-| 3zb | cars of N.I.C.E. 2 and 1 with their own engines and horns, with a switch (`src/noise.c`) | done |
-| 3zc | a championship of one's own: tracks of all games, points, starting order (`src/series.c`) | done |
-| 5a | the 30 tracks of N.I.C.E. 2 as sceneries: also reversed and mirrored, with opponents, night and rain; in the track menu behind WR2's (`src/n2track.c`, `src/world.c`) | done |
-| 5b | cars of N.I.C.E. 2 as opponents, alone or mixed with World Racing 2's, on the tracks of both; opponents for N.I.C.E. 2's cars too (`src/nice2drive/drive_nice2.c`) | done |
-| 5c | the 25 tracks of N.I.C.E. 1 with loops and jumps and its three cars, as an option (`src/nice1/`, `src/drive.c`); nitro for the cars of both; start light as a switch; "Drive now" and "Surprise me" in the main menu | done |
-| 5d | weather that changes during a race: rain comes, clears or changes by lot, cloud before it, a road that gets wet and dries; slippery when wet as a switch (`src/weather.c`, `src/drive.c`) | done |
-| 5e | set-up of the car, kept for each car: gears, springs, dampers, roll bars, differential, brakes, tyres; from the race page, the championship and the pause (`src/setup.c`) | done |
-| 6a | the careers of N.I.C.E. 2 and N.I.C.E. 1 and N.I.C.E. 2's arcade game, with pages of our own (`src/campaign.c`, `src/n2career.c`, `src/n1career.c`, `src/arcade.c`) | done |
-| 6b | films and music of all three games in the menu (`src/media.c`, `src/video.c`) | done; `.wmv` needs ffmpeg on Linux |
-| 6c | ranking, hired cars, test drives, demo race, tips, five languages, pit lanes and sounds of N.I.C.E. 2's tracks, N.I.C.E. 1's houses by night | done |
-| 6d | the menu in the style of N.I.C.E. 2 or N.I.C.E. 1, as an option (`src/skin.c`) | done |
-| 4 | decide whether it becomes a game (races, LAN) | open |
+Status: for one player, everything of the original is there. No release yet, no multiplayer.
 
-What players of the original dislike and what we want to do better: `docs/improvements.md`.
+## Best of
 
-Ideas, not planned: telemetry (tyres, springs and forces while driving, a lap compared with the best one); too far from the original game for now.
+### Found in the files, never to be had in the games
+* **Four lost cars of N.I.C.E. 2:** delivery van, ambulance, highway police and an off-road van. Their figures were still in its tables.
+* **A camper and a family wagon** that only stood beside the road in two of its levels, cut out and given what they need to drive.
+* **All 31 vehicles of World Racing 2's street traffic**, school bus, coach and lorry with trailer included. Drive one, and your opponents are ambulances, taxis and buses too.
+* **A fourth track in N.I.C.E. 2's Austria**, 4.35 km, left unfinished in the archive: finished here with racing line, trees, rails, tunnels and a pit lane.
+* **Traffic on Hockenheim and the test centre.** The streets for it were there, the original never used them (a switch, off at first).
+* **N.I.C.E. 1's red night skies**, and two grey ones that no part of the game shows.
+
+### The picture
+* The original look stays as it was; one key changes to the modern one. Every effect has its own switch.
+* Light in HDR, shadows, haze with beams of light, relief on rock and walls, finer pictures of the scenery, blades of grass, natural green. Eyes that get used to a tunnel.
+* Ray tracing on cards that can: soft shadows, light from other things, true mirror images in paint, glass and water.
+* **Night**, which World Racing 2 never had: moon, stars, street lamps, lit windows, headlights with shadows and a high beam that dips by itself.
+* **Weather** that changes during a race: rain, puddles that mirror and splash, a road that dries, drops on the glass. One wind for trees, grass and waves.
+* Photo mode; replays with television cameras and slow motion.
+
+### Driving
+* World Racing 2's physics rebuilt from the original and compared with it piece by piece. Cars of N.I.C.E. keep theirs.
+* Up to seven opponents without rubber band and extra grip, unless you want the original's.
+* Crashes: dents, scratches, doors and bonnets that swing and fall off, breaking windows and trees, smoke, fire, cars that float and sink. As in the original, stronger, or off.
+* Set-up for each car, ghost car, gears by hand, steering wheel, aids as switches.
+* Street traffic with right of way, indicators, sirens, and engines you can hear.
+
+### Things to do
+* All 73 missions of the career, with the right cars: races that need a second version of a car get it.
+* 31 tracks of N.I.C.E. 2 and 25 of N.I.C.E. 1, loops and jumps included, for the cars of all three games.
+* The careers of N.I.C.E. 2 and N.I.C.E. 1 and the arcade game.
+* Knock-out, fox hunt, death match, rush hour, a championship of your own over the tracks of all games.
+* N.I.C.E. 2's weapons for every car, against racers or street traffic.
+* Menu in the style of any of the three games, with their films and music.
+
+## Where the switches are
+
+| What | Where |
+|---|---|
+| street and lost cars; traffic on race circuits; N.I.C.E. 1's night sky; style, language, films, tips | Options, Extras |
+| original or modern picture, single effects | Options, Graphics (key G) |
+| tracks of N.I.C.E. | the track menu, behind World Racing 2's |
+| hidden cars | the car menu, groups "Lost cars" and "Street vehicles" |
+| older careers, arcade game | main menu, "N.I.C.E. games" |
+
+## More to read
+
+* `docs/steps.md`: what has been built, step by step, with the files it lies in.
+* `docs/formats.md`: the games' files and rules, and where we differ from them.
+* `docs/improvements.md`: what players of the original dislike and what we want to do better.
+
+Open: more test drives by people, multiplayer. Ideas, not planned: telemetry, rewinding.
 
 ## Build and start
 
@@ -89,7 +85,6 @@ Fly with W A S D, Q E; look with a mouse button held; wheel = speed, Shift = fas
 track, C next car of N.I.C.E. 2, X next car of World Racing 2, M its cars as in a simulation / in the middle / arcade (kept in `openwr2ce.ini`), O 3, 7 or no opponents (they start when you do), K how good they are: 60, 80, 100 % or as in the original (with rubber band and more grip), L next paint, P picture. `--music 0..100` sets the music's loudness, `--tunes` which soundtracks play (1 World Racing 2, 2 N.I.C.E. 2, 4 N.I.C.E. 1, 8 MyMusic, added up). `--damage 0..2`: off, as in the original, strong (the start value); `--frail 0`: the cars of N.I.C.E. do not break. Options stand at the top of `src/main.c`; `--shot file.bmp` makes a picture without a window, `--bench 600`
 with it measures the graphics card.
 
-The program starts with the original look, later with the one used last. `--look modern`, the options or G: light in HDR, real shadows, ambient occlusion, haze with beams of
-light, mirroring water and windows, blades of grass where the game has its tufts, relief, bloom, damp instead of black sand on Hawaii's beaches. Cars mirror their surroundings. Wind moves trees, grass and waves; it can rain, with puddles that mirror and splash and drops on the glass. Car lamps light the road and throw shadows. The frames add up to a steady picture, and what moves fast is blurred (options). The eye gets used to a tunnel and is dazzled at its exit. Each can be had alone, see `src/draw.h`.
+The program starts with the original look, later with the one used last: G or the options change it. Which effect is which number: `src/draw.h`.
 
-GPL-3.0-or-later. World Racing 2 is a trademark of its owners; this project has nothing to do with them.
+GPL-3.0-or-later. World Racing 2 and N.I.C.E. are trademarks of their owners; this project has nothing to do with them.

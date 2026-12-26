@@ -17,7 +17,7 @@ static const signed char g_order[N1C_RACES] = {1, 4, 0, 2, 3, 5, 7, 10, 6, 8, 9,
 static const signed char g_wants[N1C_FITTED] = {N1C_REPAIR, N1C_NITRO, N1C_GUN, N1C_OIL, N1C_NAILS, N1C_BALLS, N1C_MINES, N1C_EMP, N1C_ROCKETS, N1C_SLASHER, N1C_BARRIER, N1C_SUCTION};      /* the computer drivers, in this order */
 static const float g_weight[N1C_FITTED] = {.01f, .005f, .005f, .005f, .01f, .01f, .02f, .02f, .005f, .01f, .005f, 0};       /* of the power */
 static const char *const g_model[N1C_LEAGUES] = {"N1Impala", "N1Mustang", "N1Hellcat"};
-static const signed char g_paints[N1C_LEAGUES] = {20, 23, 20};
+static const signed char g_paints[N1C_LEAGUES] = {21, 23, 20};      /* one more than there: "NUKE1" is in the Impala's folder, but in none of its lists */
 static const char *const g_place[N1C_TRACKS / 2] = {"Egypt", "Maya", "Arctic", "Chicago", "Cactus", "China", "Greece", "SciFi", "Scotland", "Swiss", "Moscow", "Malta"};
 
 static int clamp(int v, int a, int b) { return v < a ? a : v > b ? b : v; }

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - checks src/n2track.c on every track of a N.I.C.E. 2 folder: normal, reversed, mirrored.
- * cc -Isrc -o n2track tools/n2track.c src/n2track.c src/wr2.c -lm
+ * cc -Isrc -o n2track tools/n2track.c src/n2track.c src/alps4.c src/wr2.c -lm
  * n2track <game folder> [first [count]]           all tracks, or so many of the list from one on
  * n2track <game folder> fuzz <level> <rounds>     with files cut short and bits flipped (build with -fsanitize=address,undefined) */
 #define _CRT_SECURE_NO_WARNINGS
@@ -8,6 +8,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "alps4.h"
 #include "n2track.h"
 
 static int by_value(const void *a, const void *b) { const float x = *(const float *)a, y = *(const float *)b; return (x > y) - (x < y); }
@@ -181,7 +182,7 @@ static unsigned lot(void) { g_seed = g_seed * 1103515245u + 12345u; return g_see
 static int g_often;
 static uint8_t *damaged(const char *game, const char *path, size_t *size)
 {
-    size_t n, i, m; uint8_t *b = n2track_read_game(game, path, &n), *o;
+    size_t n, i, m; uint8_t *b = alps4_read(game, path, &n), *o;
     if (!b) return NULL;
     if (lot() % (unsigned)g_often) { *size = n; return b; }
     m = lot() % 3 == 0 && n ? lot() % n : n;             /* cut short */
@@ -200,7 +201,7 @@ int main(int argc, char **argv)
     n2track_entry list[64]; int n, i, way, first = 0, count = 64, ok = 1;
     if (argc < 2) return fprintf(stderr, "n2track <game folder> [first [count] | fuzz <level> <rounds>]\n"), 1;
     setvbuf(stdout, NULL, _IOLBF, 0);
-    n = n2track_list(argv[1], list, 64);
+    n2track_read = alps4_read, n = n2track_list(argv[1], list, 64);
     printf("%d tracks in the list\n", n);
     if (argc > 4 && !strcmp(argv[2], "fuzz")) {
         const int rounds = atoi(argv[4]); int loaded = 0;

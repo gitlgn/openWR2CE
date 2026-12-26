@@ -1,18 +1,19 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - check of src/n2ambient.c on every track of a N.I.C.E. 2 folder, all four ways:
- * cc -Isrc -o n2ambient tools/n2ambient.c src/n2ambient.c src/n2track.c src/wr2.c -lm
+ * cc -Isrc -o n2ambient tools/n2ambient.c src/n2ambient.c src/n2track.c src/alps4.c src/wr2.c -lm
  * n2ambient <game folder>                        all tracks: what is there, and a drive along the road
  * n2ambient <game folder> fuzz <level> <rounds>  with files cut short and bytes changed (build with -fsanitize=address,undefined) */
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "alps4.h"
 #include "n2ambient.h"
 static unsigned g_dice = 1; static int g_spoil;
 static unsigned roll(void) { g_dice ^= g_dice << 13, g_dice ^= g_dice >> 17, g_dice ^= g_dice << 5; return g_dice; }
 static uint8_t *spoiled(const char *game, const char *path, size_t *size)
 {
-    uint8_t *b = n2track_read_game(game, path, size); size_t i, n;
+    uint8_t *b = alps4_read(game, path, size); size_t i, n;
     if (!b || !g_spoil || strstr(path, "Strecken")) return b;
     if (!(roll() % 6)) *size = *size ? roll() % *size : 0, b[*size] = 0;
     for (n = roll() % 24, i = 0; i < n && *size; i++) b[roll() % (*size < 2048 || roll() & 1 ? *size : 64)] = (uint8_t)roll();
@@ -45,7 +46,7 @@ int main(int argc, char **argv)
         printf("%ld rounds over damaged files of %s: %ld times something was left to hear, nothing broke\nall fine\n", rounds, argv[3], loaded);
         return 0;
     }
-    n = n2track_list(argv[1], list, 64);
+    n2track_read = alps4_read, n = n2track_list(argv[1], list, 64);
     for (i = 0; i < n; i++) for (t = 1; t <= 4; t++) {
         n2ambient *a = n2ambient_load(argv[1], list[i].level, t); int of[4] = {0}, once, loud, echoes, once2, loud2, echoes2; float most, most2, peak = 0, samples = 0; double x, y;
         if (!a) { printf("%-10s %d: nothing to hear\n", list[i].level, t); continue; }

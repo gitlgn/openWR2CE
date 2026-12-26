@@ -68,11 +68,14 @@ static int list(const char *t, wr2_streets *s)
     }
     return s->nmodels > 0;
 }
+static int g_rings;
+void wr2_streets_rings(int on) { g_rings = on; }
 int wr2_load_streets(const char *game, const char *scenery, wr2_streets *s, char *why, int nwhy)
 {
     char path[600]; uint8_t *b; int n, ok;
     memset(s, 0, sizeof *s), snprintf(path, sizeof path, "%s/Traffic/Streets/%s.slt", game, scenery);
-    if (!(b = wr2_load_file(path, &n))) { snprintf(why, nwhy, "%s is missing", path); return 0; }
+    if (!(b = wr2_load_file(path, &n)) && g_rings) { char other[600]; snprintf(other, sizeof other, "%s/Traffic/Streets/Italien.slt", game), b = wr2_load_file(other, &n); }      /* a net without cars: those of Italy */
+    if (!b) { snprintf(why, nwhy, "%s is missing", path); return 0; }
     ok = list((const char *)b, s), free(b);
     if (ok) {
         snprintf(path, sizeof path, "%s/Traffic/Streets/%s.str", game, scenery), b = wr2_load_file(path, &n);
@@ -143,7 +146,7 @@ int wr2_traffic_facts(const char *game, const char *name, wr2_traffic_data *d, c
     }
     if (!lacks) { if (values(t, "GRIP", v, 3, NULL, 0) < 3 || !(v[0] > .1f) || !(v[2] > 100) || v[0] > 10) lacks = "#GRIP"; else c->grip = v[0] * 1.2f, c->drag = v[1] * 32, c->mass = v[2]; }
     if (!lacks && (n = values(t, "LITS", v, 6, NULL, 0)) == 6) memcpy(d->lamp, v, sizeof d->lamp);
-    if (!lacks && values(t, "SOUN", v, 1, d->sound, sizeof d->sound) == 1 && plain(d->sound)) d->sound_revs = v[0]; else d->sound[0] = 0;
+    if (!lacks && values(t, "SOUN", v, 2 /* the name comes behind the number */, d->sound, sizeof d->sound) >= 1 && plain(d->sound)) d->sound_revs = v[0]; else d->sound[0] = 0;
     free(t);
     if (lacks) { snprintf(why, nwhy, "%s: %s is missing or makes no sense", path, lacks); return 0; }
     d->spring = c->mass / (-d->low / (d->high - d->low)) * .25f * 9.81f, d->damper = d->spring * .3f;

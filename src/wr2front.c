@@ -41,7 +41,10 @@ static void car_code(span cars, span shapes, int id, char *to, int size)
 {
     float shape; span s; int k;
     to[0] = 0;
-    if (id > 0 && (k = row_of(cars, "Index", (float)id)) >= 0 && cell(cars, "_3DCarID", k, &shape, NULL) && (k = row_of(shapes, "Index", shape)) >= 0 && cell(shapes, "EngineName", k, NULL, &s) && s.n > 0 && s.n < size) utf8(to, size, s);
+    if (id > 0 && (k = row_of(cars, "Index", (float)id)) >= 0 && cell(cars, "_3DCarID", k, &shape, NULL) && (k = row_of(shapes, "Index", shape)) >= 0 && cell(shapes, "EngineName", k, NULL, &s) && s.n > 0 && s.n < size) {
+        int i, n; float other;
+        for (utf8(to, size, s), n = (int)strlen(to), k = row_of(cars, "Index", (float)id), i = 1; i < k && n < size - 1; i++) if (cell(cars, "_3DCarID", i, &other, NULL) && other == shape) to[n++] = '+', to[n] = 0;     /* not the first car with that body: wr2_car_folder */
+    }
 }
 static void career_tables(span all, span cars, span shapes, wr2_front *f, span *a, float *v)
 {
@@ -106,10 +109,11 @@ int wr2_load_front(const char *game, wr2_front *f)
         memset(a, 0, ROWS * sizeof *a), memset(e, 0, ROWS * sizeof *e), cells(cars, "HerstellerName", maker, NULL, ROWS), cells(cars, "CarName", e, NULL, ROWS);
         for (i = 1; i < n && f->ncars < 160; i++) {
             front_car *c = &f->car[f->ncars]; const int s = row(shape, nshapes, V(0)[i]), g = row(V(5), nmotors, V(1)[i]);
-            if (!V(0)[i] || row(V(0), i, V(0)[i]) >= 0 || s < 0 || !cell(shapes, "EngineName", s, NULL, &code) || code.n < 1 || code.n > 30) continue;
+            if (!V(0)[i] || s < 0 || !cell(shapes, "EngineName", s, NULL, &code) || code.n < 1 || code.n > 30) continue;
             memset(c, 0, sizeof *c), utf8(c->code, sizeof c->code, code), snprintf(path, sizeof path, "%s/Autos/%s/%s_colli.cob", game, c->code, c->code);
             if (!(t = wr2_load_file(path, &k))) continue;
-            free(t), utf8(c->maker, sizeof c->maker, maker[i]), utf8(c->title, sizeof c->title, e[i]), c->top = (int)V(2)[i], c->kg = (int)V(3)[i], c->to_100 = V(4)[i];
+            for (free(t), k = (int)strlen(c->code), j = 0; j < i && k < 31; j++) if (V(0)[j] == V(0)[i]) c->code[k++] = '+', c->code[k] = 0;
+            utf8(c->maker, sizeof c->maker, maker[i]), utf8(c->title, sizeof c->title, e[i]), c->top = (int)V(2)[i], c->kg = (int)V(3)[i], c->to_100 = V(4)[i];
             for (j = 0; j < 6; j++) { int *const to[] = {&c->kw, &c->hp, &c->ccm, &c->power_at, &c->torque, &c->torque_at}; float w; char num[24]; if (g < 0) break; if (cell(motors, want[j], g, &w, NULL)) *to[j] = (int)w; else if (cell(motors, want[j], g, NULL, &code)) utf8(num, sizeof num, code), *to[j] = whole(num); }
             { float w; if (cell(cars, "Score", i, &w, NULL) && w > 0 && w < 1e7f) c->score = (int)w; }
             f->ncars++;

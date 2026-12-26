@@ -20,6 +20,7 @@ typedef struct {
     int cars; float seen, beam, solid /* how far around the players */; int city /* both lanes are equally fast */; wr2_street_car model[24]; int nmodels;
 } wr2_streets;
 
+void wr2_streets_rings(int on);                          /* ours: Hockenheim and the test centre have a net, but no list of cars; on = they get Italy's */
 int  wr2_load_streets(const char *game, const char *scenery, wr2_streets *s, char *why, int nwhy);      /* 0 = no traffic there, or damaged */
 void wr2_free_streets(wr2_streets *s);
 void wr2_street_at(const wr2_streets *s, int street, float t, float pos[3], float along[3] /* by t */, float bend[3] /* by t twice; may be NULL */);

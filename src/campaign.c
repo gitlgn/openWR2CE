@@ -20,7 +20,7 @@
 
 static char g_nice2[300]; static const char *(*g_beside)(const char *); static int g_keep;
 static campaign_race g_race;                             /* the one the menu wants */
-static n2track_entry g_track[64]; static int g_ntracks; static arcade_model g_car[ARCADE_CARS]; static int g_ncars;
+static n2track_entry g_track[64]; static int g_ntracks, g_nall /* behind g_ntracks: those that are not the game's own */; static arcade_model g_car[ARCADE_CARS]; static int g_ncars;
 static int g_sure = -1;                                  /* this row was asked for once */
 static struct { int laps, clips, adapt, paid, races, driver, mode, league, way, light, weapons, hunter, track; } g_want = {3, 1, 0, 0, N2C_SEASON_RACES, 0, 0, 0, 1, 0, 0, 0, 0};
 
@@ -52,7 +52,7 @@ static const char *asks(int r, const char *text) { return g_sure == r ? "Sure?" 
 static int step(int v, int by, int lo, int hi) { return v + by < lo ? hi : v + by > hi ? lo : v + by; }
 static const char *car_title(const char *code) { int i; for (i = 0; i < g_ncars; i++) if (!SDL_strcasecmp(g_car[i].code, code)) return g_car[i].title; return code; }
 static int car_paints(const char *code) { int i; for (i = 0; i < g_ncars; i++) if (!SDL_strcasecmp(g_car[i].code, code)) return SDL_max(g_car[i].paints, 1); return 1; }
-static const char *level_title(const char *level) { int i; for (i = 0; i < g_ntracks; i++) if (!SDL_strcasecmp(g_track[i].level, level)) return g_track[i].title; return level; }
+static const char *level_title(const char *level) { int i; for (i = 0; i < g_nall; i++) if (!SDL_strcasecmp(g_track[i].level, level)) return g_track[i].title; return level; }
 static const char *const g_ways[5] = {"", "As it lies", "Reversed", "Mirrored", "Mirrored, reversed"}, *const g_parts[N2C_PARTS] = {"Engine", "Tyres", "Brakes", "Suspension", "Body"}, *const g_classes[4] = {"Premium", "Classic", "Bonsai", "Weapon cars"};
 static const char *const g_skies[8] = {"Day", "Night", "Rain", "Snow", "Fog", "Evening", "Morning", "Night, rain"};
 /* the original's weathers with ours. There is no snow and no fog here: a wet day, a dull morning */
@@ -771,7 +771,11 @@ void campaign_open(const char *nice2, const char *(*beside)(const char *name), i
     snprintf(g_nice2, sizeof g_nice2, "%s", nice2), g_beside = beside, g_keep = keep_, wants(0), arcade_init(&g_a), open_n1();
     for (i = 0; i < (int)SDL_arraysize(all); i++) pages_add(all[i]);
     if (!nice2[0]) return;
-    g_ntracks = n2track_list(nice2, g_track, (int)SDL_arraysize(g_track)), g_ncars = arcade_read_cars(nice2, g_car, ARCADE_CARS);
+    g_nall = n2track_list(nice2, g_track, (int)SDL_arraysize(g_track)), g_ncars = arcade_read_cars(nice2, g_car, ARCADE_CARS);
+    for (g_ntracks = i = 0; i < g_nall; i++) if (SDL_strcasecmp(g_track[i].level, "Austria4") && SDL_strncasecmp(g_track[i].level, "N1", 2)) {      /* the career and the arcade game drive on the tracks they always did */
+        const n2track_entry t = g_track[i]; int k; for (k = i; k > g_ntracks; k--) g_track[k] = g_track[k - 1];
+        g_track[g_ntracks++] = t;
+    }
     for (i = 0; i < g_ntracks; i++) level[i] = g_track[i].level;
     for (i = 0; i < g_ncars; i++) car[i] = g_car[i].code;
     if ((g_can = tables_load(nice2) && n2career_world(level, g_ntracks, car, g_ncars))) {

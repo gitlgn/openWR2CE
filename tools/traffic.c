@@ -14,6 +14,7 @@ int main(int argc, char **argv)
     static const char *const all[] = {"Egypten", "Hawaii", "Italien", "Miami", "HHeimRing", "Testcenter"}; int i, j, k, n, bad = 0; const float seconds = argc > 2 ? (float)atof(argv[2]) : 60, speed = argc > 3 ? (float)atof(argv[3]) / 3.6f : 20;
     if (argc > 5) traffic_wet((float)atof(argv[5]));
     if (argc < 2) return 1;
+    wr2_streets_rings(1);
     for (i = 0; i < 6; i++) {
         wr2_scenery s; char why[600]; ground *g; wr2_node *way; traffic_racer r = {{0}}; int cars, at = 0, steps, slept = 0, flipped = 0, off = 0, count = 0, passed = 0, waits = 0, beams = 0, hits = 0, signs[4] = {0}, sirens = 0; int seen[TRAFFIC_MOST] = {0}; float before[TRAFFIC_MOST] = {0}, gone = 0, v = 0, worst = 0, sum_side = 0, over = 0;
         if (argc > 4 && strcmp(argv[4], all[i])) continue;

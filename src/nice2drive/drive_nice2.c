@@ -9,6 +9,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "../nice1/nice1.h"
+#include "../guests.h"
 #include "physics.h"
 #include "../drive.h"
 #include "../nice2.h"
@@ -27,7 +28,7 @@
 uint8_t *n2_base;                                        /* address a is n2_base + a */
 static const ground *g_ground;
 /* each car has a world of its own, of which it is the only car */
-static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], was[4], lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot; struct { float steer /* rad */, gas, brake; int boost; } self; wr2_damage hurt; float told[6] /* its parts as the physics had them last */; char folder[400], engine[60], horn[60]; float tuned; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
+static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], was[4], lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot; struct { float steer /* rad */, gas, brake; int boost; } self; wr2_damage hurt; float told[6] /* its parts as the physics had them last */; char folder[400], engine[80], horn[80]; float tuned; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
 #define g_memory g_me->memory
 #define g_point  g_me->point
 #define g_poly   g_me->poly
@@ -254,8 +255,9 @@ static int start(const ground *g, const char *game, const char *code, char *why,
     set_up(lo, hi);
     {   /* what it sounds like: its own files, #SOUN = the revs they were taken at. N.I.C.E. 1 has one engine for all, played with 5.1 Hz for each rev a minute */
         for (i = nice1_cars() - 1; i >= 0 && strcmp(nice1_car(i), code); i--) ;
-        snprintf(g_me->folder, sizeof g_me->folder, "%s", i >= 0 ? nice1_folder() : game), g_me->tuned = i >= 0 ? 22050 / 5.1f : (float)n2_f32(TYPE + 0x1d8);
-        if (i >= 0) strcpy(g_me->engine, "SOUNDS/MOTOR2"), strcpy(g_me->horn, "SOUNDS/HUPE"); else snprintf(g_me->engine, sizeof g_me->engine, "Autos/%.40s/Motor", code), snprintf(g_me->horn, sizeof g_me->horn, "Autos/%.40s/Hupe", code);
+        const char *guest = guest_sound(code, g_me->engine, g_me->horn);
+        snprintf(g_me->folder, sizeof g_me->folder, "%s", guest ? guest : i >= 0 ? nice1_folder() : game), g_me->tuned = i >= 0 ? 22050 / 5.1f : (float)n2_f32(TYPE + 0x1d8);
+        if (guest) ; else if (i >= 0) strcpy(g_me->engine, "SOUNDS/MOTOR2"), strcpy(g_me->horn, "SOUNDS/HUPE"); else snprintf(g_me->engine, sizeof g_me->engine, "Autos/%.40s/Motor", code), snprintf(g_me->horn, sizeof g_me->horn, "Autos/%.40s/Hupe", code);
     }
     return 1;
 }

@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - check of src/n2pits.c on every track of a N.I.C.E. 2 folder, all four ways:
- * cc -Isrc -o n2pits tools/n2pits.c src/n2pits.c src/n2track.c src/wr2.c -lm
+ * cc -Isrc -o n2pits tools/n2pits.c src/n2pits.c src/n2track.c src/alps4.c src/wr2.c -lm
  * n2pits <game folder>                      all tracks
  * n2pits <game folder> fuzz <level> <rounds>  with files cut short and bytes changed (build with -fsanitize=address,undefined) */
 #include <math.h>
@@ -8,13 +8,14 @@
 #include <stdlib.h>
 #include <string.h>
 #include "drive.h"
+#include "alps4.h"
 #include "n2pits.h"
 #include "n2road.h"
 static unsigned g_dice = 1; static int g_spoil;
 static unsigned roll(void) { g_dice ^= g_dice << 13, g_dice ^= g_dice >> 17, g_dice ^= g_dice << 5; return g_dice; }
 static uint8_t *spoiled(const char *game, const char *path, size_t *size)
 {
-    uint8_t *b = n2track_read_game(game, path, size); size_t i, n;
+    uint8_t *b = alps4_read(game, path, size); size_t i, n;
     if (!b || !g_spoil || strstr(path, "Strecken")) return b;
     if (!(roll() & 3)) *size = *size ? roll() % *size : 0, b[*size] = 0;
     for (n = roll() % 64, i = 0; i < n && *size; i++) b[roll() % (*size < 4096 || roll() & 1 ? *size : 16)] = (uint8_t)roll();
@@ -31,7 +32,7 @@ int main(int argc, char **argv)
         printf("%ld rounds over damaged files of %s: %ld zones, nothing broke\nall fine\n", rounds, argv[3], zones);
         return 0;
     }
-    n = n2track_list(argv[1], list, 64);
+    n2track_read = alps4_read, n = n2track_list(argv[1], list, 64);
     for (i = 0; i < n; i++) for (t = 1; t <= 4; t++) {
         n2road r; n2pit_lane l; wr2_zone *z; int m, k, j, in = 0, asked = 0, off = 0; float sign[3] = {0};
         if (!n2road_load(argv[1], list[i].level, t, &r)) { printf("%s %d: no road   WRONG\n", list[i].level, t), faults++; continue; }

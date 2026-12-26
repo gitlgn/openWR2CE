@@ -39,6 +39,7 @@ static uint8_t *unpack(const uint8_t *b, size_t n, size_t *size)
     return o;
 }
 uint8_t *(*nice2_read)(const char *dir, const char *name, size_t *size);
+const nice2_more *nice2_guests;
 static uint8_t *read_file(const char *game, const char *dir, const char *name, size_t *size)
 {
     char path[600]; const char *leaf = strrchr(dir, '/'); uint8_t *b, *o = NULL; int n; uint32_t i, count;
@@ -116,7 +117,7 @@ static n2_mesh *mesh(const char *game, const char *dir, const char *name)
 }
 
 /* ---- the car */
-typedef struct { char mesh[33]; float half[2], z[2], radius, y, lamp[3] /* the headlights, on both sides */; n2_name paint[32]; } facts;
+typedef struct { char mesh[33]; float half[2], z[2], radius, y, lamp[2][3] /* tail and head lights, on both sides; x 0 = none */; n2_name paint[32]; } facts;
 static int describe(const char *game, const char *code, facts *f, car *c)
 {
     char dir[80], name[48], *t, *line, *next, *a, *e; size_t n; int key = 0, i;
@@ -132,7 +133,7 @@ static int describe(const char *game, const char *code, facts *f, car *c)
             if ((e = strchr(a, ','))) *e++ = 0;
             a += strspn(a, " \"\t"), a[strcspn(a, " \"\t")] = 0;
             if (key == 2) { if (c->npaints < 32 && *a) snprintf(f->paint[c->npaints++].name, 33, "%s", a); }
-            else if (key == 3) { if (i >= 3 && i < 6) f->lamp[i - 3] = (float)atof(a); }
+            else if (key == 3) { if (i < 6) f->lamp[i / 3][i % 3] = (float)atof(a); }
             else if (i == 5) snprintf(f->mesh, sizeof f->mesh, "%s", a);
             else if (i < 7) { float *d[7] = {&f->half[0], &f->half[1], &f->z[0], &f->z[1], &f->radius, NULL, &f->y}; *d[i] = (float)atof(a); }
         }
@@ -150,7 +151,7 @@ static int picture(const char *game, const char *code, const char *name, int key
     for (;;) {
         for (i = 0; i < 2; i++) {
             size_t n; uint8_t *b; int ok;
-            if (i) snprintf(dir, sizeof dir, "Div/Textures"); else snprintf(dir, sizeof dir, "Autos/%s/Textures", code);
+            if (i) snprintf(dir, sizeof dir, "Div/Textures"); else snprintf(dir, sizeof dir, strchr(code, '/') ? "%s" : "Autos/%s/Textures", code);
             snprintf(file, sizeof file, "%s.TGA", s);
             if (!(b = read_file(game, dir, file, &n))) continue;
             ok = tga(b, n, keyed, &c->picture[c->npictures]), free(b);
@@ -224,7 +225,7 @@ int nice2_is_game(const char *folder)
     free(b);
     return b != NULL;
 }
-int nice2_name(const char *game, const char *code, char *title, int size) { static car c; facts f; memset(&c, 0, sizeof c); if (!describe(game, code, &f, &c)) return 0; snprintf(title, size, "%s", c.title); return 1; }
+int nice2_name(const char *game, const char *code, char *title, int size) { static car c; const int g = nice2_guests ? nice2_guests->name(code, title, size) : -1; if (g >= 0) return g; { facts f; memset(&c, 0, sizeof c); if (!describe(game, code, &f, &c)) return 0; snprintf(title, size, "%s", c.title); return 1; } }
 /* ours: where the exhausts are, the files do not say it. Most cars with pipes have them as loose pieces of 7 faces with the picture of the tyres: narrow, long, low, at the rear.
  * Some only have them painted (or at the side): those by hand. The others have none to be seen: then two under the rear edge. Karts: none */
 static int in_face(const n2_mesh *m, const n2_poly *p, float x, float y, float *z)
@@ -282,10 +283,40 @@ static void exhausts(const n2_mesh *m, float radius, car *c)
     }
     free(u);
 }
+/* the lamps of a car that has them as numbers alone. The original lets them shine by themselves, that they light up something at night and the indicators are ours */
+void nice2_lamps(car *c, const float lamp[2][3], float radius)
+{
+    static const float size[3][2] = {{3, 5}, {5, 8}, {2.4f, 3}}; static const uint8_t colour[3][4] = {{255, 64, 64, 255}, {255, 255, 255, 255}, {255, 150, 40, 255}}; int j, k, had = 0;
+    for (j = 0; j < c->nspots; j++) had |= c->spot[j].kind == 2 || c->spot[j].kind == 3 ? 1 : c->spot[j].kind == 5 || c->spot[j].kind == 6 ? 2 : 0;
+    for (k = 0; k < 8; k++) {
+        const int front = k >> 1 & 1, blinks = k >> 2, what = blinks ? 2 : front; const float *at = lamp[front], side = k & 1 ? 1.f : -1.f; wr2_point *s = &c->spot[c->nspots];
+        if (c->nspots >= CAR_SPOTS || had & 1 << blinks || at[0] == 0) continue;
+        memset(s, 0, sizeof *s), s->kind = blinks ? k & 1 ? 6 : 5 : front ? 2 : 3, s->size[0] = size[what][0], s->size[1] = size[what][1], memcpy(s->colour, colour[what], 4), s->part = -1;
+        s->at[0] = side * (fabsf(at[0]) + blinks), s->at[1] = at[1] + radius, s->at[2] = at[2], s->m[0][0] = front ? 1.f : -1.f, s->m[1][1] = 1, s->m[2][2] = front ? 1.f : -1.f, c->nspots++;
+    }
+}
+uint8_t *nice2_file(const char *game, const char *dir, const char *name, size_t *size) { return read_file(game, dir, name, size); }
+n2_mesh *nice2_mesh(const char *game, const char *dir, const char *name) { return mesh(game, dir, name); }
+int nice2_make_car(const char *game, const char *pictures, const n2_mesh *body, const char *wheel_pictures, const n2_mesh *wheel, float radius, const float half[2], const float z[2], car *c)
+{
+    int i, k, ok = 1;
+    memset(c, 0, sizeof *c), c->radius = radius, c->npaints = 1;
+    for (k = 0; k < 2 && ok; k++) {
+        const n2_mesh *m = k ? wheel : body; n2_mesh *fine = k ? finer_wheel(m, FINE) : finer_body(m, FINE);
+        ok = build(game, k ? wheel_pictures : pictures, fine ? fine : m, !k, NULL, NULL, -1, c, &c->mesh[k]), c->nmeshes = k + 1;
+        for (i = 0; !k && i < c->mesh[0].nverts; i++) c->mesh[0].vert[i].pos[1] += radius;
+        if (ok && !k) exhausts(m, radius, c);
+        n2_mesh_free(fine);
+    }
+    for (i = 0; i < 4; i++) c->wheel[i].mesh = 1, c->wheel[i].radius = radius, c->wheel[i].mirrored = !(i & 1), c->wheel[i].at[0] = (i & 1 ? 1 : -1) * half[i / 2], c->wheel[i].at[1] = radius, c->wheel[i].at[2] = z[i / 2];
+    if (!ok) car_free(c);
+    return ok;
+}
 int nice2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
-    static const char *const level[] = {"hidt", "norm"}; facts f; int i, k, pic, ok = 1;
-    memset(c, 0, sizeof *c);
+    static const char *const level[] = {"hidt", "norm"}; facts f; int i, k, pic, ok = nice2_guests ? nice2_guests->load(game, code, c, why, nwhy) : -1;
+    if (ok >= 0) return ok;
+    memset(c, 0, sizeof *c), ok = 1;
     if (strlen(code) >= sizeof c->code || strpbrk(code, "/\\:.") || !describe(game, code, &f, c)) { snprintf(why, nwhy, "no car %s", code); return 0; }
     snprintf(c->code, sizeof c->code, "%s", code), c->radius = f.radius;
     pic = c->npaints ? picture(game, code, f.paint[(paint % c->npaints + c->npaints) % c->npaints].name, 0, c) : -1;
@@ -295,19 +326,20 @@ int nice2_load_car(const char *game, const char *code, int paint, car *c, char *
         for (i = 0; i < 2 && !m; i++) snprintf(dir, sizeof dir, "Autos/%s/Objects/%s", code, level[i]), m = mesh(game, dir, name);
         if (!m) { snprintf(why, nwhy, "no mesh %s of car %s", name, code), ok = 0; break; }
         fine = k ? finer_wheel(m, FINE) : finer_body(m, FINE);
-        ok = build(game, code, fine ? fine : m, !k, k ? NULL : f.lamp, pic >= 0 ? f.paint[(paint % c->npaints + c->npaints) % c->npaints].name : NULL, pic, c, &c->mesh[k]), c->nmeshes = k + 1;
+        ok = build(game, code, fine ? fine : m, !k, k ? NULL : f.lamp[1], pic >= 0 ? f.paint[(paint % c->npaints + c->npaints) % c->npaints].name : NULL, pic, c, &c->mesh[k]), c->nmeshes = k + 1;
         for (v = 0; !k && v < c->mesh[0].nverts; v++) c->mesh[0].vert[v].pos[1] += f.radius;       /* the body's origin lies one radius above the ground */
         if (ok && !k) exhausts(m, f.radius, c);
         n2_mesh_free(fine), n2_mesh_free(m);
     }
     for (i = 0; i < 4; i++) c->wheel[i].mesh = 1, c->wheel[i].radius = f.radius, c->wheel[i].mirrored = !(i & 1), c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.y + f.radius, c->wheel[i].at[2] = f.z[i / 2];
-    if (!ok) car_free(c);
+    if (!ok) car_free(c); else nice2_lamps(c, f.lamp, f.radius);
     return ok;
 }
 /* what the driving physics wants to know: the text file as it is, and the box around the body (y from the body's own origin) */
 char *nice2_drive_text(const char *game, const char *code, float lo[3], float hi[3])
 {
     static const char *const level[] = {"norm", "hidt"}; char dir[100], name[48], *t; size_t n; n2_mesh *m = NULL; int i, k;
+    if (nice2_guests && code[0] == '~') return nice2_guests->text(game, code, lo, hi);
     if (strlen(code) >= 32 || strpbrk(code, "/\\:.")) return NULL;
     snprintf(name, sizeof name, "%s.OIF", code);
     for (i = 0; i < 2 && !m; i++) snprintf(dir, sizeof dir, "Autos/%s/Objects/%s", code, level[i]), m = mesh(game, dir, name);

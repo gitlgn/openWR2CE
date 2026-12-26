@@ -4,6 +4,7 @@
 #include "nice1.h"
 #include "n1track.h"
 #include "n1car.h"
+#include "../alps4.h"
 #include "../n2track.h"
 #include "../nice2.h"
 #include <SDL3/SDL.h>
@@ -89,7 +90,7 @@ static uint8_t *track(const char *game, const char *path, size_t *size)
     char p[300], dir[24], level[24], title[64], last[24] = ""; uint8_t *b, *more; int i;
     snprintf(p, sizeof p, "%s", path), turn(p, '/', '\\');
     if (n1_is_track(p)) return n1_file(p, size);
-    b = game[0] ? n2track_read_game(game, path, size) : NULL;
+    b = game[0] ? alps4_read(game, path, size) : NULL;
     if (strcmp(path, "Strecken.txt") || !n1_dir()[0]) return b;
     if (!b && !(*size = 0, b = calloc(1, 1))) return NULL;         /* the list of tracks: with those of N.I.C.E. 1 at its end */
     if (!(more = realloc(b, *size + 128 * N1_LEVELS + 1))) return b;

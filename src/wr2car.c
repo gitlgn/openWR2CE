@@ -32,9 +32,27 @@ int wr2_read_hull(const char *path, wr2_car_data *d)
     free(b);
     return k;
 }
+const char *wr2_car_folder(const char *code, char to[32]) { int n = 0; while (n < 31 && code[n] && code[n] != '+') to[n] = code[n], n++; to[n] = 0; return to; }
+int wr2_car_twins(const char *game, char (*code)[32], int most)
+{
+    char path[600]; int n, got = 0, i, k, s; uint8_t *b; span all, cars, shapes, t; float id, other;
+    snprintf(path, sizeof path, "%s/FrontEnd/WR2.ds", game);
+    if (!(b = wr2_load_file(path, &n))) return 0;
+    all.b = b, all.n = n;
+    if (piece(all, "NDTBVAEn", "CarsDB", &cars) && piece(all, "NDTBVAEn", "_3DCarsDB", &shapes)) for (i = 1; got < most && cell(cars, "_3DCarID", i, &id, NULL); i++) {
+        int before = 0; char name[32];
+        if (!(id > 0)) continue;
+        for (k = 1; k < i; k++) before += cell(cars, "_3DCarID", k, &other, NULL) && other == id;
+        if (!before || (s = row_of(shapes, "Index", id)) < 0 || !cell(shapes, "EngineName", s, NULL, &t) || t.n < 1 || t.n + before > 28) continue;
+        for (utf8(name, 29, t), k = (int)strlen(name); before--; ) name[k++] = '+', name[k] = 0;
+        snprintf(code[got++], 32, "%s", name);
+    }
+    free(b);
+    return got;
+}
 int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy)
 {
-    char path[600]; int k, n, i, row, shape, motor, gears, tyre; uint8_t *b; span all, cars, shapes, motors, boxes, tyres, t = {0}; const char *lacks = NULL; float f, id = 0;
+    char path[600]; int k, n, i, row, shape, motor, gears, tyre; uint8_t *b; span all, cars, shapes, motors, boxes, tyres, t = {0}; const char *lacks = NULL; float f, id = 0; char folder[32]; const int later = (int)strlen(code) - (int)strlen(wr2_car_folder(code, folder));
     memset(d, 0, sizeof *d), snprintf(path, sizeof path, "%s/FrontEnd/WR2.ds", game);
     if (!(b = wr2_load_file(path, &n))) { snprintf(why, nwhy, "%s is missing", path); return 0; }
     all.b = b, all.n = n;
@@ -43,8 +61,9 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
         char name[64];
         if (!cell(shapes, "EngineName", shape, NULL, &t)) { lacks = code; goto out; }
         utf8(name, sizeof name, t);
-        if (!_stricmp(name, code)) id = number(shapes, "Index", shape, &lacks), row = row_of(cars, "_3DCarID", id);
+        if (!_stricmp(name, folder)) id = number(shapes, "Index", shape, &lacks), row = row_of(cars, "_3DCarID", id);
     }
+    for (i = 0; i < later; i++) { do row++; while (cell(cars, "_3DCarID", row, &f, NULL) && f != id); if (!cell(cars, "_3DCarID", row, &f, NULL)) { lacks = code; goto out; } }
     shape--;
     if (cell(cars, "HerstellerName", row, NULL, &t)) utf8(d->title, 32, t);
     if (cell(cars, "CarName", row, NULL, &t)) { char name[48]; utf8(name, sizeof name, t); if (!strncmp(name, d->title, strlen(d->title))) d->title[0] = 0;       /* some names begin with the maker */
@@ -78,7 +97,7 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     { static const char *const own[4] = {"MotorID", "AuspuffID", "SauggeraeuschID", "LastgeraeuschID"}; for (i = 0; i < 4; i++) d->sound[i] = (int)number(motors, own[i], motor, &lacks); }
     d->loud = (int)number(motors, "Lautstaerke", motor, &lacks), d->sound_revs = number(motors, "SampleRate", motor, &lacks);
     for (i = 0; i < 2 && !lacks; i++) if (!(d->radius[i] > 1 && d->radius[i] < 10 && d->width[i] > .3f && d->width[i] < 10 && d->rim[i] > .5f && d->rim[i] < d->radius[i] && fabsf(d->half[i]) < 30 && fabsf(d->z[i]) < 60)) lacks = "a wheel that fits";
-    free(b), b = NULL, snprintf(path, sizeof path, "%s/Autos/%s/%s_colli.cob", game, code, code), k = wr2_read_hull(path, d);
+    free(b), b = NULL, snprintf(path, sizeof path, "%s/Autos/%s/%s_colli.cob", game, folder, folder), k = wr2_read_hull(path, d);
     if (!k) { if (!lacks) snprintf(why, nwhy, "%s is missing or damaged", path); free(b); return 0; }
 out:
     if (lacks) snprintf(why, nwhy, "FrontEnd/WR2.ds has no %s for car %s", !strcmp(lacks, code) ? "entry" : lacks, code);
@@ -324,7 +343,7 @@ static void boxes(car *c, float lift)
 static void people(const char *game, const wr2_car_data *f, float lift, car *c)
 {
     char dir[400], path[600]; known k[32]; int nk = 0, i, j, n; wr2_mesh m; matter *a; char *t; car_mesh other;
-    snprintf(dir, sizeof dir, "%s/Autos/%s/Driver", game, c->code);
+    { char folder[32]; snprintf(dir, sizeof dir, "%s/Autos/%s/Driver", game, wr2_car_folder(c->code, folder)); }
     for (i = 0; i < 4; i++) {
         const char *const what = i == 3 ? "hd01" : "dr01"; car_mesh *to = i == 3 ? &c->mesh[CAR_HEAD] : i ? &other : &c->mesh[CAR_DRIVER];
         if (i == 3 && f->head[0] == 0 && f->head[1] == 0) break;                     /* nobody knows where */
@@ -346,11 +365,11 @@ static void people(const char *game, const wr2_car_data *f, float lift, car *c)
 }
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
-    static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; float coat[3] = {.5f, .5f, .5f}, lift; int *of = NULL;
+    static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; float coat[3] = {.5f, .5f, .5f}, lift; int *of = NULL; char folder[32];
     memset(c, 0, sizeof *c), g_plate_game = game;
     if (!code[0] || strlen(code) >= sizeof c->code || strpbrk(code, "/\\:.")) { snprintf(why, nwhy, "no car %s", code); return 0; }
     if (!wr2_car_facts(game, code, &f, why, nwhy)) return 0;
-    snprintf(dir, sizeof dir, "%s/Autos/%s", game, code), snprintf(c->code, sizeof c->code, "%s", code), snprintf(c->title, sizeof c->title, "%.47s", f.title);
+    snprintf(dir, sizeof dir, "%s/Autos/%s", game, wr2_car_folder(code, folder)), snprintf(c->code, sizeof c->code, "%s", code), snprintf(c->title, sizeof c->title, "%.47s", f.title);
     memcpy(c->eye, f.eye, sizeof c->eye), c->eyes = f.eyes;
     if (c->eye[0] == 0 && c->eye[2] == 0 && f.head[1] != 0) c->eye[0] = f.head[0], c->eye[1] = f.head[1] + 1, c->eye[2] = f.head[2] + 1.5f;      /* ours: no camera of its own, but its driver has a head */
     c->radius = f.radius[0], lift = (f.radius[0] + f.radius[1]) / 2 - f.wheel_y;
@@ -362,7 +381,7 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
             if (i == 1) nk = 0;                          /* the same names for other pictures */
             if (!there) free(t), t = NULL;
         }
-        if (!there) snprintf(wheel, sizeof wheel, "%s", dir), snprintf(path, sizeof path, "%s/%s%s.mtl", dir, code, side[i]), t = (char *)wr2_load_file(path, &n), snprintf(path, sizeof path, "%s/%s%s.mox", dir, code, side[i]), there = t && wr2_load_model(path, &m);
+        if (!there) snprintf(wheel, sizeof wheel, "%s", dir), snprintf(path, sizeof path, "%s/%s%s.mtl", dir, folder, side[i]), t = (char *)wr2_load_file(path, &n), snprintf(path, sizeof path, "%s/%s%s.mox", dir, folder, side[i]), there = t && wr2_load_model(path, &m);
         if (!there) { snprintf(why, nwhy, "%s or its .mtl is missing or damaged", path), free(t), ok = 0; break; }
         if (!i) c->npaints = paints(t), paint = (paint % c->npaints + c->npaints) % c->npaints;
         if (!(a = calloc(m.nparts + 1, sizeof *a))) ok = 0;

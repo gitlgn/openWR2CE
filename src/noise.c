@@ -78,7 +78,7 @@ static int nice_engine(int i, const drive_noise *q, const float *at)
     for (k = 1; k < 7 + (i > 0); k++) sound_keep(first + k, 0, 0, 1, NULL, NULL, 0);
     sound_keep(first, g_car[i].own, q->runs ? (.5f + .4f * q->gas) * (i ? g_loud.other * NICE_OTHERS : g_loud.own * NICE_LOUD) : 0, q->revs / q->tuned * 22050 / sound_rate(g_car[i].own), at, q->vel, NEAR);
     if (!i) {
-        if (g_overrun < 0 && q->drags > 0 && q->revs > 3000) g_overrun = sound_load_from(q->folder, "Sounds/fzund2");
+        if (g_overrun < 0 && q->drags > 0 && q->revs > 3000 && strncmp(q->engine, "Traffic/", 8)) g_overrun = sound_load_from(q->folder, "Sounds/fzund2");
         sound_keep(LOAD, g_overrun, q->runs && q->revs > 3000 ? q->drags * g_loud.own * NICE_LOUD : 0, 22050.f / sound_rate(g_overrun), at, q->vel, NEAR);
     }
     g_car[i].gear = q->gear, g_car[i].stage = 0;

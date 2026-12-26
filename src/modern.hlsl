@@ -134,12 +134,19 @@ float2 wet_at(float3 p, float3 n)
 }
 
 /* ---- sky */
+#define HEAVEN .22                                        /* as in draw_vulkan.c */
+float3 old_sky(float3 d, float lod)                       /* N.I.C.E. 1's picture of its night: four times round, from 10 below the horizon to 48.5 above at 100 */
+{
+    const float up = (d.y / max(length(d.xz), .01) * 100 + 10) / 58.5; const float2 at = float2(atan2(d.x, d.z) * (4 / 6.2831853), 1 - clamp(up, .02, .98));
+    const uint k = uint(night.y); const float3 c = lin(pictures[k].SampleLevel(smp, at, lod).rgb), all = lin(pictures[k].SampleLevel(smp, float2(at.x, .2), 7).rgb);
+    return lerp(c, all * .5, smoothstep(.75, 1.6, up)) * HEAVEN;
+}
 float3 sky_mix(float3 d, float4 cloud)
 {
     float h = saturate(d.y), s = saturate(dot(d, S)); float warm = saturate(sun_col.r - sun_col.b);
     float3 c = lerp(AIR * 1.15, lerp(float3(.06, .19, .56), float3(.09, .125, .17), saturate(warm * 2)) * DAY, pow(h, .55));
     float3 k = lin(cloud.rgb) * lin(cloud.rgb) * lerp(2.1 + 1.6 * pow(s, 6), 1.3 + 1.5 * pow(s, 90), night.x) * lerp(1, SUN / max(luma(SUN), .01), .25) * DAY;
-    c = lerp(c, k, cloud.a * smoothstep(.0, .25, d.y));
+    c = night.y > 0 ? old_sky(d, 0) : lerp(c, k, cloud.a * smoothstep(.0, .25, d.y));
     if (rain.z > 0) {                                    /* a closed cover of cloud, darker and lighter, that drifts with the wind */
         float2 q = d.xz / (h + .16) * 2.2 + wind.w / 6000 * float2(wind.x, wind.y); float g = vnoise(q + 50) * .6 + vnoise(q * 2.7 + 90) * .28 + vnoise(q * 6.1 + 20) * .12;
         c = lerp(c, AIR * lerp(1.05, lerp(.55, 1.15, smoothstep(.25, .75, g)), smoothstep(0, .3, h)), rain.z);
@@ -724,9 +731,9 @@ float4 sky2_ps(sout i) : SV_Target
     float3 d = normalize(i.d), c; float2 at = cloud_at(d), e = effect(i.pos, 1e6);
     float4 cloud = pictures[sky_picture].SampleGrad(smp, at, ddx(at), ddy(at));
     c = sky_mix(d, cloud);
-    if (night.x > 0) c += starlight(d) * (1 - cloud.a * smoothstep(.0, .25, d.y) * (dot(d, S) > .9998 ? .55 : .9)) * (1 - rain.z) * smoothstep(.0, .22, d.y) * night.x;
+    if (night.x > 0 && night.y == 0) c += starlight(d) * (1 - cloud.a * smoothstep(.0, .25, d.y) * (dot(d, S) > .9998 ? .55 : .9)) * (1 - rain.z) * smoothstep(.0, .22, d.y) * night.x;
     c += SUN * 24 * smoothstep(.99985, .99996, saturate(dot(d, S))) * (1 - .8 * cloud.a) * (1 - rain.z) * (1 - night.x);
-    c = lerp(c, AIR * 1.1 + SUN * .05, exp(-max(d.y, 0) * 18) * .7);
+    c = lerp(c, AIR * 1.1 + SUN * .05, exp(-max(d.y, 0) * 18) * (night.y > 0 ? .25 : .7));
     if (ON(HAZE)) c += SUN * (.002 + .035 * pow(saturate(dot(d, S)), 5)) * e.y * e.y;
     return float4(c, 1);
 }

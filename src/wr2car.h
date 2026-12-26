@@ -25,7 +25,10 @@ typedef struct {                                         /* front, rear where th
     int sound[4] /* numbers of its engine, exhaust, intake and load sounds in Motoren2/ */, loud /* % */; float sound_revs /* half of those at which the first samples were taken */;
 } wr2_car_data;
 
-int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy);       /* code = the name of the folder in Autos */
+/* code = the name of the folder in Autos; with a + behind it the next car of the game's list that has the same body ("Turbo" beside the plain one) */
+const char *wr2_car_folder(const char *code, char to[32]);       /* without the + */
+int wr2_car_twins(const char *game, char (*code)[32], int most);  /* the codes with + there are: how many */
+int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why, int nwhy);
 int wr2_read_hull(const char *path, wr2_car_data *d);     /* its simple body for collisions, from a .cob: lo to side. 0 = missing or damaged */
 int wr2_load_street_car(const char *game, const char *name, const char *wheel, const wr2_car_data *d, car *c);         /* one of the traffic, see wr2streets.h; 0 = not there */
 int wr2_load_thing(const char *game, const char *name, car *c);           /* from stdstuff: gates, arrows. As a car without wheels; 0 = not there */
