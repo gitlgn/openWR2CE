@@ -978,8 +978,8 @@ static void view(int w, int h) { g_w = w, g_h = h, g_scale = h / 480.f, g_left =
 /* ---- while driving. Dial: 256 x 128, on the left the needle, on the right the dial with a small box for the gear and a wide one */
 static void dial(const menu_show *s, float x, float y, float k)
 {
-    static const int upto[7] = {6, 7, 8, 10, 12, 13, 9}; static const float c[4] = {1, 1, 1, 1}; char p[64], t[24]; int i, best = -1, n; const float need = SDL_max(s->max_revs, s->revs) / 1000;
-    for (i = 0; i < 7; i++) if (upto[i] >= need - .05f && (best < 0 || upto[i] < upto[best])) best = i;
+    static const int upto[7] = {6, 7, 8, 10, 12, 13, 9}; static const float c[4] = {1, 1, 1, 1}; char p[64], t[24]; int i, best = s->dial - 1, n; const float need = s->max_revs / 1000;       /* never by the revs of the moment: one car, one dial */
+    if (best < 0 || best > 6) for (best = -1, i = 0; i < 7; i++) if (upto[i] >= need - .05f && (best < 0 || upto[i] < upto[best])) best = i;
     if (best < 0) best = 5;
     snprintf(p, sizeof p, "tachorpm%d", best + 1);
     if (!(n = picture(p))) return;

@@ -693,7 +693,7 @@ static int find_rivals(const char *code, int want, int others)
     return got;
 }
 static tricks g_tricks; static int g_taken /* places won by overtaking */;
-static int g_go, g_laps /* 0 = no race */, g_wr2 /* this car is of that game */; static float g_max_revs;
+static int g_go, g_laps /* 0 = no race */, g_wr2 /* this car is of that game */; static float g_max_revs; static int g_rev_dial;
 /* ---- the career: its race under way, and what it wants to know of the drive */
 static career g_career; static career_task g_task; static int g_on /* the race is one of the career */, g_free /* ... but driven alone, the career knows nothing of it */, g_keep = 1 /* it may be written */; static struct { int fast; float held, way; } g_did;
 static void career_file(int write)
@@ -932,7 +932,7 @@ static const char *lan_said(void);
 static void fill(menu_show *s, int full)
 {
     int i, order[DRIVE_CARS]; const race_car *c = &g_race.car[0]; const drive_pose *p = &g_pose[1];
-    memset(s, 0, sizeof *s), s->count = -1, s->dials = g_last.dials, s->gear = p->gear, s->kmh = p->speed * 3.6f, s->revs = p->rpm, s->max_revs = g_max_revs, s->most = -1, s->nitro = full_tank() > 0 ? p->nitro : -1, s->boost = p->boost;
+    memset(s, 0, sizeof *s), s->count = -1, s->dials = g_last.dials, s->gear = p->gear, s->kmh = p->speed * 3.6f, s->revs = p->rpm, s->max_revs = g_max_revs, s->dial = g_rev_dial, s->most = -1, s->nitro = full_tank() > 0 ? p->nitro : -1, s->boost = p->boost;
     { const wr2_damage *q = drive_damage(0); if (q && q->on) { const float part[6] = {q->motor, q->gearbox, q->springs, q->body, q->brakes, q->worst_tyre}, felt[6] = {q->bad_motor, q->bad_gearbox, q->bad_springs, q->bad_body, q->bad_brakes, wr2_damage_felt(q->worst_tyre)};
         memcpy(s->part, part, sizeof part), memcpy(s->felt, felt, sizeof felt), s->hurts = 1, s->wreck = q->dead, s->damage = (int)q->total, s->heat = q->heat, s->clock = g_seconds;
         if (q->fade > q->bad_brakes && q->brake_heat > 90) s->felt[4] = .99f, s->part[4] = 99.9f; } }
@@ -1237,9 +1237,10 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     g_place = s;
     if (!g_zones && !s->game) g_zones = wr2_load_zones(s, &g_nzones), g_nzones = g_zones ? g_nzones : 0, drive_zones(g_zones, g_nzones);
     else if (!g_zones && s->game == 2 && g_nice2[0]) g_zones = n2pits_zones(g_nice2, s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), track, &g_nzones, NULL, g_pits), g_nzones = g_zones ? g_nzones : 0, g_one_sign = g_nzones > 0, drive_zones(g_zones, g_nzones);
-    arms_stop(), g_armed = 0, drive_breaks(g_on || g_last.damage || armed() || (g_camp.of && g_camp.breaks)), drive_nice2_breaks(g_camp.of ? g_camp.breaks : g_frail || armed()), drive_who(0), g_race.on = 0, g_wr2 = code[0] == '@', g_max_revs = 7000;
-    { wr2_car_data d; char w[200]; if (g_wr2 && wr2_car_facts(g_folder, code + 1, &d, w, sizeof w)) g_max_revs = d.max_revs; }
+    arms_stop(), g_armed = 0, drive_breaks(g_on || g_last.damage || armed() || (g_camp.of && g_camp.breaks)), drive_nice2_breaks(g_camp.of ? g_camp.breaks : g_frail || armed()), drive_who(0), g_race.on = 0, g_wr2 = code[0] == '@', g_max_revs = 7000, g_rev_dial = 0;
+    { wr2_car_data d; char w[200]; if (g_wr2 && wr2_car_facts(g_folder, code + 1, &d, w, sizeof w)) g_max_revs = d.max_revs, g_rev_dial = d.dial; }
     if (!drive_start(g_ground, code[0] == '@' ? g_folder : g_nice2, code, why, nwhy)) return 0;
+    { drive_noise q; if (!g_wr2 && drive_sounds(0, &q) && q.top > 1000) g_max_revs = q.top * 1.02f; }      /* it shifts a little above */
     if (g_camp.of) camp_parts(0);
     g_tuned = tuned(code, &others), drive_tune(&g_tuned), drive_self(0, 0);
     if (!g_film.on) memset(&g_drove, 0, sizeof g_drove), g_taken = 0;

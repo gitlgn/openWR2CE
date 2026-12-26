@@ -598,7 +598,7 @@ by their colours: the game's own words for its weathers are not tied to a folder
 * `stdstuff/tachos/tachorpm1..7.ptx`, 256 x 128: left 100 the needle (hub at 28.5, 107.5), then the dial (middle at 171.5, 72.5; from 145.6 degrees left of the top to 145.6 right), up to 6, 7, 8, 10, 12, 13 and 9 thousand;
   small box = gear, wide box = speed. `tachokmh`, `tachomph` are the same for the speed, `tachol` smaller ones.
 
-Our own: one quiet second before the three; where the numbers stand, with the menu's letters; the dial that just holds the engine's highest revs; a car that has not arrived when the result is shown has no time (the original estimates one);
+Our own: one quiet second before the three; where the numbers stand, with the menu's letters; the dial of N.I.C.E.'s cars, the smallest that holds the engine's highest revs (World Racing 2's have theirs in `MotorenDB`, `Drehzahlmesser`, 1 to 7); a car that has not arrived when the result is shown has no time (the original estimates one);
 after the finish a car of World Racing 2 drives on by itself; the result comes four seconds later.
 
 ### Fox hunt (`race_kind`, `judge` in src/race.c)

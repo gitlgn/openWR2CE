@@ -92,6 +92,7 @@ int wr2_car_facts(const char *game, const char *code, wr2_car_data *d, char *why
     for (i = 0; i < 7; i++) { snprintf(path, sizeof path, "%cang%d", i == 2 ? 'g' : 'G', i + 1); if (cell(boxes, path, gears, &f, NULL)) d->gear[i] = f; else if (!lacks) lacks = "Gang"; }
     if (d->gears < 1 || d->gears > 7) lacks = lacks ? lacks : "AnzahlGaenge";
     id = number(cars, "MotorID", row, &lacks), motor = row_of(motors, "Index", id);
+    { const char *no = NULL; const float x = number(motors, "Drehzahlmesser", motor, &no); d->dial = no || !(x >= 1) ? 1 : x > 7 ? 7 : (int)x; }      /* the original takes 1 to 7 as well */
     d->max_revs = number(motors, "MAXDREHZAHL", motor, &lacks), d->torque_step = number(motors, "NMStep", motor, &lacks);
     for (i = 0; i < 21; i++) { snprintf(path, sizeof path, "DRM%dRevs", i * 500); if (cell(motors, path, motor, &f, NULL)) d->torque[i] = f; else if (!lacks) lacks = "DRM..Revs"; }
     { static const char *const own[4] = {"MotorID", "AuspuffID", "SauggeraeuschID", "LastgeraeuschID"}; for (i = 0; i < 4; i++) d->sound[i] = (int)number(motors, own[i], motor, &lacks); }
