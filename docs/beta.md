@@ -33,7 +33,7 @@ One line for each gap that was found by going through the games' files and rules
 | what | state | note |
 |---|---|---|
 | Radio messages (8 sounds) | decide | |
-| Its own sounds for skidding, blows, tyres, some weapons (11 of 23) | decide | |
+| Its own sounds for skidding, blows, tyres | done | with "N.I.C.E. engines: Own", while driving one of its cars; N.I.C.E. 1's cars likewise |
 | "Opponents wait": over 600 m ahead they slow down | decide | |
 | Warm-up laps, race by distance, gravity and grip as options | decide | |
 | Pictures in the career: drivers, sponsors, weapons, cars | decide | |

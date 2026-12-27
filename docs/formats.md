@@ -309,7 +309,7 @@ SampleRate = half of the revs at which the first sample was taken.
 
 ### Engines of N.I.C.E. 2 and 1 (`nice_engine` in src/noise.c)
 
-N.I.C.E. 2: one sample a car, `Autos/<car>/Motor.wav`, played with revs / `#SOUN` * 22050 Hz whatever rate the file names; loudness 0.5 + 0.4 throttle. The player's car crackles on the overrun above 3000 revs (`Sounds/fzund2.wav`,
+N.I.C.E. 2: one sample a car, `Autos/<car>/Motor.wav`, played with revs / `#SOUN` * 22050 Hz whatever rate the file names; loudness 0.5 + 0.4 throttle. The player's car crackles on the overrun above 3000 revs (`Sounds/fzund2.wav`, Its skid (`Brems`), hard blow (`krach1`, in N.I.C.E. 1 `Rempler`, chosen by its name), blow against a car (`Rempler2`) and burst tyre (`Platzer`) are heard while the player sits in such a car; when and how loud follows World Racing 2 (ours).
 5 times the drag of the engine as a share of 1.5 times its most torque). No sound of changing gears. The horn, `Autos/<car>/Hupe.wav`, sounds once each time. The engine would take a second sample `Motor2.wav` for high revs; no car has one.
 N.I.C.E. 1: `SOUNDS/MOTOR2.WAV` for every car, 5.1 Hz for each rev a minute; horn `SOUNDS/HUPE.WAV`.
 Ours: the switch "N.I.C.E. engines" (`--engines 0` = the engines of World Racing 2, borrowed); loudness measured so that they are as loud as World Racing 2's; cars without a horn (formula, kart) borrow one;

@@ -84,6 +84,15 @@ static int nice_engine(int i, const drive_noise *q, const float *at)
     g_car[i].gear = q->gear, g_car[i].stage = 0;
     return 1;
 }
+/* what else that game has of its own for driving, when the player sits in one of its cars: tyres that slide, blows, a tyre that bursts. -1 = as in World Racing 2 */
+static struct { char folder[300]; int skid, wall, car, burst; } g_nice = {"", -1, -1, -1, -1};
+static void nice_sounds(int cars)
+{
+    drive_noise q; const char *of = g_engines && cars > 0 && drive_sounds(0, &q) && q.folder && strncmp(q.engine, "Traffic/", 8) ? q.folder : "";
+    if (!strcmp(of, g_nice.folder)) return;
+    snprintf(g_nice.folder, sizeof g_nice.folder, "%s", of), g_nice.skid = g_nice.wall = g_nice.car = g_nice.burst = -1;
+    if (of[0]) g_nice.skid = sound_load_from(of, "Sounds/Brems"), g_nice.wall = sound_load_from(of, strncmp(q.engine, "SOUNDS", 6) ? "Sounds/krach1" : "Sounds/Rempler" /* N.I.C.E. 1 */), g_nice.car = sound_load_from(of, "Sounds/Rempler2"), g_nice.burst = sound_load_from(of, "Sounds/Platzer");
+}
 /* an engine: samples of three speeds, always the two around its own at a time; the exhaust likewise; intake with the throttle closed, load with it open */
 static void engine(int i, const drive_noise *q, float dt, const float *at)
 {
@@ -119,7 +128,7 @@ static void breaking(int cars)
         const wr2_damage *h = i < cars ? drive_damage(i) : NULL; const int now = h && h->on ? h->burst : 0, gone = h && h->on && h->motor >= 100;
         if ((now & ~burst[i] || gone > dead[i]) && drive_sounds(i, &q)) {
             for (k = 0; k < 3; k++) at[k] = q.pos[k] * .1f;
-            if (now & ~burst[i]) sound_once(g_pop, 1, 1, at, NEAR);
+            if (now & ~burst[i]) sound_once(!i && g_nice.burst >= 0 ? g_nice.burst : g_pop, 1, 1, at, NEAR);
             if (gone > dead[i]) sound_once(g_bang, 1, 1, at, NEAR);
         }
         burst[i] = now, dead[i] = gone;
@@ -130,7 +139,7 @@ static void tyres(const drive_noise *q)                  /* only of the car one 
     float skid[3] = {0}, roll[3] = {0}, most = 0, x; const float pitch = .75f + .5f * sqrtf(q->pace / 30); int k;
     for (k = 0; k < 4; k++) if (q->ground[k] >= 0 && q->ground[k] < 3) skid[q->ground[k]] += .25f * q->slide[k], roll[q->ground[k]] += fminf(1, q->pace / (q->ground[k] ? 12.f : 32.f)) * q->weight[k];
     for (k = 0; k < 3; k++) {
-        x = fminf(1, skid[k]) * .75f * (k ? 1 : 1 - weather_now()->wet), sound_keep(SKID + k, g_skid[k], x > .01f ? x * g_loud.tyres : 0, 1, NULL, NULL, 0);
+        x = fminf(1, skid[k]) * .75f * (k ? 1 : 1 - weather_now()->wet), sound_keep(SKID + k, !k && g_nice.skid >= 0 ? g_nice.skid : g_skid[k], x > .01f ? x * g_loud.tyres : 0, 1, NULL, NULL, 0);
         x = fminf(1, roll[k]) * .66f, most = fmaxf(most, x), sound_keep(ROLL + k, g_roll[k], x > .01f ? x * g_loud.tyres : 0, pitch, NULL, NULL, 0);
     }
     sound_keep(FLAP, g_flap, q->burst ? 3 * most * g_loud.tyres : 0, pitch, NULL, NULL, 0);
@@ -156,7 +165,9 @@ static void blows(void)
     for (i = 0; i < n; i++) {
         const float v = b[i].hard;
         for (k = 0; k < 3; k++) at[k] = b[i].at[k] * .1f;
-        if (b[i].what == BANG_WALL) { if (v > 4) k = b[i].kind < 0 || b[i].kind > 3 ? 0 : b[i].kind, sound_once(k == 3 ? g_wood : g_wall[k][v >= 16], fminf(1, (v - 3.5f) / 30) * g_loud.walls, 1, at, NEAR); }
+        if (b[i].what == BANG_WALL && g_nice.wall >= 0) sound_once(g_nice.wall, fminf(1, (v - 3.5f) / 30) * g_loud.walls, 1, at, NEAR);
+        else if (b[i].what == BANG_CAR && g_nice.car >= 0) { if (v > .6f) sound_once(g_nice.car, fminf(1, v / 30) * g_loud.cars, 1, at, NEAR); }
+        else if (b[i].what == BANG_WALL) { if (v > 4) k = b[i].kind < 0 || b[i].kind > 3 ? 0 : b[i].kind, sound_once(k == 3 ? g_wood : g_wall[k][v >= 16], fminf(1, (v - 3.5f) / 30) * g_loud.walls, 1, at, NEAR); }
         else if (b[i].what == BANG_CAR) { if (v > .6f) sound_once(g_hit[v >= 12][chance() < .5f], fminf(.5f, v / 30) * g_loud.cars, 1, at, NEAR); }
         else if (b[i].what == BANG_PART) sound_once(g_hit[v >= 8][chance() < .5f], fminf(.35f, v / 40) * g_loud.cars, 1.25f + .5f * chance(), at, NEAR);
         else if (b[i].what == BANG_TREE) sound_once(g_wood, fminf(1, v / 22) * g_loud.walls, .55f + .25f * chance(), at, NEAR);
@@ -253,7 +264,7 @@ void noise_follow(float dt, int cars, const float eye[3], const float right[3])
     if (!g_ready || !(dt > 0)) return;
     for (k = 0; k < 3; k++) ear[k] = eye[k] * .1f, v[k] = (ear[k] - was[k]) / dt, l += v[k] * v[k], was[k] = ear[k];
     for (k = 0; k < 3; k++) vel[k] = l < 150 * 150 ? vel[k] + (v[k] - vel[k]) * fminf(1, dt * 10) : 0;       /* a jump is no speed */
-    sound_ear(ear, right, vel);
+    sound_ear(ear, right, vel), nice_sounds(cars);
     for (i = 0; i < DRIVE_CARS; i++) {
         if (i >= cars || !drive_sounds(i, &q)) { for (k = 0; k < EACH; k++) sound_keep(i * EACH + k, 0, 0, 1, NULL, NULL, 0); continue; }
         for (k = 0; k < 3; k++) at[k] = q.pos[k] * .1f;
