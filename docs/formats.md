@@ -309,11 +309,11 @@ SampleRate = half of the revs at which the first sample was taken.
 
 ### Engines of N.I.C.E. 2 and 1 (`nice_engine` in src/noise.c)
 
-N.I.C.E. 2: one sample a car, `Autos/<car>/Motor.wav`, played with revs / `#SOUN` * 22050 Hz whatever rate the file names; loudness 0.5 + 0.4 throttle. The player's car crackles on the overrun above 3000 revs (`Sounds/fzund2.wav`, Its skid (`Brems`), hard blow (`krach1`, in N.I.C.E. 1 `Rempler`, chosen by its name), blow against a car (`Rempler2`) and burst tyre (`Platzer`) are heard while the player sits in such a car; when and how loud follows World Racing 2 (ours).
+N.I.C.E. 2: one sample a car, `Autos/<car>/Motor.wav`, played with revs / `#SOUN` * 22050 Hz whatever rate the file names; loudness 0.5 + 0.4 throttle. The player's car crackles on the overrun above 3000 revs (`Sounds/fzund2.wav`,
 5 times the drag of the engine as a share of 1.5 times its most torque). No sound of changing gears. The horn, `Autos/<car>/Hupe.wav`, sounds once each time. The engine would take a second sample `Motor2.wav` for high revs; no car has one.
 N.I.C.E. 1: `SOUNDS/MOTOR2.WAV` for every car, 5.1 Hz for each rev a minute; horn `SOUNDS/HUPE.WAV`.
 Ours: the switch "N.I.C.E. engines" (`--engines 0` = the engines of World Racing 2, borrowed); loudness measured so that they are as loud as World Racing 2's; cars without a horn (formula, kart) borrow one;
-tyres, wind, blows stay World Racing 2's; what is played much faster than recorded is averaged, so no false tones come up (`passed` in src/sound.c).
+tyres, wind, blows stay World Racing 2's; what is played much faster than recorded is averaged, so no false tones come up (`passed` in src/sound.c). Its skid (`Brems`), hard blow (`krach1`, in N.I.C.E. 1 `Rempler`, chosen by its name), blow against a car (`Rempler2`) and burst tyre (`Platzer`) are heard while the player sits in such a car; when and how loud follows World Racing 2 (ours).
 
 ## Music (src/music.c)
 
@@ -600,6 +600,24 @@ The car in our menu (`src/stage.hlsl`, `draw_stage`) is our own: smaller, so tha
 `src/wr2front.c` reads the tables, `src/menu.c` has the pages at the script's places. Our own: fewer pages, put together from the original's; how wide a letter is, is taken from its picture (the original's
 spacing was not looked up); long texts get narrower; what a wide window shows beside the sheet is its mirror image; behind the pause the race shows through; "Light" (morning, day, evening = V1, V2, V3, named
 by their colours: the game's own words for its weathers are not tied to a folder in its data), "Driving" and "Graphics" are our words, in English only.
+
+**The filter of the car and the track page.** The original has three signs below the head of the list (`Navigation/Filter1..3.tga` at 574, 598, 622 / 128, 16 x 16, a box of 20 x 20 behind
+the one in force): all, bought (`FlagRelease` > 0), available (not owned, `Score` or `mDistance` < money x 10). One that would show nothing is marked with `NoFilter.tga` and passed over. Ours: the same signs
+and places; "available" = not owned and payable at our prices; our lists stay grouped by maker and scenery (not sorted by price) and show 10 lines so that the signs have room; F or the gamepad's west button
+turns it, a click too, and its word (`Texte` 29, 31, 30) stands between the two buttons. Kept in the settings (`EXTRA_CARS`, `EXTRA_TRACKS`). The original's altitude profile and road surface on the track page
+are never shown by its script and are left out.
+
+**Pictures of the pages.** The head of a page has a picture of 140 x 140 at 168, 50 (`Daten/Logos`, `Daten/RaceModes`). Ours follow the original where it has the page: `Profile.tga` (player), `HUD.tga`
+(display), `Car.tga` (cars), on the career page what the chosen mission pays (`MissionsDB.ResultType`: 1 `M_GSB`, 2 `M_STest`, 3 `M_SBucks`), on the race and mission page the kind of race (the rows of
+`RaceModeDB`: 1 single, 2 alone, 3 to 5 gates, 7 knock-out; a mission race names its row in `RaceMode`; missions of `EventCode` 11 and 12 get `MissionTime`, `MissionMetre`, read off the names and numbers, the script's own
+rule was not traced). The player's page: the driver's portrait (`drivers/Driver01..10.tga`, chosen there as in the original; the order is `InitGameplayDB.DriverImages`, 4 and 5 are swapped; kept in the profile's
+`body`) and the plate (`Plates`) with its text. Ours: their places and sizes (the original's portrait fills the middle of its sheet, where our values stand). The cups (`Cup_Gold`, `_Silver`, `_Bronze`) stand on the
+original's overview of the career with how many of each were won; we have no such page and show the cup just won on the page after the race.
+
+**Makers of rims and vinyls.** While the original's pages of rims and vinyls are open, the engine draws the maker's sign into the head's box (`LogoRim`, `LogoVinyl`; 280 x 280 `.tga` in the folder
+`Logos` of the game, not below `FrontEnd`): a rim's by its name, else `DefRim.tga`; a vinyl's as `Logos/VinylsLogoList.txt` says (lines `vinyl,maker`), else `DefVinyl.tga`. Ours: on the rim and vinyl
+lines of the race page, for cars of World Racing 2; with nothing put on, `Rims.tga` or `Vinyls.tga`. The car page keeps `Car.tga` (what `LogoCar` draws for the empty maker names of `CarsDB` was not
+looked up).
 
 ## A race
 

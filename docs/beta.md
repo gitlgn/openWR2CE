@@ -15,8 +15,8 @@ One line for each gap that was found by going through the games' files and rules
 | Penalties: driving errors, short cuts, unfair driving | done | numbers of the original |
 | Praise for drifts and tricks | done | line at the foot, "Messages while racing" in the extras |
 | Rows Misfortune, Fairness, Cheating of the driver's page | done | |
-| Filters for cars and tracks | open | |
-| Portraits, logos of rims and vinyls, icons of the race modes | open | |
+| Filters for cars and tracks: all, bought, available | done | key F |
+| Portraits, logos of rims and vinyls, icons of the race modes, cups | done | the cup stands on the result of a mission: there is no page with counts |
 | Surface and heights on the track's page | dead | texts without a place on any page |
 | Weather of single races: cloudy, foggy, changeable | dead | the choice does nothing there in a single race (only between computers); ours has rain and changing weather |
 | News page, joker race | dead | leftover tables, no page |
