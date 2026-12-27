@@ -159,8 +159,22 @@ sout sky_vs(uint id : SV_VertexID)
     o.pos = float4(c, 0, 1), o.d = fwd.xyz + right.xyz * c.x + up.xyz * c.y;      /* depth 0 = far away */
     return o;
 }
+/* World Racing 2's sky: a flat roof at height 2048, the clouds fixed to the ground, the colour of its FogTab fixed to the eye, fog colour where there is neither;
+ * the sun's picture, a square across the sight, added where the weather has a sun */
+float3 roofed(float3 d)
+{
+    float t = (2048 - eye.y) / max(d.y, 1e-6); float2 off = d.xz * t, at = (eye.xz + off) * .0001; float3 c = fog_col.rgb;
+    float4 cloud = pictures[M.t1].SampleGrad(smp, at, ddx(at), ddy(at)), tab = pictures[M.t2].SampleLevel(smp, clamp(off / 100000 + .5, .5 / 256, 1 - .5 / 256), 0);
+    if (d.y > 0 && t < 200000) c = lerp(c, lerp(cloud.rgb, tab.rgb, tab.a), cloud.a);
+    if (M.t3 && dot(fwd.xyz, sun_dir.xyz) > .1 && dot(fwd.xyz, d) > 0) {
+        float3 s = sun_dir.xyz * 30000, p = d * (dot(s, fwd.xyz) / dot(d, fwd.xyz)) - s; float2 q = float2(dot(p, normalize(right.xyz)), -dot(p, normalize(up.xyz))) / 14000 + .5;
+        float3 glow = pictures[M.t3].SampleLevel(smp, clamp(q, .5 / 128, 1 - .5 / 128), 0).rgb; if (all(q > 0) && all(q < 1)) c += glow;
+    }
+    return c;
+}
 float4 sky_ps(sout i) : SV_Target
 {
+    if (M.t2) return float4(roofed(normalize(i.d)), 1);
     float3 d = normalize(i.d); float h = saturate(d.y); float3 c = lerp(fog_col.rgb, float3(.30, .45, .68), saturate(h * 1.8));
     float2 at = d.xz / (h + .12) * .16;
     float4 cloud = pictures[M.t1].SampleGrad(smp, at + .5, ddx(at), ddy(at));

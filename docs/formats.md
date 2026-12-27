@@ -182,6 +182,12 @@ As in the original, for World Racing 2's cars (body, wheels, traffic, drivers). 
 
 Ours: our painted pictures already hold the paint where the car's picture is clear, so the shader takes it out again (their alpha is kept for that); the scratch picture covers the paint; tracks of N.I.C.E. use `stdstuff`'s cube and count as sunny. Not built: the three special paints of the original (tables `LiquidSilver`, `DaytonaP`, `AvusGalaxy`, chosen by colour numbers 15 and up; which paints of the menu have these is not known) and its live cube (`EnvMode`). Guess: a second light constant in the original's vertex shader is taken as 0. N.I.C.E.'s cars, the menu's showroom and the scenery stay as they were.
 
+## Sky, haze and sun, original look (`roofed` in src/shader.hlsl; sceneries of World Racing 2)
+
+As in the original: the sky is a flat roof at height 2048. Where the sight from the eye meets it: the cloud picture (`SkyTex`) at (place x, z) x 0.0001, fixed to the ground; `Clouds/<FogTab>.ptx` (else `stdstuff/rangefogtable.ptx`) at (distance from under the eye x, z) / 100000 + 0.5, which goes with the eye; colour = FogCol to (cloud to FogTab by FogTab's alpha) by the cloud's alpha. Haze: exp(-(0.00014 x distance)^2), so 63 % is gone at 7143 (the original's farthest view; the modern look keeps its own). `All/extra/sun1.ptx`: a square across the sight, half-size 7000 at 30000 towards the sun, its colour added without haze, not in rain, only while the sun is ahead.
+
+Guesses: below the horizon and beyond 200000 along the sight there is FogCol alone (the original treats these apart, how was not read); the special fog of some weathers (density 0.001) is not built. Tracks of N.I.C.E. keep the plain gradient.
+
 ## Cars
 
 `Autos/<name>/`: `<name>.mox` and `.mtl` = the body, `<name>_r_vl`, `_r_vr`, `_r_hl`, `_r_hr` = the wheels (front/rear, left/right), `<name>_colli.cob` =

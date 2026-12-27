@@ -952,6 +952,13 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     }
     g_skymat = nmat, nmat += s->nskies;
     for (i = 0; i < s->nskies; i++) snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].sky), mat[g_skymat + i].tex[0] = g_skypic[i] = picture(path, 0);
+    if (!s->game) for (i = 0; i < s->nskies; i++) {      /* the original look's sky and sun */
+        wr2_picture p;
+        snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].fogtab);
+        if (!s->sky[i].fogtab[0] || !wr2_load_picture(path, &p)) { snprintf(path, sizeof path, "%s/stdstuff/rangefogtable.ptx", game); if (!wr2_load_picture(path, &p)) continue; }
+        mat[g_skymat + i].tex[1] = take_picture(p, 0);
+        snprintf(path, sizeof path, "%s/All/extra/sun1.ptx", s->folder), mat[g_skymat + i].tex[2] = g_nosunpic ? 0 : picture(path, 0);
+    }
     for (i = 0; i < s->nkinds; i++) {
         wr2_mesh m; mesh *d = &g_mesh[i]; int used = 0;
         for (k = 0; k < s->nobjs; k++) used |= s->obj[k].kind == i;
@@ -1775,7 +1782,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         static const float sun_[3] = {.552f, .53f, .50f}; const float up = .76f / SDL_max(f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f, .2f);
         for (i = 0; i < 3; i++) f.sun_col[i] *= sun_[i], f.fog_col[i] = SDL_min(f.fog_col[i] * up, .95f);
     }
-    f.eye[3] = 1 / v->reach, f.right[3] = v->time, f.wind[0] = 1, f.wind[2] = .3f;
+    f.eye[3] = 1 / (!v->look && !g_s.game ? v->reach * (7143 / 14000.f) : v->reach) /* the original's haze is twice as near */, f.right[3] = v->time, f.wind[0] = 1, f.wind[2] = .3f;
     if (v->look && v->air) {                             /* what the sky takes away: the sun goes, haze comes and has no colour */
         const float falls = v->look & LOOK_RAIN ? v->air->rain : 0, wet = v->look & LOOK_RAIN ? v->air->wet : 0, grey = (f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f) * .86f; const float over = SDL_max(SDL_min(falls * 1.6f, 1), v->look & LOOK_RAIN ? v->air->cover : 0);
         f.wind[0] = v->air->wind[0], f.wind[1] = v->air->wind[1], f.wind[2] = v->air->force, f.wind[3] = v->air->blown, f.rain[0] = falls, f.rain[1] = wet, f.rain[2] = over, f.rain[3] = v->look & LOOK_DROPS && v->ndrops > 0 ? 1.f : 0;
