@@ -782,6 +782,8 @@ Ours, not the original's:
 * Names, the sight, the shapes where the originals have none or the switch says so, "Missile behind you". Keys Z (Y on a German keyboard) fire, X next, C the one before; pad: right stick pressed, d-pad right and left.
 Shots and spells are reckoned in steps with a dice of their own: replays are the same.
 
+**Faces of the ground on the tracks of N.I.C.E. 1 and 2** show their front only (the game goes by the stored normal, `src/n2track.c` winds them by it, `ground_sided` in `src/draw_vulkan.c` hides the rest): barriers and boards lie back to back in one plane, each with another picture. Shadows, rays and the mirrorings on cars take both sides.
+
 ### Weapons as the originals show them (src/armlook.c; Extras "Weapon shapes": Original / Own)
 
 Read from the installed game while the race is loaded. N.I.C.E. 1's tracks take N.I.C.E. 1's models, all others N.I.C.E. 2's; a model one game lacks or a missing game is filled by the other, then by our shapes.

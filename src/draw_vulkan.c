@@ -1138,6 +1138,8 @@ static void name(VkCommandBuffer c, uint32_t mat) { vkCmdPushConstants(c, g_layo
 
 /* the things of N.I.C.E. 2 have a back that is not there: a banner is two faces in one place, each with its own writing. Plants turn to the eye and are wound the other way */
 static void one_sided(VkCommandBuffer c, int on) { if (g_s.game == 2) vkCmdSetCullMode(c, on ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE); }
+/* N.I.C.E. 1 and 2 show the front of a face only (n2track.c winds them by the stored normal): boards and barriers lie back to back in one plane */
+static void ground_sided(VkCommandBuffer c, int on) { if (g_s.game == 2) vkCmdSetCullMode(c, on ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE); }
 
 /* the cars, their instances lie behind those of all objects; clear: 0 = all but clear glass, 1 = that */
 static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_count *n)
@@ -1292,7 +1294,9 @@ static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, dr
     if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), draw_cars(c, 0, 0, 0, n);
     for (j = 0; j < 2; j++) {                            /* ground and buildings, then the sky, then water */
         use(c, j ? 3 : 0, g_vert.b, g_index.b);
+        ground_sided(c, !j);
         for (i = 0; i < g_nrun; i++) if ((class_of(g_run[i].mat) == 2) == j) name(c, g_run[i].mat), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
+        ground_sided(c, 0);
         if (!j && g_plain) draw_under(c, n), draw_plants(c, n);
         if (!j) use(c, 2, VK_NULL_HANDLE, VK_NULL_HANDLE), name(c, g_skymat + sky), vkCmdDraw(c, 3, 1, 0, 0);
     }
@@ -1420,8 +1424,10 @@ static void draw_objects(VkCommandBuffer c, int pipe, int pass, draw_count *n)
 static void draw_solid(VkCommandBuffer c, int ground, int holes, int objects, int pass, draw_count *n)     /* ground (P_COUNT = without) and objects for depth alone */
 {
     int i;
+    if (!pass) ground_sided(c, 1);
     if (ground != P_COUNT) use(c, 0, g_vert.b, g_index.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[ground]), tell(c, 0, pass, 0, 0), vkCmdDrawIndexed(c, g_nopaque, 1, 0, 0, 0), n->calls++, n->triangles += g_nopaque / 3, vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[holes]);
     for (i = 0; i < g_nrun && ground != P_COUNT; i++) if (class_of(g_run[i].mat) == 1) tell(c, g_run[i].mat, pass, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
+    one_sided(c, 0);
     draw_objects(c, objects, pass, n);
     if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[objects]), draw_cars(c, pass, 1, 0, n);
 }
@@ -1591,6 +1597,7 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     a.imageView = g_light.v, a.imageLayout = co, a.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT, a.resolveImageView = g_behind.v, a.resolveImageLayout = co, a.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, a.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     turn(c, g_depth.i, da, none, de), z.imageView = g_depth.v;
     draw_into(c, g_rw, g_rh, &a, &z);
+    ground_sided(c, 1);
     use(c, 0, g_vert.b, g_index.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_GROUND]);
     for (i = 0; i < g_nrun; i++) if (class_of(g_run[i].mat) < 2) {
         const int glass = mirror && (g_smat[g_run[i].mat].mode & 0xf0) == 112;
@@ -1598,7 +1605,7 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
         tell(c, g_run[i].mat, 0, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
         if (glass) vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_GROUND]);
     }
-    draw_objects(c, P_OBJECTS, 0, n), draw_grass(c, P_GRASS, v, see, n);
+    ground_sided(c, 0), draw_objects(c, P_OBJECTS, 0, n), draw_grass(c, P_GRASS, v, see, n);
     if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[mirror ? P_RAY_CAR : P_CAR]), draw_cars(c, 0, 1, 0, n);
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_SKY]), tell(c, 0, 0, 0, 0), vkCmdDraw(c, 3, 1, 0, 0), vkCmdEndRendering(c);
     if (rains(v) && g_fx && g_fxfirst[EFFECT_KINDS] > g_fxfirst[EFFECT_SPARK]) {      /* lamps and sparks shall be mirrored too */
