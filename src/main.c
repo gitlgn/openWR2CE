@@ -39,6 +39,7 @@
 #include "wr2car.h"
 #include "drive.h"
 #include "arms.h"
+#include "armlook.h"
 #include "armshape.h"
 #include "nice2.h"
 #include "lan.h"
@@ -502,6 +503,8 @@ static int fire_lamps(const lamp *l, int n, const lamp **all)          /* fires 
     return n;
 }
 static void shrunk(drive_pose *q, int body) { const float s = arms_on() ? arms_size(body) : 1; int k; if (s < 1) for (k = 0; k < 9; k++) q->axis[k / 3][k % 3] *= s; }         /* its lamps go with it */
+static wr2_mesh_vertex g_tracer[24]; static int g_tracers /* its corners; 0 = the shots of the guns are things like the others */;
+static void tracers(float level);
 static void show_effects(const draw_view *v, int driving)
 {
     drive_pose q; int first[EFFECT_KINDS + 1], i, j; float at[3][4];
@@ -515,6 +518,7 @@ static void show_effects(const draw_view *v, int driving)
     for (i = 0; i < g_street; i++) if (g_street_pose[i][1].resets) drive_between(&g_street_pose[i][0], &g_street_pose[i][1], g_rest, &q), shrunk(&q, DRIVE_CARS + i), lamps(&g_kind[g_kind_of[i]], &g_street_lamps[i], &q, g_street_stop[i], g_street_signs[i], g_street_siren[i], v);
     line_lamps(v);
     { const lamp *l; const lamp_view *w; int nw; int n = lamps_end(&l, &w, &nw); if (v->night > 0 && v->look & LOOK_NIGHT) n = fixed_lamps(v, l, n, &l); if (v->look & LOOK_CRASH) n = fire_lamps(l, n, &l); draw_lamps(l, n, w, nw); }
+    tracers(v->look == LOOK_ORIGINAL ? 1 : .35f);          /* the modern look makes what gives light five times as bright */
     if (!g_photo.on) { static guide_light l[400]; const int n = guide_lights(v->eye, l, SDL_arraysize(l)); for (i = 0; i < n; i++) effects_board(&g_board, (const float (*)[4])l[i].at, l[i].colour); }
     { const effect_corner *o = effects_show(v->eye, v->right, v->up, (g_rest - 1) / DRIVE_RATE, first); draw_effects(o, first, g_fxpic); }
 }
@@ -555,12 +559,46 @@ static int people_of(const drive_pose *p, draw_thing *g, int at)
 }
 /* ---- weapons (arms.c): what they do to the cars, how it looks and sounds */
 static int old_track(const char *name) { if (!SDL_strncasecmp(name, "n2_", 3)) name += 3; return !SDL_strncasecmp(name, "N1", 2) || !SDL_strncasecmp(name, "R1", 2); }      /* of N.I.C.E. 1 */
-static int g_shape[ARMS_ALL];
+static int g_shape[ARMLOOK_ALL]; static float g_mount[DRIVE_CARS][ARMLOOK_ALL - ARMS_ALL][3];       /* what each car carries of it, and where */
 static int g_first_arm = -1, g_fires /* steps between two shots */;                             /* for tests */
-static void take_arms(void)                              /* before the scenery */
+static void take_arms(const char *track)                 /* before the scenery, after the cars */
 {
-    static car c; int i, model[5];
-    for (i = 0; i < ARMS_ALL; i++) g_shape[i] = arms_shape(i, &c) ? take_car(&c, model) ? model[0] : -1 : -1, car_free(&c), memset(&c, 0, sizeof c);
+    static car c; int i, k, model[5]; const int original = !g_last.extra[EXTRA_OWN_ARMS], old = old_track(track);
+    for (g_tracers = 0, i = 0; i < ARMLOOK_ALL; i++) {
+        int there = original && (i < ARMS_ALL || old) && armed() && armlook_model(g_nice2, nice1_folder(), old, i, &c);
+        if (there && (i == ARM_GATLING || i == ARM_NAILGUN) && c.mesh[0].nverts <= (int)SDL_arraysize(g_tracer) && c.npictures) {   /* a picture that is added as light: not a thing */
+            memcpy(g_tracer, c.mesh[0].vert, c.mesh[0].nverts * sizeof *g_tracer), g_tracers = c.mesh[0].nverts, g_fxpic[EFFECT_SHOT] = draw_texture(&c.picture[0]);
+            g_shape[i] = -1, car_free(&c), memset(&c, 0, sizeof c); continue;
+        }
+        there = there || (i < ARMS_ALL && arms_shape(i, &c));
+        g_shape[i] = there && take_car(&c, model) ? model[0] : -1, car_free(&c), memset(&c, 0, sizeof c);
+    }
+    for (i = 0; i <= g_rivals; i++) for (k = ARMS_ALL; k < ARMLOOK_ALL; k++) armlook_mount(i ? &g_other[i - 1] : &g_car, k, g_mount[i][k - ARMS_ALL]);
+}
+/* N.I.C.E. 1's cars show their machine gun and their mines; body = the car's own thing, things = all five of each racer */
+static int carried_of(draw_thing *g, const draw_thing *things)
+{
+    int i, k, r, n = 0, shots[ARMS_ALL];
+    for (i = 0; arms_on() && i <= g_rivals; i++) {
+        arms_left(i, shots);
+        for (k = ARMS_ALL; k < ARMLOOK_ALL; k++) {
+            const float *at = g_mount[i][k - ARMS_ALL];
+            if (g_shape[k] < 0 || (k == ARMLOOK_GUN ? shots[ARM_GATLING] < 0 : k == ARMLOOK_RACK ? shots[ARM_MINE] < 0 : shots[ARM_MINE] <= 0)) continue;
+            g[n] = things[5 * i], g[n].model = g_shape[k], g[n].id = 0, g[n].only = 0, g[n].without = 0, g[n].dirt = 0;
+            for (r = 0; r < 3; r++) g[n].at[r][3] += g[n].at[r][0] * at[0] + g[n].at[r][1] * at[1] + g[n].at[r][2] * at[2];
+            n++;
+        }
+    }
+    return n;
+}
+static void tracers(float level)                         /* the guns' shots, among the effects */
+{
+    static arms_shot q[ARMS_SHOTS]; int i, k, r; const int m = g_tracers ? arms_shots(q, ARMS_SHOTS) : 0;
+    for (i = 0; i < m; i++) if (q[i].kind == ARM_GATLING || q[i].kind == ARM_NAILGUN) {
+        float at[3][4];
+        for (k = 0; k < 3; k++) for (at[k][3] = q[i].pos[k], r = 0; r < 3; r++) at[k][r] = q[i].axis[r][k];
+        effects_shot(g_tracer, g_tracers, (const float (*)[4])at, level);
+    }
 }
 static int shots_of(draw_thing *g)
 {
@@ -633,7 +671,7 @@ static void weapons(const drive_input *in)               /* after all have moved
 }
 static void show_car(const drive_pose *p)
 {
-    static draw_thing g[7 * DRIVE_CARS + 2 * GATES + 7 + 8 + 5 * TRAFFIC_MOST + GUIDE_LINE + CAR_JOINTS * DRIVE_CARS + CRASH_BITS + SIGNS + ARMS_SHOTS]; drive_pose q; int i, n; memset(g, 0, sizeof g), n = things_of(p, &g_car, g_model, ID_CARS, g);
+    static draw_thing g[7 * DRIVE_CARS + 2 * GATES + 7 + 8 + 5 * TRAFFIC_MOST + GUIDE_LINE + CAR_JOINTS * DRIVE_CARS + CRASH_BITS + SIGNS + ARMS_SHOTS + (ARMLOOK_ALL - ARMS_ALL) * DRIVE_CARS]; drive_pose q; int i, n; memset(g, 0, sizeof g), n = things_of(p, &g_car, g_model, ID_CARS, g);
     const int dirty = g_looks & LOOK_DIRT;
     const float passed = shade_time(); g_nblob = g_ncast = 0, car_shadow(g, 0, 0, &g_car, p, passed, 0);
     for (i = 0; i < g_rivals; i++) drive_between(&g_poses[i][0], &g_poses[i][1], g_rest, &q), n += things_of(&q, &g_other[i], g_other_model[i], ID_CARS + 5 * (i + 1), g + n), car_shadow(g, n - 5, i + 1, &g_other[i], &q, passed, 0);
@@ -642,7 +680,7 @@ static void show_car(const drive_pose *p)
     n += people_of(p, g, n);
     n += bits_of(g + n);
     for (i = 0; i < g_street; i++) if (g_street_pose[i][1].resets) drive_between(&g_street_pose[i][0], &g_street_pose[i][1], g_rest, &q), n += things_of(&q, &g_kind[g_kind_of[i]], g_street_model[i], ID_TRAFFIC + 5 * i, g + n), blob_under(g + n - 5, &g_kind[g_kind_of[i]], q.touching, 216 / 255.f), shade_five(g + n - 5, &q);
-    n += shots_of(g + n);
+    n += shots_of(g + n), n += carried_of(g + n, g);
     if (g_photo.on) { draw_things(g, n), show_shadows(); return; }        /* what only shows the way is not in the world */
     n += signs_of(p, g + n);
     if (ghost_there(&q)) for (memcpy(q.spring, p->spring, sizeof q.spring), i = things_of(&q, &g_car, g_model, 0, g + n); i--; n++) g[n].id = 0, g[n].sign = 2;
@@ -1980,7 +2018,7 @@ int main(int argc, char **argv)
     if (rivals && code[0]) g_rivals = g_camp.of ? camp_rivals() : g_on ? (g_alike = 0, career_rivals()) : (g_alike = g_last.alike, g_rough = rough(scen, track, &m), find_rivals(code, rivals, g_last.others));
     if (rivals && code[0] && !g_rivals && !g_on) { static const char lone[] = "No opponents: their cars could not be read from the folder Autos of World Racing 2."; fprintf(stderr, "%s\n", lone); if (!quiet) SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "openWR2CE", lone, win); }
     if (g_camp.of) ; else if (g_film.file) places_from(film_from()->things); else if (g_cup && g_rivals) series_grid(&g_series, g_rivals + 1, g_places);
-    if (code[0]) take_arms();
+    if (code[0]) take_arms(s.name);
     if (code[0] && !s.game) take_traffic(s.name, g_on ? g_task.r.traffic : g_last.knock == RACE_RUSH && armed() ? SDL_max(g_last.traffic, 70) : g_last.traffic);
     if (g_on && (g_task.r.open || g_task.r.mode >= 4)) gate_models();
     if (code[0]) sign_models();

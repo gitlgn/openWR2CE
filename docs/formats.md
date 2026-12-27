@@ -779,8 +779,27 @@ Ours, not the original's:
 * An EMP slows a car down with 12 m/s2, there it stands at once. World Racing 2's cars take part through `drive_hexed` (pedals, grip, nitro) and `drive_struck` (a blow, damage, tyres); the engine takes 60 % of what the body takes.
 * The traffic: a missile, a mine or a flat tyre stops a car for good, with its hazard lights on; `traffic_struck`.
 * Computer drivers drop mines and oil less often than there, and in rush hour shoot at the traffic as well.
-* Shapes, names, the sight, "Missile behind you". Keys Z (Y on a German keyboard) fire, X next, C the one before; pad: right stick pressed, d-pad right and left.
+* Names, the sight, the shapes where the originals have none or the switch says so, "Missile behind you". Keys Z (Y on a German keyboard) fire, X next, C the one before; pad: right stick pressed, d-pad right and left.
 Shots and spells are reckoned in steps with a dice of their own: replays are the same.
+
+### Weapons as the originals show them (src/armlook.c; Extras "Weapon shapes": Original / Own)
+
+Read from the installed game while the race is loaded. N.I.C.E. 1's tracks take N.I.C.E. 1's models, all others N.I.C.E. 2's; a model one game lacks or a missing game is filled by the other, then by our shapes.
+
+**N.I.C.E. 2** (`Div/Objects`, pictures `Div/Textures`), drawn static and unscaled, no blinking (0x411a10 patches, 0x411ab0 shot, 0x411b10 rocket, 0x411b70 mine, 0x411bd0 grenade): `oelfleck` and `nagfleck` (flat, 16 dm to each side), `shot` (two crossed planes with a streak of `flare`, added as light), `rakete1` (missile and EMP missile, nose +z), `mine1`, `granate1`. Its cars carry nothing that can be seen.
+
+**N.I.C.E. 1** (`OBJECTS/*.TBO`: u16 corners, u16 faces, u32 0, corners f32 x y z; a face: u16 corners, u16 colour 565, u32 flags (0x20 textured, 0x2000 keyed, 0x800 translucent), f32 normal x y z, then u16 vertex, u, v, 0 per corner, u and v in 1/16 pixel). Table of names at 0x465aec; flat things take `TXPAGES/sprites.tga`, the others `tunteile1.tga`; 1/12 dm a unit.
+* On the road `OEL_LACHE`, `KUCHELN`, `NAEGEL` (0x409a80), in flight `RAKETE` (0x409232). `RAKW`, a launcher, is loaded but nothing draws it.
+* On the car (0x40b2f4 ..): `MGUN` while the car has the machine gun; `MINES1` and `MINES2` while it has magnetic mines. Places for Impala, Mustang, Hellcat: gun (-47,42,179), (-47,42,136), (-69,24,143) (0x40b55e); rear (0,-38,-338), (0,1,-303), (0,-18,-329) (0x40b3fc).
+* It has no mine that lies on the road, no grenade and no bullet to be seen: N.I.C.E. 2's are taken.
+
+**Ours**, or guesses:
+* N.I.C.E. 1's oil and nails are three times as large as what these rules hit: scaled to 16 dm to each side. The bearings keep their size.
+* Flat things are centred and laid 0.2 dm over the road. Oil is a dark, glossy cut-out (there translucent), nails and bearings are cut-outs.
+* A car of another game carries gun and mines on its front and behind its rear, by its own size.
+* The modern look draws a shot at 0.35 of the light, as it makes all light five times as bright.
+* The originals' lightning on a car hit by remote (`brutz`) and the EMP's beams (`bcoll`) are not built; blue sparks stay.
+* Slicer, gatling on the car, and what else has no model in either game keep our shape or nothing.
 
 ## N.I.C.E. 1 (src/nice1/, src/drive.c)
 Formats: opennice's documentation. `src/nice1/` turns its files into those of N.I.C.E. 2 while reading, so nothing else needs to know them. The folder: `nice1=` in `openwr2ce.ini`, `--nice1`, on Windows else the installed GOG game. Tracks `n2_N1Egypt1` .. `n2_N1Bonus1` (25, each four ways), cars `N1Impala`, `N1Mustang`, `N1Hellcat`.

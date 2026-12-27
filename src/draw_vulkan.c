@@ -1299,7 +1299,7 @@ static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, dr
     if (count) draw_rotors(c, 0, first, n);
     draw_fx(c, g_layout, g_fxpipe, 0, EFFECT_SMOKE, n);
     if (g_nthings) use(c, 4, g_cvert.b, g_mindex.b), draw_cars(c, 0, 0, 1, n);
-    draw_fx(c, g_layout, g_fxpipe, EFFECT_SMOKE, EFFECT_WATER, n);
+    draw_fx(c, g_layout, g_fxpipe, EFFECT_SMOKE, EFFECT_WATER, n), draw_fx(c, g_layout, g_fxpipe, EFFECT_SHOT, EFFECT_KINDS, n);
 }
 static void draw_original(VkCommandBuffer c, const frame_data *f, int sky, int count, draw_count *n)
 {
