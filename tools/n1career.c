@@ -1,11 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - checks src/n1career.c: careers by lot, the shop, saves (whole, cut, damaged), and what is read from the game.
- * n1career [careers] [folder of N.I.C.E. 1 ...]. Prints one line per check; the last one is "all fine" or the number of faults. */
+ * n1career [careers] [folder of N.I.C.E. 1 ...]. Prints one line per check; the last one is "all fine" or the number of faults.
+ * build: gcc -Isrc tools/n1career.c src/n1career.c src/films.c $(pkg-config --cflags --libs sdl3) -lm */
 #define _CRT_SECURE_NO_WARNINGS
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include "../src/films.h"
 #include "../src/n1career.h"
 
 static int g_faults, g_said;
@@ -178,6 +180,63 @@ static void files(const char *folder)
     }
     free(x), free(e), free(t), done("files of the game, whole, cut, damaged", before);
 }
+/* ---- films: each moment its own, and every name is in the game */
+static int one(const n1career *c, int k, int from, int to) { return c->nclip > k && within(c->clip[k], from, to); }
+static void finish(n1career *c, const n1book *b, int place, int out, int left, n1race *r)     /* the next race, the player at this place */
+{
+    n1drive d; n1verdict v; int i, at = 1;
+    memset(&d, 0, sizeof d), c->nclip = 0, CHECK(n1career_next(c, b, r));
+    for (i = 0; i < r->cars; i++) { if (i) at += at == place, d.car[i].place = at++; else d.car[i].place = place; memcpy(d.car[i].load, r->car[i].load, sizeof d.car[i].load), d.car[i].lap = r->limit ? (place == 1 ? 1.f : 999.f) : 90; }
+    d.car[0].out = out, d.left = left, n1career_settle(c, b, r, &d, &v);
+}
+static void moments(const n1book *b)
+{
+    static const int from[9] = {0, 1, 8, 13, 17, 17, 17, 17, 21}, to[9] = {0, 7, 12, 16, 20, 20, 20, 20, 27}, top[3] = {28, 31, 34};
+    n1career c, begun, q; n1race r; int league, p, i, k, before = g_faults; char path[64];
+    for (league = 0; league < 3; league++) {
+        n1career_new(&begun), begun.league = league, CHECK(n1career_begin(&begun, 5)), CHECK(!begun.nclip);
+        for (p = 1; p <= 8; p++) {
+            c = begun, finish(&c, b, p, 0, 0, &r), CHECK(c.nclip == 1 && one(&c, 0, from[p], to[p]));
+            c = begun, finish(&c, b, p, 1, 0, &r), CHECK(c.nclip == 1 && one(&c, 0, 43, 48));
+            c = begun, finish(&c, b, p, 0, 1, &r), CHECK(c.nclip == 1 && one(&c, 0, 53, 55));
+        }
+        for (p = 1; p <= 8; p++) {                       /* the last race of a season, then what one may choose */
+            const int high = p <= 3, hell = league == 2;
+            c = begun, c.at = c.n - 1; for (i = 0; i < c.at; i++) c.race[i].place = 1; for (i = 0; i < N1C_CARS; i++) c.car[i].points = i && i < p ? 1000 - i : 0; c.car[0].points = p == 1 ? 2000 : 500;
+            finish(&c, b, p, 0, 0, &r), CHECK(c.state == N1C_OVER && one(&c, 0, from[p], to[p]));
+            if (high) CHECK(c.nclip == 2 && (hell && p == 1 ? one(&c, 1, 49, 52) : one(&c, 1, top[p - 1], top[p - 1] + 2)));
+            else if (hell) CHECK(c.nclip == 2 && one(&c, 1, 38, 39));
+            else if (p > 6) CHECK(c.nclip == 2 && one(&c, 1, 37, 39));
+            else CHECK(c.nclip == 1);
+            q = c, q.nclip = 0, CHECK(n1career_choose(&q, b, N1C_STAY));
+            if (!hell && p <= 6) CHECK(q.nclip == 1 && one(&q, 0, high ? 37 : 38, 39)); else CHECK(!q.nclip);
+            if (hell && high) q = c, q.nclip = 0, CHECK(n1career_choose(&q, b, N1C_END)), CHECK(q.nclip == 2 && q.clip[0] == N1C_FILM_END && q.clip[1] == N1C_FILM_DRUNKEN);
+            if (!hell && high) q = c, q.nclip = 0, CHECK(n1career_choose(&q, b, N1C_UP)), CHECK(q.nclip == 1 && q.clip[0] == (league ? N1C_FILM_HELLCAT : N1C_FILM_IMPALA));
+            if (!hell && !high && p <= 6) {
+                q = c, q.nclip = 0, CHECK(n1career_choose(&q, b, N1C_TRY)), CHECK(q.nclip == 1 && one(&q, 0, 40, 42));
+                for (k = 1; k <= 3; k += 2) { n1career t = q; finish(&t, b, k, 0, 0, &r), CHECK(r.kind == N1C_LIMIT && t.nclip == 1 && (k == 1 && r.limit ? t.clip[0] == (league ? N1C_FILM_HELLCAT : N1C_FILM_IMPALA) : !r.limit || one(&t, 0, 37, 39))); saves(&t); }
+            }
+            saves(&c);
+        }
+    }
+    n1career_new(&c), CHECK(n1career_begin(&c, 9));
+    for (i = 0; i < N1C_GOODS; i++) { c.nclip = 0, c.car[0].cash = 1000000, memset(c.car[0].part, 0, sizeof c.car[0].part), memset(c.car[0].load, -1, sizeof c.car[0].load); if (n1career_buy(&c, b, i)) CHECK(c.nclip == 1 && c.clip[0] == N1C_FILM_SHOP + i); else CHECK(!c.nclip && !n1career_sold(&c, i)); }
+    c.nclip = 0, c.car[0].hurt = 5000, CHECK(n1career_mend(&c, b, 10) && c.nclip == 1 && c.clip[0] == N1C_FILM_REPAIR);
+    c.nclip = 0, CHECK(n1career_overhaul(&c, b) && c.nclip == 1), c.nclip = 0, CHECK(!n1career_overhaul_cost(&c, b)), n1career_overhaul(&c, b), CHECK(!c.nclip);
+    c.nclip = 2, c.clip[0] = 7, c.clip[1] = N1C_FILM_END, saves(&c);
+    CHECK(n1career_clip_next(&c, path, sizeof path) && !strcmp(path, "VIDEOS/HELLPILOT/HELLP07.AVI")), CHECK(n1career_clip_next(&c, path, sizeof path) && !strcmp(path, "VIDEOS/EXTRO.AVI")), CHECK(!n1career_clip_next(&c, path, sizeof path));
+    done("films: each moment its own", before);
+}
+static void there(const char *folder)                    /* every film that may be wanted */
+{
+    n1career c; int v, n = 0, before = g_faults; char path[64], full[600];
+    for (v = 0; v < 300; v++) {
+        if (!(within(v, 1, 55) || within(v, N1C_FILM_IMPALA, N1C_FILM_REPAIR) || within(v, N1C_FILM_SHOP, N1C_FILM_SHOP + N1C_GOODS - 1))) continue;
+        n1career_new(&c), c.nclip = 1, c.clip[0] = v, CHECK(n1career_clip_next(&c, path, sizeof path));
+        if (films_file(folder, path, full, sizeof full)) n++; else { printf("  missing: %s\n", path); CHECK(v == N1C_FILM_REPAIR); }       /* the English one has no repair film */
+    }
+    printf("%d films\n", n), done("films are in the game", before);
+}
 int main(int argc, char **argv)
 {
     const int n = argc > 1 ? atoi(argv[1]) : 3000; int i, before = 0; n1book b; uint8_t junk[4096];
@@ -187,7 +246,8 @@ int main(int argc, char **argv)
     for (i = 0; i < n; i++) career(&b, i * 7919);
     printf("%d careers: %d seasons, %d races, %d duels, %d up, %d qualifications (%d won), %d puzzles, %d ended\n", n, g_seasons, g_races, g_duels, g_ups, g_tries, g_won, g_puzzles, g_ends);
     done("careers by lot, shop, saves", before);
-    for (i = 2; i < argc; i++) files(argv[i]);
+    n1book_new(&b), moments(&b);
+    for (i = 2; i < argc; i++) files(argv[i]), there(argv[i]);
     if (g_faults) printf("%d faults\n", g_faults); else printf("all fine\n");
     return g_faults != 0;
 }

@@ -8,6 +8,7 @@
 #include <string.h>
 #include "arcade.h"
 #include "campaign.h"
+#include "films.h"
 #include "media.h"
 #include "menu.h"
 #include "n1career.h"
@@ -96,10 +97,17 @@ static void wants(int write)                             /* what was set on the 
 /* ---- the career of N.I.C.E. 2 */
 static n2career g_c; static int g_can; static n2career_task g_task; static char g_shown[32]; static int g_shown_paint, g_at_car;
 static void keep_c(void) { static char t[N2C_SAVE]; if (g_c.on) keep("openwr2ce-nice2.txt", t, n2career_save(&g_c, t, sizeof t)); }
+/* a film of one of the games on the screen, if films are wanted and the file is there; after: once it is closed */
+static int show_film(const char *folder, const char *file, void (*after)(void))
+{
+    char full[500];
+    return g_want.clips && films_file(folder, file, full, sizeof full) && media_play(full, after);
+}
 static void next_clip(void)
 {
-    char p[128], full[460];
-    while (n2career_clip_next(&g_c, p, sizeof p)) { if (!g_want.clips) continue; snprintf(full, sizeof full, "%s/%s", g_nice2, p); if (media_play(full, next_clip)) return; }
+    char p[128]; int taken = 0;
+    while (n2career_clip_next(&g_c, p, sizeof p)) { taken = 1; if (show_film(g_nice2, p, next_clip)) break; }
+    if (taken) keep_c();                                 /* shown once, also after the program has started anew */
 }
 static int did(int ok) { if (ok) keep_c(); next_clip(); return ok ? MENU_CHANGED : MENU_STAY; }
 static int race_n2(const n2career_choice *q)
@@ -156,7 +164,7 @@ static int home_act(int r, int by)
     g_sure = -1;
     if (!g_c.on) return pages_open(&g_new), MENU_STAY;
     if (r == H_CLASS) { n2career_look(&g_c, step(g_c.cls, by ? by : 1, 0, 2)), keep_c(); return MENU_STAY; }
-    if (r == H_RACE && !n2career_mine(&g_c)) return pages_open(&g_dealer), MENU_STAY;
+    if (r == H_RACE && !n2career_mine(&g_c)) { pages_open(&g_dealer), n2career_ask(&g_c, "keinFahrzeug"), next_clip(); return MENU_STAY; }
     if (r == H_RACE || r == H_SERIES || r == H_SPECIAL) { g_sets = r == H_RACE ? N2C_CHAMPIONSHIP : r == H_SERIES ? N2C_SERIES : N2C_SPECIAL, pages_open(&g_event); return MENU_STAY; }
     if (r > 0 && r < HOME_ROWS && to[r]) pages_open(to[r]);
     return MENU_STAY;
@@ -223,8 +231,10 @@ static void new_fill(menu_sheet *s, int at)
 static int new_act(int r, int by)
 {
     if (r == N_GO) {
-        if (by || (g_c.on && !sure(N_GO))) return MENU_STAY;
+        if (by) return MENU_STAY;
+        if (g_c.on && !sure(N_GO)) { n2career_ask(&g_c, "SpielNeustart"), next_clip(); return MENU_STAY; }
         if (!n2career_new(&g_c, g_want.races, g_want.driver, g_want.mode, g_want.league, (unsigned)SDL_rand_bits() | 1)) return MENU_STAY;
+        n2career_driver_clip(&g_c, g_c.driver);
         g_c.adapt = g_want.adapt, g_c.paid_repair = g_want.paid, pages_clear(), pages_named("nice"), pages_open(&g_home);
         return did(1);
     }
@@ -378,7 +388,7 @@ static void table_fill(menu_sheet *s, int at)
     int p, i; const n2career_class *c = &g_c.c[g_c.cls];
     (void)at, S(s->head, "%s", g_classes[g_c.cls]), s->wide = 1;
     for (p = 1; p <= N2C_DRIVERS; p++) for (i = 0; i < N2C_DRIVERS; i++) if (n2career_standing(&g_c, g_c.cls, i) == p) {
-        char n[48]; sheet_row *r = row(s, ROW_TEXT, ""); const n2career_car *m = n2career_mine(&g_c);
+        char n[48]; sheet_row *r = row(s, i && g_want.clips ? ROW_OK : ROW_TEXT, ""); const n2career_car *m = n2career_mine(&g_c);
         if (i) table_text("FahrerDB", c->who[i], "Vorname", n, sizeof n); else S(n, "%s", me());
         S(r->left, "%d.   %s", p, n), r->mark = !i, S(r->right, c->out[i] ? "%s     out" : "%s     %d", i ? car_title(c->rival[i]) : m ? car_title(m->car) : "-", c->points[i]);
     }
@@ -386,7 +396,13 @@ static void table_fill(menu_sheet *s, int at)
     S(row(s, ROW_TEXT, "Seasons, titles")->right, "%d,  %d", g_c.tally[N2C_TALLY_SEASONS], g_c.tally[N2C_TALLY_TITLES]), S(row(s, ROW_TEXT, "Prize money so far")->right, "%s", cash(g_c.tally[N2C_TALLY_PRIZE]));
 }
 static int nothing(int r, int by) { (void)r; if (!by) pages_back(); return MENU_STAY; }
-static const menu_leaf g_table = {"nice2table", table_fill, nothing};
+static int table_act(int r, int by)                      /* a rival: what Eddi knows about them */
+{
+    int i;
+    for (i = 1; !by && g_want.clips && i < N2C_DRIVERS; i++) if (n2career_standing(&g_c, g_c.cls, i) == r + 1) { n2career_driver_clip(&g_c, g_c.c[g_c.cls].who[i]), next_clip(); return MENU_STAY; }
+    return nothing(r, by);
+}
+static const menu_leaf g_table = {"nice2table", table_fill, table_act};
 static void season_fill(menu_sheet *s, int at)
 {
     const n2career_class *c = &g_c.c[g_c.cls]; int i;
@@ -417,7 +433,7 @@ static int more_act(int r, int by)
     if (r != Q_END) g_sure = -1;
     if (r == Q_CLIPS) g_want.clips = !g_want.clips; else if (r == Q_ADAPT) g_c.adapt = g_want.adapt = !g_want.adapt; else if (r == Q_PAID) g_c.paid_repair = g_want.paid = !g_want.paid;
     else if (r == Q_MODE) return did(n2career_mode(&g_c, step(g_c.c[g_c.cls].ko & 3, by ? by : 1, 0, 3)));
-    else if (r == Q_END && !by && sure(Q_END)) { if (n2career_season_end(&g_c)) pages_back(), pages_open(&g_newsleaf); return did(1); }
+    else if (r == Q_END && !by) { if (!sure(Q_END)) { if (g_c.c[g_c.cls].next) n2career_ask(&g_c, "SaisonBeenden"), next_clip(); return MENU_STAY; } if (n2career_season_end(&g_c)) pages_back(), pages_open(&g_newsleaf); return did(1); }
     else if (r == Q_NEW && !by) pages_open(&g_new);
     wants(1);
     return MENU_STAY;
@@ -491,7 +507,7 @@ static int plan_act(int r, int by)
         for (n = table_rows("FahrerDB"), i = 0; i < 7; i++) S(name[i], "Driver %d", i + 2), others[i] = name[i];
         if (n >= 14) { const int from = (int)(SDL_rand_bits() % (unsigned)(n / 7)); for (i = 0; i < 7; i++) table_text("FahrerDB", from + i * (n / 7), "Vorname", name[i], sizeof name[i]); }
         if ((bad = arcade_new(&g_a, me(), others, g_track, g_ntracks, g_car, g_ncars, (unsigned)SDL_rand_bits() | 1))) { fprintf(stderr, "%s\n", bad); return MENU_STAY; }
-        memset(&g_pick, 0, sizeof g_pick), pages_clear(), pages_named("nice"), pages_open(&g_arcade), keep_a();
+        memset(&g_pick, 0, sizeof g_pick), pages_clear(), pages_named("nice"), pages_open(&g_arcade), keep_a(), show_film(g_nice2, ARCADE_FILM_START, NULL);
         return MENU_CHANGED;
     }
     if (!by) by = 1;
@@ -519,13 +535,20 @@ static void anews_fill(menu_sheet *s, int at)
     fact(s, "Score", "%d", g_a.score), fact(s, "Level", "%d of 4", g_a.level + 1), fact(s, "Races", "%d of %d", g_a.next, g_a.nplan);
     S(s->note, "%s", !g_a.on ? "The game is over. The score is in the Hall of Fame if it is among the best ten." : g_a.next && !(g_a.next % SDL_max(g_a.per, 1)) ? "The next level begins, all points start at zero." : "");
 }
-static const menu_leaf g_anews = {"arcadenews", anews_fill, nothing};
+static int anews_act(int r, int by) { (void)r; if (!by) { pages_back(); if (arcade_lost(&g_a)) show_film(g_nice2, ARCADE_FILM_OVER, NULL); } return MENU_STAY; }
+static const menu_leaf g_anews = {"arcadenews", anews_fill, anews_act};
 
 /* ---- the career of N.I.C.E. 1 */
 static n1career g_n; static n1book g_book; static n1race g_nrace; static int g_non, g_has1; static n1verdict g_verdict; static struct { int rival, cash, bet, track, night, all, laps; } g_side = {1, 1, 50, 0, 0, 0, 3};
 static const char *const g_leagues[3] = {"Impala", "Mustang", "Hellcat"}, *const g_n1kind[4] = {"League", "Duel", "Qualification", "Test drive"};
 static void keep_n(void) { static char t[16384]; if (g_non) keep("openwr2ce-nice1.txt", t, n1career_save(&g_n, t, sizeof t)); }
-static int did1(int ok) { if (ok) keep_n(); return ok ? MENU_CHANGED : MENU_STAY; }
+static void next_clip1(void)
+{
+    char p[64]; int taken = 0;
+    while (n1career_clip_next(&g_n, p, sizeof p)) { taken = 1; if (show_film(nice1_folder(), p, next_clip1)) break; }
+    if (taken) keep_n();
+}
+static int did1(int ok) { if (ok) keep_n(), next_clip1(); return ok ? MENU_CHANGED : MENU_STAY; }
 static const char *n1name(int car) { const int who = g_n.car[car].who; return !car || who < 0 || who >= N1C_PEOPLE ? me() : g_book.name[who]; }
 static const char *n1track(int track) { static char t[4][72]; static int at; char s[32]; at = (at + 1) & 3, n1career_scenery(track, s, sizeof s), S(t[at], "%s", level_title(s + 3)); if (!strncmp(t[at], "N.I.C.E. 1: ", 12)) memmove(t[at], t[at] + 12, strlen(t[at] + 12) + 1); return t[at]; }
 static int race_n1(void)
@@ -731,7 +754,8 @@ static void told_n1(int write)
     SDL_free(b);
 }
 float campaign_limit(void) { return g_nrace.kind == N1C_LIMIT ? g_nrace.limit / 1000.f : 0; }
-static const menu_leaf g_n1news = {"nice1news", n1news_fill, nothing};
+static int n1news_act(int r, int by) { (void)r; if (!by) pages_back(), next_clip1(); return MENU_STAY; }
+static const menu_leaf g_n1news = {"nice1news", n1news_fill, n1news_act};
 static void done_n1(const campaign_race *r, const campaign_drive *d)
 {
     n1drive q = {{{0}}}; int i, k;
@@ -759,9 +783,18 @@ static void nice_fill(menu_sheet *s, int at)
 {
     (void)at, S(s->head, "N.I.C.E."), S(row(s, ROW_OK, "N.I.C.E. 2 career")->right, "%s", g_c.on ? cash(g_c.money) : g_can ? "New" : "Not installed"), S(row(s, ROW_OK, "N.I.C.E. 2 arcade game")->right, "%s", !g_ncars ? "Not installed" : g_a.on ? "Runs" : "New");
     S(row(s, ROW_OK, "N.I.C.E. 1 career")->right, "%s", !g_has1 ? "Not installed" : g_non ? g_leagues[g_n.league] : "New");
+    S(row(s, ROW_TURN, "Films in the career")->right, "%s", g_want.clips ? "On" : "Off");
     S(s->note, "The careers of the older games, with their cars and tracks, prices and rules, driven here.");
 }
-static int nice_act(int r, int by) { if (!by) g_sure = -1, pages_open(r == 0 ? &g_home : r == 1 ? &g_arcade : &g_n1home); return MENU_STAY; }
+static int nice_act(int r, int by)
+{
+    static int greeted;                                  /* once for each start of the program */
+    if (r == 3) { g_want.clips = !g_want.clips, wants(1); return MENU_STAY; }
+    if (by) return MENU_STAY;
+    g_sure = -1, pages_open(r == 0 ? &g_home : r == 1 ? &g_arcade : &g_n1home);
+    if (r == 0 && g_can && g_want.clips && !greeted) greeted = 1, n2career_greet(&g_c, (unsigned)SDL_rand_bits()), next_clip();
+    return MENU_STAY;
+}
 static const menu_leaf g_nice = {"nice", nice_fill, nice_act};
 
 void campaign_open(const char *nice2, const char *(*beside)(const char *name), int keep_)

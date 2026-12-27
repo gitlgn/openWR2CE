@@ -30,7 +30,7 @@
 #define N2C_ITEMS 22
 #define N2C_BOOK_LINES 64
 #define N2C_NEWS 8
-#define N2C_CLIPS 8
+#define N2C_CLIPS 12
 #define N2C_WORLD 64                     /* tracks and cars n2career_world takes */
 #define N2C_SAVE 32768                   /* room that a save text always fits in */
 #define N2C_SEASON_RACES 8               /* what the menu starts with; 4 .. 16 */
@@ -190,6 +190,9 @@ int  n2career_sign(n2career *c, int sponsor);
 void n2career_news_text(const n2career *c, const n2career_news *n, char *out, int size);
 int  n2career_clip_next(n2career *c, char *path, int size);            /* the next one to show, relative to the N.I.C.E. 2 folder ("EddiAVIs/go_1.avi"); 0 = none */
 void n2career_clip(n2career *c, const char *group_or_file);            /* wants one more: a group of EddiDB, or a file */
+void n2career_ask(n2career *c, const char *requester);                 /* Eddi's clip of one of the original's questions (table Requester) */
+void n2career_driver_clip(n2career *c, int driver);                    /* the one of a driver (row of FahrerDB) */
+void n2career_greet(n2career *c, unsigned which);                      /* one of the clips of the game's start; draws no lot of the career's */
 
 /* the original's cheat words */
 enum { N2C_HILDEGARD /* + 250 000 */, N2C_LISELOTTE /* the car fully tuned */, N2C_ARMANDA /* every class a league up */, N2C_LIKEPAMELA /* as LISELOTTE */,

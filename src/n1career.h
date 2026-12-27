@@ -13,6 +13,9 @@
 #define N1C_PEOPLE 40
 #define N1C_PIECES 63                                    /* of a puzzle */
 #define N1C_LEVELS 5
+#define N1C_CLIPS 6
+/* films wanted: 1 .. 55 the helicopter pilot's, these, and N1C_FILM_SHOP + good */
+enum { N1C_FILM_IMPALA = 101, N1C_FILM_HELLCAT, N1C_FILM_END, N1C_FILM_DRUNKEN, N1C_FILM_REPAIR, N1C_FILM_SHOP = 200 };
 enum { N1C_IMPALA, N1C_MUSTANG, N1C_HELLCAT, N1C_LEAGUES };
 /* what the shop has: five parts in levels, the next level of all five at once, then what is fitted once and loaded */
 enum { N1C_ENGINE, N1C_BRAKES, N1C_TYRES, N1C_BODY /* stronger, heavier */, N1C_SPRINGS, N1C_PARTS, N1C_SET = N1C_PARTS,
@@ -38,6 +41,7 @@ typedef struct {
     int league, plan, strength /* 0 .. 2 */, laps /* 5 .. 20 */, arms /* 1 those that lie on the road, 2 those that shoot are allowed; 0 = neither, no tyre slashers either */, fierce /* weapons do 2.5 times the damage */, paint, pace /* %, ours: so much time to qualify; 100 = the original's */;
     int state, at /* races driven */, n, seed, season /* the how manieth */, ready /* the others have been shopping */, pieces, solved, score /* of the seasons before */, duels, titles;
     n1event race[N1C_RACES]; n1driver car[N1C_CARS];
+    int nclip, clip[N1C_CLIPS];                          /* wanted on screen, oldest first: see n1career_clip_next */
 } n1career;
 
 enum { N1C_LEAGUE, N1C_DUEL, N1C_LIMIT /* the qualification */, N1C_TEST };
@@ -85,6 +89,10 @@ int  n1career_load(n1career *c, const n1book *b, int good);        /* one round 
 int  n1career_load_cost(const n1career *c, const n1book *b), n1career_load_all(n1career *c, const n1book *b);
 int  n1career_mend_cost(const n1career *c, const n1book *b, int percent), n1career_mend(n1career *c, const n1book *b, int percent);
 int  n1career_overhaul_cost(const n1career *c, const n1book *b), n1career_overhaul(n1career *c, const n1book *b);     /* mended and loaded, full */
+
+/* the film wanted next, relative to the N.I.C.E. 1 folder (the names in any upper or lower case); 0 = none. Settling a race, a choice after
+ * the season, buying and repairing add to them; they are in the save. After a call that returns 1: save */
+int  n1career_clip_next(n1career *c, char *path, int size);
 
 int  n1career_save(const n1career *c, char *to, int size);         /* its length, 0 = no room */
 int  n1career_load_file(n1career *c, const char *text);  /* 0 = that is no such file: nothing changed */

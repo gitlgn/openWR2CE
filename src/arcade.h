@@ -11,6 +11,9 @@
 #define ARCADE_TRACKS 64
 #define ARCADE_FAME 10
 #define ARCADE_TEXT 16384                                /* a saved game is never longer */
+/* its two films, below the game's folder; no table names the second: ours */
+#define ARCADE_FILM_START "DivAVIs/intarcad.avi"
+#define ARCADE_FILM_OVER "DivAVIs/gameover.avi"
 enum { ARCADE_UP = 1 /* next level */, ARCADE_OVER = 2, ARCADE_WON = 4 };
 /* the race conditions of the original, in its numbering */
 enum { ARCADE_DAY, ARCADE_NIGHT, ARCADE_RAIN, ARCADE_SNOW, ARCADE_FOG, ARCADE_EVENING, ARCADE_MORNING, ARCADE_SKIES };
@@ -54,6 +57,7 @@ int  arcade_won(const arcade *a, const arcade_model *m, int nm, int *model /* AR
 /* pick: 0 .. 2 of arcade_open; model: of arcade_won; way: of arcade_ways. Changes nothing: the same question, the same answer. 0 = that may not be */
 int  arcade_next(const arcade *a, const arcade_model *m, int nm, int pick, int model, int paint, int way, arcade_start *o);
 int  arcade_done(arcade *a, const arcade_result *r, arcade_news *news);      /* 0 = no such race or places, nothing changed */
+int  arcade_lost(const arcade *a);                      /* the game that ran is over and not won */
 int  arcade_save(const arcade *a, char *to, int size);   /* its length, 0 = too small */
 int  arcade_load(arcade *a, const char *text);           /* 0 = that is no such file: nothing changed. A damaged game is dropped, the rest kept */
 #endif

@@ -85,6 +85,24 @@ static void answer(n2career *c, const char *name)         /* Eddi's clip of a me
     table_text("Requester", table_find("Requester", "Name", name), "EddiAVIs", s, sizeof s);
     if (s[0]) clip(c, s);
 }
+void n2career_ask(n2career *c, const char *requester) { answer(c, requester); }
+void n2career_driver_clip(n2career *c, int driver)
+{
+    char s[64];
+    table_text("FahrerDB", driver, "EddiAVI", s, sizeof s);
+    if (s[0]) clip(c, s);
+}
+void n2career_greet(n2career *c, unsigned which)
+{
+    char g[64], file[64] = "";
+    int i, n = table_rows("EddiDB"), have = 0;
+    for (i = 0; i < n; i++) { table_text("EddiDB", i, "AVIGruppe", g, sizeof g); have += !strcmp(g, "Spielstart"); }
+    for (i = 0, which %= (unsigned)(have ? have : 1); i < n; i++) {
+        table_text("EddiDB", i, "AVIGruppe", g, sizeof g);
+        if (!strcmp(g, "Spielstart") && !which--) { table_text("EddiDB", i, "AVIDateiname", file, sizeof file); break; }
+    }
+    if (file[0]) clip(c, file);
+}
 int n2career_clip_next(n2career *c, char *path, int size)
 {
     while (c->nclip) {
@@ -817,7 +835,7 @@ static void season_end(n2career *c, int cls)
         clip(c, key[l->league]);
         if (l->league < 3) l->league++, answer(c, "LigaAufstieg"), news(c, N2C_NEWS_UP, l->league, 0);
         else answer(c, champion[cls]), news(c, N2C_NEWS_MASTER, 3, 0);
-        if (c->keys == all && had != all) clip(c, "KlassenMeister"), clip(c, "Spielziel"), clip(c, "DankeEddi"), news(c, N2C_NEWS_ALL_KEYS, 0, 0);
+        if (c->keys == all && had != all) clip(c, "KlassenMeister"), clip(c, "Spielziel"), clip(c, "DankeEddi"), answer(c, "DankeEddi"), news(c, N2C_NEWS_ALL_KEYS, 0, 0);
     } else if (place < 6)
         answer(c, "LigaErhalt"), news(c, N2C_NEWS_STAY, 0, 0);
     else if (l->league > 0)
@@ -926,7 +944,7 @@ int n2career_done(n2career *c, const n2career_task *t, const n2career_result *r)
             q->place = out ? -p : p, q->points = l->points[0], q->standing = n2career_standing(c, cls, 0), q->prize = won;
         }
         if (l->next & 1) offer(c);
-        if (++l->next >= n2career_races(c, cls) || l->out[0]) season_end(c, cls), new_season(c, cls), c->ended = 1;
+        if (++l->next >= n2career_races(c, cls) || l->out[0]) answer(c, "SaisonEnde"), season_end(c, cls), new_season(c, cls), c->ended = 1;
     } else if (t->event == N2C_SERIES) {
         won = out == 2 ? 0 : n2career_share(pot_of(c, cls, level, t->track, laps, 1), points, laps, n, cls + 1);
         add(c, N2C_BOOK_SERIES, won, level), l->series = 1, tally(c, p, won, out);

@@ -248,6 +248,8 @@ static int whole(const int *p)                           /* every place from 1 t
     for (i = 0; i < ARCADE_DRIVERS; i++) if (p[i] < 1 || p[i] > ARCADE_DRIVERS || seen >> p[i] & 1) return 0; else seen |= 1 << p[i];
     return 1;
 }
+int arcade_lost(const arcade *a) { return !a->on && a->next > 0 && a->driver[0].standing >= 4; }
+
 int arcade_done(arcade *a, const arcade_result *r, arcade_news *news)    /* 0x405bf2 */
 {
     static const int points[ARCADE_DRIVERS + 1] = {0, 10, 6, 4, 3, 2, 1, 0, 0};

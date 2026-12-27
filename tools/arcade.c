@@ -1,11 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - plays thousands of whole arcade games by lot: do the rules hold, does a saved game come back as it was, do damaged ones do no harm?
  *   arcade <folder of N.I.C.E. 2> [games]
- * build: gcc -Isrc tools/arcade.c src/arcade.c src/nice2.c src/finer.c src/wr2.c src/n2track.c $(pkg-config --cflags --libs sdl3) -lm */
+ * build: gcc -Isrc tools/arcade.c src/arcade.c src/nice2.c src/finer.c src/wr2.c src/n2track.c src/films.c $(pkg-config --cflags --libs sdl3) -lm */
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include "../src/arcade.h"
+#include "../src/films.h"
 #include "../src/weather.h"
 static int g_bad, g_checks;
 #define CHECK(c) ((void)(g_checks++, (c) || (g_bad++ < 40 && printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #c))))
@@ -97,6 +98,7 @@ static void play(int games)
             for (i = 0; i < a.ncars; i++) open += a.car[i].open;
             { arcade_result bad = r; arcade copy = a; bad.place[1] = bad.place[2], CHECK(!arcade_done(&a, &bad, &news)); bad = r, bad.race = a.nplan, CHECK(!arcade_done(&a, &bad, &news)), CHECK(!memcmp(&a, &copy, sizeof a)); }
             CHECK(arcade_done(&a, &r, &news)), races++;
+            CHECK(arcade_lost(&a) == (news.what == ARCADE_OVER));
             { arcade copy = a; arcade_news none; CHECK(!arcade_done(&a, &r, &none) && !memcmp(&a, &copy, sizeof a)); }
             if (r.given_up) CHECK(news.place == 8 && news.points == 0); else CHECK(news.place == r.place[0]);
             CHECK(news.points == points[news.place] && a.score == score + news.points && a.next == next + 1 && a.plan[r.race].done);
@@ -186,6 +188,8 @@ int main(int argc, char **argv)
     printf("%d cars, classes", nm); for (i = 0; i < 16; i++) if (classes[i]) printf(" %d:%d", i, classes[i]); printf("\n");
     CHECK(nm > 7 && nt > 7);
     line("cars");
+    { char full[600]; CHECK(films_file(argv[1], ARCADE_FILM_START, full, sizeof full)), CHECK(films_file(argv[1], ARCADE_FILM_OVER, full, sizeof full)); }
+    line("films: both are in the game");
     for (i = 0; i < nt; i++) {                           /* every track is there both ways */
         char p[200]; size_t n; uint8_t *f;
         snprintf(p, sizeof p, "%s/%s.LVL", t[i].folder, t[i].level), f = n2track_read_game(argv[1], p, &n), CHECK(f != NULL), free(f);

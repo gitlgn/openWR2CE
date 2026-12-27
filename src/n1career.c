@@ -25,6 +25,25 @@ static int in(int v, int a, int b) { return v >= a && v <= b; }
 /* the same number for the same career, season and thing each time: the program starts anew between two races */
 static unsigned lot(const n1career *c, int season, int what) { unsigned h = (unsigned)c->seed * 2654435761u + (unsigned)season * 40503u + (unsigned)what * 9973u; h ^= h >> 15, h *= 0x85ebca6bu, h ^= h >> 13, h *= 0xc2b2ae35u; return h ^ h >> 16; }
 
+/* ---- films. Which one when: as in the original's program (niceaio.exe, docs/formats.md) */
+static void film(n1career *c, int what) { if (c->nclip < N1C_CLIPS) c->clip[c->nclip++] = what; }
+static const char *const g_shop_film[N1C_GOODS] = {"MOTOR", "BREMSE", "REIFEN", "VERST", "FAHRWERK", "KOMPLSET", "NITRO", "OELWERF", "KUGELW", "NAGELW", "MINE", "MGUN", "EMP", "RAKWERF", "LEITPLF", "SUCCER", "WHEEL", "FIRSTAID"};
+static int film_known(int v) { return in(v, 1, 55) || in(v, N1C_FILM_IMPALA, N1C_FILM_REPAIR) || in(v, N1C_FILM_SHOP, N1C_FILM_SHOP + N1C_GOODS - 1); }
+static void pilot(n1career *c, int from, int to) { film(c, from + (int)(lot(c, c->season, 300 + c->at + 97 * c->duels + 1009 * from) % (unsigned)(to - from + 1))); }     /* one of them by lot */
+int n1career_clip_next(n1career *c, char *path, int size)
+{
+    static const char *const named[5] = {"IMPALA", "HELLCAT", "EXTRO", "DRUNKEN"};
+    int v;
+    if (c->nclip <= 0) return 0;
+    v = c->clip[0];
+    memmove(c->clip, c->clip + 1, sizeof c->clip - sizeof c->clip[0]), c->clip[N1C_CLIPS - 1] = 0, c->nclip--;
+    if (in(v, 1, 55)) snprintf(path, (size_t)size, "VIDEOS/HELLPILOT/HELLP%02d.AVI", v);
+    else if (v == N1C_FILM_REPAIR) snprintf(path, (size_t)size, "A/REPAIR.FLI");
+    else if (in(v, N1C_FILM_SHOP, N1C_FILM_SHOP + N1C_GOODS - 1)) snprintf(path, (size_t)size, "A/%s.FLI", g_shop_film[v - N1C_FILM_SHOP]);
+    else snprintf(path, (size_t)size, "VIDEOS/%s.AVI", in(v, N1C_FILM_IMPALA, N1C_FILM_DRUNKEN) ? named[v - N1C_FILM_IMPALA] : "");
+    return 1;
+}
+
 /* ---- what is read from the game */
 void n1book_new(n1book *b)                               /* all ours */
 {
@@ -261,6 +280,16 @@ void n1career_order(const n1career *c, int *who)         /* with equal points wh
     for (i = 0; i < N1C_CARS; i++) { for (n = k = 0; k < N1C_CARS; k++) n += k != i && (c->car[k].points > c->car[i].points || (c->car[k].points == c->car[i].points && k > i)); who[n] = i; }
 }
 static int rank(const n1career *c, int car) { int who[N1C_CARS], i; for (n1career_order(c, who), i = 0; who[i] != car; i++) ; return i + 1; }
+static void up_film(n1career *c) { film(c, c->league == N1C_IMPALA ? N1C_FILM_IMPALA : N1C_FILM_HELLCAT); }          /* the one of the league just left */
+/* the pilot when a season is over, by the place in its standings; 4th to 6th below the Hellcats hear nothing until they have chosen */
+static void season_film(n1career *c, int place)
+{
+    if (place <= 3) {
+        static const signed char from[3] = {28, 31, 34};
+        if (c->league == N1C_HELLCAT && place == 1) pilot(c, 49, 52); else pilot(c, from[place - 1], from[place - 1] + 2);
+    } else if (c->league == N1C_HELLCAT) pilot(c, 38, 39);
+    else if (place > 6) pilot(c, 37, 39);
+}
 int n1career_score(const n1career *c, const n1book *b)
 {
     const n1driver *d = &c->car[0]; int i, sum = d->cash;
@@ -278,8 +307,11 @@ int n1career_offers(const n1career *c)
 int n1career_choose(n1career *c, const n1book *b, int what)
 {
     if (!(n1career_offers(c) & what) || (what & (what - 1))) return 0;
-    if (what == N1C_TRY) { c->state = N1C_QUALIFY; return 1; }
+    if (what == N1C_TRY) { pilot(c, 40, 42), c->state = N1C_QUALIFY; return 1; }
     c->score = n1career_score(c, b);
+    if (what == N1C_UP) up_film(c);
+    else if (what == N1C_END) film(c, N1C_FILM_END), film(c, N1C_FILM_DRUNKEN);
+    else if (c->league != N1C_HELLCAT && rank(c, 0) <= 6) pilot(c, rank(c, 0) <= 3 ? 37 : 38, 39);        /* staying although one might go up, or try */
     if (what == N1C_END) c->titles++, c->state = N1C_DONE; else season(c, c->league + (what == N1C_UP));
     return 1;
 }
@@ -396,8 +428,10 @@ void n1career_settle(n1career *c, const n1book *b, const n1race *r, const n1driv
         if (lap[i] > 0 && (best < 0 || lap[i] < lap[best])) best = i;
     }
     v->place = place[0];
+    if (q->car[0].out) pilot(c, 43, 48); else if (q->left) pilot(c, 53, 55);      /* wrecked, given up: in any race */
     if (r->kind == N1C_LIMIT) {                          /* the lap counts, not the place; ours: without a time to beat one has to win */
         v->won = r->limit > 0 ? lap[0] > 0 && lap[0] * 1000 <= r->limit : place[0] == 1 && !q->left && !q->car[0].out;
+        if (v->won) up_film(c); else pilot(c, 37, 39);
         c->score = n1career_score(c, b), season(c, clamp(c->league + v->won, 0, N1C_LEAGUES - 1));
         return;
     }
@@ -420,6 +454,10 @@ void n1career_settle(n1career *c, const n1book *b, const n1race *r, const n1driv
         if (!i) v->lost = lost, v->points = points, *(place[i] <= 3 ? &v->prize : &v->fee) = cash;
     }
     pieces(c, v->points, v);
+    if (!q->left && !q->car[0].out) {                    /* the pilot by the place */
+        static const signed char from[8] = {1, 8, 13, 17, 17, 17, 17, 21}, to[8] = {7, 12, 16, 20, 20, 20, 20, 27};
+        pilot(c, from[place[0] - 1], to[place[0] - 1]);
+    }
     if (!best) v->fast = 1000, me->points++, v->points++, pay(me, v->fast), pieces(c, 1, v);           /* only the player gets something for it */
     c->race[c->at].place = place[0], c->race[c->at].cash = v->prize + v->fee + v->fast, c->race[c->at].points = v->points, c->race[c->at].fast = !best;
     for (i = 1; i < n; i++) shop(c, b, &c->car[i], 0);
@@ -427,6 +465,7 @@ void n1career_settle(n1career *c, const n1book *b, const n1race *r, const n1driv
     if (++c->at < c->n) return;
     c->state = N1C_OVER, v->over = 1, v->season_place = rank(c, 0);
     if (v->season_place <= 3) pay(me, v->season_prize = g_season[c->league][v->season_place - 1]);
+    season_film(c, v->season_place);
 }
 
 /* ---- the shop */
@@ -457,6 +496,7 @@ int n1career_buy(n1career *c, const n1book *b, int good)
     if (price <= 0 || !spend(c, price)) return 0;
     if (good >= N1C_NITRO) d->load[FIT(good)] = full(b, good);
     else for (i = 0; i < N1C_PARTS; i++) if ((good == N1C_SET || good == i) && d->part[i] < N1C_LEVELS) d->part[i]++;
+    film(c, N1C_FILM_SHOP + good);
     return 1;
 }
 static int has(const n1career *c, int good) { return c->state == N1C_SEASON && in(good, 0, N1C_GOODS - 1) && good != N1C_SET && (good < N1C_PARTS ? c->car[0].part[good] > 0 : c->car[0].load[FIT(good)] >= 0); }
@@ -488,6 +528,7 @@ int n1career_mend_cost(const n1career *c, const n1book *b, int percent) { return
 int n1career_mend(n1career *c, const n1book *b, int percent)
 {
     if (c->state != N1C_SEASON || percent < 1 || !spend(c, n1career_mend_cost(c, b, percent))) return 0;
+    if (c->car[0].hurt > 0) film(c, N1C_FILM_REPAIR);
     c->car[0].hurt = clamp(c->car[0].hurt - clamp(percent, 0, 100) * 100, 0, 10000);
     return 1;
 }
@@ -497,6 +538,7 @@ int n1career_overhaul(n1career *c, const n1book *b)
 {
     int i;
     if (c->state != N1C_SEASON || !spend(c, n1career_overhaul_cost(c, b))) return 0;
+    if (c->car[0].hurt > 0) film(c, N1C_FILM_REPAIR);
     for (c->car[0].hurt = 0, i = N1C_NITRO; i < N1C_GOODS; i++) c->car[0].load[FIT(i)] += n1career_room(c, b, i);
     return 1;
 }
@@ -519,6 +561,7 @@ int n1career_save(const n1career *c, char *to, int size)
         const n1driver *d = &c->car[i]; int v[7 + N1C_PARTS + N1C_FITTED] = {d->who, d->paint, d->points, d->cash, d->hurt, d->place, d->wins};
         memcpy(v + 7, d->part, sizeof d->part), memcpy(v + 7 + N1C_PARTS, d->load, sizeof d->load), n = row(to, size, n, "car", v, 7 + N1C_PARTS + N1C_FITTED);
     }
+    for (i = 0; i < c->nclip && i < N1C_CLIPS; i++) n = row(to, size, n, "clip", &c->clip[i], 1);
     return n < size ? n : 0;
 }
 static int numbers(const char *t, int *v, int k)         /* just so many, and nothing behind them */
@@ -551,6 +594,9 @@ int n1career_load_file(n1career *c, const char *t)
             for (i = 0; i < N1C_PARTS; i++) if (!in(d->part[i] = v[7 + i], 0, N1C_LEVELS)) return 0;
             for (i = 0; i < N1C_FITTED; i++) if (!in(d->load[i] = v[7 + N1C_PARTS + i], -1, 5)) return 0;
             cars++;
+        } else if (!strncmp(line, "clip ", 5)) {
+            if (q.nclip >= N1C_CLIPS || !numbers(line + 4, v, 1) || !film_known(v[0])) return 0;
+            q.clip[q.nclip++] = v[0];
         } else return 0;
     }
     if (!wish || !state || races != q.n || cars != N1C_CARS || q.at > q.n) return 0;

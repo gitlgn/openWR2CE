@@ -22,6 +22,8 @@ typedef struct {
 typedef struct { film *f; int n; } films;
 
 /* folders of the three games, "" or NULL = not there; names inside are found in any upper or lower case */
+/* one file below a game's folder, rel with "/", found in any upper or lower case; 0 = not there */
+int   films_file(const char *root, const char *rel, char *out, int size);
 films films_find(const char *wr2, const char *nice2, const char *nice1);
 void  films_free(films *l);
 const char *films_group_name(int group);

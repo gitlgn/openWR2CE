@@ -35,6 +35,8 @@ static int inside(const char *root, const char *rel, char *out, size_t size)    
     return 1;
 }
 
+int films_file(const char *root, const char *rel, char *out, int size) { return inside(root, rel, out, (size_t)size); }
+
 /* ---- what a clip is called */
 static const struct { const char *start; int group, said; const char *title; } kind[] = {     /* title "" = from the name */
     {"spstar", FILM_MENUS, 386, ""}, {"anfang", FILM_MENUS, 391, ""}, {"auffor", FILM_MENUS, 738, ""}, {"beend_", FILM_MENUS, 689, "Goodbye"}, {"tipdtg", FILM_MENUS, 746, "Tip of the day"},

@@ -2,11 +2,13 @@
  * openWR2CE - plays careers of N.I.C.E. 2 by lot: does the money add up with the account, do points only grow in a season, are there eight drivers,
  * does the save text give the same career, do damaged texts and a damaged nice_2.dat do no harm?
  *   n2career <folder of N.I.C.E. 2> [scratch folder] [careers]
- *   build: gcc -Isrc tools/n2career.c src/n2career.c src/n2track.c src/wr2.c -lm          (tables.c is taken in below) */
+ *   build: gcc -Isrc tools/n2career.c src/n2career.c src/n2track.c src/wr2.c src/films.c $(pkg-config --cflags --libs sdl3) -lm
+ *   (tables.c is taken in below) */
 #define _CRT_SECURE_NO_WARNINGS
 #include "../src/tables.c"
 #include "../src/n2career.h"
 #include "../src/n2track.h"
+#include "../src/films.h"
 
 static int g_bad;
 #define CHECK(c) ((void)((c) || (g_bad++ < 40 && printf("FAILED %s:%d %s\n", __FILE__, __LINE__, #c))))
@@ -20,6 +22,14 @@ static int g_nlv, g_ncr;
 static struct { int done[4], kinds[4], bought, used, sold, tuned, repaired, armed, signed_, seasons, keys12, ko_out, refused; } g_n;
 
 static double sv_of(const char *name) { const int r = table_find("SV", "VarName", name); char s[30]; table_text("SV", r, "StringWert", s, sizeof s); return table_number("SV", r, s[0] ? "StringWert" : "StandardWert"); }
+static int there(const char *game, char *name)            /* a film a table names: 1 = it is in the game */
+{
+    char full[600], *s;
+    for (s = name; *s; s++) if (*s == '\\') *s = '/';
+    if (films_file(game, name, full, sizeof full)) return 1;
+    printf("  missing: %s\n", name), CHECK(!"film");
+    return 0;
+}
 static void same_again(const n2career *c)
 {
     static char a[N2C_SAVE], b[N2C_SAVE];
@@ -225,6 +235,43 @@ int main(int argc, char **argv)
            careers, total, g_n.done[0], g_n.done[1], g_n.done[2], g_n.kinds[0], g_n.kinds[1], g_n.kinds[2], g_n.kinds[3]);
     printf("  bought %d, used %d, sold %d, parts %d, repairs %d, weapons %d, contracts %d, seasons ended %d (knock-out %d), refused tasks %d\n",
            g_n.bought, g_n.used, g_n.sold, g_n.tuned, g_n.repaired, g_n.armed, g_n.signed_, g_n.seasons, g_n.ko_out, g_n.refused);
+
+    at = g_bad;                                           /* films: each moment its own, and every name is in the game */
+    {
+        static const char *const asked[] = {"keinFahrzeug", "SpielNeustart", "SaisonBeenden", "SaisonEnde", "DankeEddi", "keinMoos", "Probefahrt", "KOGameOver", "LigaAufstieg", "LigaErhalt", "LigaAbstieg", "PremMeister", "ClassMeister", "BonsMeister"};
+        static const char *const group[] = {"Spielstart", "SpStartMSchaft", "Wrecked", "RAbbruch", "Sieger1", "Sieger2", "Sieger3", "Looser", "RPlatz1", "RPlatz2", "RPlatz3", "RPlatz45", "RPlatz67", "RPlatz8", "MSchaftPlatz1", "MSchaftPlatz23", "MSchaftPlatz456", "MSchaftPlatz78", "KeyRookie", "KeyAmateur", "KeyProfi", "KeyMeister", "KeinLigaAufstieg", "Spielziel", "KlassenMeister", "DankeEddi"};
+        char p[128], full[600], name[128], g_[64];
+        int n = 0, rows = table_rows("EddiDB"), have;
+        memset(&c, 0, sizeof c);
+#define ONE(file) (c.nclip == 1 && n2career_clip_next(&c, p, sizeof p) && films_file(game, p, full, sizeof full) && (!(file) || strstr(p, file)))
+#define THERE(f) (n += there(game, f))
+        for (i = 0; i < (int)(sizeof asked / sizeof *asked); i++) { c.nclip = 0, n2career_ask(&c, asked[i]), CHECK(ONE(NULL)); }
+        for (i = 0; i < n2career_drivers(); i++) { c.nclip = 0, n2career_driver_clip(&c, i), CHECK(ONE("fahrer")); }
+        for (i = 0; i < 40; i++) { const unsigned seed = c.seed; c.nclip = 0, n2career_greet(&c, (unsigned)i), CHECK(ONE("spstar") && c.seed == seed); }
+        for (i = 0; i < (int)(sizeof group / sizeof *group); i++) {
+            for (have = 0, k = 0; k < rows; k++) { table_text("EddiDB", k, "AVIGruppe", g_, sizeof g_); if (!strcmp(g_, group[i])) table_text("EddiDB", k, "AVIDateiname", name, sizeof name), THERE(name), have++; }
+            CHECK(have);
+        }
+        for (i = 0; i < table_rows("Requester"); i++) { table_text("Requester", i, "EddiAVIs", name, sizeof name); if (name[0]) THERE(name); }
+        for (i = 0; i < table_rows("FahrerDB"); i++) { table_text("FahrerDB", i, "EddiAVI", name, sizeof name); if (name[0]) THERE(name); }
+        /* a season to its end asks the question and then tells the place; a new career begins with its clip */
+        memset(&c, 0, sizeof c), CHECK(n2career_new(&c, 4, 0, 0, 0, 3)), CHECK(c.nclip == 1 && !strcmp(c.clip[0], "SpStartMSchaft"));
+        for (i = 0; i < 500 && !n2career_mine(&c); i++) n2career_cheat(&c, N2C_HILDEGARD), n2career_buy(&c, g_cr[rnd(g_ncr)], 0);
+        for (i = 0; i < 4; i++) {
+            n2career_choice ch; n2career_task t; n2career_result r;
+            memset(&ch, 0, sizeof ch), memset(&r, 0, sizeof r), ch.laps = 3;
+            CHECK(n2career_task_make(&c, &ch, &t));
+            for (k = 0; k < t.ncars; k++) r.place[k] = k + 1;
+            r.lap_points = 24, c.nclip = 0, CHECK(n2career_done(&c, &t, &r));
+        }
+        for (i = 0, k = 0; i < c.nclip; i++) if (strstr(c.clip[i], "willis05")) k = i + 1;
+        CHECK(k && k < c.nclip && !strcmp(c.clip[k], "MSchaftPlatz1"));
+        same_again(&c);
+#undef ONE
+#undef THERE
+        line("films: each moment its own, all in the game", at);
+        printf("  %d names of the tables found\n", n);
+    }
 
     at = g_bad;                                           /* to the end of the game: always first */
     memset(&c, 0, sizeof c), n2career_new(&c, 8, 0, 0, 0, 7);
