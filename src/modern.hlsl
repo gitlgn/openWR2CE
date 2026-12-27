@@ -1289,6 +1289,9 @@ float4 final_ps(sout i) : SV_Target
     if (ON(BLOOM)) c = lerp(c, b, .06);
     c *= eyes.z * (ON(EYES) ? eyes_now[0].y : 1);
     c = film(c), c = lerp(luma(c), c, ON(NATURAL) ? .96 : 1.03), c = pow(saturate(c), 1 / 2.2);
+    if (tint_low.w > 0) {                                /* a filter for each place of N.I.C.E. 1: black and white stay */
+        const float y = luma(c); c += tint_low.w * (c * c * (3 - 2 * c) - c) + tint_low.rgb * 4 * y * (1 - y) * (1 - y) + tint_high.rgb * 6 * y * y * (1 - y), c = saturate(lerp(luma(c), c, 1 + tint_high.w));
+    }
     return float4(c + (frac(52.9829 * frac(dot(i.pos.xy, float2(.06711056, .00583715)))) - .5) / 255, 1);
 }
 

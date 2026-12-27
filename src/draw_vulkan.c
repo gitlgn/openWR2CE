@@ -45,7 +45,7 @@ INSTANCE_CALLS(DECLARE) SURFACE_CALLS(DECLARE) DEVICE_CALLS(DECLARE) SHOW_CALLS(
 #define TILES_Y 18
 typedef struct { float view_proj[16], eye[4], sun_dir[4], sun_col[4], ambient[4], fog_col[4], right[4], up[4], fwd[4];
     float cascade[4][16], cascade_end[4], cascade_texel[4], screen[4]; uint32_t sky_picture, look, grass_picture, spare; float around_at[4], wind[4], rain[4], moves[4], roof[16], roof_y[4], rings[WEATHER_RINGS][4], lamps[LAMPS][4][4]; uint32_t tiles[TILES_X * TILES_Y][4]; float lamp_views[LAMP_VIEWS][16], was_at[4], was_right[4], was_up[4], was_fwd[4], jitter[4], night[4], stars[3][4], whole[4], eyes[4], lens[4];
-    float cast[DRAW_CASTS][3][4], cast_at[DRAW_CASTS][4], cast_colour[4]; uint32_t cast_info[4]; float plant_uv[4][4], plant_size[4][4], snow[4]; } frame_data;
+    float cast[DRAW_CASTS][3][4], cast_at[DRAW_CASTS][4], cast_colour[4]; uint32_t cast_info[4]; float plant_uv[4][4], plant_size[4][4], snow[4], tint_low[4], tint_high[4]; } frame_data;
 typedef struct { float layer[6][4]; int mode, leaves, cut; float gain, diffuse[4]; uint32_t tex[3], damp; } material;
 typedef struct { float m[3][4], shade; } instance;
 typedef struct { VkBuffer b; char *map; } buffer;
@@ -86,7 +86,7 @@ static int full(int kind) { return g_full && g_mesh[g_s.nkinds + kind].nparts > 
 static const mesh *shape(int kind) { return &g_mesh[full(kind) ? g_s.nkinds + kind : kind]; }
 static int turns(int kind) { return (g_s.prop[kind][0] == 3 || g_s.prop[kind][0] == 8) && !full(kind); }
 static int *g_first, *g_slot, g_skymat;                    /* g_first: one table for each of the five views */
-static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static struct { uint32_t picture; float haze[3]; } g_heaven[2]; static int g_nice1, g_horizon, g_mood /* 1 clouds, 2 haze, 3 warm, 4 cold */; static float g_low;
+static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static struct { uint32_t picture; float haze[3]; } g_heaven[2]; static int g_nice1, g_filter /* place of FILTER + 1 */, g_horizon, g_mood /* 1 clouds, 2 haze, 3 warm, 4 cold */; static float g_low;
 static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
 static int g_envpic, g_nosunpic; static VkPipeline g_spinpipe; static VkPipeline g_plantpipe; static int g_plantpic; static float g_plant_uv[4][4], g_plant_size[4][2]; static float g_plant_eye[3]; static plane g_plant_see[5]; static int g_plant_far;      /* small plants of the original look */
 
@@ -975,6 +975,14 @@ static void shores(const wr2_scenery *s, material *mat)
         mat[i].damp += what;
     }
 }
+/* Ours: the finished picture of each place of N.I.C.E. 1 by day a little like a film's: what is added to the dark and to the bright, contrast, more or less colour, and how much of it all "a little" and "more" are */
+static const struct { const char *place; float low[3], high[3], contrast, colour, much[2]; } FILTER[] = {
+    {"Egypt", {0, .004f, .018f}, {.040f, .014f, -.040f}, .16f, .02f, {1.6f, 2.6f}}, {"Cactus", {.004f, -.002f, .012f}, {.038f, .008f, -.030f}, .20f, 0, {1.6f, 2.6f}},
+    {"Maya", {-.004f, .002f, .010f}, {.022f, .012f, -.018f}, .18f, 0, {1.6f, 2.8f}}, {"Greece", {-.006f, 0, .022f}, {.022f, .012f, -.012f}, .20f, .04f, {1.6f, 2.8f}},
+    {"Malta", {-.004f, .002f, .018f}, {.030f, .016f, -.022f}, .18f, .02f, {1.6f, 2.8f}}, {"China", {0, .004f, .012f}, {.014f, .010f, -.008f}, .10f, -.08f, {1.8f, 3.2f}},
+    {"Chicago", {-.010f, .002f, .016f}, {.030f, .014f, -.020f}, .20f, -.06f, {1.6f, 2.6f}}, {"Moscow", {-.012f, 0, .024f}, {.006f, .002f, .004f}, .20f, -.10f, {1.8f, 3.0f}},
+    {"SciFi", {-.010f, .003f, .022f}, {.018f, .006f, -.014f}, .12f, -.08f, {1.6f, 2.8f}}, {"Swiss", {-.010f, .002f, .022f}, {.002f, .004f, .010f}, .18f, .02f, {1.8f, 3.2f}},
+    {"Arctic", {-.012f, .002f, .022f}, {-.014f, .004f, .022f}, .20f, -.04f, {1.8f, 3.2f}}, {"Scotland", {-.012f, .006f, .026f}, {.006f, .008f, -.006f}, .14f, -.12f, {2.6f, 3.6f}}};
 int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing)
 {
     int t_;
@@ -1042,6 +1050,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         else if (!SDL_strncasecmp(s->tex[t], "werbung", 7) || !SDL_strcasecmp(s->tex[t], "signs")) mat[i].tex[2] = tex[t], mat[i].damp = 3;
     }
     memset(g_heaven, 0, sizeof g_heaven);
+    for (g_filter = 0, i = 0; i < COUNT(FILTER) && night_nice1(s); i++) if (SDL_strstr(s->name, FILTER[i].place)) g_filter = i + 1;
     g_nice1 = night_nice1(s), g_horizon = 0, g_mood = !g_nice1 ? 0 : SDL_strstr(s->name, "Scotland") ? 1 : SDL_strstr(s->name, "China") ? 2 : SDL_strstr(s->name, "Egypt") || SDL_strstr(s->name, "Cactus") ? 3 : SDL_strstr(s->name, "Arctic") || SDL_strstr(s->name, "Swiss") ? 4 : 0;
     if (night_by_day) { wr2_mesh_part part = {0}; wr2_picture p, q; snprintf(part.tex, sizeof part.tex, "back"); if (world_object_picture(s, &part, &p)) { if (night_horizon(&p, &q)) g_horizon = take_picture(q, 1); wr2_free_picture(&p); } }
     if (night_nice1(s)) for (i = 0; i < 2; i++) {      /* its two skies by night */
@@ -1940,6 +1949,11 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         if (g_mood == 4) f.sun_col[2] *= 1.04f, f.fog_col[0] *= .93f;
     }
     if (v->look && g_nice1 && v->night <= 0) f.night[2] = v->day & DAY_LAND ? (float)g_horizon : 0, f.night[3] = (float)(v->day & (DAY_TUNNELS | DAY_ROCK));
+    if (v->look && v->filter > 0 && g_filter && v->night <= 0) {        /* less of it under clouds */
+        const float over = v->look & LOOK_RAIN && v->air ? SDL_max(SDL_min(v->air->rain * 1.6f, 1), v->air->cover) : 0, much = FILTER[g_filter - 1].much[v->filter > 1] * (1 - .5f * SDL_clamp(over, 0, 1));
+        for (i = 0; i < 3; i++) f.tint_low[i] = FILTER[g_filter - 1].low[i] * much, f.tint_high[i] = FILTER[g_filter - 1].high[i] * much;
+        f.tint_low[3] = FILTER[g_filter - 1].contrast * much * .96f, f.tint_high[3] = FILTER[g_filter - 1].colour * much;
+    }
 #define HEAVEN .22f                                       /* so bright are the pictures of N.I.C.E. 1's night; as in modern.hlsl */
     if (v->look & LOOK_NIGHT && v->night > 0) {          /* the moon stands where the sun stood: the shadows painted into the ground stay right */
         static const float moon[3] = {.172f, .190f, .218f}, haze_[3] = {.138f, .160f, .200f}; const float gone = f.rain[2];
