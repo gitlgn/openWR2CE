@@ -105,6 +105,24 @@ static void looks(const char *nice2, const char *nice1)
     }
     CHECK(!bad, "models: %d of %d read, %d things wrong in them", got, 2 * ARMLOOK_ALL, bad);
 }
+static void repair(void)                                 /* the repair set, by both games' rules */
+{
+    static const struct { float hurt; int flat, old; const char *what; } as[5] = {{60, 1, 1, "N1, 60 %, a flat tyre"}, {10, 0, 1, "N1, 10 %"}, {10, 1, 1, "N1, 10 %, a flat tyre"}, {60, 0, 0, "N2, 60 %, no flat tyre"}, {60, 1, 0, "N2, a flat tyre"}};
+    static const float heals[5] = {20, 0, 10, 0, 0}, ends[5] = {5, 0, 2.5f, 0, 7}; int c, t, n, i; const arms_hit *h; arms_view v;
+    for (c = 0; c < 5; c++) {
+        float hurt = as[c].hurt, healed = 0, done = 0; int flat = as[c].flat;
+        fresh(0, 1), arms_give(0, ARM_REPAIR);
+        for (t = 0; t < 8 * DRIVE_RATE; t++) {
+            put(0, 0, 0, 20), b[0].hurt = hurt, b[0].flat = flat, b[0].old = as[c].old, arms_fire(0, t == 0, 0), arms_step(b, 1, 20 + t * DT, 3000, DT);
+            for (n = arms_hits(&h), i = 0; i < n; i++) { if (h[i].heal > 0) healed += h[i].heal, hurt = fmaxf(0, hurt - h[i].heal); if (h[i].mends) done = t * DT, flat = 0; }
+        }
+        arms_look(0, &v);
+        CHECK(fabsf(healed - heals[c]) < .5f && fabsf(done - ends[c]) < .1f && flat == (as[c].flat && !ends[c]) && v.count == (ends[c] ? 4 : 5), "%s: %.1f %% off, tyres after %.2f s, %d loads left", as[c].what, healed, done, v.count);
+    }
+    fresh(0, 2), arms_self(1, 1), arms_give(1, ARM_REPAIR);
+    for (n = 0, t = 0; t < 50 * DRIVE_RATE; t++) { put(0, 0, 500, 20), put(1, 0, 0, 20), b[1].hurt = 80, b[1].old = 1, arms_step(b, 2, 20 + t * DT, 3000, DT); if (t % DRIVE_RATE == 0) { arms_left(1, (int[ARMS_ALL]){0}); } }
+    { int left[ARMS_ALL]; arms_left(1, left); CHECK(left[ARM_REPAIR] == 2, "a computer driver at 80 %% takes one every 20 s: %d of 5 left after 50 s", left[ARM_REPAIR]); }
+}
 int main(int argc, char **argv)
 {
     int a, t, n, i, h1, h2; const arms_hit *h; const arms_news *q; double x, y;
@@ -125,7 +143,7 @@ int main(int argc, char **argv)
     x = crowd(&h1), y = crowd(&h2);
     printf("a crowd for ten minutes: %d hits, sum %.6f and %.6f\n", h1, x, y);
     if (x != y || h1 != h2 || !isfinite(x) || !h1) failed++, puts("   not the same twice, or not finite");
-    nice1(), loaded();
+    nice1(), loaded(), repair();
     g_n1 = 1, x = crowd(&h1), y = crowd(&h2);
     CHECK(x == y && h1 == h2 && isfinite(x) && h1 > 0, "the crowd again with N.I.C.E. 1's two: %d hits, the same twice", h1);
     printf("%d failed\n", failed);

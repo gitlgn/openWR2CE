@@ -18,6 +18,7 @@ int  sound_rate(int sample);                              /* Hz, as recorded */
 int  sound_make(const char *name, const float *data, int n);         /* one of our own, one channel at SOUND_RATE, copied; its number as from sound_load */
 void sound_ear(const float at[3], const float right[3], const float vel[3]);
 void sound_keep(int n, int sample, float loud, float pitch, const float *at, const float *vel, float near);        /* it goes on like this from now on; loud 0 = no more */
+float sound_seconds(int sample);                          /* how long it is */
 void sound_once(int sample, float loud, float pitch, const float *at, float near);
 void sound_hold(int on);                                 /* driving is silent as long as this lasts */
 void sound_beside(void (*mix)(float *stereo, int frames));       /* adds something of its own to every bit (a film); by the thread of the sound */

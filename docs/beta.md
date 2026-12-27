@@ -54,11 +54,11 @@ One line for each gap that was found by going through the games' files and rules
 | what | state | note |
 |---|---|---|
 | Nitro: each car its own, no filling up by laps | done | |
-| 35 of 39 sounds | open | skids, blows and burst tyres are its own now; the others together with what they belong to |
+| 35 of 39 sounds | done | for its cars; not the starter (our engines do not restart) and the three of its magnetic mine, as ours is that of N.I.C.E. 2 |
 | False start | no | there only with gears by hand, when one is put in at red; ours holds the cars until the start, and gas only revs the engine |
-| Pit lane | open | to be built |
-| Turbine of the Hellcat | open | to be built |
-| Repair set mends more than tyres, repairs by hand | open | to be built |
+| Pit lane | done | also for World Racing 2's cars there |
+| Turbine of the Hellcat | done | nitro key |
+| Repair set mends more than tyres, repairs by hand | done | the repair by hand is a page of its garage, not something in a race |
 | Pictures: drivers, puzzle, tracks, advertisements | done | `src/art.c`, without the pictures of real people |
 | Cockpits | no | not for the beta |
 | Its own models of the weapons | done | with those of N.I.C.E. 2; `RAKW` is drawn nowhere in the program |

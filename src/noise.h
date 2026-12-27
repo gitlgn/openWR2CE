@@ -9,6 +9,10 @@ void noise_track(const char *nice2, const char *level, int track);       /* a tr
 void noise_follow(float dt, int cars, const float eye[3] /* dm */, const float right[3]);        /* after the steps of this picture; cars 0 = nobody drives */
 void noise_arms(const char *nice2);                       /* the weapons' sounds: N.I.C.E. 2's own if that game is there, else ours */
 void noise_arm(int what /* ARMS_ */, int kind /* ARM_ */, const float at[3] /* dm */, int mine);
+/* N.I.C.E. 1's cars have its sounds (with noise_engines on): what only its races know */
+typedef struct { int arm /* chosen, -1 = it has none */, gun /* its machine gun fires */, knife, sucker /* the ground effect is on */, mending, waiting /* for the start */, place /* 1.., once it is over the line for the last time; else 0 */; } noise_race;
+void noise_n1(const noise_race *r, float dt);               /* each picture, the player's car */
+void noise_hit(int what /* ARM_ */, int by_me, int at_me);  /* a weapon's hit */
 void noise_chased(int on, float dt);                      /* a missile follows the player */
 void noise_engines(int own);                              /* cars of N.I.C.E. 2 and 1: 1 = their own engines and horns, 0 = those of World Racing 2 */
 void noise_around(int percent);                           /* how loud the surroundings are: birds, water, a town */

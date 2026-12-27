@@ -248,7 +248,7 @@ static const short g_lap[N1C_TRACKS] = {2030, 2194, 1672, 2013, 1793, 1985, 2127
  * and as much less without opponents as there */
 static void records_here(n1book *b)
 {
-    static const float of[N1C_LEAGUES] = {1.03f, 1, .945f}; int l, t;
+    static const float of[N1C_LEAGUES] = {1.03f, 1, .915f}; int l, t;
     for (l = 0; l < N1C_LEAGUES; l++) for (t = 0; t < 12; t++) {
         n1record *r = b->record.r[l][t]; const float race = g_lap[t] * 100 * of[l], less = r[1].ms > 0 ? clamp((int)(1000.f * r[0].ms / r[1].ms), 900, 1000) / 1000.f : 1;
         if (r[1].ms > 0) r[1].ms = (int)race; if (r[0].ms > 0) r[0].ms = (int)(race * less);
@@ -416,11 +416,11 @@ static void where(const n1career *c, n1race *r, int kind, int track, int night, 
     snprintf(r->scenery, sizeof r->scenery, "n2_N1%s%d", g_place[track / 12 * 6 + track % 6], 1 + track % 12 / 6);
 }
 /* the lap to beat, ms. Ours: the original's times are for its own speeds, 2.2 to 2.5 times quicker than any car gets round here. So: what a computer
- * driver needs here in the Mustang (1/10 s, measured; the Hellcat takes .945 of it), and the steps between the strengths as the original has them */
+ * driver needs here in the Mustang (1/10 s, measured; the Hellcat takes .915 of it), and the steps between the strengths as the original has them */
 static int to_beat(const n1book *b, int league, int strength, int track)
 {
     const int k = clamp(league, 0, 1), t = clamp(track, 0, N1C_TRACKS - 1), own = b->limit[k][strength][t], middle = b->limit[k][1][t]; static const float step[3] = {1.045f, 1, .97f};
-    return (int)(g_lap[t] * 100 * (k ? .945f : 1) * (own > 0 && middle > 0 ? clamp(1000 * own / middle, 900, 1100) / 1000.f : step[strength]));
+    return (int)(g_lap[t] * 100 * (k ? .915f : 1) * (own > 0 && middle > 0 ? clamp(1000 * own / middle, 900, 1100) / 1000.f : step[strength]));
 }
 int n1career_next(n1career *c, const n1book *b, n1race *r)
 {

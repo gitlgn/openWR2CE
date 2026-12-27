@@ -93,6 +93,7 @@ uint8_t *n2track_read_game(const char *game, const char *path, size_t *size)
 }
 uint8_t *(*n2track_read)(const char *game, const char *path, size_t *size) = n2track_read_game;
 int (*n2track_zones)(const char *folder, const char *level, int n, signed char *zone, int *land);
+int (*n2track_turbo)(const char *, const char *, int, unsigned char *);
 
 /* a name out of a file that becomes part of a path */
 static int plain(const char *s) { return *s && !strpbrk(s, "/\\:") && !strstr(s, ".."); }

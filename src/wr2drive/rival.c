@@ -191,6 +191,7 @@ void wr2_rival_think(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_ot
     c->reversing = 0, c->handbrake = 0, c->want_steer = 0, c->boost = 0;
     if (!go) { c->gas = 0, c->brake = 1; return; }
     /* no wheel on the ground for five seconds, or not ten metres further: it needs help */
+    if (r->pit && r->pit_speed <= 0) r->mark = s->along, r->marked = 1, r->still = 0;     /* ours: it stands there to be mended */
     r->lost = c->touching & 15 ? 0 : r->lost + dt, d = r->marked ? loop(s->along - r->mark, t->length) : 1e9f;
     if (d > 100) r->mark = s->along, r->marked = 1, r->still = 0; else r->still += dt;
     if (r->lost > 5 || r->still > 5) r->reset = 1, r->lost = r->still = 0, r->marked = 0;
@@ -201,13 +202,16 @@ void wr2_rival_think(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_ot
         const float way = (s->island > 0 ? s->offset : side) < 0 ? -1.f : 1.f, clear = island + 2 + other[me].half[0];
         if (way * s->ideal < clear || way * s->offset < clear) r->swerve = 1, r->target = way * fmaxf(clear, way * s->ideal);
     } else if (island > 0 && fabsf(s->ideal) < island) r->swerve = 1, r->target = (fabsf(s->offset) > 2 ? s->offset : side) >= 0 ? island + 2 + other[me].half[0] : -island - 2 - other[me].half[0];
+    if (r->pit == 2) r->swerve = 1, r->target = r->pit_at;
     need = make_way(r, t, other, n, me, v, power, &cap), c->want_steer = steering(r, c, t, s, dt);
 
     if (r->demand > (r->brake > .25f ? .25f : .98f)) brake = r->demand;
     if (r->demand > .1f) lim = fminf(r->limit, lim);
     lim = fminf(lim, cap); if (r->wait > 0) lim = fminf(lim, r->wait);
+    if (r->pit) { lim = fminf(lim, r->pit_speed); if (v > r->pit_speed + 1.5f) brake = fmaxf(brake, fminf(1, (v - r->pit_speed) / 8)); }
     if (brake < .25f) over = (v - lim) * 3.6f, brake = 0, gas = over < -5 ? 1 : over <= 1 ? 1 - fminf(1, (over + 5) / 6) : 0;
     r->brake = clamp(brake, 0, 1);
+    if (r->pit && r->pit_speed <= 0) r->brake = 1, gas = 0;
     T = (1 - r->strength) / .6f * 15;                    /* a weak one lifts now and then */
     r->tired = clamp(r->tired + (gas >= 1 ? -dt : 4 * dt), 0, T), gas *= 1 - r->tired / (T + .001f) * (1 - r->strength);
     if (!r->swerve) { if (r->slide > 0) gas = fminf(gas, 1 - r->slide * r->slide); r->slide = fmaxf(0, r->slide - dt); } else r->slide = 0;

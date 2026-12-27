@@ -559,7 +559,9 @@ static int people_of(const drive_pose *p, draw_thing *g, int at)
 }
 /* ---- weapons (arms.c): what they do to the cars, how it looks and sounds */
 static int old_track(const char *name) { if (!SDL_strncasecmp(name, "n2_", 3)) name += 3; return !SDL_strncasecmp(name, "N1", 2) || !SDL_strncasecmp(name, "R1", 2); }      /* of N.I.C.E. 1 */
+static int n1_car_rules(const car *c) { return !drive_n1old && ((g_place && old_track(g_place->name)) || !SDL_strncmp(c->code, "N1", 2)); }      /* a race or a car of N.I.C.E. 1 */
 static int g_shape[ARMLOOK_ALL]; static float g_mount[DRIVE_CARS][ARMLOOK_ALL - ARMS_ALL][3];       /* what each car carries of it, and where */
+static int g_gun;                                        /* the player's machine gun fires */
 static int g_first_arm = -1, g_fires /* steps between two shots */;                             /* for tests */
 static void take_arms(const char *track)                 /* before the scenery, after the cars */
 {
@@ -620,12 +622,19 @@ static int arms_bodies(arms_body *b)
         memcpy(q->pos, p[1].pos, 12), memcpy(q->axis, p[1].axis, 36), h = street ? traffic_damage(j) : drive_damage(i);
         for (k = 0; k < 3; k++) q->vel[k] = p[1].resets != p[0].resets ? 0 : (p[1].pos[k] - p[0].pos[k]) * .1f * DRIVE_RATE;
         q->hi[0] = c->wheel[1].at[0] + 1.5f, q->hi[1] = 13, q->hi[2] = c->wheel[0].at[2] + 8, q->lo[0] = -q->hi[0], q->lo[1] = 0, q->lo[2] = c->wheel[2].at[2] - 8, q->mass = 1300;
+        q->old = !street && n1_car_rules(c);
         q->there = p[1].safe <= 0, q->tank = p[1].nitro > 0 ? 1.f : full_tank() > 0 && !(g_camp.of && g_camp.once) ? 1.f : 0.f;
         if (h) q->out = h->dead, q->flat = ((h->burst & 5) == 5 ? 1 : 0) | ((h->burst & 10) == 10 ? 2 : 0), q->hurt = h->total;
         if (street) q->out |= traffic_stopped(j);
         else { if (g_race.on) q->out |= g_race.car[i].dropped != 0, q->finished = g_race.car[i].there; if (drive_where(i, &at)) q->along = at.laps * at.lap + at.along; }
     }
     return DRIVE_CARS + g_street;
+}
+static void kits(void)                                   /* who has a repair set left: the pit lane's stops ask */
+{
+    int i, left[ARMS_ALL];
+    for (i = 0; i <= g_rivals; i++) arms_left(i, left), drive_who(i), drive_n1kit(left[ARM_REPAIR] > 0);
+    drive_who(0);
 }
 static void arms_begin(void)                             /* once all cars stand in their places */
 {
@@ -637,6 +646,7 @@ static void arms_begin(void)                             /* once all cars stand 
     for (i = 1; i <= g_rivals; i++) arms_self(i, g_race.on);
     if (g_self > 0) arms_self(0, 1);
     if (g_first_arm >= 0) arms_give(0, g_first_arm);
+    kits();
 }
 static struct { int seen[TRAFFIC_MOST], last[TRAFFIC_MOST]; } g_felled;
 static void weapons(const drive_input *in)               /* after all have moved */
@@ -653,10 +663,13 @@ static void weapons(const drive_input *in)               /* after all have moved
     if (in && !(g_self > 0)) arms_fire(0, in->fire, in->arm);
     n = arms_bodies(b), arms_step(b, n, g_race.on ? g_race.time : 1e4f, drive_where(0, &at) ? at.lap : 0, 1.f / DRIVE_RATE);
     for (n = arms_hits(&h), i = 0; i < n; i++) {
-        if (h[i].body < DRIVE_CARS) { if (h[i].body <= g_rivals) drive_who(h[i].body), h[i].what == ARM_DEFLECTOR ? drive_spare(1) : (void)0, drive_struck(h[i].at, h[i].dv, h[i].keeps, h[i].spin, h[i].hurt * (g_camp.of && g_camp.fierce ? 2.5f : 1), h[i].flat, h[i].mends); }
+        noise_hit(h[i].what, !h[i].by, !h[i].body);
+        if (h[i].body < DRIVE_CARS) { if (h[i].body <= g_rivals) drive_who(h[i].body), h[i].what == ARM_DEFLECTOR ? drive_spare(1) : (void)0, h[i].heal > 0 ? drive_heal(h[i].heal) : drive_struck(h[i].at, h[i].dv, h[i].keeps, h[i].spin, h[i].hurt * (g_camp.of && g_camp.fierce ? 2.5f : 1), h[i].flat, h[i].mends); }
         else traffic_struck(h[i].body - DRIVE_CARS, h[i].at, h[i].dv, h[i].keeps, h[i].what == ARM_GATLING ? 3 : h[i].what == ARM_NAILGUN ? 1 : h[i].hurt * (h[i].what == ARM_GRENADE ? 10 : 5), h[i].what == ARM_MISSILE || h[i].what == ARM_MINE || h[i].flat);
     }
     for (i = 0; i <= g_rivals; i++) drive_who(i), drive_spare(0);
+    kits();
+    { static int mends[DRIVE_CARS]; for (i = 0; i <= g_rivals; i++) if (mends[i] != arms_mending(i)) { const wr2_damage *d = drive_damage(i); mends[i] = arms_mending(i), printf("repair set: car %d %s at %.1f %% damage\n", i, mends[i] ? "starts" : "is done", d ? d->total : 0); } }
     drive_who(0);
     for (n = arms_told(&q), i = 0; i < n; i++) {
         static const float none[3]; const float *v = q[i].body >= 0 ? b[q[i].body].vel : none;
@@ -667,7 +680,7 @@ static void weapons(const drive_input *in)               /* after all have moved
     }
     for (n = arms_shots(s, ARMS_SHOTS), turn++, i = 0; i < n; i++) if (s[i].kind == ARM_MISSILE || s[i].kind == ARM_EMP) { float p[3], v[3]; for (k = 0; k < 3; k++) p[k] = s[i].pos[k] - s[i].axis[2][k] * 6, v[k] = -8 * s[i].axis[2][k]; effects_trail(p, v, !((turn + i) & 1)); }
     for (i = 0; i < DRIVE_CARS + g_street; i++) if (b[i].there && !((turn + i) % 3) && arms_spell(i)) { const drive_hex *x = arms_spell(i); float p[3]; if (x->dead || x->steer < 0 || x->gas < 1 || x->brake < 1) for (k = 0; k < 3; k++) p[k] = b[i].pos[k] + b[i].axis[1][k] * 9; else continue; effects_zap(p, 14, x->dead ? 4 : 1); }
-    { arms_view l; arms_look(0, &l), noise_chased(l.chased, 1.f / DRIVE_RATE); }
+    { arms_view l; arms_look(0, &l), noise_chased(l.chased, 1.f / DRIVE_RATE), g_gun = l.arm == ARM_GATLING && l.count && in && in->fire && !l.wait; }
 }
 static void show_car(const drive_pose *p)
 {
@@ -1117,7 +1130,7 @@ static const char *lan_said(void);
 static void fill(menu_show *s, int full)
 {
     int i, order[DRIVE_CARS]; const race_car *c = &g_race.car[0]; const drive_pose *p = &g_pose[1];
-    memset(s, 0, sizeof *s), s->count = -1, s->dials = g_last.dials, s->gear = p->gear, s->kmh = p->speed * 3.6f, s->revs = p->rpm, s->max_revs = g_max_revs, s->dial = g_rev_dial, s->kmh_dial = g_kmh_dial, s->mph_dial = g_mph_dial, s->view = g_behind ? -1 : camera_can(g_last.view) ? g_last.view : VIEW_FAR, s->held = p->held, s->up = g_wr2 ? p->up : p->gear > 0 && p->rpm > .93f * g_max_revs, s->clock = g_seconds, s->most = -1, s->nitro = full_tank() > 0 ? p->nitro : -1, s->boost = p->boost;
+    memset(s, 0, sizeof *s), s->count = -1, s->dials = g_last.dials, s->gear = p->gear, s->kmh = p->speed * 3.6f, s->revs = p->rpm, s->max_revs = g_max_revs, s->dial = g_rev_dial, s->kmh_dial = g_kmh_dial, s->mph_dial = g_mph_dial, s->view = g_behind ? -1 : camera_can(g_last.view) ? g_last.view : VIEW_FAR, s->held = p->held, s->up = g_wr2 ? p->up : p->gear > 0 && p->rpm > .93f * g_max_revs, s->clock = g_seconds, s->most = -1, s->nitro = full_tank() > 0 || p->turbine ? p->nitro : -1, s->boost = p->boost;
     { const wr2_damage *q = drive_damage(0); if (q) s->heat = q->heat; if (q && q->on) { const float part[6] = {q->motor, q->gearbox, q->springs, q->body, q->brakes, q->worst_tyre}, felt[6] = {q->bad_motor, q->bad_gearbox, q->bad_springs, q->bad_body, q->bad_brakes, wr2_damage_felt(q->worst_tyre)};
         memcpy(s->part, part, sizeof part), memcpy(s->felt, felt, sizeof felt), s->hurts = 1, s->wreck = q->dead, s->damage = (int)q->total;
         if (q->fade > q->bad_brakes && q->brake_heat > 90) s->felt[4] = .99f, s->part[4] = 99.9f; } }
@@ -1390,6 +1403,14 @@ static void air(float dt, draw_view *v, float wide, int driving)
     if (!g_last.glass) weather_wipe();
     noise_sheltered(!open), v->air = weather_now(), v->ndrops = weather_drops(&v->drop);
 }
+static void hear_race(float dt)                          /* what N.I.C.E. 1's sounds need to know */
+{
+    noise_race r = {0}; arms_view a; const int armed = arms_on();
+    if (armed) arms_look(0, &a);
+    r.arm = armed && (a.count || a.full > 0) ? a.arm : -1, r.gun = armed && g_gun, r.knife = arms_working(0, ARM_SLICER), r.sucker = arms_working(0, ARM_GROUND), r.mending = arms_working(0, ARM_REPAIR);
+    r.waiting = g_race.on && g_race.wait > 0, r.place = g_race.on && g_race.car[0].there ? g_race.car[0].place : 0;
+    noise_n1(&r, dt);
+}
 /* a step's sound into a file, for tests; v NULL = that was all */
 static void tape(const char *name, draw_view *v, float yaw, float pitch)
 {
@@ -1397,7 +1418,7 @@ static void tape(const char *name, draw_view *v, float yaw, float pitch)
     if (v && name) {
         if (!f && !(f = fopen(name, "wb"))) return;
         if (!n) fwrite(o, 1, 44, f);
-        view_from(v, yaw, pitch), noise_follow(1.f / DRIVE_RATE, g_rivals + 1, v->eye, v->right), sound_mix(b, SOUND_RATE / DRIVE_RATE);
+        view_from(v, yaw, pitch), noise_follow(1.f / DRIVE_RATE, g_rivals + 1, v->eye, v->right), hear_race(1.f / DRIVE_RATE), sound_mix(b, SOUND_RATE / DRIVE_RATE);
         for (i = 0; i < 2 * SOUND_RATE / DRIVE_RATE; i++) o[i] = (int16_t)(b[i] * 32767);
         fwrite(o, sizeof o, 1, f), n += sizeof o;
     } else if (f) {
@@ -1446,6 +1467,20 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
         drive_who(0), drive_grid(start - 1, r && start == 1 ? (float)r->lead_metres : 0), late[0] = r ? late_at(start) : g_rivals ? race_late(g_last.knock, start) : 0;
     } else { if (s->game == 2 && !way && (way = world_track(s, weather, track, &n)) && drive_track(way, n)) help(s, n); else drive_track(NULL, 0); g_rivals = 0, drive_place(g_at, g_ahead); }
     if (r && way && r->mode >= 4) { int nodes; free(way), way = world_track(s, weather, track, &nodes), g_ngates = way ? gates_track(g_folder, s->name, r->number, way, nodes, g_gate, &g_gold) : 0; }
+    drive_n1old = (g_film.on || g_film.file) && film_old();
+    if (way && s->game == 2 && old_track(s->name) && !drive_n1old) {
+        unsigned char *mask = SDL_calloc((size_t)n, 1);
+        if (mask && world_turbo(s, n - 1, mask)) {
+            int k, got = 0;
+            for (drive_n1turbo(mask, n - 1), k = 0; k < n - 1; k++) got += mask[k];
+            printf("turbine of N.I.C.E. 1: computer drivers use it on %d of %d points\n", got, n - 1);
+        }
+        SDL_free(mask);
+    }
+    if (s->game == 2 && old_track(s->name)) {            /* N.I.C.E. 1's own pit lane: right of the road before the line; the other way round it is left behind it */
+        const int back = (track - 1) & 1, side = (back ? -1 : 1) * (track > 2 ? -1 : 1); const int got = drive_n1pits(side, back);
+        if (got) printf("pit lane of N.I.C.E. 1: %s of the road %s the line, ground 24 m out at %d of 25 points\n", side > 0 ? "right" : "left", back ? "behind" : "before", got);
+    }
     for (i = 1; i <= g_rivals; i++) drive_who(i), drive_go(0);
     guide_clear();
     if (!r || !r->open) {                                /* also when just driving about; the track itself may be missing then */
@@ -1475,6 +1510,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
         race_start(&g_race, g_rivals + 1, knock && !r ? g_rivals : g_laps, late), race_kind(&g_race, kind);
         if (g_camp.of && !g_film.on && !g_film.file) race_bar(&g_race, campaign_record());
     }
+    drive_n1laps(g_race.on ? g_race.laps : 0);
     arms_begin();
     /* each game's own rule on its own tracks; not where the opponents are no racers, and not between computers, where there is more than one player */
     g_band = g_film.on || g_film.file ? film_from()->knock >> 3 : !g_last.extra[EXTRA_BAND] || g_lan.on || (g_race.on && g_race.kind != RACE_LAPS && g_race.kind != RACE_KNOCK) ? 0 : s->game ? 2 : 1, drive_band(g_band, g_race.on && !g_ngates ? g_race.laps : 0);
@@ -2255,6 +2291,7 @@ start:      cmd[n] = NULL, next = -1;
         air(dt, &v, (float)w / h, driving);
         if (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) { SDL_Delay(50); continue; }
         sound_hold((menu_page() >= 0 && !g_lan.on) || g_photo.on || g_again.on || (g_film.on && g_film.speed == 0)), noise_follow(dt, driving ? g_rivals + 1 : 0, v.eye, v.right);
+        if (driving) hear_race(dt);
         if (rest == 2 && !(g_race.on && settled())) pause_(&m, &v);
         if (g_lan.on && g_race.on && settled() && (g_lan.shown ? menu_page() == MENU_RESULT : menu_page() < 0)) {       /* the race goes on behind it for the others */
             menu_show q; if (!g_lan.shown) drove(code, s.name, track);

@@ -6,13 +6,14 @@
 #include <string.h>
 #include "wr2drive/box.h"
 #include "drive.h"
+#include "n1race.h"
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (k = 0; k < 3; k++) a[k] /= l; }
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS], g_clear[DRIVE_CARS][2];
-static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; float stood /* s, in the pits */; struct { int on, news, dead; float age /* s since the last word */; drive_state s; } far; } g_all[DRIVE_CARS], *g_me = g_all;
+static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; float stood /* s, in the pits */; int pit, pit_aim /* a computer driver's stop in N.I.C.E. 1's pit lane: how far, 1 across the lane, 2 back to the middle */; struct { int on, news, dead; float age /* s since the last word */; drive_state s; } far; } g_all[DRIVE_CARS], *g_me = g_all;
 
 static float g_wet, (*g_pool)(float, float, float); static struct { int count, roof; } g_dry[DRIVE_CARS];
 static struct { int want /* TYRES_ */, rain, on; } g_tyres[DRIVE_CARS];
@@ -37,6 +38,72 @@ static void nice_pits(float speed)                       /* the car of g_me is i
     }
     wr2_damage_sum(h);
 }
+/* ---- N.I.C.E. 1's pit lane (its program: car step 0x41131a, computer drivers 0x4123c5): beside the last five road points before the line, five of ours to each */
+static struct { int side, back, laps; } g_pit;
+static struct { unsigned char *at; int n; } g_turbo; int drive_n1old;
+void drive_n1turbo(const unsigned char *mask, int n)
+{
+    free(g_turbo.at), memset(&g_turbo, 0, sizeof g_turbo);
+    if (mask && n > 8 && n == g_track.n && (g_turbo.at = malloc((size_t)n))) memcpy(g_turbo.at, mask, (size_t)n), g_turbo.n = n;
+}
+static float n1_ahead(void)                              /* road points of that game to the far end of the lane, from 0 up to a lap */
+{
+    const float n = g_track.n / 5.f, p = (g_me->spot.at + g_me->spot.part) / 5;
+    return fmodf((g_pit.back ? 6 - p : n - p) + 2 * n, n);
+}
+static int n1_in_lane(void) { if (!g_pit.side || g_me->spot.at < 0) return 0; { const float d = n1_ahead(); return n1_pit_in(d, g_me->spot.offset * g_pit.side); } }
+static void n1_mend(float speed)                         /* standing in it */
+{
+    wr2_damage *h = g_me->drive->damage ? (wr2_damage *)g_me->drive->damage(-1) : NULL; int i;
+    if (!h || !h->on || h->dead || speed >= N1_PIT_SPEED) return;
+    {   float p[9] = {h->motor, h->gearbox, h->springs, h->body, h->brakes, h->tyre[0], h->tyre[1], h->tyre[2], h->tyre[3]}; int burst = h->burst;
+        if (!n1_pit_mend(p, &burst, 1.f / DRIVE_RATE)) { if (g_me->stood > 0) printf("pit lane: car %d is mended after %.1f s\n", g_car, g_me->stood), g_me->stood = 0; return; }
+        if (g_me->stood <= 0) printf("pit lane: car %d stands, damage %.0f %% (motor %.0f, body %.0f), burst %d\n", g_car, h->total, h->motor, h->body, h->burst);
+        g_me->stood += 1.f / DRIVE_RATE, h->motor = p[0], h->gearbox = p[1], h->springs = p[2], h->body = p[3], h->brakes = p[4], h->burst = burst;
+        for (i = 0; i < 4; i++) h->tyre[i] = p[5 + i];
+    }
+    wr2_damage_sum(h);
+}
+static unsigned g_kit;                                   /* cars with repair sets left */
+void drive_n1kit(int has) { g_kit = has ? g_kit | 1u << g_car : g_kit & ~(1u << g_car); }
+static void n1_stop(void)                                /* a computer driver: from 50 % damage or a flat tyre on */
+{
+    wr2_rival *r = &g_me->rival; const wr2_damage *h = g_me->drive->damage ? g_me->drive->damage(-1) : NULL; const float n = g_track.n / 5.f; float d, side; int past;
+    r->pit = 0;
+    if (!g_pit.side || g_me->spot.at < 0 || !h || !h->on || h->dead) { g_me->pit = 0; return; }
+    d = n1_ahead(), side = g_me->spot.offset * g_pit.side, past = d < 1 || d > n - 20;
+    if (!g_me->pit) {
+        if (g_kit >> g_car & 1 || !(h->total > 50 || h->burst) || (g_pit.laps && g_me->spot.laps >= g_pit.laps - 1) || d >= 15 || past) return;
+        r->pit = 1, r->pit_speed = 50 / 3.6f;
+        if (d < 8) g_me->pit = 1, printf("pit lane: car %d turns in, damage %.0f %%, burst %d\n", g_car, h->total, h->burst);
+    }
+    if (g_me->pit == 1) {
+        r->pit = 2, r->pit_at = 2880 / 12.f * g_pit.side, r->pit_speed = 30 / 3.6f;
+        if (d > 1 && d < 4) { if (side < N1_PIT_SIDE) g_me->pit = 2, g_me->pit_aim = 1; else if (h->total <= 0 && !h->burst) g_me->pit = 2, g_me->pit_aim = 0; else r->pit_speed = 0; }
+        else if (past) g_me->pit = 2, g_me->pit_aim = side < N1_PIT_SIDE;
+    }
+    if (g_me->pit == 2) {                                /* out of it: to the line's side of the road again */
+        r->pit = 1, r->pit_speed = 50 / 3.6f;
+        if (g_me->pit_aim) r->pit = 2, r->pit_at = 400 / 12.f * g_pit.side;
+        if (past) g_me->pit_aim = 2;
+        if (g_me->pit_aim == 2) { r->pit = 2, r->pit_at = 0; if (fabsf(g_me->spot.offset) < 900 / 12.f) g_me->pit = 0, r->pit = 0, printf("pit lane: car %d is out again, damage %.0f %%\n", g_car, h->total); }
+    }
+}
+int drive_n1pits(int side, int back)
+{
+    int i, got = 0;
+    g_pit.side = g_track.n > 100 && !drive_n1old ? side : 0, g_pit.back = back;
+    if (!g_pit.side) return 0;
+    /* the lane is paved in another picture than the road, so the borders that are measured stop before it: opened for those who drive by them */
+    for (i = 0; i <= 45; i++) {
+        wr2_node *a = &g_track.node[back ? i : g_track.n - i];
+        if (side > 0) a->right = (int16_t)(a->right > 2700 ? a->right : 2700); else a->left = (int16_t)(a->left < -2700 ? a->left : -2700);
+        if (i >= 3 && i < 28) { float from[3], to[3]; ground_hit h; int k; for (k = 0; k < 3; k++) from[k] = a->pos[k] + a->m[3 * k] * side * 2880 / 12.f, to[k] = from[k]; from[1] += 30, to[1] -= 30; got += ground_ray(g_ground, from, to, &h) != 0; }
+    }
+    g_track.node[g_track.n].left = g_track.node[0].left, g_track.node[g_track.n].right = g_track.node[0].right;
+    return got;
+}
+void drive_n1laps(int laps) { g_pit.laps = laps; }
 void drive_spare(int back)
 {
     static wr2_damage kept[DRIVE_CARS]; wr2_damage *h = g_me->drive && g_me->drive->damage ? (wr2_damage *)g_me->drive->damage(-1) : NULL, *k = &kept[g_car]; int i;
@@ -258,7 +325,7 @@ void drive_line(wr2_node *node, int n) { int i; if (g_track.n && n == g_track.n 
 int drive_track(const wr2_node *node, int n)
 {
     int i, was = g_car;
-    wr2_track_free(&g_track), g_new_track = 1, drive_help(NULL, NULL, 0);
+    wr2_track_free(&g_track), g_new_track = 1, drive_help(NULL, NULL, 0), memset(&g_pit, 0, sizeof g_pit), g_kit = 0, free(g_turbo.at), memset(&g_turbo, 0, sizeof g_turbo);
     for (i = 0; i < DRIVE_CARS; i++) g_all[i].spot.at = -1, g_all[i].spot.laps = 0;
     if (!node) return 1;
     if (!wr2_track_make(&g_track, node, n)) return 0;
@@ -303,14 +370,15 @@ static void zones(void)
 {
     drive_spell s = {1, 0, 0, 1}; loose_car b = {0}; float *tank; int i;
     g_me->washed = 0, g_me->spell = s;
-    if (g_nzones) g_me->drive->body(&b);
+    if (g_nzones || g_pit.side) g_me->drive->body(&b);
     if (g_wet >= 0 && g_tyres[g_car].want == TYRES_WEATHER) for (i = 0; i < g_nzones; i++) if (g_zone[i].kind == 7 && wr2_in_zone(&g_zone[i], b.from)) g_tyres[g_car].rain = g_wet > .5f;      /* the pits put on what the road asks for now, also for cars of N.I.C.E. 2 */
     if (!g_me->drive->spell) {
         for (i = 0; i < g_nzones && !(g_zone[i].kind == 7 && wr2_in_zone(&g_zone[i], b.from)); i++) ;
-        if (i < g_nzones) nice_pits(sqrtf(dot(b.vel, b.vel))); else g_me->stood = 0;
+        if (i < g_nzones) nice_pits(sqrtf(dot(b.vel, b.vel))); else if (n1_in_lane()) n1_mend(sqrtf(dot(b.vel, b.vel))); else g_me->stood = 0;
         for (tank = g_me->drive->nitro ? g_me->drive->nitro() : NULL, i = 0; tank && i < g_nzones; i++) if ((g_zone[i].kind == 8 || g_zone[i].kind == 15) && wr2_in_zone(&g_zone[i], b.from)) bottle(&g_zone[i], tank);
         return;
     }
+    s.mends = n1_in_lane();                              /* World Racing 2's cars are mended there by their own rule */
     for (tank = g_me->drive->nitro(), i = 0; i < g_nzones; i++) if (wr2_in_zone(&g_zone[i], b.from)) switch (g_zone[i].kind) {
         case 2: s.doubled = 1; break;
         case 3: s.doubled = 0; break;                    /* over a long jump */
@@ -387,6 +455,8 @@ static void think(void)
     g_me->rival.wait = g_car && g_band == 2 ? waits() : 0;
     for (i = 0; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].seen.spot) { if (i == g_car) me = n; o[n++] = g_all[i].seen; }
     n += strangers(o + n);
+    n1_stop();
+    g_me->rival.turbine = g_turbo.n && g_me->spot.at >= 0 && g_me->spot.at < g_turbo.n && g_turbo.at[g_me->spot.at];
     g_me->drive->think(&g_me->rival, &g_track, o, n, me, g_me->go);
 }
 void drive_loose(loose *l) { g_loose = l; }
@@ -422,6 +492,14 @@ void drive_struck(const float at[3], const float dv[3], float keeps, float spin,
     for (k = 0; k < 4; k++) if (flat >> (k & 1) & 1) h->burst |= 1 << k, h->tyre[k] = 100;
     h->body += hurt, h->motor += hurt * .6f, wr2_damage_sum(h);
     if (h->body >= 100) h->dead = 1;
+}
+void drive_heal(float x)
+{
+    wr2_damage *h = g_me->drive && g_me->drive->damage ? (wr2_damage *)g_me->drive->damage(-1) : NULL; int i;
+    if (!h || !h->on || h->dead) return;
+    h->motor = fmaxf(0, h->motor - x), h->gearbox = fmaxf(0, h->gearbox - x), h->springs = fmaxf(0, h->springs - x), h->body = fmaxf(0, h->body - x), h->brakes = fmaxf(0, h->brakes - x);
+    for (i = 0; i < 4; i++) if (h->tyre[i] < 99) h->tyre[i] = fmaxf(0, h->tyre[i] - x);       /* a flat one only at the end */
+    wr2_damage_sum(h);
 }
 static void hexed(void)                                  /* after the step: what no pedal does */
 {

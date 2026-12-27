@@ -21,6 +21,7 @@ void film_round(drive_input *in);                        /* what is driven has t
 void film_add(const drive_input *in, int ease, int strength, int damage, uint8_t check);
 void film_stop(void);                                    /* something that no step can say has changed: nothing more is added */
 int  film_length(void);                                  /* steps */
+int  film_old(void);                                     /* a file from before N.I.C.E. 1's pit lane and turbine */
 int  film_rolls(void);                                   /* a file of version 3: before the start no handbrake held the cars */
 int  film_whole(void);                                   /* it goes until now, not stopped and not full */
 const film_start *film_from(void);

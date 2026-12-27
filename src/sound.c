@@ -9,10 +9,10 @@
 #include "sound.h"
 #include "music.h"
 #include "wr2.h"
-#define SAMPLES 256
+#define SAMPLES 400
 #define VOICES (SOUND_KEPT + 48)
 #define BIT 256                                          /* frames in which loudness and pitch go over to new ones */
-typedef struct { char file[80]; float *data /* one channel, a frame more than n */; int n, rate; } sample;
+typedef struct { char file[300] /* with its folder: both older games have an Explo1 */; float *data /* one channel, a frame more than n */; int n, rate; } sample;
 typedef struct { int sample /* 1 more, 0 = silent */, placed, plain /* of the menu */; double at; float loud, pitch, near, pos[3], vel[3], now[2], step; } voice;
 static sample g_s[SAMPLES]; static int g_ns, g_own[SOUNDS]; static voice g_v[VOICES]; static int g_next;
 static SDL_Mutex *g_lock; static float g_gain = 1, g_ear[3], g_right[3] = {1}, g_vel[3]; static int g_hold, g_open, g_card; static char g_game[320];
@@ -40,9 +40,10 @@ int sound_load_from(const char *folder, const char *file)
 {
     SDL_AudioSpec in, to = {SDL_AUDIO_F32, 1, 0}; Uint8 *b = NULL, *o = NULL, *whole; Uint32 n; int i, on, size = 0; char path[420];
     if (!g_open) return -1;
-    for (i = 0; i < g_ns; i++) if (!SDL_strcasecmp(g_s[i].file, file)) return g_s[i].n > 1 ? i : -1;
-    if (g_ns == SAMPLES || strlen(file) >= sizeof g_s->file) return -1;
-    strcpy(g_s[g_ns].file, file), g_s[g_ns].n = 0, snprintf(path, sizeof path, "%s/%s.wav", folder, file);
+    snprintf(path, sizeof path, "%s/%s.wav", folder, file);
+    for (i = 0; i < g_ns; i++) if (!SDL_strcasecmp(g_s[i].file, path)) return g_s[i].n > 1 ? i : -1;
+    if (g_ns == SAMPLES || strlen(path) >= sizeof g_s->file) return -1;
+    strcpy(g_s[g_ns].file, path), g_s[g_ns].n = 0;
     whole = wr2_load_file(path, &size);                  /* finds it however it is spelled */
     if (whole && SDL_LoadWAV_IO(SDL_IOFromConstMem(whole, (size_t)size), true, &in, &b, &n) && in.freq > 0 && (to.freq = in.freq) && SDL_ConvertAudioSamples(&in, b, (int)n, &to, &o, &on) && on / 4 > 1) {
         float *d = SDL_malloc((size_t)on + 4);
@@ -85,6 +86,7 @@ static void once(int s, float loud, float pitch, const float *at, float near, in
     if (!v) v = &g_v[SOUND_KEPT + g_next++ % (VOICES - SOUND_KEPT)];
     memset(v, 0, sizeof *v), v->plain = plain, v->now[0] = v->now[1] = -1, set(v, s, loud, pitch, at, NULL, near), SDL_UnlockMutex(g_lock);
 }
+float sound_seconds(int s) { return s >= 0 && s < g_ns && g_s[s].rate > 0 ? (float)g_s[s].n / (float)g_s[s].rate : 0; }
 void sound_once(int s, float loud, float pitch, const float *at, float near) { if (!g_hold) once(s, loud, pitch, at, near, 0); }
 void sound_play(int which)
 {

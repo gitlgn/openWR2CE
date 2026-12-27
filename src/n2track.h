@@ -16,6 +16,7 @@ uint8_t *n2track_read_game(const char *game, const char *path, size_t *size);
 /* N.I.C.E. 1's jumps and loops: for each road point of a level ("N1Egypt", "R1Egypt1") what is there (HELP_ in drive.h) and where a car goes that
  * fell there; 0 = nothing of the kind. NULL = no such tracks (nice1.c sets it) */
 extern int (*n2track_zones)(const char *folder, const char *level, int n, signed char *zone, int *land);
+extern int (*n2track_turbo)(const char *folder, const char *level, int n, unsigned char *mask);     /* N.I.C.E. 1's turbine stretches, per road point; set by nice1.c */
 void n2track_forget(void);                               /* the containers kept open by n2track_read_game */
 
 int n2track_list(const char *game, n2track_entry *e, int most);          /* from Strecken.txt: how many */

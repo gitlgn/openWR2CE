@@ -30,7 +30,7 @@ typedef int sock; typedef socklen_t socklen;
 #include <string.h>
 #include "lan.h"
 
-#define PROTO 1                                          /* goes up whenever a message changes */
+#define PROTO 2                                          /* goes up whenever a message changes, or how one drives */
 #define ROOM  1200                                       /* bytes of a message at most, so it is never cut into pieces on its way */
 #define HEAD  10
 #define ASKS  800                                        /* a question is at least as long as its answer: nobody can use the host to flood another */

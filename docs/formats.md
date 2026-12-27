@@ -814,6 +814,53 @@ Loops and gaps cannot be driven by the laws of either physics; the original bend
 * **Night:** many pages of houses have a second picture for the night, `<page>N.TGA`, with lit windows and lamps. In the modern look what it shows shines by itself at night (`damp` 3 in `draw_scenery`, `ground_ps`, also in mirrors); posters and road signs without one keep their picture of the day, as there.
 * On its tracks two weapons of N.I.C.E. 1, ball bearings and a deflector that works by itself, come on top of N.I.C.E. 2's (`arms_n1`, after opennice's n1arms.c).
 
+## N.I.C.E. 1's races (src/n1race.h, src/drive.c; check: tools/n1race.c)
+From its program (the English `nice1.exe`); addresses are those. 256 units are a metre for speeds, our tracks have 12 units to a decimetre.
+
+### Pit lane
+* Every road file has road faces far to the right at its last five points (+3648 units, the TRACK PACK's +3952, against about 1270 elsewhere). It is paved in another picture than the road.
+* Car step (0x41131a): between 5.5 and 0.5 road points before the line, more than 1700 units right of the middle and slower than 100 units/s (0.4 m/s), a car that is not wrecked: flat tyres whole at once, damage 10 % a second less. Nothing is filled up, there is no time limit and no speed limit; the display shows a panel with the damage.
+* Computer drivers (0x4123c5), from 50 % damage or a flat tyre on and not in the last lap: 50 km/h in the last 15 points, from 8 points on 2880 units to the right; stopped there until nothing is left to mend; 30 km/h elsewhere in the lane, then 50 and back to the middle. Who is not far enough to the side at the window gives up.
+* **Ours:** the other way round the lane lies left of the road behind the line, mirrored on the other side. Each part of our damage (engine, gearbox, springs, body, brakes, tyres) sinks by 10 % a second. World Racing 2's cars are mended there by their own rule. Their drivers go in like N.I.C.E.'s. No panel: our display shows the damage anyway.
+
+### The Hellcat's turbine
+* The key is "Gear up (Nitrobooster)", held (0x40e24b). The turbine takes hold 0.3 s later (timer +0x10e); a display spools up at 7 a second to 8, falls back to 4 and rises again. Let go, it falls 10 a second.
+* While it drives (0x40f757): no gear, 7000 units/s2 (27 m/s2) up to 28444 units/s (400 km/h), above that 7000 / ((v - 28444) * 0.002), on the ground only; the steering keeps a tenth of 1.1 (0x413a05). No tank, no heat, no damage, no limit of time. Afterwards the gearbox is in fifth.
+* Computer drivers (0x40ed57) use it where they are flat out (road flag 7, ended by the speeds 1 .. 6) in a turbine stretch (flag 10 on, 11 off), and wait the whole second of rest before it takes hold. The player needs no stretch.
+* Sound `turbine.wav`, looping, instead of the engine (0x40e413). No flame was found in the program.
+* **Ours:** on every track, on the nitro key (the display is the nitro gauge); its flame at the nozzle of the model (the nitro flame of our other cars); the engine's own rpm runs down in our physics instead of falling 32 % a second. Replays from before it (version 4 and older) are reckoned without it and without the pit lane. In a LAN race the nitro bit says that it drives.
+
+### The repair set
+* Item 11. A driver may use it from 20 % damage on or with a flat tyre (0x406710): one load goes, a timer of 20 starts.
+* Each step (0x41e13a) timer and damage both sink by 4 a second: 5 s and 20 % at most. It ends when either is used up, and only then the flat tyres are whole. One drives on meanwhile; `repair.wav` loops.
+* Computer drivers (0x412516): above 50 % or with a flat tyre, 20 s between two. One that has sets left takes them and not the pit lane (0x41246f).
+* No repair by hand in a race: "Manuelle Reparatur" (0x43de18) is a page of the garage.
+* **Ours:** for cars of N.I.C.E. 1 anywhere and for all cars on its tracks (elsewhere N.I.C.E. 2's rule: flat tyres only). Each part of our damage sinks by the 4 %.
+
+### Sounds (`SOUNDS`, 39 files; table 0x465b78, played at 0x405394, stopped at 0x405420)
+Heard when the player's car is of N.I.C.E. 1 and "N.I.C.E. engines: Own" is on. That game has one buffer of each, so a sound that still plays is not begun again.
+
+| File | When |
+| --- | --- |
+| `Motor2`, `Hupe`, `Turbine` | engine, horn, the Hellcat's turbine |
+| `Rempler`, `Rempler2`, `Platzer` | hits a wall, a car; a tyre bursts |
+| `Brems` / `Bremst` | braking (brake over 200 of 255, on the ground) / in a tunnel |
+| `Quietsch`, `Schleif` | the wheels slide; scraping along |
+| `Aufsetz1`, `Aufsetz2` | comes down faster than 1000 units a second: on a slope / on the flat, louder the harder |
+| `Saug1` | a gear change |
+| `Erstaunt` | two wheels leave the ground after at least 0.05 s on it |
+| `Kaputt2`, `Kaputt` | damage over 85 %, over 92 %, once each |
+| `Anlass`, `Orgel` | 2 s into the start; finishing first to third |
+| `Motor2t` | added in a tunnel |
+| `Tab`, `Leer` | the next weapon; nothing left or no target |
+| `Hmgun`, `Guntreff`, `Gtreffin` | the gun fires (loop); one's shot hits; one is hit |
+| `Oel`, `Nagel`, `Rakete2`, `Explo1` | oil, nails or bearings dropped; rocket or EMP fired; an explosion |
+| `Empmisn`, `Lpmodul` | the EMP strikes; the barrier module works |
+| `Gsucker`, `Schlitze`, `Suckteil`, `Repair`, `Platten` | loops of the ground effect and the knife; the knife cuts; repair set (loop); flat tyre above 1000 units a second (loop) |
+| `Anlasser`, `MineWarn`, `MineAtta`, `Jubel1` | **not played**: the engine never has to be restarted here; N.I.C.E. 1's mine is stuck onto another car by ramming (0x412060), ours is N.I.C.E. 2's, laid on the road |
+
+**Ours:** a tunnel is what lies under a roof for the rain (there: road flag 12); scraping is told by a wall just hit; `Lpmodul` once at each deflection (there a loop while the module is on); `Guntreff` and the weapons' sounds only for a car of N.I.C.E. 1.
+
 ## Tracks of N.I.C.E. 2 (src/n2track.c, src/world.c)
 Formats: opennice's documentation. A scenery whose name begins with `n2_` is one of these (`--scenery n2_Austria1`); track 1 as it is, 2 reversed, 3 mirrored, 4 both. Check: `tools/n2track.c`.
 * 1 unit = 1 dm in both games. The road points become the nodes of a `.trk`, so opponents, laps, arrows and map work as on WR2's tracks.

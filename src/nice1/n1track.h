@@ -25,3 +25,5 @@ enum { N1_JUMP = 1, N1_LOOP = 2, N1_BANK = 3 };
 /* Per road point of a level of N1 (as the engine numbers them): N1_JUMP over a jump's gap (land: where a fallen car goes),
  * N1_LOOP in a loop, N1_BANK where the road leans so far to the side that a car at rest slides off, else 0. 0 = not a track of N1. */
 int n1_zones(const char *track, const char *level, int n, signed char *zone, int *land);
+/* openWR2CE: per road point where computer drivers of a Hellcat use the turbine */
+int n1_turbo_road(const char *track, const char *level, int n, unsigned char *mask);

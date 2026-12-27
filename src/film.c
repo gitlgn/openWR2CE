@@ -9,19 +9,20 @@
 #include <string.h>
 #include "film.h"
 #include "weather.h"
-#define FILM_VERSION 4                                   /* 3: see film_rolls */
+#define FILM_VERSION 5                                   /* 3: see film_rolls, before 5: see film_old */
 #define FILM_OLDEST 3                                    /* older ones cannot be played: the cars had no traction control then and went another way */
-static struct { film_start from; film_step *step; int n, room, stopped, rolls; } g;
+static struct { film_start from; film_step *step; int n, room, stopped, rolls, old; } g;
 enum { HAND = 1, NITRO = 2, BY_HAND = 4 /* two bits */, UP = 16, DOWN = 32, RESET = 64 };
 enum { AID = 1 /* two bits */, LOOSE = 4, PLUS = 8, HORN = 16, FLASH = 32, SIGNS = 64 /* two bits */ };
 
 static campaign_race g_race;
 void film_race_is(const campaign_race *r) { g_race = *r; }
 const campaign_race *film_race(void) { return &g_race; }
-void film_begin(const film_start *s) { g.from = *s, g.n = g.stopped = g.rolls = 0; }
+void film_begin(const film_start *s) { g.from = *s, g.n = g.stopped = g.rolls = g.old = 0; }
 void film_stop(void) { g.stopped = 1; }
 int  film_length(void) { return g.n; }
 int  film_rolls(void) { return g.rolls; }
+int  film_old(void) { return g.old; }
 int  film_whole(void) { return !g.stopped; }
 const film_start *film_from(void) { return &g.from; }
 static int16_t rounded(float x) { x = x < -1 ? -1 : x > 1 ? 1 : x; return (int16_t)lrintf(x * 32767); }
@@ -55,7 +56,7 @@ uint8_t film_check(uint8_t c, const drive_pose *p) { uint32_t b[4], h = c; int i
 /* "WR2F", version, how long the start is, the start, how many steps, the steps */
 int film_save(const char *path)
 {
-    const int32_t head[3] = {0x46325257, g.rolls ? 3 : FILM_VERSION, (int32_t)sizeof g.from}, n = g.n; FILE *f = g.n ? fopen(path, "wb") : NULL; int ok;
+    const int32_t head[3] = {0x46325257, g.rolls ? 3 : g.old ? 4 : FILM_VERSION, (int32_t)sizeof g.from}, n = g.n; FILE *f = g.n ? fopen(path, "wb") : NULL; int ok;
     if (!f) return 0;
     ok = fwrite(head, sizeof head, 1, f) == 1 && fwrite(&g.from, sizeof g.from, 1, f) == 1 && fwrite(&n, 4, 1, f) == 1 && fwrite(g.step, sizeof *g.step, (size_t)n, f) == (size_t)n;
     if (g.from.on == 3) { const int32_t size = sizeof g_race; ok = ok && fwrite(&size, 4, 1, f) == 1 && fwrite(&g_race, sizeof g_race, 1, f) == 1; }
@@ -87,7 +88,7 @@ int film_load(const char *path, char *why, int nwhy)
         for (i = 0; i < 3; i++) ok &= fabsf(s.at[i]) < 1e5f && fabsf(s.ahead[i]) < 1.1f;
     }
     if (!ok) { free(q), snprintf(why, nwhy, "%s is damaged or of another version", path); return 0; }
-    free(g.step), g.step = q, g.n = g.room = n, g.from = s, g.stopped = 1, g.rolls = head[1] < 4; if (s.on == 3) g_race = r;
+    free(g.step), g.step = q, g.n = g.room = n, g.from = s, g.stopped = 1, g.rolls = head[1] < 4, g.old = head[1] < 5; if (s.on == 3) g_race = r;
     return 1;
 }
 
