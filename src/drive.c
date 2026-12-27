@@ -692,12 +692,14 @@ static void ride(const drive_input *in)
     }
     if (dot(dv, dv) > 0) g_me->drive->push(none, dv, turn, b.pos, none);
 }
+#define NICE2_FALLS 1.8f
 static void swim(int touching)
 {
     static const float none[3]; loose_car a = {0}, b; float dv[3], spin[3], fall; const wr2_damage *h = g_me->drive->damage ? g_me->drive->damage(-1) : NULL; int k;
-    if (!g_water) { g_me->touches = 0; return; }
+    if (!g_water || (!g_lively && water_painted(g_water))) { g_me->touches = 0; return; }
     g_me->drive->body(&a), b = a, fall = 9.81f * g_me->spell.gravity;
     if (g_me->drive != &drive_nice2 && g_me->spell.doubled && !touching && a.vel[1] > -14) fall *= 1 + fminf(1, (a.vel[1] + 14) * .25f);           /* as in physics.c */
+    if (g_me->drive == &drive_nice2) { for (fall = k = 0; k < 4; k++) fall += 9.81f / 4 * (touching >> k & 1 ? 1 : NICE2_FALLS); }       /* there each wheel in the air falls faster: the game's "gravity" */
     g_me->touches = water_float(g_water, &g_me->swim, &b, fall, g_lively ? 1.5f + (h ? h->body * .03f : 0) : 0, 1.f / DRIVE_RATE, &g_me->splash);
     if (g_lively && g_me->swim.in) {                     /* ours: it does not dive for metres but bobs up again, on its wheels, and goes down nose first when its time is up */
         const water_swim *s = &g_me->swim; const float full = fmaxf(0, 1 - s->used / 30), dt = 1.f / DRIVE_RATE; float up[3], turn[3];

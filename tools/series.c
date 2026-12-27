@@ -13,14 +13,14 @@ int main(void)
     static const int prize[2][8] = {{30, 24, 18, 12, 6, 3}, {10, 6, 4, 3, 2, 1}}; int round, i, k, first[8] = {0}; char a[4000], b[4000];
     for (round = 0; round < 3000; round++) {
         series s, t; int place[8], last[8] = {0}, sum[8] = {0}, who[8], cars, out = 0;
-        series_new(&s), s.rivals = 1 + rand() % 7, s.grid = rand() % GRIDS, s.table = rand() % 2, s.light = rand() % 5, s.rain = rand() % 8, cars = s.rivals + 1, strcpy(s.car, "@zonda");
+        series_new(&s), s.rivals = 1 + rand() % 7, s.grid = rand() % GRIDS, s.table = rand() % 2, s.light = rand() % 5, s.rain = rand() % 9, cars = s.rivals + 1, strcpy(s.car, "@zonda");
         for (k = 1 + rand() % SERIES_RACES, i = 0; i < k; i++) { const int laps = rand() % 4; CHECK(series_add(&s, "Italien", 1 + rand() % 32, laps)), out += !laps; }
         if (k == SERIES_RACES) CHECK(!series_add(&s, "Italien", 1, 1));
         CHECK(series_begin(&s, rand()) == (k > out)), CHECK(s.n == k - out);
         while (s.state == SERIES_RUNS) {
             const int at = s.at; int over;
             CHECK(series_save(&s, a, sizeof a) > 0), memset(&t, 77, sizeof t), CHECK(series_load(&t, a)), CHECK(series_save(&t, b, sizeof b) > 0 && !strcmp(a, b));
-            CHECK(series_light(&t, at) == series_light(&s, at) && series_light(&s, at) >= 1 && series_light(&s, at) <= 4 && series_rain(&s, at) >= 0 && series_rain(&s, at) <= 6);
+            CHECK(series_light(&t, at) == series_light(&s, at) && series_light(&s, at) >= 1 && series_light(&s, at) <= 4 && series_rain(&s, at) >= 0 && series_rain(&s, at) <= 7);
             series_grid(&t, cars, place), CHECK(whole(place, cars));
             if (s.grid == GRID_LOT) first[place[0] - 1] += cars == 8; else if (!at) CHECK(place[0] == cars); else if (s.grid == GRID_RESULT) CHECK(!memcmp(place, last, cars * sizeof *place));
             if (at && s.grid == GRID_TURNED) { series_order(&s, who); for (i = 0; i < cars; i++) CHECK(place[who[i]] == cars - i); }

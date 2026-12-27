@@ -8,7 +8,7 @@
 #define CELL 64.f
 #define RESERVE 30.f /* s it swims as if tight */
 typedef struct { int first, count; } span;
-struct water { float (*tri)[3][3]; int n, w, h, *list; float x0, z0; span *at; };
+struct water { int painted; float (*tri)[3][3]; int n, w, h, *list; float x0, z0; span *at; };
 
 static int cell(float v) { return (int)floorf(v / CELL); }
 static int inside(int v, int n) { return v < 0 ? 0 : v >= n ? n - 1 : v; }
@@ -26,15 +26,25 @@ static int surface_of(const float (*p)[3])
     return l > 1e-3f && fabsf(y) > .3f * l;
 }
 
+/* of N.I.C.E. 2 the water is a picture on the ground, "CAUSTIC": n2track.c gives it a surface nothing touches */
+static int wet_part(const wr2_scenery *s, const wr2_part *p)
+{
+    const wr2_material *m = &s->mat[p->mat]; const char *t; int i, k;
+    if (s->game != 2) return (m->mode & 0xf0) == 224;
+    if (m->tex[0] >= s->ntex) return 0;
+    for (t = s->tex[m->tex[0]], i = 0; t[i]; i++) { for (k = 0; k < 7 && (t[i + k] | 32) == "caustic"[k]; k++) ; if (k == 7) return 1; }
+    return 0;
+}
 water *water_make(const wr2_scenery *s)
 {
     water *w; int i, k, c, x, z, round, n = 0, total = 0; float hi[2] = {0, 0};
-    for (i = 0; i < s->nparts; i++) if ((s->mat[s->part[i].mat].mode & 0xf0) == 224) n += s->part[i].npoly;
+    for (i = 0; i < s->nparts; i++) if (wet_part(s, &s->part[i])) n += s->part[i].npoly;
     if (!n || !(w = calloc(1, sizeof *w))) return NULL;
+    w->painted = s->game == 2;
     if (!(w->tri = malloc((size_t)n * sizeof *w->tri))) { free(w); return NULL; }
     for (i = 0; i < s->nparts; i++) {
         const wr2_part *p = &s->part[i];
-        if ((s->mat[p->mat].mode & 0xf0) != 224) continue;
+        if (!wet_part(s, p)) continue;
         for (k = p->poly; k < p->poly + p->npoly; k++) {
             float (*t)[3] = w->tri[w->n];
             for (c = 0; c < 3; c++) memcpy(t[c], s->vert[s->index[3 * (size_t)k + c]].pos, 12);
@@ -67,6 +77,7 @@ water *water_make(const wr2_scenery *s)
     }
     return w;
 }
+int water_painted(const water *w) { return w && w->painted; }
 void water_free(water *w)
 {
     if (!w) return;

@@ -13,6 +13,7 @@
 #include <string.h>
 #include "draw.h"
 #include "world.h"
+#include "n2trees.h"
 #include "night.h"
 #include "shader_spv.h"
 #define SAMPLES VK_SAMPLE_COUNT_4_BIT
@@ -79,7 +80,11 @@ static VkDescriptorImageInfo *g_pic; static int g_npic;
 static wr2_scenery g_s;                                  /* objects, materials, light; not the vertices */
 static buffer g_vert, g_index, g_mvert, g_mindex, g_mats;
 static run *g_run; static int g_nrun;
-static mesh *g_mesh;
+static mesh *g_mesh;                                     /* of each kind of object; behind them the fuller trees that stand in for flat ones, nparts 0 = none */
+static int g_full;                                        /* those are drawn: LOOK_TREES */
+static int full(int kind) { return g_full && g_mesh[g_s.nkinds + kind].nparts > 0; }
+static const mesh *shape(int kind) { return &g_mesh[full(kind) ? g_s.nkinds + kind : kind]; }
+static int turns(int kind) { return (g_s.prop[kind][0] == 3 || g_s.prop[kind][0] == 8) && !full(kind); }
 static int *g_first, *g_slot, g_skymat;                    /* g_first: one table for each of the five views */
 static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static struct { uint32_t picture; float haze[3]; } g_heaven[2]; static float g_low;
 static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
@@ -782,7 +787,8 @@ static void top_info(VkAccelerationStructureBuildGeometryInfoKHR *b, VkAccelerat
 static void stands(const wr2_object *o, const float *eye, float *turn_)          /* its axes; some turn to the eye */
 {
     memcpy(turn_, o->m, 9 * sizeof *turn_);
-    if (g_s.prop[o->kind][0] == 3 || g_s.prop[o->kind][0] == 8) {
+    if (full(o->kind)) { const float a = o->pos[0] * .37f + o->pos[2] * .61f; memset(turn_, 0, 9 * sizeof *turn_), turn_[4] = 1, turn_[0] = turn_[8] = cosf(a), turn_[2] = sinf(a), turn_[6] = -turn_[2]; }       /* each another way round */
+    if (turns(o->kind)) {
         float a = eye[0] - o->pos[0], b = eye[2] - o->pos[2], l = sqrtf(a * a + b * b) + 1e-6f;
         memset(turn_, 0, 9 * sizeof *turn_), turn_[4] = 1, turn_[0] = -b / l, turn_[2] = a / l, turn_[6] = -a / l, turn_[8] = -b / l;
     }
@@ -844,13 +850,13 @@ static int ray_trees(void)
 {
     int i, k, l, j; ray_tree *t; VkDeviceSize most = 0;
     { NEW(VkPhysicalDeviceAccelerationStructurePropertiesKHR, p, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_ACCELERATION_STRUCTURE_PROPERTIES_KHR); NEW(VkPhysicalDeviceProperties2, q, VK_STRUCTURE_TYPE_PHYSICAL_DEVICE_PROPERTIES_2); q.pNext = &p, vkGetPhysicalDeviceProperties2(g_gpu, &q), g_scratch_step = SDL_max(p.minAccelerationStructureScratchOffsetAlignment, 1); }
-    if (!(g_kind_tree = malloc((size_t)g_s.nkinds * sizeof *g_kind_tree + 1))) return 0;
+    if (!(g_kind_tree = malloc(2 * (size_t)g_s.nkinds * sizeof *g_kind_tree + 1))) return 0;
     for (k = 0; k < 2; k++) {                            /* the ground, then water and what is seen through */
         for (t = tree_begin(0, k ? CLEAR : SOLID), i = 0; i < g_nrun; i++) if ((class_of(g_run[i].mat) == 2) == k) add_to(t, 0, g_run[i].first, 0, g_run[i].mat, g_run[i].count, (g_smat[g_run[i].mat].mode & 0xf0) != 208 && (g_smat[g_run[i].mat].mode & 0xf0) != 240);
         if (note(t, 0), !tree_end(t)) return 0;
     }
     g_ground_trees = g_ntrees;
-    for (i = 0; i < g_s.nkinds; i++) {
+    for (i = 0; i < 2 * g_s.nkinds; i++) {
         const mesh *m = &g_mesh[i]; int best = 99;
         for (g_kind_tree[i] = -1, j = 0; j < m->nparts; j++) if (m->part[j].lod >= 0) best = SDL_min(best, m->part[j].lod);
         for (t = tree_begin(0, SOLID), j = 0; j < m->nparts; j++) if (m->part[j].lod < 0 || m->part[j].lod == best) {
@@ -896,15 +902,15 @@ static void ray_scene(VkCommandBuffer c, const frame_data *f)
     for (i = 0; i < g_nmodels; i++) if (g_dented[i]) for (g_dented[i] = 0, k = 0; k < g_model_tree[i][1]; k++) { if (!k) ray_wait(c); tree_make(c, &g_tree[g_model_tree[i][0] + k], g_rcount, g_ropaque); }
     for (i = 0; i < g_ground_trees; i++) top_put(&o[n++], one, &g_tree[i]);
     for (i = 0; i < g_s.nobjs; i++) {
-        const wr2_object *b = &g_s.obj[i]; const mesh *e; float m[3][4]; float turn_[9];
-        if (b->kind < 0 || b->kind >= g_s.nkinds || g_kind_tree[b->kind] < 0) continue;
-        e = &g_mesh[b->kind], stands(b, f->eye, turn_);
+        const wr2_object *b = &g_s.obj[i]; const mesh *e; float m[3][4]; float turn_[9]; int tree_;
+        if (b->kind < 0 || b->kind >= g_s.nkinds || (tree_ = g_kind_tree[full(b->kind) ? g_s.nkinds + b->kind : b->kind]) < 0) continue;
+        e = shape(b->kind), stands(b, f->eye, turn_);
         for (k = 0; k < 3; k++) { for (r = 0; r < 3; r++) m[k][r] = turn_[3 * r + k] * b->size; m[k][3] = b->pos[k]; }
         if (e->bends && f->look & LOOK_WIND) {
             const float h = e->high * b->size * .75f, q = SDL_min(f->wind[2] * (.2f + gust(f, b->pos[0], b->pos[2]) + .18f * sinf(f->right[3] * 2.1f + b->pos[0] * .1f)) * .0011f * h, .25f);
             for (r = 0; r < 3; r++) m[0][r] += f->wind[0] * q * m[1][r], m[2][r] += f->wind[1] * q * m[1][r];
         }
-        top_put(&o[n++], m, &g_tree[g_kind_tree[b->kind]]);
+        top_put(&o[n++], m, &g_tree[tree_]);
     }
     for (i = 0; i < g_nthings; i++) {
         const draw_thing *t = &g_thing[i];
@@ -948,11 +954,12 @@ static void shores(const wr2_scenery *s, material *mat)
 }
 int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing)
 {
+    int t_;
     char path[400]; int i, k, j, n = 0, nmat = s->nmats, rmat = 0, nv = 0, rv = 0, nx = 0, rx = 0, *order = malloc((size_t)s->nparts * sizeof *order + 1), *tex = calloc(s->ntex + 1, sizeof *tex);
     uint32_t *x = malloc((size_t)s->npolys * 12 + 1), *mx = NULL; const VkBufferUsageFlags traced = g_rays ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR : 0; material *mat = NULL; wr2_mesh_vertex *mv = NULL;
     *missing = 0;
     if (!order || !x || !tex) return 0;
-    g_s = *s, g_run = calloc(s->nmats + 1, sizeof *g_run), g_mesh = calloc(s->nkinds + 1, sizeof *g_mesh), g_slot = malloc((size_t)s->nobjs * sizeof *g_slot + 1), g_first = calloc((size_t)(s->nkinds * 4 + 4) * VIEWS, sizeof *g_first);
+    g_s = *s, g_run = calloc(s->nmats + 1, sizeof *g_run), g_mesh = calloc(2 * (size_t)s->nkinds + 1, sizeof *g_mesh), g_slot = malloc((size_t)s->nobjs * sizeof *g_slot + 1), g_first = calloc((size_t)(s->nkinds * 4 + 4) * VIEWS, sizeof *g_first);
     if (!g_run || !g_mesh || !g_slot || !g_first) return 0;
     /* all triangles of a material together: a few hundred calls for the whole scenery */
     g_parts = s->part, g_smat = s->mat, memset(g_lake, 0, sizeof g_lake);
@@ -1012,25 +1019,25 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         mat[g_skymat + i].tex[1] = take_picture(p, 0);
         snprintf(path, sizeof path, "%s/All/extra/sun1.ptx", s->folder), mat[g_skymat + i].tex[2] = g_nosunpic ? 0 : picture(path, 0);
     }
-    for (i = 0; i < s->nkinds; i++) {
-        wr2_mesh m; mesh *d = &g_mesh[i]; int used = 0;
+    for (t_ = 0; t_ < 2 * s->nkinds; t_++) {
+        wr2_mesh m; mesh *d = &g_mesh[t_]; int used = 0; const int more = t_ >= s->nkinds; wr2_scenery from; i = more ? t_ - s->nkinds : t_;
         for (k = 0; k < s->nobjs; k++) used |= s->obj[k].kind == i;
-        if (!used) continue;
-        if (!world_object(s, i, &m)) { ++*missing, fprintf(stderr, "missing object %s\n", s->kind[i]); continue; }
+        if (!used || (more && !n2trees_full(game, s, i, &m, &from))) continue;
+        if (!more && !world_object(s, i, &m)) { ++*missing, fprintf(stderr, "missing object %s\n", s->kind[i]); continue; }
         d->part = m.part, d->nparts = m.nverts && m.nindex ? m.nparts : 0, d->base = nv, d->first = nx, d->mat = nmat;
         mv = grow(mv, &rv, nv + m.nverts, sizeof *mv), mx = grow(mx, &rx, nx + m.nindex, sizeof *mx), mat = grow(mat, &rmat, nmat + d->nparts, sizeof *mat);
         memcpy(mv + nv, m.vert, m.nverts * sizeof *mv), memcpy(mx + nx, m.index, m.nindex * sizeof *mx), nv += m.nverts, nx += m.nindex;
         for (k = 0; k < m.nverts; k++) { float *p = m.vert[k].pos, *c = m.vert[k].centre, r = sqrtf(p[0] * p[0] + p[1] * p[1] + p[2] * p[2]) + sqrtf(c[0] * c[0] + c[1] * c[1] + c[2] * c[2]); d->radius = SDL_max(d->radius, r), d->high = SDL_max(d->high, SDL_max(p[1], c[1])); }
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat + k]; wr2_mesh_part *p = &m.part[k]; wr2_picture pic_;
-            memset(q, 0, sizeof *q), q->leaves = p->leaves, q->cut = p->cut, q->gain = p->lod >= 0 ? 1.7f : 1 /* trees carry no colour of their own */, memcpy(q->diffuse, p->diffuse, 12), q->diffuse[3] = 1, q->damp = s->game == 2 && s->prop[i][0] == 3 ? 2 : s->prop[i][0] == 6 || s->prop[i][0] == 16;       /* here: 1 bends in the wind, 2 a flat plant that turns to the eye */
+            memset(q, 0, sizeof *q), q->leaves = p->leaves, q->cut = p->cut, q->gain = p->lod >= 0 ? 1.7f : 1 /* trees carry no colour of their own */, memcpy(q->diffuse, p->diffuse, 12), q->diffuse[3] = 1, q->damp = more ? 1 : s->game == 2 && s->prop[i][0] == 3 ? 2 : s->prop[i][0] == 6 || s->prop[i][0] == 16;       /* here: 1 bends in the wind, 2 a flat plant that turns to the eye */
             if (!p->tex[0]) continue;
             for (j = 0; j < k && SDL_strcasecmp(m.part[j].tex, p->tex); j++) ;
             if (j < k) q->tex[0] = mat[nmat + j].tex[0];
-            else if (!world_object_picture(s, p, &pic_) || !(q->tex[0] = take_picture(pic_, 1))) ++*missing, fprintf(stderr, "missing texture %s of %s\n", p->tex, s->kind[i]);
+            else if (!world_object_picture(more ? &from : s, p, &pic_) || !(q->tex[0] = take_picture(pic_, 1))) ++*missing, fprintf(stderr, "missing texture %s of %s\n", p->tex, s->kind[i]);
         }
         for (k = 0; k < d->nparts; k++) if (!SDL_strncasecmp(m.part[k].tex, "rotor", 5) && (!m.part[k].tex[5] || m.part[k].tex[5] == '.')) m.part[k].cut = ROTOR;      /* a disc that turns and is seen through; rays and shadows take it as before */
-        d->bends = s->prop[i][0] == 6 || s->prop[i][0] == 16;
+        d->bends = more || s->prop[i][0] == 6 || s->prop[i][0] == 16;
         for (d->leafy = g_rays ? calloc(d->nparts + 1, sizeof *d->leafy) : NULL, k = 0; k < d->nparts; k++) if (m.part[k].leaves) {      /* they turn to whoever looks, a ray finds them standing: each twice, across each other */
             const wr2_mesh_part *p = &m.part[k]; int turn_;
             d->bends = 1;
@@ -1145,9 +1152,9 @@ static int gather(const float *eye, const plane *f, int nf, int *first, instance
     for (i = 0; i < g_s.nobjs; i++) {
         const wr2_object *o = &g_s.obj[i]; float d[3], rad, away;
         g_slot[i] = -1;
-        if (o->kind < 0 || o->kind >= g_s.nkinds || !g_mesh[o->kind].nparts) continue;
+        if (o->kind < 0 || o->kind >= g_s.nkinds || !shape(o->kind)->nparts) continue;
         for (k = 0; k < 3; k++) d[k] = o->pos[k] - eye[k];
-        rad = g_mesh[o->kind].radius * o->size, away = sqrtf(dot(d, d));
+        rad = shape(o->kind)->radius * o->size, away = sqrtf(dot(d, d));
         if (away > 400 * rad || outside(f, nf, o->pos, rad)) continue;      /* 400: less than two pixels */
         g_slot[i] = 4 * o->kind + (away < 25 * rad ? 0 : away < 80 * rad ? 1 : 2), first[g_slot[i]]++;
     }
@@ -1320,8 +1327,8 @@ static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, dr
     if (count) {
         use(c, 1, g_mvert.b, g_mindex.b);
         for (i = 0; i < g_s.nkinds; i++) for (l = 0; l < 4; l++) {
-            const mesh *m = &g_mesh[i]; int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
-            if (b > 0) for (one_sided(c, g_s.prop[i][0] != 3), j = 0; j < m->nparts; j++) if ((m->part[j].lod < 0 || m->part[j].lod == l) && m->part[j].cut != ROTOR)
+            const mesh *m = shape(i); int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
+            if (b > 0) for (one_sided(c, g_s.prop[i][0] != 3 || full(i)), j = 0; j < m->nparts; j++) if ((m->part[j].lod < 0 || m->part[j].lod == l) && m->part[j].cut != ROTOR)
                 name(c, m->mat + j), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
         }
         one_sided(c, 0);
@@ -1453,8 +1460,8 @@ static void draw_objects(VkCommandBuffer c, int pipe, int pass, draw_count *n)
     int i, j, l; const int *first = g_first + pass * (g_s.nkinds * 4 + 4);
     use(c, 1, g_mvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[pipe]);
     for (i = 0; i < g_s.nkinds; i++) for (l = 0; l < 4; l++) {
-        const mesh *m = &g_mesh[i]; int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
-        if (b > 0) for (one_sided(c, !pass && g_s.prop[i][0] != 3), j = 0; j < m->nparts; j++) if ((m->part[j].lod < 0 || m->part[j].lod == l) && !(m->part[j].cut == ROTOR && (pipe == P_OBJECTS || pipe == P_DEPTH_OBJECTS))) tell(c, m->mat + j, pass, 0, 0), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
+        const mesh *m = shape(i); int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
+        if (b > 0) for (one_sided(c, !pass && g_s.prop[i][0] != 3 && !full(i)), j = 0; j < m->nparts; j++) if ((m->part[j].lod < 0 || m->part[j].lod == l) && !(m->part[j].cut == ROTOR && (pipe == P_OBJECTS || pipe == P_DEPTH_OBJECTS))) tell(c, m->mat + j, pass, 0, 0), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
     }
     one_sided(c, 0);
 }
@@ -1874,7 +1881,8 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         f.wind[0] = v->air->wind[0], f.wind[1] = v->air->wind[1], f.wind[2] = v->air->force, f.wind[3] = v->air->blown, f.rain[0] = falls, f.rain[1] = wet, f.rain[2] = over, f.rain[3] = v->look & LOOK_DROPS && v->ndrops > 0 ? 1.f : 0;
         for (i = 0; i < 3; i++) f.sun_col[i] *= 1 - .62f * over, f.fog_col[i] += (grey * (i == 2 ? 1.05f : 1) - f.fog_col[i]) * over * .85f, f.moves[i] = v->moves[i];
         f.snow[0] = v->look & LOOK_RAIN ? v->air->snow : 0, f.snow[1] = v->look & LOOK_RAIN ? v->air->white : 0;
-        for (i = 0; i < 3; i++) f.fog_col[i] *= 1 + .12f * f.snow[0];
+        f.snow[2] = v->look & LOOK_RAIN ? v->air->fog : 0;
+        for (i = 0; i < 3; i++) f.fog_col[i] *= 1 + .12f * f.snow[0], f.sun_col[i] *= 1 - .55f * f.snow[2];
         f.eye[3] *= 1 + .75f * falls + 1.9f * f.snow[0] /* the original: 2.7 times as dense as in the rain */, memcpy(f.rings, v->air->ring, sizeof f.rings);
     }
 #define HEAVEN .22f                                       /* so bright are the pictures of N.I.C.E. 1's night; as in modern.hlsl */
@@ -1884,6 +1892,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         f.night[0] = v->night;
         if (v->heaven > 0 && v->heaven < 3 && g_heaven[v->heaven - 1].picture) for (f.night[1] = (float)g_heaven[v->heaven - 1].picture, i = 0; i < 3; i++) f.fog_col[i] += (sqrtf(g_heaven[v->heaven - 1].haze[i] * HEAVEN) - f.fog_col[i]) * .7f * (1 - gone);
     }
+    g_full = (v->look & LOOK_TREES) != 0;
     sight(v, tan_x, see), count = n->objects = gather(v->eye, see, 5, g_first, (instance *)g_f->inst.map, 0);
     {   /* reckoned smaller, pictures must be looked at as finely as in the whole size */
         const float part = v->look & LOOK_STEADY ? g_inner : 1; const float bias = part < 1 ? log2f(part) : 0;

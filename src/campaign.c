@@ -57,10 +57,10 @@ static int car_paints(const char *code) { int i; for (i = 0; i < g_ncars; i++) i
 static const char *level_title(const char *level) { int i; for (i = 0; i < g_nall; i++) if (!SDL_strcasecmp(g_track[i].level, level)) return g_track[i].title; return level; }
 static const char *const g_ways[5] = {"", "As it lies", "Reversed", "Mirrored", "Mirrored, reversed"}, *const g_parts[N2C_PARTS] = {"Engine", "Tyres", "Brakes", "Suspension", "Body"}, *const g_classes[4] = {"Premium", "Classic", "Bonsai", "Weapon cars"};
 static const char *const g_skies[8] = {"Day", "Night", "Rain", "Snow", "Fog", "Evening", "Morning", "Night, rain"};
-/* the original's weathers with ours. There is no fog here: a dull morning */
+/* the original's weathers with ours */
 static void sky(int weather, int32_t *light, int32_t *rain)
 {
-    static const int l[8] = {2, 4, 2, 1, 1, 3, 1, 4}, r[8] = {WEATHER_DRY, WEATHER_DRY, WEATHER_HEAVY, WEATHER_SNOW, WEATHER_DRY, WEATHER_DRY, WEATHER_DRY, WEATHER_HEAVY};
+    static const int l[8] = {2, 4, 2, 1, 2, 3, 1, 4}, r[8] = {WEATHER_DRY, WEATHER_DRY, WEATHER_HEAVY, WEATHER_SNOW, WEATHER_FOG, WEATHER_DRY, WEATHER_DRY, WEATHER_HEAVY};
     *light = l[weather & 7], *rain = r[weather & 7];
 }
 static const char *me(void) { const menu_choice *m = menu_now(); return m && m->who && m->who->name[0] ? m->who->name : "Player"; }

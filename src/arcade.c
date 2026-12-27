@@ -202,8 +202,8 @@ static void field(const arcade *a, const arcade_model *m, int nm, unsigned lot, 
 int arcade_next(const arcade *a, const arcade_model *m, int nm, int pick, int model, int paint, int way, arcade_start *o)
 {
     static const int lowest[4] = {40, 60, 80, 90};       /* 0x4051f0 */
-    /* ours: there is no fog here. 0x42ec60 has its own picture for each; rain and snow also put on rain tyres */
-    static const int light[ARCADE_SKIES] = {2, 4, 2, 2, 1, 3, 1}, rain[ARCADE_SKIES] = {WEATHER_DRY, WEATHER_DRY, WEATHER_HEAVY, WEATHER_SNOW, WEATHER_DRY, WEATHER_DRY, WEATHER_DRY};
+    /* 0x42ec60 has its own picture for each; rain and snow also put on rain tyres */
+    static const int light[ARCADE_SKIES] = {2, 4, 2, 2, 2, 3, 1}, rain[ARCADE_SKIES] = {WEATHER_DRY, WEATHER_DRY, WEATHER_HEAVY, WEATHER_SNOW, WEATHER_FOG, WEATHER_DRY, WEATHER_DRY};
     int open[3], won[ARCADE_CARS], way_[4], cars[ARCADE_DRIVERS], paints[ARCADE_DRIVERS], i, n = arcade_open(a, open), nw = arcade_won(a, m, nm, won), ok = 0;
     const arcade_race *r;
     if (pick < 0 || pick >= n) return 0;

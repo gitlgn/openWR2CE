@@ -172,7 +172,7 @@ float3 sky_mix(float3 d, float4 cloud)
     return c + SUN * (pow(s, 6) * .035 + pow(s, 60) * .14) * (1 - rain.z);            /* without the sun itself: mirrors bring their own glint, which knows the shadow */
 }
 float2 cloud_at(float3 d) { return d.xz / (saturate(d.y) + .12) * .16 + .5; }
-float3 sky_seen(float3 d, float lod) { d.y = max(d.y, .01); return min(sky_mix(d, pictures[sky_picture].SampleLevel(smp, cloud_at(d), lod)), 6); }     /* in a mirror */
+float3 sky_seen(float3 d, float lod) { d.y = max(d.y, .01); return lerp(min(sky_mix(d, pictures[sky_picture].SampleLevel(smp, cloud_at(d), lod)), 6), AIR * .85, snow.z * .92); }     /* in a mirror */
 float3 sky_light(float3 n) { return lerp(AIR * .5 * (.4 + .6 * luma(SUN) / 3) * (1 + snow.y), lerp(AIR, float3(.16, .27, .50) * DAY, .45) * .95, n.y * .5 + .5); }           /* on something without baked light */
 
 /* ---- shadows */
@@ -206,11 +206,16 @@ float2 effect(float4 pos, float z)
     }
     return sum.xy / sum.z;
 }
+/* fog as thick as in N.I.C.E. 2: half of a thing is gone at 27 m, all but 4 % at 126 m */
+#define FOG_AIR (AIR * .95 + SUN * .06)
+float3 fogged(float3 c, float d) { return snow.z > 0 ? lerp(FOG_AIR, c, exp(-d * snow.z / 395)) : c; }
 /* haze: thicker near the ground, shining towards the sun where the sun gets into it */
 float3 haze(float3 c, float3 p, float sun)
 {
     float3 v = p - eye.xyz; float d = length(v), s = saturate(dot(v / d, S)), low, t; float3 air;
+    c = fogged(c, d);
     if (!ON(HAZE)) { d *= eye.w; return lerp(AIR, c, exp(-d * d)); }
+    if (snow.z > .5) return c;                                /* nothing else is seen in it */
     low = saturate(exp(-max(max(p.y, eye.y) - sun_dir.w, 0) / 900));
     t = exp(-d * eye.w * (.10 + .22 * low) - pow(d * eye.w * .7, 2));
     air = AIR * (.62 + .2 * sun) + SUN * (.045 + .10 * pow(s, 4) + .22 * pow(s, 24)) * lerp(.15, 1, sun);
@@ -347,7 +352,7 @@ float3 window_light(uint pic, float2 uv, float3 p, float3 along_u, float3 along_
     if (lit > .34) return 0;
     { float t = (k >> 10 & 255) / 255., much = .25 + .75 * ((k >> 18 & 255) / 255.); float3 c = t < .72 ? lerp(float3(1, .56, .22), float3(1, .74, .44), t / .72) : t < .92 ? float3(1, .90, .72) : float3(.45, .62, 1); return c * much * (.45 + 1.1 * bright) * .85 * night.x; }
 }
-float3 far_haze(float3 c, float3 p) { float d = length(p - around_at.xyz) * eye.w; return lerp(AIR, c, exp(-d * .2 - d * d * .5)); }
+float3 far_haze(float3 c, float3 p) { float d = length(p - around_at.xyz) * eye.w; return lerp(AIR, fogged(c, d / eye.w), exp((-d * .2 - d * d * .5) * (1 - snow.z))); }
 
 /* ---- rays (rays.hlsl). The list of parts says where a ray's triangle is found */
 #define RAY_SHADOWS 131072
@@ -835,6 +840,7 @@ float4 sky2_ps(sout i) : SV_Target
     c += SUN * 24 * smoothstep(.99985, .99996, saturate(dot(d, S))) * (1 - .8 * cloud.a) * (1 - rain.z) * (1 - night.x);
     c = lerp(c, AIR * 1.1 + SUN * .05, exp(-max(d.y, 0) * 18) * (night.y > 0 ? .25 : .7));
     if (ON(HAZE)) c += SUN * (.002 + .035 * pow(saturate(dot(d, S)), 5)) * e.y * e.y;
+    c = lerp(c, FOG_AIR, snow.z * lerp(1, .88, saturate(d.y)));
     return float4(c, 1);
 }
 float reach_of(float2 uv) { return NEAR / max(depth_map.SampleLevel(clamp_smp, uv, 0), 1e-7); }                       /* distance along the sight */
@@ -1002,10 +1008,10 @@ float3 place_at(int2 px, out float z)
     float glow = 0; uint4 some = lamps_near((px * 2 + 1) * screen.zw);
     if (any(some) && night.x + rain.x + rain.z > 0) {        /* on a dry day nobody would see it */
         float3 v = p - eye.xyz; float d = length(v), far_ = min(d, 1400), was = 0; v /= d;
-        for (k = 0; k < 12; k++) { float s = (k + noise) / 12, t = far_ * s * s; glow += luma(lamplit_air((px * 2 + 1) * screen.zw, eye.xyz + v * t, v, 1)) * (far_ * 2 * s / 12) * exp(-t * eye.w); }
+        for (k = 0; k < 12; k++) { float s = (k + noise) / 12, t = far_ * s * s; glow += luma(lamplit_air((px * 2 + 1) * screen.zw, eye.xyz + v * t, v, 1)) * (far_ * 2 * s / 12) * exp(-t * (eye.w + snow.z / 160)) /* in fog there and back */; }
         glow *= .00011 + .0006 * rain.x + .00025 * rain.z;
     }
-    raw_out[px] = float4(ao, saturate(sun), z, min(glow, 4));
+    raw_out[px] = float4(ao, saturate(sun), min(z, 6e4) /* what it holds ends at 65504, and the sky is farther */, min(glow, 4));
 }
 [[vk::binding(13, 1)]] Texture2D<float4> raw;
 [numthreads(8, 8, 1)] void smooth_cs(uint3 id : SV_DispatchThreadID)      /* over the 4 x 4 pattern of the noise */
@@ -1019,7 +1025,7 @@ float3 place_at(int2 px, out float z)
 /* what the haze shows of the beams, over the finished picture */
 float4 beams_ps(sout i) : SV_Target
 {
-    float2 at = i.pos.xy * .5 - .5, f = frac(at), s = 0; int2 b = int2(at), top = int2(screen.xy) / 2 - 1; float z = reach_of(i.pos.xy * screen.zw); int k;
+    float2 at = i.pos.xy * .5 - .5, f = frac(at), s = 0; int2 b = int2(at), top = int2(screen.xy) / 2 - 1; float z = min(reach_of(i.pos.xy * screen.zw), 6e4); int k;
     for (k = 0; k < 4; k++) { int2 o = int2(k & 1, k >> 1); float4 e = effects[clamp(b + o, 0, top)]; s += float2(e.w, 1) * ((o.x ? f.x : 1 - f.x) * (o.y ? f.y : 1 - f.y) / (.02 + abs(e.z - z) / z) + 1e-5); }
     return float4(float3(1, .90, .76) * s.x / s.y, 0);
 }
@@ -1266,16 +1272,16 @@ float4 fx2_ps(xout i) : SV_Target
             }
         }
         r = dot(i.p - eye.xyz, fwd.xyz);
-        return float4(c * (.35 + .65 * power) * saturate((r - 2) / 4) * exp(-length(i.p - eye.xyz) * eye.w), 0);
+        return float4(c * (.35 + .65 * power) * saturate((r - 2) / 4) * exp(-length(i.p - eye.xyz) * (eye.w + snow.z / 700)), 0);
     }
     float4 x = i.col; float3 v = i.p - eye.xyz, c, up = float3(0, 1, 0); float z = dot(v, fwd.xyz), sun; float2 e;
     if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);
     c = lin(x.rgb);
     if (draw.a == 6) {                                   /* the glare of a lamp: a small core, a soft halo, thin rays; bloom does the rest */
         float2 q = i.uv * 2 - 1; float r = length(q), ray = pow(saturate(1 - r), 2) * (exp(-abs(q.y) * 46) + exp(-abs(q.x) * 60) * .5);
-        return float4(lin(i.col.rgb) * i.col.a * saturate(1 - r) * (7 * exp(-r * r * 60) + .9 * exp(-r * r * 9) + .9 * ray) * exp(-length(v) * eye.w), 0);
+        return float4(lin(i.col.rgb) * i.col.a * saturate(1 - r) * (7 * exp(-r * r * 60) + .9 * exp(-r * r * 9) + .9 * ray) * exp(-length(v) * (eye.w + snow.z / 700)), 0);
     }
-    if (draw.a >= 4) return float4(c * x.a * (draw.a == 4 ? 14 : 5) * exp(-length(v) * eye.w), 0);
+    if (draw.a >= 4) return float4(c * x.a * (draw.a == 4 ? 14 : 5) * exp(-length(v) * (eye.w + snow.z / 700)), 0);
     if (draw.a == 3) x.a *= saturate((reach_of(i.pos.xy * screen.zw) - z) / 6);
     e = effect(i.pos, z), sun = sunlit(i.p, up, 1);
     c *= SUN * sun * (draw.a == 3 ? .5 + .5 * pow(saturate(dot(normalize(v), S)), 4) : saturate(S.y)) + sky_light(up) * i.open * (draw.a ? 1 : e.x) + (draw.a == 3 ? min(lamplit_air(i.pos.xy * screen.zw, i.p, normalize(v), .3), 3) * .5 : 0);

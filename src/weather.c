@@ -24,9 +24,10 @@ static float lot(int seed, int what)                     /* 0 .. 1 */
 static float wanted(const float turn[][2], int n, float t) { int i = n - 1; while (i > 0 && t < turn[i][0]) i--; return turn[i][1]; }
 static void lay(weather_course *c, int from, int kind, int seed)
 {
-    static const float falls[3] = {0, .4f, 1}; float turn[TURNS][2] = {{0}}, t = (float)from, rain, wet, cover, snow; int n = 1, i; const int white = kind == WEATHER_SNOW;
+    static const float falls[3] = {0, .4f, 1}; float turn[TURNS][2] = {{0}}, t = (float)from, rain, wet, cover, snow, fog; int n = 1, i; const int white = kind == WEATHER_SNOW, thick = kind == WEATHER_FOG;
     kind = kind < 0 || kind >= WEATHER_RAINS ? 0 : kind, c->kind = kind, c->seed = seed;
     if (white) turn[0][1] = .8f;
+    else if (thick) turn[0][1] = 0;
     else if (kind <= WEATHER_HEAVY) turn[0][1] = falls[kind];
     else if (kind == WEATHER_COMES) t += c->whole * (.25f + .2f * lot(seed, 0)), turn[1][0] = t, turn[1][1] = falls[1], turn[2][0] = t + 20 + 20 * lot(seed, 1), turn[2][1] = falls[2], n = 3;
     else if (kind == WEATHER_CLEARS) turn[0][1] = falls[2], t += c->whole * (.2f + .15f * lot(seed, 0)), turn[1][0] = t, turn[1][1] = falls[1], turn[2][0] = t + 15 + 15 * lot(seed, 1), n = 3;
@@ -36,28 +37,28 @@ static void lay(weather_course *c, int from, int kind, int seed)
             now = (now + (lot(seed, 3 * n) < .5f ? 1 : 2)) % 3, turn[n][0] = t, turn[n][1] = falls[now], t += limit(c->whole * (.25f + .35f * lot(seed, 3 * n + 1)), 50, 420);
         }
     }
-    if (!from) rain = turn[0][1], c->at[0][0] = rain, c->at[0][1] = white ? 1 : rain > 0 ? .6f + .4f * rain : 0, c->at[0][2] = limit(rain * 1.6f, 0, 1), c->at[0][3] = (float)white;
-    for (rain = c->at[from][0], wet = c->at[from][1], cover = c->at[from][2], snow = c->at[from][3], i = from; i < WEATHER_COURSE; i++) {
+    if (!from) rain = turn[0][1], c->at[0][0] = rain, c->at[0][1] = white ? 1 : rain > 0 ? .6f + .4f * rain : 0, c->at[0][2] = thick ? 1 : limit(rain * 1.6f, 0, 1), c->at[0][3] = (float)white, c->at[0][4] = (float)thick;
+    for (rain = c->at[from][0], wet = c->at[from][1], cover = c->at[from][2], snow = c->at[from][3], fog = c->at[from][4], i = from; i < WEATHER_COURSE; i++) {
         const float want = wanted(turn, n, (float)i), soon = wanted(turn, n, (float)i + 40), slow = i > from + 6 ? 25.f : 6.f; float over;
         rain += limit(want - rain, -1 / slow, 1 / slow), wet += limit((white ? 1 : rain > 0 ? .6f + .4f * rain : 0) - wet, -1 / 90.f, 1 / 12.f), snow += limit((float)white - snow, -1 / 25.f, 1 / 10.f);       /* it dries much more slowly */
-        over = limit((soon > rain ? soon : rain) * 1.6f, 0, 1), cover += limit(over - cover, -1 / 40.f, 1 / 30.f), cover = limit(cover, limit(rain * 1.6f, 0, 1), 1);
-        c->at[i + 1][0] = rain, c->at[i + 1][1] = wet, c->at[i + 1][2] = cover, c->at[i + 1][3] = snow;
+        over = thick ? 1 : limit((soon > rain ? soon : rain) * 1.6f, 0, 1), fog += limit((float)thick - fog, -1 / 25.f, 1 / 12.f), cover += limit(over - cover, -1 / 40.f, 1 / 30.f), cover = limit(cover, limit(rain * 1.6f, 0, 1), 1);
+        c->at[i + 1][0] = rain, c->at[i + 1][1] = wet, c->at[i + 1][2] = cover, c->at[i + 1][3] = snow, c->at[i + 1][4] = fog;
     }
 }
 void weather_plan(weather_course *c, int kind, int seed, float whole) { c->whole = limit(whole, 100, 2400), lay(c, 0, kind, seed); }
-void weather_at(const weather_course *c, float t, float o[4])
+void weather_at(const weather_course *c, float t, float o[WEATHER_PARTS])
 {
     int i, k; float a;
     t = fmodf(t > 0 ? t : 0, 2 * WEATHER_COURSE), t = t > WEATHER_COURSE ? 2 * WEATHER_COURSE - t : t, i = (int)t, i = i >= WEATHER_COURSE ? WEATHER_COURSE - 1 : i, a = t - (float)i;
-    for (k = 0; k < 4; k++) o[k] = c->at[i][k] + (c->at[i + 1][k] - c->at[i][k]) * a;
+    for (k = 0; k < WEATHER_PARTS; k++) o[k] = c->at[i][k] + (c->at[i + 1][k] - c->at[i][k]) * a;
 }
 void weather_turn(weather_course *c, int kind, int seed, float now)
 {
-    float o[4]; int i;
+    float o[WEATHER_PARTS]; int i;
     if (now >= WEATHER_COURSE - 1) { lay(c, 0, kind, seed); return; }    /* past the hour: at once */
     i = now > 1 ? (int)now : 1, weather_at(c, now, o), memcpy(c->at[i], o, sizeof o), lay(c, i, kind, seed);
 }
-void weather_set(const float at[4]) { g_w.rain = at[0] * (1 - at[3]), g_w.wet = at[1] * (1 - at[3]), g_w.cover = at[2], g_w.snow = at[0] * at[3], g_w.white = at[1] * at[3]; }
+void weather_set(const float at[WEATHER_PARTS]) { g_w.rain = at[0] * (1 - at[3]), g_w.wet = at[1] * (1 - at[3]), g_w.cover = at[2], g_w.snow = at[0] * at[3], g_w.white = at[1] * at[3], g_w.fog = at[4]; }
 const weather *weather_now(void) { return &g_w; }
 void weather_step(float dt)
 {

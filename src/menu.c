@@ -437,8 +437,8 @@ void menu_paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints 
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_SURF, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
-static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}, {"Surf on beaches", G_SURF, LOOK_SURF}};
+enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_SURF, G_TREES, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
+static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}, {"Surf on beaches", G_SURF, LOOK_SURF}, {"Full trees", G_TREES, LOOK_TREES}};
 enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_AROUND, O_ENGINES, O_MUSIC, O_TUNES, O_MENU, OPTION_ROWS };
 enum { D_VIEW, D_CAMERA, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, DISPLAY_ROWS };
 enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_HELPED, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
@@ -505,7 +505,7 @@ static void head_of_list(const char *s, int count)
     box(490, 120, 160, 1.5f, 168, 130, 0, 255);
 }
 static void strength(char *t, int size) { if (g_c->strength) snprintf(t, size, "%d %%", g_c->strength); else snprintf(t, size, "%s", "Original"); }
-static const char *rain(void) { static const char *const n[] = {"Dry", "Light", "Heavy", "Changing", "Coming", "Clearing", "Snow"}; return n[SDL_clamp(g_c->rain, 0, WEATHER_RAINS - 1)]; }
+static const char *rain(void) { static const char *const n[] = {"Dry", "Light", "Heavy", "Changing", "Coming", "Clearing", "Snow", "Fog"}; return n[SDL_clamp(g_c->rain, 0, WEATHER_RAINS - 1)]; }
 static const char *light(void) { static const char *const n[] = {"Morning", "Day", "Evening", "Night"}; return n[SDL_clamp(g_c->weather, 1, 4) - 1]; }
 
 static void way_map(int i, float x, float y, float size)  /* the gates from above, joined; north is up as on the game's own maps */
@@ -625,7 +625,7 @@ static void page_race(int scene)
         stage(170, 122, 280, 104), g_letters = .8f, g_high = 17.6f, g_big = .92f, snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
 #define SET(label, now, row) (value(label, now, 220 + 17.6f * r, row), choice(label, 96 + 24.6f * r, row), r++)
         SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Set-up", set_up_as(), R_SETUP), SET("Race type", !race || g_visit ? "-" : kinds[race && others ? g_c->knock : 0], R_KIND), snprintf(t, sizeof t, others && g_nice[0] && g_c->others ? "%d %s" : "%d", others, g_c->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
-        snprintf(t, sizeof t, race && !free_ ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain, snow", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 || g_visit ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(g_visit ? "OK" : T(14), 96 + 24.6f * r + 6, R_GO), g_letters = g_big = 1, g_high = 24;
+        snprintf(t, sizeof t, race && !free_ ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Weather", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 || g_visit ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(g_visit ? "OK" : T(14), 96 + 24.6f * r + 6, R_GO), g_letters = g_big = 1, g_high = 24;
 #undef SET
     }
 }
@@ -932,7 +932,7 @@ static const char *const g_grid_name[GRIDS] = {"Last result", "Leader last", "By
 static void small(const char *s, float y, int row, int side) { const float g = g_row[g_page] == row ? 255.f : 144.f; if (side == LEFT && g > 200) bar(470, y - 1, 190); text(s, side == LEFT ? 476.f : 610.f, y, side == LEFT ? 136.f : 46.f, 21, side, .78f, g); if (side == LEFT) spot(470, y, 190, 21, A_ROW + row); }
 static void page_series(int scene)
 {
-    static const char *const lights[] = {"By turns", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light", "Heavy", "By lot", "Changing", "Coming", "Clearing", "Snow"};
+    static const char *const lights[] = {"By turns", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light", "Heavy", "By lot", "Changing", "Coming", "Clearing", "Snow", "Fog"};
     const series *q = g_c->cup; char t[96], n[64]; int i, r = 0; float y = 92; const int row = g_row[g_page];
     frame(T(8), "Logos/Drive.tga", T(2), scene, NULL);
     text(g_ncars ? g_car[car_now()].title : "", 316, 84, 120, 24, RIGHT, 1, 192), snprintf(t, sizeof t, "%s: %d", T(56), q->n), text(t, 316, 108, 120, 22, RIGHT, .8f, 144);
@@ -940,7 +940,7 @@ static void page_series(int scene)
     g_letters = .82f, g_high = 17.6f;
 #define SET(label, now, w) (value(label, now, 248 + 17.6f * r, w), spot(154, 251 + 17.6f * r, 140, 17, A_ROW + w), r++)
     snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), SET(T(13), "Change", C_CAR), SET("Colour", t, C_PAINT), SET("Set-up", set_up_as(), C_SETUP);
-    snprintf(t, sizeof t, g_nice[0] && q->others ? "%d %s" : "%d", q->rivals, q->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, C_RIVALS), SET("Light", lights[q->light], C_LIGHT), SET("Rain, snow", rains[q->rain], C_RAIN);
+    snprintf(t, sizeof t, g_nice[0] && q->others ? "%d %s" : "%d", q->rivals, q->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, C_RIVALS), SET("Light", lights[q->light], C_LIGHT), SET("Weather", rains[q->rain], C_RAIN);
     snprintf(t, sizeof t, "%d", plan_laps()), SET(T(81), plan_laps() ? t : "Mixed", C_LAPS), SET(T(75), g_table_name[q->table], C_POINTS), SET("Starting order", g_grid_name[q->grid], C_GRID), g_letters = 1, g_high = 24;
 #undef SET
     for (i = 0; i < q->n; i++, y += 21) {
@@ -964,7 +964,7 @@ static void page_table(int scene)
         snprintf(t, sizeof t, "Winner: %s", q->car_[who[0]].name), text(q->cars && who[0] ? t : "", 200, 362, 230, 26, MIDDLE, 1, 192);
         snprintf(t, sizeof t, "%s %d", T(56), q->n), text(t, 316, 84, 120, 24, RIGHT, 1, 192);
     } else {
-        static const char *const lights[] = {"", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light rain", "Heavy rain", "Changing", "Rain to come", "Clearing up", "Snow"};
+        static const char *const lights[] = {"", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light rain", "Heavy rain", "Changing", "Rain to come", "Clearing up", "Snow", "Fog"};
         snprintf(t, sizeof t, "%s %d/%d", T(55), q->at + 1, q->n), text(t, 316, 84, 120, 24, RIGHT, 1, 192), text(cup_track(r, n, sizeof n), 316, 108, 120, 24, RIGHT, 1, 255);
         small_map(r, 206, 196, 176);
         snprintf(t, sizeof t, "%d %s   %s   %s", r->laps, T(81), lights[series_light(q, q->at)], rains[series_rain(q, q->at)]), text(t, 190, 380, 246, 24, MIDDLE, .85f, 208);
@@ -1520,7 +1520,7 @@ static int turn_plan(int row, int by)
     case C_SETUP: if (by > 0) g_setup_from = MENU_SERIES, g_row[MENU_SETUP] = 0, g_page = MENU_SETUP; break;
     case C_RIVALS: at = (q->rivals > 3) + 2 * (g_nice[0] ? q->others : 0), i = g_nice[0] ? 6 : 2, at = (at + by + i) % i, q->rivals = at & 1 ? 7 : 3, q->others = at / 2; break;
     case C_LIGHT: q->light = (q->light + by + 5) % 5; break;
-    case C_RAIN: q->rain = (q->rain + by + 8) % 8; break;
+    case C_RAIN: q->rain = (q->rain + by + 9) % 9; break;
     case C_LAPS: at = plan_laps(), at = step(at ? at : 3, laps, 5, at ? by : 0); for (i = 0; i < q->n; i++) if (q->race[i].laps) q->race[i].laps = at; break;
     case C_POINTS: q->table = (q->table + by + SERIES_TABLES) % SERIES_TABLES; break;
     case C_GRID: q->grid = (q->grid + by + GRIDS) % GRIDS; break;
@@ -1639,7 +1639,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_RACE && row == R_TRAFFIC) g_c->traffic = step(g_c->traffic, busy, 4, by);
     else if (g_page == MENU_RACE && row == R_RAIN) { g_c->rain = (g_c->rain + by + WEATHER_RAINS) % WEATHER_RAINS; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_INNER) { static const int inner[] = {50, 67, 77, 100}; g_c->inner = step(g_c->inner, inner, 4, by); return MENU_CHANGED; }
-    else if (g_page == MENU_GRAPHICS && row >= G_LAMPS && row <= G_SURF) { const int b = g_switch[row - G_LAMPS].bits; g_c->off = g_c->off & b ? g_c->off & ~b : g_c->off | b; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row >= G_LAMPS && row <= G_TREES) { const int b = g_switch[row - G_LAMPS].bits; g_c->off = g_c->off & b ? g_c->off & ~b : g_c->off | b; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_FULL) { g_c->full = !g_c->full; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_RAYS) { if (g_c->rays < 0) return 0; g_c->rays = (g_c->rays + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_BLUR) { g_c->blur = (g_c->blur + by + 3) % 3; return MENU_CHANGED; }

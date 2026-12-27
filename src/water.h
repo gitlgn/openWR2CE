@@ -8,6 +8,7 @@
 typedef struct water water;
 water *water_make(const wr2_scenery *s);          /* NULL = none there or no memory; s must stay */
 void   water_free(water *w);
+int    water_painted(const water *w);              /* 1 = that of N.I.C.E. 2, whose cars drive on the bottom: they float only by our own rules */
 /* for the camera and such, not for cars: */
 int    water_over(const water *w, const ground *g, const float p[3], float *level);   /* 1 = p is under water: *level = y of the surface. w NULL = 0 */
 int    water_top(const water *w, float x, float z, float near_y, float *level);        /* surface nearest to near_y at x, z, no ground asked; for the camera and splashes */

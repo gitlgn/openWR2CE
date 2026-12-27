@@ -30,7 +30,7 @@ typedef int sock; typedef socklen_t socklen;
 #include <string.h>
 #include "lan.h"
 
-#define PROTO 4                                          /* goes up whenever a message changes, or how one drives */
+#define PROTO 5                                          /* goes up whenever a message changes, or how one drives */
 #define ROOM  1200                                       /* bytes of a message at most, so it is never cut into pieces on its way */
 #define HEAD  10
 #define ASKS  800                                        /* a question is at least as long as its answer: nobody can use the host to flood another */
@@ -200,7 +200,7 @@ static void w_rules(block *m, const lan_rules *q)
 static void r_rules(block *m, lan_rules *q)
 {
     int k;
-    memset(q, 0, sizeof *q), rs(m, q->scenery, 32, 1), q->track = within(m, 2, 0, 999), q->weather = within(m, 1, 1, 4), q->laps = within(m, 1, 1, 99), q->rivals = within(m, 1, 0, 7), q->strength = within(m, 1, 0, 100), q->damage = within(m, 1, 0, 2), q->nitro = within(m, 1, 0, 100), q->ease = within(m, 1, 0, 100), q->rain = within(m, 1, 0, 6);
+    memset(q, 0, sizeof *q), rs(m, q->scenery, 32, 1), q->track = within(m, 2, 0, 999), q->weather = within(m, 1, 1, 4), q->laps = within(m, 1, 1, 99), q->rivals = within(m, 1, 0, 7), q->strength = within(m, 1, 0, 100), q->damage = within(m, 1, 0, 2), q->nitro = within(m, 1, 0, 100), q->ease = within(m, 1, 0, 100), q->rain = within(m, 1, 0, 7);
     k = within(m, 1, 0, 7), q->slick = k & 1, q->frail = k >> 1 & 1, q->things = k >> 2, q->seed = (int)r(m, 2);
 }
 static void w_seat(block *m, const lan_seat *s) { ws(m, s->name, LAN_NAME), ws(m, s->car, 32), w(m, (uint32_t)s->paint, 1), w(m, (uint32_t)s->tune, 4), w(m, (s->here != 0) | (s->human != 0) << 1 | (s->ready != 0) << 2 | (s->lacks != 0) << 3, 1), w(m, (uint32_t)s->loaded, 2), w(m, (uint32_t)s->place, 1); }
