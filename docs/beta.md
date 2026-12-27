@@ -51,7 +51,7 @@ One line for each gap that was found by going through the games' files and rules
 |---|---|---|
 | Nitro: each car its own, no filling up by laps | done | |
 | 35 of 39 sounds | decide | skids, blows and burst tyres are its own now; proposal: the others together with what they belong to |
-| False start | decide | proposal: build |
+| False start | no | there only with gears by hand, when one is put in at red; ours holds the cars until the start, and gas only revs the engine |
 | Pit lane | decide | proposal: build |
 | Turbine of the Hellcat | decide | proposal: build |
 | Repair set mends more than tyres, repairs by hand | decide | proposal: build |
