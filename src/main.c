@@ -1078,7 +1078,7 @@ static const char *lan_said(void);
 static void fill(menu_show *s, int full)
 {
     int i, order[DRIVE_CARS]; const race_car *c = &g_race.car[0]; const drive_pose *p = &g_pose[1];
-    memset(s, 0, sizeof *s), s->count = -1, s->dials = g_last.dials, s->gear = p->gear, s->kmh = p->speed * 3.6f, s->revs = p->rpm, s->max_revs = g_max_revs, s->dial = g_rev_dial, s->kmh_dial = g_kmh_dial, s->mph_dial = g_mph_dial, s->view = g_behind ? -1 : camera_can(g_last.view) ? g_last.view : VIEW_FAR, s->held = p->held, s->up = g_wr2 ? p->up : p->gear > 0 && p->rpm > .93f * g_max_revs, s->clock = g_seconds, s->most = -1, s->nitro = full_tank() > 0 ? p->nitro : -1, s->boost = p->boost;
+    memset(s, 0, sizeof *s), s->count = -1, s->dials = g_last.dials, s->gear = p->gear, s->kmh = p->speed * 3.6f, s->revs = p->rpm, s->max_revs = g_max_revs, s->dial = g_rev_dial, s->kmh_dial = g_kmh_dial, s->mph_dial = g_mph_dial, s->view = g_behind ? -1 : camera_can(g_last.view) ? g_last.view : VIEW_FAR, s->held = p->held, s->up = g_wr2 ? p->up : p->gear > 0 && p->rpm > .93f * g_max_revs, s->clock = g_seconds, s->most = -1, s->nitro = full_tank() > 0 || p->turbine ? p->nitro : -1, s->boost = p->boost;
     { const wr2_damage *q = drive_damage(0); if (q) s->heat = q->heat; if (q && q->on) { const float part[6] = {q->motor, q->gearbox, q->springs, q->body, q->brakes, q->worst_tyre}, felt[6] = {q->bad_motor, q->bad_gearbox, q->bad_springs, q->bad_body, q->bad_brakes, wr2_damage_felt(q->worst_tyre)};
         memcpy(s->part, part, sizeof part), memcpy(s->felt, felt, sizeof felt), s->hurts = 1, s->wreck = q->dead, s->damage = (int)q->total;
         if (q->fade > q->bad_brakes && q->brake_heat > 90) s->felt[4] = .99f, s->part[4] = 99.9f; } }
@@ -1406,6 +1406,16 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
         drive_who(0), drive_grid(start - 1, r && start == 1 ? (float)r->lead_metres : 0), late[0] = r ? late_at(start) : g_rivals ? race_late(g_last.knock, start) : 0;
     } else { if (s->game == 2 && !way && (way = world_track(s, weather, track, &n)) && drive_track(way, n)) help(s, n); else drive_track(NULL, 0); g_rivals = 0, drive_place(g_at, g_ahead); }
     if (r && way && r->mode >= 4) { int nodes; free(way), way = world_track(s, weather, track, &nodes), g_ngates = way ? gates_track(g_folder, s->name, r->number, way, nodes, g_gate, &g_gold) : 0; }
+    drive_n1old = (g_film.on || g_film.file) && film_old();
+    if (way && s->game == 2 && old_track(s->name) && !drive_n1old) {
+        unsigned char *mask = SDL_calloc((size_t)n, 1);
+        if (mask && world_turbo(s, n - 1, mask)) {
+            int k, got = 0;
+            for (drive_n1turbo(mask, n - 1), k = 0; k < n - 1; k++) got += mask[k];
+            printf("turbine of N.I.C.E. 1: computer drivers use it on %d of %d points\n", got, n - 1);
+        }
+        SDL_free(mask);
+    }
     if (s->game == 2 && old_track(s->name)) {            /* N.I.C.E. 1's own pit lane: right of the road before the line; the other way round it is left behind it */
         const int back = (track - 1) & 1, side = (back ? -1 : 1) * (track > 2 ? -1 : 1); const int got = drive_n1pits(side, back);
         if (got) printf("pit lane of N.I.C.E. 1: %s of the road %s the line, ground 24 m out at %d of 25 points\n", side > 0 ? "right" : "left", back ? "behind" : "before", got);

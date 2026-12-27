@@ -20,7 +20,7 @@ typedef struct { float gas, brake, steer, grip /* so many times what it would be
 extern const drive_hex *drive_hexed;                     /* set before the drive_step it counts for; NULL = nothing */
 void drive_struck(const float at[3] /* world, dm */, const float dv[3] /* m/s */, float keeps /* so much of its speed */, float spin /* rad/s about up */, float hurt /* % */, int flat /* 1 left tyres, 2 right */, int mends /* the tyres */);       /* a weapon has hit the car of drive_who */
 typedef struct {
-    float nitro /* left, 0 .. 1 */; int boost /* it burns */, hot /* the engine is too hot for it, a car of N.I.C.E. 2 */, loop /* it is in a loop of N.I.C.E. 1 */, brakes, held /* traction control is at work */, up /* the next gear would pull harder */;
+    float nitro /* left, 0 .. 1; with a turbine: how far it has spooled up */; int turbine /* the car has one of N.I.C.E. 1 */; int boost /* it burns */, hot /* the engine is too hot for it, a car of N.I.C.E. 2 */, loop /* it is in a loop of N.I.C.E. 1 */, brakes, held /* traction control is at work */, up /* the next gear would pull harder */;
     float pos[3] /* origin of the car: on the ground */, axis[3][3] /* right, up, forward */;
     float steer /* of the front wheels, rad */, spring[4] /* a wheel's middle above the origin */, turn[4] /* rad, grows without end */;
     float speed /* m/s, backwards < 0 */, pace /* in any direction */, rpm; int gear /* -1 reverse */, touching /* a bit for each wheel */, scraping /* the body touches something: */, object, mat /* see ground.h */, resets, kind[4] /* GROUND_, under each wheel */; float safe /* s left in which it touches neither cars nor things, after it was put back */, met /* another car, so fast, m/s; since its last own step */;
@@ -53,6 +53,9 @@ void drive_line(wr2_node *node, int n);                                  /* the 
  * back = it lies behind the line, not before it. Gives at how many of its 25 points there is ground 24 m out (0 = no track). laps of the race, 0 = no race: nobody stops in the last one */
 int drive_n1pits(int side, int back);
 void drive_n1laps(int laps);
+/* where computer drivers of a Hellcat of N.I.C.E. 1 switch its turbine on, for the points of the track (n without its last; copied; after drive_track) */
+void drive_n1turbo(const unsigned char *mask, int n);
+extern int drive_n1old;                                  /* a replay from before N.I.C.E. 1's rules: without pit lane and turbine */
 int  drive_help(const signed char *zone, const int *land, int n);        /* for the points of the track given before, n without its last; copied. After drive_track, which takes them away */
 void drive_nice2_breaks(int on);                         /* N.I.C.E. 2's cars can break, too (if drive_breaks says so); 1 at the start. Counts from the next drive_repair on */
 int  drive_spared(void);                                  /* this car just fell out of a loop or into a gap: a wreck there loses no race, it is mended and put back */
@@ -94,7 +97,7 @@ const wr2_damage *drive_damage(int car);                                 /* NULL
 typedef struct {                                         /* for the ear */
     float pos[3] /* dm */, vel[3] /* m/s */, pace, revs, top, sample_revs /* half of those of the first samples */, gas /* 0 .. 1 */, load /* of the most the engine can */, loud, slide[4] /* 0 .. 1 */, weight[4] /* the wheel's share of the car's */;
     float grip /* of car and ground, 1 = 1 g */;
-    int gear, runs, burst, boost /* nitro burns */, sound[4] /* numbers of engine, exhaust, intake, load */, ground[4] /* as wr2_surface.sounds, -1 = in the air */;
+    int turbine /* its turbine drives */; int gear, runs, burst, boost /* nitro burns */, sound[4] /* numbers of engine, exhaust, intake, load */, ground[4] /* as wr2_surface.sounds, -1 = in the air */;
     const char *folder /* an engine of its own, out of this game's folder; NULL = none */, *engine, *horn; float tuned /* revs at which the sample is played with 22050 Hz */, drags /* 0 .. 1, the engine holds the car back */;
 } drive_noise;
 int  drive_sounds(int car, drive_noise *q);                               /* 0 = there is no such car */

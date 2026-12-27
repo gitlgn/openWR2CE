@@ -801,6 +801,13 @@ From its program (the English `nice1.exe`); addresses are those. 256 units are a
 * Computer drivers (0x4123c5), from 50 % damage or a flat tyre on and not in the last lap: 50 km/h in the last 15 points, from 8 points on 2880 units to the right; stopped there until nothing is left to mend; 30 km/h elsewhere in the lane, then 50 and back to the middle. Who is not far enough to the side at the window gives up.
 * **Ours:** the other way round the lane lies left of the road behind the line, mirrored on the other side. Each part of our damage (engine, gearbox, springs, body, brakes, tyres) sinks by 10 % a second. World Racing 2's cars are mended there by their own rule. Their drivers go in like N.I.C.E.'s. No panel: our display shows the damage anyway.
 
+### The Hellcat's turbine
+* The key is "Gear up (Nitrobooster)", held (0x40e24b). The turbine takes hold 0.3 s later (timer +0x10e); a display spools up at 7 a second to 8, falls back to 4 and rises again. Let go, it falls 10 a second.
+* While it drives (0x40f757): no gear, 7000 units/s2 (27 m/s2) up to 28444 units/s (400 km/h), above that 7000 / ((v - 28444) * 0.002), on the ground only; the steering keeps a tenth of 1.1 (0x413a05). No tank, no heat, no damage, no limit of time. Afterwards the gearbox is in fifth.
+* Computer drivers (0x40ed57) use it where they are flat out (road flag 7, ended by the speeds 1 .. 6) in a turbine stretch (flag 10 on, 11 off), and wait the whole second of rest before it takes hold. The player needs no stretch.
+* Sound `turbine.wav`, looping, instead of the engine (0x40e413). No flame was found in the program.
+* **Ours:** on every track, on the nitro key (the display is the nitro gauge); its flame at the nozzle of the model (the nitro flame of our other cars); the engine's own rpm runs down in our physics instead of falling 32 % a second. Replays from before it (version 4 and older) are reckoned without it and without the pit lane. In a LAN race the nitro bit says that it drives.
+
 ## Tracks of N.I.C.E. 2 (src/n2track.c, src/world.c)
 Formats: opennice's documentation. A scenery whose name begins with `n2_` is one of these (`--scenery n2_Austria1`); track 1 as it is, 2 reversed, 3 mirrored, 4 both. Check: `tools/n2track.c`.
 * 1 unit = 1 dm in both games. The road points become the nodes of a `.trk`, so opponents, laps, arrows and map work as on WR2's tracks.

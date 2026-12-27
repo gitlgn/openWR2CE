@@ -25,6 +25,7 @@ typedef struct {
     float limit, demand, brake, gas, tired, slide, blend, target, turn, still, lost, mark; int marked, swerve, side, side_of; float boost, boost_least, boost_wait, boost_late /* s left */; int boosts /* so often since the last fill */; unsigned dice; int may_boost;
     float haste, late; int looked;                       /* see wr2_track_haste */
     int pit /* a stop in N.I.C.E. 1's pit lane, set by drive.c: 1 = no faster than pit_speed, 2 = and pit_at across */; float pit_speed /* m/s, 0 = stand */, pit_at /* dm right of the middle */;
+    int turbine /* set by drive.c: here a Hellcat of N.I.C.E. 1 uses its turbine */;
     int reset;                                           /* it does not get on: put it back, then set this to 0 */
 } wr2_rival;
 void  wr2_rival_start(wr2_rival *r, float strength, int favoured);

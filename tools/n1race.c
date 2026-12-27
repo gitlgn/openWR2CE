@@ -15,6 +15,16 @@ int main(void)
         is("pits: all whole after (s)", t, 5.4f, .1f);
         is("pits: in at 3 points, 1800 units", (float)n1_pit_in(3, 1800 / 12.f), 1, 0), is("pits: not at 1600 units", (float)n1_pit_in(3, 1600 / 12.f), 0, 0), is("pits: not 6 points before", (float)n1_pit_in(6, 200), 0, 0);
     }
+    {   n1_turbo t = {0, 1, 0, 0}; int k, first = -1; float v = 0; const float dt = 1 / 60.f;
+        for (k = 0; k < 240; k++) { if (n1_turbo_step(&t, 1, 1, dt)) { v += n1_turbo_push(v) * dt; if (first < 0) first = k; } }
+        is("turbine: takes hold after the driver's key (s)", first * dt, N1_TURBO_WAIT, .03f);
+        is("turbine: 3.7 s of it, from a stand (km/h)", v * 3.6f, 27.34f * (4 - .3f) * 3.6f, 5);
+        is("turbine: push below 111 m/s", n1_turbo_push(100), 27.34f, .01f), is("turbine: push at 130 m/s", n1_turbo_push(130), 2.825f, .05f);
+        for (k = 0; k < 90; k++) n1_turbo_step(&t, 0, 1, dt);
+        is("turbine: 1.5 s let go, spooled down", t.spool, 0, 0), is("turbine: off", (float)t.on, 0, 0);
+        for (first = -1, k = 0; k < 90; k++) if (n1_turbo_step(&t, 1, 0, dt) && first < 0) first = k;
+        is("turbine: a computer driver waits (s)", first * dt, 1, .03f);
+    }
     if (g_faults) printf("%d faults\n", g_faults); else puts("all fine");
     return g_faults != 0;
 }

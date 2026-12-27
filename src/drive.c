@@ -40,6 +40,12 @@ static void nice_pits(float speed)                       /* the car of g_me is i
 }
 /* ---- N.I.C.E. 1's pit lane (its program: car step 0x41131a, computer drivers 0x4123c5): beside the last five road points before the line, five of ours to each */
 static struct { int side, back, laps; } g_pit;
+static struct { unsigned char *at; int n; } g_turbo; int drive_n1old;
+void drive_n1turbo(const unsigned char *mask, int n)
+{
+    free(g_turbo.at), memset(&g_turbo, 0, sizeof g_turbo);
+    if (mask && n > 8 && n == g_track.n && (g_turbo.at = malloc((size_t)n))) memcpy(g_turbo.at, mask, (size_t)n), g_turbo.n = n;
+}
 static float n1_ahead(void)                              /* road points of that game to the far end of the lane, from 0 up to a lap */
 {
     const float n = g_track.n / 5.f, p = (g_me->spot.at + g_me->spot.part) / 5;
@@ -84,7 +90,7 @@ static void n1_stop(void)                                /* a computer driver: f
 int drive_n1pits(int side, int back)
 {
     int i, got = 0;
-    g_pit.side = g_track.n > 100 ? side : 0, g_pit.back = back;
+    g_pit.side = g_track.n > 100 && !drive_n1old ? side : 0, g_pit.back = back;
     if (!g_pit.side) return 0;
     /* the lane is paved in another picture than the road, so the borders that are measured stop before it: opened for those who drive by them */
     for (i = 0; i <= 45; i++) {
@@ -317,7 +323,7 @@ void drive_line(wr2_node *node, int n) { int i; if (g_track.n && n == g_track.n 
 int drive_track(const wr2_node *node, int n)
 {
     int i, was = g_car;
-    wr2_track_free(&g_track), g_new_track = 1, drive_help(NULL, NULL, 0), memset(&g_pit, 0, sizeof g_pit);
+    wr2_track_free(&g_track), g_new_track = 1, drive_help(NULL, NULL, 0), memset(&g_pit, 0, sizeof g_pit), free(g_turbo.at), memset(&g_turbo, 0, sizeof g_turbo);
     for (i = 0; i < DRIVE_CARS; i++) g_all[i].spot.at = -1, g_all[i].spot.laps = 0;
     if (!node) return 1;
     if (!wr2_track_make(&g_track, node, n)) return 0;
@@ -436,6 +442,7 @@ static void think(void)
     for (i = 0; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].seen.spot) { if (i == g_car) me = n; o[n++] = g_all[i].seen; }
     n += strangers(o + n);
     n1_stop();
+    g_me->rival.turbine = g_turbo.n && g_me->spot.at >= 0 && g_me->spot.at < g_turbo.n && g_turbo.at[g_me->spot.at];
     g_me->drive->think(&g_me->rival, &g_track, o, n, me, g_me->go);
 }
 void drive_loose(loose *l) { g_loose = l; }

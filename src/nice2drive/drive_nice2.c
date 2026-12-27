@@ -12,6 +12,7 @@
 #include "../guests.h"
 #include "physics.h"
 #include "../drive.h"
+#include "../n1race.h"
 #include "../nice2.h"
 
 #define LOW        0x468000u                             /* addresses of the original that are in use */
@@ -28,7 +29,7 @@
 uint8_t *n2_base;                                        /* address a is n2_base + a */
 static const ground *g_ground;
 /* each car has a world of its own, of which it is the only car */
-static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], was[4], lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot, foreign /* another computer drives it */, gear, hand; struct { float steer /* rad */, gas, brake; int boost; } self; wr2_damage hurt; float told[6] /* its parts as the physics had them last */; char folder[400], engine[80], horn[80]; float tuned; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
+static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], was[4], lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot, foreign /* another computer drives it */, gear, hand; struct { float steer /* rad */, gas, brake; int boost; } self; wr2_damage hurt; float told[6] /* its parts as the physics had them last */; char folder[400], engine[80], horn[80]; float tuned; int turbine /* a Hellcat of N.I.C.E. 1: ours, not that game's */; n1_turbo turbo; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
 #define g_memory g_me->memory
 #define g_point  g_me->point
 #define g_poly   g_me->poly
@@ -257,6 +258,7 @@ static int start(const ground *g, const char *game, const char *code, char *why,
         for (i = nice1_cars() - 1; i >= 0 && strcmp(nice1_car(i), code); i--) ;
         const char *guest = guest_sound(code, g_me->engine, g_me->horn);
         snprintf(g_me->folder, sizeof g_me->folder, "%s", guest ? guest : i >= 0 ? nice1_folder() : game), g_me->tuned = i >= 0 ? 22050 / 5.1f : (float)n2_f32(TYPE + 0x1d8);
+        g_me->turbine = !strcmp(code, "N1Hellcat"), g_me->turbo = (n1_turbo){0, 1, 0, 0};
         if (guest) ; else if (i >= 0) strcpy(g_me->engine, "SOUNDS/MOTOR2"), strcpy(g_me->horn, "SOUNDS/HUPE"); else snprintf(g_me->engine, sizeof g_me->engine, "Autos/%.40s/Motor", code), snprintf(g_me->horn, sizeof g_me->horn, "Autos/%.40s/Hupe", code);
     }
     return 1;
@@ -354,6 +356,7 @@ static void think(wr2_rival *r, const wr2_track *t, const wr2_other *other, int 
     for (i = 0; i < n; i++) behind += i != me && !other[i].stranger && other[i].spot->laps * t->length + other[i].spot->along < other[me].spot->laps * t->length + other[me].spot->along;
     c.nitro = g_me->tank, c.hurt.heat = (float)D(HEAT);
     if (go) wr2_rival_boost(r, &c, behind, 1.f / DRIVE_RATE);
+    if (g_me->turbine && !drive_n1old) c.boost = go && r->turbine;
     g_me->self.boost = c.boost, g_me->self.steer = c.want_steer, g_me->self.gas = c.gas, g_me->self.brake = go ? c.brake : 1;
 }
 static void pedals_self(void)
@@ -379,7 +382,7 @@ static void burn(int want, int self)
 static void look(drive_pose *p)
 {
     const uint32_t car = CAR; int i, k;
-    p->nitro = g_me->tank, p->boost = g_me->burns, p->hot = g_me->hot, axes(car, p->axis[0], p->axis[1], p->axis[2]);
+    p->turbine = g_me->turbine && !drive_n1old, p->nitro = p->turbine ? g_me->turbo.spool / 8 : g_me->tank, p->boost = g_me->burns, p->hot = g_me->hot, axes(car, p->axis[0], p->axis[1], p->axis[2]);
     for (k = 0; k < 3; k++) p->pos[k] = (float)D(POS + k), p->speed += (float)D(VEL + k) * p->axis[2][k];
     for (i = 0; i < 4; i++) p->spring[i] = (float)(D(0x55 + i) + D(WHEEL_RADIUS)), p->turn[i] = g_turn[i], p->kind[i] = g_kind[i];
     p->steer = (float)D(0x5f), p->rpm = (float)D(RPM), p->gear = n2_i16(car + 0x220), p->touching = U(FLAGS) & 15, p->scraping = (U(FLAGS) & 0x800) != 0, p->pace = (float)D(0x8e), p->object = g_touch.object, p->mat = g_touch.mat;
@@ -398,8 +401,19 @@ static int step(const drive_input *in)
     const uint32_t car = CAR; float before[4]; int i, k, bad = 0;
     for (i = 0; i < 4; i++) before[i] = (float)D(0x64 + i);
     parts_in(), wetted();
+    const int turbine = g_me->turbine && !drive_n1old, was = g_me->turbo.on;
+    if (turbine) {                           /* N.I.C.E. 1's: what another computer reckons is told only whether it drives */
+        if (!in && g_me->foreign) g_me->turbo.on = g_me->self.boost, g_me->turbo.spool = g_me->turbo.on ? 8 : 0;
+        else n1_turbo_step(&g_me->turbo, in ? in->nitro : g_me->self.boost, in != NULL, 1.f / DRIVE_RATE);
+        if (g_me->hurt.dead) g_me->turbo.on = 0;
+        if (was && !g_me->turbo.on) n2_put_i16(car + 0x220, (int16_t)(n2_i16(car + 0x222) < 5 ? n2_i16(car + 0x222) : 5));      /* as there: it goes on in fifth */
+        if (was != g_me->turbo.on) printf("turbine: car %d %s at %.0f km/h\n", (int)(g_me - g_all), g_me->turbo.on ? "drives" : "off", D(0x8e) * 3.6);
+    }
     if (in) pedals(in); else pedals_self();
-    burn((in ? in->nitro : g_me->self.boost) && !g_me->hurt.dead, !in);
+    if (turbine) {
+        g_me->burns = g_me->turbo.on, n2_put_f32(car + 0x2b8, 0.5);
+        if (g_me->turbo.on) n2_put_u32(0x4d3e3c, 0x10000), n2_put_i16(car + 0x220, 0), n2_put_i16(car + 0x3d8, 0), n2_put_f32(car + 0x228, 0), n2_put_f32(car + 0x174, n2_f32(car + 0x174) * N1_TURBO_STEER);
+    } else burn((in ? in->nitro : g_me->self.boost) && !g_me->hurt.dead, !in);
     if (g_me->hurt.dead) n2_put_f32(car + 0x228, 0.0);
     if (drive_hexed) {                       /* that game's weapons: oil, nitro and the motor manager are in its physics */
         const drive_hex *h = drive_hexed;
@@ -411,6 +425,11 @@ static int step(const drive_input *in)
     n2_put_f32(TIME, F(n2_f32(TIME) + 1.0 / DRIVE_RATE));
     if (n2_f32(TIME) > 3600) n2_put_f32(TIME, 0);
     n2_physics_step(CAR, 1.f / DRIVE_RATE), parts_out();
+    if (turbine && g_me->turbo.on && U(FLAGS) & 15) {        /* its thrust, along the car while it has a wheel down */
+        float r[3], f[3], v = 0; axes(car, r, NULL, f);
+        for (i = 0; i < 3; i++) v += f[i] * (float)D(VEL + i);
+        for (i = 0; i < 3; i++) SET(VEL + i, D(VEL + i) + f[i] * n1_turbo_push(v) / DRIVE_RATE);
+    }
     for (i = 0; i < 3; i++) if (!(fabs(D(POS + i)) < 1e5) || !(fabs(D(VEL + i)) < 1e3) || !(fabs(D(0x48 + i)) < 1e3)) bad = 1;
     for (i = 0; i < 9; i++) if (!(fabs(D(ROT + i)) < 1.1)) bad = 1;
     if (bad || D(POS + 1) < -4000) return 0;             /* out of the world */
@@ -439,7 +458,7 @@ static void noise(drive_noise *q)
 {
     static const int as[5] = {0, 2, 2, 1, 0} /* GROUND_ -> as a surface sounds */, like[4] = {10, 10, 2, 2}; const uint32_t car = CAR; float r[3], u[3], f[3], side = 0, along; int i, k;
     for (axes(car, r, u, f), k = 0; k < 3; k++) q->pos[k] = (float)D(POS + k), q->vel[k] = (float)D(VEL + k), side += q->vel[k] * r[k];
-    q->pace = (float)D(0x8e), q->revs = (float)D(RPM), q->top = (float)n2_f32(TYPE + 0x11c), q->sample_revs = 1000, q->gas = (float)n2_f32(car + 0x228), q->load = q->gas, q->loud = 1, q->gear = n2_i16(car + 0x220), q->runs = !g_me->hurt.dead, q->burst = g_me->hurt.burst != 0, q->grip = 1, q->boost = g_me->burns, memcpy(q->sound, like, sizeof like);
+    q->pace = (float)D(0x8e), q->revs = (float)D(RPM), q->top = (float)n2_f32(TYPE + 0x11c), q->sample_revs = 1000, q->gas = (float)n2_f32(car + 0x228), q->load = q->gas, q->loud = 1, q->gear = n2_i16(car + 0x220), q->runs = !g_me->hurt.dead, q->burst = g_me->hurt.burst != 0, q->grip = 1, q->boost = g_me->burns, q->turbine = g_me->turbine && !drive_n1old && g_me->turbo.on, memcpy(q->sound, like, sizeof like);
     q->folder = g_me->folder, q->engine = g_me->engine, q->horn = g_me->horn, q->tuned = g_me->tuned, q->drags = n2_f32(car + 0x25c) > 0 && strncmp(q->engine, "SOUNDS", 6) /* unknown to N.I.C.E. 1 */ ? fmaxf(0, fminf(1, (float)(-D(TORQUE_OUT) * 5 / n2_f32(car + 0x25c)))) : 0;
     along = q->pace > 3 ? asinf(fminf(1, fabsf(side) / q->pace)) * 57.3f : 0, along = fmaxf(0, fminf(1, (along - 8) / 14));
     for (i = 0; i < 4; i++) q->ground[i] = g_kind[i] < 0 || g_kind[i] > 4 ? -1 : as[g_kind[i]], q->slide[i] = q->ground[i] < 0 ? 0 : along, q->weight[i] = q->ground[i] < 0 ? 0 : .25f;

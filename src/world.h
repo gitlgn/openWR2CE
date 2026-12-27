@@ -9,6 +9,7 @@
 int  world_nice2(const char *scenery);                   /* 1 = one of N.I.C.E. 2 */
 int  world_load(const char *game, const char *nice2, const char *scenery, int weather, int track, wr2_scenery *s, char *why, int nwhy);
 wr2_node *world_track(const wr2_scenery *s, int weather, int track, int *n);        /* like wr2_load_track, to be freed. Of N.I.C.E. 2 only the one that was loaded */
+int world_turbo(const wr2_scenery *s, int n, unsigned char *mask);      /* as world_help: where computer drivers of N.I.C.E. 1's Hellcat use its turbine */
 int  world_help(const wr2_scenery *s, int n, signed char *zone, int *land);          /* jumps and loops of the track that was loaded, see n2track_zones; n = its points without the last */
 int  world_picture(const wr2_scenery *s, int tex, wr2_picture *p);                  /* of the ground */
 int  world_object(const wr2_scenery *s, int kind, wr2_mesh *m);

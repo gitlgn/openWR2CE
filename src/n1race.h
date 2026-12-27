@@ -16,4 +16,21 @@ static inline int n1_pit_mend(float part[9], int *burst, float dt)
     for (i = 0; i < 9; i++) { if (part[i] > 0) did = 1; part[i] = i >= 5 && part[i] >= 99 ? 0 : fmaxf(0, part[i] - N1_PIT_RATE * dt); }
     return did;
 }
+/* ---- the Hellcat's turbine (0x40e24b the key, 0x40ed57 computer drivers, 0x40f757 its force): the nitro booster's key, held. It spools up and drives
+ * the car by itself, the engine out of gear; no tank, no heat */
+typedef struct { float spool /* 0 .. 8, the display */, timer /* s until it takes hold; 1 at rest */; int held, on; } n1_turbo;
+#define N1_TURBO_WAIT .3f                                /* s after the driver's key; a computer driver waits the whole second of rest */
+#define N1_TURBO_STEER (.1f / 1.1f)                      /* of the usual steering while it drives */
+static inline int n1_turbo_step(n1_turbo *t, int held, int key /* a driver's: pressed anew counts */, float dt)
+{
+    if (held) {
+        if (key && !t->held) t->timer = N1_TURBO_WAIT;
+        t->spool += 7 * dt;
+        if (t->spool >= 8) t->spool -= 4, t->timer = 0;
+        t->timer = fmaxf(0, t->timer - dt), t->on = t->timer <= 0;
+    } else t->spool = fmaxf(0, t->spool - 10 * dt), t->timer = 1, t->on = 0;
+    t->held = held;
+    return t->on;
+}
+static inline float n1_turbo_push(float v /* m/s forwards */) { return 7000 / 256.f / fmaxf(1, (v * 256 - 28444.4f) * .002f); }     /* m/s^2 */
 #endif

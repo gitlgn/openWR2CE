@@ -17,7 +17,7 @@
 #define NEAR 75.f                                        /* m */
 enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, SHOWER = STREET + 3 * TRAFFIC_MOST, HISS, HORN, AMBIENT };
 static struct { float ground, load, tyres, own, other, things, bounces, walls, cars, load_from, load_curve, exhaust, intake_from, intake_curve, intake; } g_loud = {.4f, .5f, 1, .3f, .25f, 1, 1, 1, 1, .3f, .3f, 1.5f, .5f, 2, 1};
-static struct { int id[4], n[8], gear, stage, boost; float wait; char its[80]; int own, horn; } g_car[DRIVE_CARS];
+static struct { int id[4], n[8], gear, stage, boost; float wait; char its[80]; int own, horn, turbine; } g_car[DRIVE_CARS];
 static int g_skid[3], g_roll[3], g_flap, g_pop = -1, g_bang = -1, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready, g_shower = -1, g_hiss = -1, g_splash = -1, g_glass = -1, g_horn = -1, g_horning;
 static int g_engines = 1, g_overrun = -1; static int g_dry; static const wr2_scenery *g_s; static struct { int sample, on; float wait; } *g_around;
 static float chance(void) { static unsigned x = 2463534242u; x ^= x << 13, x ^= x >> 17, x ^= x << 5; return (x >> 8) / 16777216.f; }
@@ -73,9 +73,15 @@ static int nice_engine(int i, const drive_noise *q, const float *at)
 {
     const int first = i * EACH; int k;
     if (!g_engines || !q->folder) return 0;
-    if (strcmp(g_car[i].its, q->engine)) snprintf(g_car[i].its, sizeof g_car[i].its, "%s", q->engine), g_car[i].own = sound_load_from(q->folder, q->engine), g_car[i].horn = i ? -1 : sound_load_from(q->folder, q->horn), memset(g_car[i].id, 0, sizeof g_car[i].id);
+    if (strcmp(g_car[i].its, q->engine)) snprintf(g_car[i].its, sizeof g_car[i].its, "%s", q->engine), g_car[i].own = sound_load_from(q->folder, q->engine), g_car[i].horn = i ? -1 : sound_load_from(q->folder, q->horn), g_car[i].turbine = -1, memset(g_car[i].id, 0, sizeof g_car[i].id);
     if (g_car[i].own < 0 || !(q->tuned > 0)) return 0;
     for (k = 1; k < 7 + (i > 0); k++) sound_keep(first + k, 0, 0, 1, NULL, NULL, 0);
+    if (q->turbine && g_car[i].turbine < 0) g_car[i].turbine = sound_load_from(q->folder, "SOUNDS/turbine");
+    if (q->turbine && g_car[i].turbine >= 0) {           /* N.I.C.E. 1's Hellcat: its turbine's own loop instead of the engine */
+        sound_keep(first, g_car[i].turbine, i ? g_loud.other * NICE_OTHERS : g_loud.own * NICE_LOUD, 1, at, q->vel, NEAR);
+        if (!i) sound_keep(LOAD, 0, 0, 1, NULL, NULL, 0);
+        return 1;
+    }
     sound_keep(first, g_car[i].own, q->runs ? (.5f + .4f * q->gas) * (i ? g_loud.other * NICE_OTHERS : g_loud.own * NICE_LOUD) : 0, q->revs / q->tuned * 22050 / sound_rate(g_car[i].own), at, q->vel, NEAR);
     if (!i) {
         if (g_overrun < 0 && q->drags > 0 && q->revs > 3000 && strncmp(q->engine, "Traffic/", 8)) g_overrun = sound_load_from(q->folder, "Sounds/fzund2");
@@ -286,7 +292,7 @@ void noise_follow(float dt, int cars, const float eye[3], const float right[3])
         if (i >= cars || !drive_sounds(i, &q)) { for (k = 0; k < EACH; k++) sound_keep(i * EACH + k, 0, 0, 1, NULL, NULL, 0); continue; }
         for (k = 0; k < 3; k++) at[k] = q.pos[k] * .1f;
         engine(i, &q, dt, at);
-        if (q.boost && !g_car[i].boost) sound_once(g_burn, (i ? .25f : .3f) * .8f, 1, at, NEAR);
+        if (q.boost && !q.turbine && !g_car[i].boost) sound_once(g_burn, (i ? .25f : .3f) * .8f, 1, at, NEAR);
         g_car[i].boost = q.boost;
         if (!i) {
             const int own = g_engines && q.folder && g_car[0].horn >= 0; static int was_on;       /* that game's horns sound once each time */

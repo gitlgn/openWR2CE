@@ -1246,6 +1246,41 @@ int n1_zones(const char *track, const char *level, int n, signed char *zone, int
     return ok;
 }
 
+/* openWR2CE: per road point of ours, where computer drivers of a Hellcat use its turbine: where they are flat out (road flag 7, ended by the speeds 1 .. 6)
+ * in a turbine stretch (10 on, 11 off), both held on along the road */
+int n1_turbo_road(const char *track, const char *level, int n, unsigned char *mask)
+{
+    char name[32], *m;
+    const char *rest;
+    int s, second, back, i, flat = 0, boost = 0;
+    unsigned char *at;
+    source t;
+    snprintf(name, sizeof name, "%s\\", track);
+    if ((s = scenario_of(name, &rest)) < 0)
+        return 0;
+    snprintf(name, sizeof name, "%s", level);
+    if ((m = strstr(name, "-m")) != NULL)
+        *m = 0;
+    if (strlen(name) != strlen(g_scen[s].dir) + 1 || !level_of(s, name, &second, &back) || !read_track(s, second, &t))
+        return 0;
+    if (n != t.nroad * SUB || (size_t)8 + 16 * (size_t)t.nroad > t.n || !(at = calloc((size_t)t.nroad, 1))) {
+        forget(&t);
+        return 0;
+    }
+    for (i = 0; i < 2 * t.nroad; i++) {                  /* twice: what holds at the line was switched on before it */
+        const unsigned f = rd32(t.raw + 8 + 16 * (size_t)(i % t.nroad) + 12) & 0xff;
+        if (f >= 1 && f <= 6) flat = 0;
+        else if (f == 7) flat = 1;
+        else if (f == 10) boost = 1;
+        else if (f == 11) boost = 0;
+        at[i % t.nroad] = flat && boost;
+    }
+    for (i = 0; i < n; i++)
+        mask[i] = at[(back ? (n - i) % n : i) / SUB];
+    free(at), forget(&t);
+    return 1;
+}
+
 uint8_t *n1_file(const char *path, size_t *size)
 {
     const char *rest, *dot;
