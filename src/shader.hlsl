@@ -75,6 +75,51 @@ float4 object_ps(oout i, bool front : SV_IsFrontFace) : SV_Target
 }
 float4 glass_ps(oout i, bool front : SV_IsFrontFace) : SV_Target { return float4(object_ps(i, front).rgb, M.diffuse.a); }     /* windows of cars */
 
+/* the shadow a car throws (the original's rule): first its shape as the sun sees it, how near to the sun it is; then the ground once more */
+float4 cast_vs(oin i) : SV_Position
+{
+    float4 p = float4(dot(i.p, i.m0.xyz) + i.m0.w, dot(i.p, i.m1.xyz) + i.m1.w, dot(i.p, i.m2.xyz) + i.m2.w, 1); uint k = draw.material * 3;
+    return float4(dot(p, cast[k]) * 2 - 1, dot(p, cast[k + 1]) * 2 - 1, dot(p, cast[k + 2]), 1);
+}
+struct dout { float4 pos : SV_Position; float3 p : P; };
+dout dark_vs(gin i) { dout o; o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj); return o; }
+float4 dark_ps(dout i) : SV_Target
+{
+    float4 p = float4(i.p, 1); float most = 0; uint k; int c;
+    for (k = 0; k < cast_info.x; k++) {
+        float2 at = float2(dot(p, cast[3 * k]), dot(p, cast[3 * k + 1])); float z = dot(p, cast[3 * k + 2]), v[4];
+        if (any(abs(i.p.xz - cast_at[k].xz) > 100) || any(at <= .004) || any(at >= .996)) continue;
+        at = at * 256 - .5; int2 q = int2(floor(at)), tile = int2(k & 3, k >> 2) * 256; float2 f = frac(at);
+        for (c = 0; c < 4; c++) { float d = pictures[cast_info.y].Load(int3(tile + q + int2(c & 1, c >> 1), 0)).r; v[c] = d > z ? d : 0; }      /* smoother edges: ours */
+        most = max(most, lerp(lerp(v[0], v[1], f.x), lerp(v[2], v[3], f.x), f.y) * cast_at[k].w);
+    }
+    most *= cast_colour.a;
+    if (most <= 0) discard;
+    return float4(haze(cast_colour.rgb, i.p) * most, most);
+}
+
+/* small plants (the original's rule): an upright picture each that turns to the eye, no light on it; draw.a, draw.b: from where they shrink, where they are gone */
+struct pin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] uint look : TEXCOORD; };
+struct pout { float4 pos : SV_Position; float3 p : P; float2 uv : UV; float3 col : COLOR; };
+pout plant_vs(pin i, uint vid : SV_VertexID)
+{
+    static const float2 corner[6] = {float2(0, 0), float2(1, 0), float2(0, 1), float2(0, 1), float2(1, 0), float2(1, 1)};
+    uint k = i.look & 3; float2 q = corner[vid], size = plant_size[k].xy; pout o;
+    float h = (.75 + .05 * (i.look >> 2 & 15)) * saturate((draw.b - distance(i.p, eye.xyz)) / (float)(draw.b - draw.a));
+    float2 side = float2(i.p.z - eye.z, eye.x - i.p.x); side /= max(length(side), 1e-4);
+    o.p = i.p; o.p.xz += side * (q.x - .5) * size.x * h; o.p.y += q.y * size.y * h;
+    if (q.y > 0) { float a = right.w + .3926991 * floor(16 * frac((i.p.x + i.p.z) / 628.32)); o.p.xz += float2(cos(a), sin(a)) * .05 * size.y * h; }      /* sway */
+    o.pos = mul(float4(o.p, 1), view_proj), o.uv = float2(lerp(plant_uv[k].x, plant_uv[k].z, q.x), lerp(plant_uv[k].w, plant_uv[k].y, q.y));
+    o.col = float3(i.look >> 14 & 15, i.look >> 10 & 15, i.look >> 6 & 15) / 15.;
+    return o;
+}
+float4 plant_ps(pout i) : SV_Target
+{
+    float4 x = pictures[draw.material].Sample(smp, i.uv);
+    if (x.a < .5) discard;
+    return float4(haze(x.rgb * i.col, i.p), 1);
+}
+
 struct sout { float4 pos : SV_Position; float3 d : D; };
 sout sky_vs(uint id : SV_VertexID)
 {

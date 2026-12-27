@@ -188,6 +188,35 @@ static void street_step(int first)                       /* first: they are put 
     if (!first) traffic_step(r, n);
     for (i = 0; i < g_street; i++) { traffic_view v; traffic_look(i, &v), g_street_pose[i][0] = g_street_pose[i][1], g_street_pose[i][1] = v.pose, g_street_signs[i] = v.signs, g_street_siren[i] = v.siren; if (first || !v.there) g_street_pose[i][0] = v.pose; g_street_stop[i] = v.brakes ? SDL_min(1, g_street_stop[i] + 8.f / DRIVE_RATE) : SDL_max(0, g_street_stop[i] - 8.f / DRIVE_RATE); }
 }
+/* ---- shadows under cars, the original look (docs/formats.md): a blob for each, the shape as the sun sees it for the racing cars in the sun */
+static wr2_shade g_shade; static int g_nosun /* rain: blobs alone */, g_blobpic; static float g_shady[DRIVE_CARS]; static Uint64 g_shaded_at;
+static draw_blob g_blob[DRIVE_CARS + TRAFFIC_MOST]; static draw_cast g_cast[DRIVE_CARS]; static int g_nblob, g_ncast;
+/* the blob of one car: g = its body and wheels as drawn. Its corners are the body's box, laid on the plane of the points the wheels stand on */
+static void blob_under(const draw_thing *g, const car *c, int touching, float alpha)
+{
+    float p[4][3], mid[3], a[3], b[3], n[3], lo[3], hi[3]; int i, k; draw_blob *o;
+    if (!(touching & 15) || alpha <= 0 || g_nblob >= (int)SDL_arraysize(g_blob) || (!g[0].at[0][0] && !g[0].at[1][0] && !g[0].at[2][0])) return;      /* in the air, or blinking */
+    for (i = 0; i < 4; i++) for (k = 0; k < 3; k++) p[i][k] = g[i + 1].at[k][3] - g[0].at[k][1] * c->wheel[i].radius;
+    for (k = 0; k < 3; k++) mid[k] = (p[0][k] + p[1][k] + p[2][k] + p[3][k]) / 4, a[k] = p[0][k] + p[1][k] - p[2][k] - p[3][k], b[k] = p[1][k] + p[3][k] - p[0][k] - p[2][k];
+    unit(a), unit(b), cross(a, b, n), unit(n), cross(n, a, b), unit(b), draw_box(g[0].model, lo, hi), o = &g_blob[g_nblob++], o->alpha = alpha;
+    for (i = 0; i < 4; i++) for (k = 0; k < 3; k++) o->at[i][k] = mid[k] + .1f * n[k] + b[k] * (i == 1 || i == 2 ? hi[0] : lo[0]) + a[k] * (i < 2 ? hi[2] : lo[2]);
+}
+/* a racing car: number i, its five things from g[first] on. The more of it stands in the shade, the more of its shadow is the blob */
+static void car_shadow(const draw_thing *g, int first, int i, const car *c, const drive_pose *p, float passed, int parked /* the eye is not placed yet */)
+{
+    float at[3], x, far = 0, s; int k; const float *eye = g_sight.eye;
+    for (k = 0; k < 3; k++) at[k] = p->pos[k] + p->axis[1][k] * 6, x = p->pos[k] - eye[k], far += x * x;
+    s = wr2_shaded(&g_shade, at) ? 1.f : 0.f;
+    if (passed >= 0) { const float step = passed / (.6f - SDL_min(.4f, fabsf(p->speed) / 11)); s = SDL_clamp(s, g_shady[i] - step, g_shady[i] + step); }
+    g_shady[i] = s;
+    if (g_nosun || (!parked && far > 800.f * 800.f)) { blob_under(g + first, c, p->touching, .85f); return; }
+    blob_under(g + first, c, p->touching, .85f * s);
+    if (s < 1 && g_ncast < DRIVE_CARS) g_cast[g_ncast].thing = first, g_cast[g_ncast++].strength = 1 - s;
+}
+/* how long since the last frame, s; < 0: so long that nothing is to be eased */
+static float shade_time(void) { const Uint64 now = SDL_GetTicks(); const float t = g_shaded_at ? (now - g_shaded_at) / 1000.f : -1; g_shaded_at = now; return t > .5f ? -1 : t; }
+static void show_shadows(void) { draw_shadows(g_blob, g_nblob, g_blobpic, g_cast, g_ncast); g_nblob = g_ncast = 0; }
+
 /* all four wheels on the ground; v: a look at it from the side behind */
 static int park(const wr2_scenery *s, int weather, int track, int node, draw_view *v, float *yaw, float *pitch)
 {
@@ -219,6 +248,7 @@ static int park(const wr2_scenery *s, int weather, int track, int node, draw_vie
         for (k = 0; k < 3; k++) for (g[r + 1].at[k][3] = at[k] + ax[0][k] * w->at[0] + ax[1][k] * up + ax[2][k] * w->at[2], i = 0; i < 3; i++) g[r + 1].at[k][i] = ax[i][k] * (w->mirrored && !i ? -1 : 1);
     }
     draw_things(g, 5);
+    { drive_pose q; memset(&q, 0, sizeof q), memcpy(q.pos, at, 12), memcpy(q.axis, ax, 36), q.touching = 15, g_nblob = g_ncast = 0, car_shadow(g, 0, 0, &g_car, &q, -1, 1), show_shadows(); }
     if (v) { float d[3]; for (k = 0; k < 3; k++) v->eye[k] = at[k] + (ax[2][k] * cosf(g_orbit[0] / 57.29578f) + ax[0][k] * sinf(g_orbit[0] / 57.29578f)) * g_orbit[1] + (k == 1) * g_orbit[2], d[k] = at[k] + (k == 1) * 6 - v->eye[k]; *yaw = atan2f(d[0], d[2]), *pitch = atan2f(d[1], sqrtf(d[0] * d[0] + d[2] * d[2])); }
     return 1;
 }
@@ -334,6 +364,8 @@ static void effect_pictures(void)
 {
     static const char *const name[EFFECT_KINDS] = {[EFFECT_MARK] = "skid1", [EFFECT_STONE] = "stone", [EFFECT_SMOKE] = "particle1", [EFFECT_SPARK] = "spark", [EFFECT_FLAME] = "Textures/flame", [EFFECT_GLOW] = "lensflare"}; char path[400]; int i; wr2_picture p;
     for (i = 0; i < EFFECT_KINDS; i++) if (name[i]) { snprintf(path, sizeof path, "%s/stdstuff/%s.ptx", g_folder, name[i]); if (wr2_load_picture(path, &p)) g_fxpic[i] = draw_texture(&p), wr2_free_picture(&p); }
+    snprintf(path, sizeof path, "%s/stdstuff/carshdw.ptx", g_folder);
+    if (wr2_load_picture(path, &p)) g_blobpic = draw_texture(&p), wr2_free_picture(&p);
     snprintf(path, sizeof path, "%s/stdstuff/flame.MOX", g_folder);
     if (!wr2_load_model(path, &g_flame)) memset(&g_flame, 0, sizeof g_flame);
     snprintf(path, sizeof path, "%s/stdstuff/Leuchtpfeil.MOX", g_folder);
@@ -587,19 +619,20 @@ static void show_car(const drive_pose *p)
 {
     static draw_thing g[7 * DRIVE_CARS + 2 * GATES + 7 + 8 + 5 * TRAFFIC_MOST + GUIDE_LINE + CAR_JOINTS * DRIVE_CARS + CRASH_BITS + SIGNS + ARMS_SHOTS]; drive_pose q; int i, n; memset(g, 0, sizeof g), n = things_of(p, &g_car, g_model, ID_CARS, g);
     const int dirty = g_looks & LOOK_DIRT;
-    for (i = 0; i < g_rivals; i++) drive_between(&g_poses[i][0], &g_poses[i][1], g_rest, &q), n += things_of(&q, &g_other[i], g_other_model[i], ID_CARS + 5 * (i + 1), g + n);
+    const float passed = shade_time(); g_nblob = g_ncast = 0, car_shadow(g, 0, 0, &g_car, p, passed, 0);
+    for (i = 0; i < g_rivals; i++) drive_between(&g_poses[i][0], &g_poses[i][1], g_rest, &q), n += things_of(&q, &g_other[i], g_other_model[i], ID_CARS + 5 * (i + 1), g + n), car_shadow(g, n - 5, i + 1, &g_other[i], &q, passed, 0);
     for (i = 0; dirty && i < 5 * (g_rivals + 1); i++) g[i].dirt = effects_dirt(i / 5);
     for (i = 0; i <= g_rivals; i++) n += parts_of(i ? &g_other[i - 1] : &g_car, i, 5 * i, g, n);
     n += people_of(p, g, n);
     n += bits_of(g + n);
-    for (i = 0; i < g_street; i++) if (g_street_pose[i][1].resets) drive_between(&g_street_pose[i][0], &g_street_pose[i][1], g_rest, &q), n += things_of(&q, &g_kind[g_kind_of[i]], g_street_model[i], ID_TRAFFIC + 5 * i, g + n);
+    for (i = 0; i < g_street; i++) if (g_street_pose[i][1].resets) drive_between(&g_street_pose[i][0], &g_street_pose[i][1], g_rest, &q), n += things_of(&q, &g_kind[g_kind_of[i]], g_street_model[i], ID_TRAFFIC + 5 * i, g + n), blob_under(g + n - 5, &g_kind[g_kind_of[i]], q.touching, 216 / 255.f);
     n += shots_of(g + n);
-    if (g_photo.on) { draw_things(g, n); return; }        /* what only shows the way is not in the world */
+    if (g_photo.on) { draw_things(g, n), show_shadows(); return; }        /* what only shows the way is not in the world */
     n += signs_of(p, g + n);
     if (ghost_there(&q)) for (memcpy(q.spring, p->spring, sizeof q.spring), i = things_of(&q, &g_car, g_model, 0, g + n); i--; n++) g[n].id = 0, g[n].sign = 2;
     n += gates_of(p, g + n), n += lights_of(g + n);
     if (g_last.ideal && g_ideal_model >= 0) { static float at[GUIDE_LINE][3][4]; const int m = guide_line(at); for (i = 0; i < m; i++) g[n].model = g_ideal_model, g[n].sign = 1, memcpy(g[n++].at, at[i], sizeof at[i]); }
-    draw_things(g, n);
+    draw_things(g, n), show_shadows();
 }
 static float g_aside[2];            /* looks back; the stick, smoothed */
 static void chase(const drive_pose *p, float dt /* < 0 = at once */, draw_view *v, float *yaw, float *pitch)
@@ -1915,7 +1948,7 @@ int main(int argc, char **argv)
     if (!s.game) movers_add(&s, weather, g_things ? track : 0, movers);
     noise_engines(g_last.engines), noise_around(100 - g_last.extra[EXTRA_QUIET]);
     if (!quiet || wav) noise_ready(g_folder, &s), noise_track(g_nice2, s.game == 2 ? s.name + (SDL_strncasecmp(s.name, "n2_", 3) ? 0 : 3) : NULL, track);
-    if (!s.game) wr2_load_grass(&s, weather, 4, &grass);
+    if (!s.game) wr2_load_grass(&s, weather, 4, &grass), wr2_load_shade(&s, weather, &g_shade), g_nosun = weather == 3;
     while (code[0] && !load_car(code, paint, why, sizeof why)) { if (quiet) return stop(1, why); fprintf(stderr, "%s\n", why), next_car(code, sizeof code, code[0] == '@'), paint = 0; }
     camera_car(&g_car), g_paint = paint;
     lamps_make(&g_lamps[0], g_car.spot, code[0] ? g_car.nspots : 0);

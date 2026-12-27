@@ -29,6 +29,13 @@ struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so
     float4 whole;            /* as screen, but of the finished picture: the frames may be smaller */
     float4 eyes;             /* x: a picture darker than this lets the eye open, log2, y: s since the last frame, < 0 = look anew, z: so many times brighter, w: 1 = the eye adapts */
     float4 lens;             /* x: sharp at this distance, y: radius of a far point's disc x that, pixels, z: the largest one */
+    /* the original look's own, behind all that is the modern look's */
+    float4 cast[24];         /* three a car's shadow: place -> across, down (0 .. 1 of its tile), and towards the sun (1 = the car's nearest, 0 = its farthest) */
+    float4 cast_at[8];       /* its middle; w: how strong */
+    float4 cast_colour;      /* CarShd of the sky */
+    uint4 cast_info;         /* x: how many, y: the number of the picture the shapes are drawn into */
+    float4 plant_uv[4];      /* the four kinds of small plants: u v from, u v to */
+    float4 plant_size[4];    /* x, y: width, height, dm */
 };
 struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */

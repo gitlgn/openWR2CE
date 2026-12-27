@@ -7,8 +7,8 @@ One line for each gap that was found by going through the games' files and rules
 | what | state | note |
 |---|---|---|
 | Gates: a model each for the start, the middle and the end | done | as many posts and where as there |
-| Shadow under the cars in the original look | open | original look only; the modern look has real shadows |
-| Small plants in the original look | open | original look only; the modern look has its own grass |
+| Shadow under the cars in the original look | done | original look only; the modern look has real shadows |
+| Small plants in the original look | done | original look only; the modern look has its own grass |
 | Reflections in the paint in the original look | open | original look only |
 | Sky by the fog table, thickness of the haze, dust in the light of the sky file, shade map for cars | open | original look only |
 | Rotor of the helicopter turns, sun picture | open | the sun: original look only |

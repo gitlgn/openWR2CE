@@ -31,6 +31,13 @@ void draw_plain(void);                                                    /* a b
 void draw_effects(const effect_corner *v, const int first[EFFECT_KINDS + 1], const int picture[EFFECT_KINDS]);        /* over the next frame, from effects_show; pictures from draw_texture */
 void draw_lamps(const lamp *l, int n, const lamp_view *v, int nviews);     /* for the next frame; must stay until then */
 void draw_things(const draw_thing *t, int n);                             /* stay until the next call; the first is what the mirrored surroundings are taken around */
+/* shadows under cars, the original look only. A blob is a picture laid under a car: corners front left, front right, rear right, rear left.
+ * A cast is the car's own shape thrown onto the ground along the sun's rays: its five things (body, wheels) from this one on. Both until the next draw_things */
+typedef struct { float at[4][3], alpha; } draw_blob;
+typedef struct { int thing; float strength /* 1 in the sun, 0 in the shade */; } draw_cast;
+#define DRAW_CASTS 8
+void draw_shadows(const draw_blob *b, int n, int picture, const draw_cast *c, int ncasts);
+void draw_box(int model, float lo[3], float hi[3]);       /* round a model of draw_model */
 int  draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing);  /* takes over all it needs; 0 = failed */
 void draw_eyes(float now[2]);                             /* for tests: how bright the last frames were (log2), what the eye makes of it */
 void draw_inner(float part);                              /* the modern look is reckoned in this part of the width and height (with LOOK_STEADY), .4 .. 1 */
