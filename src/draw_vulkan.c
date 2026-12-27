@@ -83,7 +83,7 @@ static mesh *g_mesh;
 static int *g_first, *g_slot, g_skymat;                    /* g_first: one table for each of the five views */
 static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static struct { uint32_t picture; float haze[3]; } g_heaven[2]; static float g_low;
 static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
-static VkPipeline g_plantpipe; static int g_plantpic; static float g_plant_uv[4][4], g_plant_size[4][2]; static float g_plant_eye[3]; static plane g_plant_see[5]; static int g_plant_far;      /* small plants of the original look */
+static int g_envpic, g_nosunpic; static VkPipeline g_plantpipe; static int g_plantpic; static float g_plant_uv[4][4], g_plant_size[4][2]; static float g_plant_eye[3]; static plane g_plant_see[5]; static int g_plant_far;      /* small plants of the original look */
 
 /* the modern look */
 #define HDR VK_FORMAT_R16G16B16A16_SFLOAT
@@ -990,6 +990,11 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat++]; const car_part *p = &d->part[k];
             memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture, q->tex[1] = p->scratch, q->tex[2] = p->dirt;
+            if (p->shader) {      /* the original look's own: ambient, specular, the second specular, diffuse; then picture, paint in it */
+                const float *from[4] = {p->ambient, p->specular, p->specular2, p->diffuse}; int j_;
+                for (j_ = 0; j_ < 4; j_++) memcpy(q->layer[j_], from[j_], 12);
+                q->layer[0][3] = (float)p->shader, q->layer[3][3] = p->fresnel, q->layer[4][0] = (float)p->skin, memcpy(q->layer[5], p->premix, 12);
+            }
         }
     }
     for (i = 0; i < g_ncorners; i++) memset(g_corner[i].colour, 0, sizeof g_corner->colour);        /* here: how scratched */
@@ -1023,7 +1028,7 @@ int draw_model(const car_mesh *m, const int *pictures)
     g_corner = v;
     if (!(d->part = malloc((size_t)m->nparts * sizeof *d->part + 1))) return -1;
     memcpy(v + g_ncorners, m->vert, (size_t)m->nverts * sizeof *v), memcpy(d->part, m->part, (size_t)m->nparts * sizeof *d->part);
-    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0, d->part[i].dirt = m->part[i].dirt ? pictures[m->part[i].dirt - 1] : 0;
+    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].skin = m->part[i].skin ? pictures[m->part[i].skin - 1] : 0, d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0, d->part[i].dirt = m->part[i].dirt ? pictures[m->part[i].dirt - 1] : 0;
     for (i = 0; i < m->nverts * 3; i++) { const float x = m->vert[i / 3].pos[i % 3]; if (i < 3 || x < d->lo[i % 3]) d->lo[i % 3] = x; if (i < 3 || x > d->hi[i % 3]) d->hi[i % 3] = x; }
     d->next = NULL, d->first = g_ncorners, d->count = m->nverts, d->nparts = m->nparts, g_ncorners += m->nverts;
     return g_nmodels++;
@@ -1046,6 +1051,7 @@ static void new_shapes(VkCommandBuffer c)
 }
 static const lamp *g_lamp; static const lamp_view *g_lamp_view; static int g_nlamps, g_nlamp_views;
 void draw_lamps(const lamp *l, int n, const lamp_view *v, int nviews) { g_lamp = l, g_nlamps = SDL_clamp(n, 0, LAMPS), g_lamp_view = v, g_nlamp_views = SDL_clamp(nviews, 0, LAMP_VIEWS); }
+void draw_coats(int picture, int no_sun) { g_envpic = picture, g_nosunpic = no_sun; }
 void draw_things(const draw_thing *t, int n) { g_nthings = SDL_clamp(n, 0, THINGS), memcpy(g_thing, t, (size_t)g_nthings * sizeof *t), g_nblobs = g_ncasts = 0; }
 void draw_shadows(const draw_blob *b, int n, int picture, const draw_cast *c, int ncasts)
 {
@@ -1119,7 +1125,8 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_c
         for (m = &g_model[g_thing[i].model], k = 0; k < m->nparts; k++) {
             uint32_t p[4] = {0}; p[0] = m->mat + k, p[1] = pass, p[2] = (uint32_t)(SDL_clamp(g_thing[i].dirt, 0, 1) * 65535), p[3] = g_thing[i].sign == 2;
             if (((m->part[k].clear > 0) != clear && !p[3]) || (g_thing[i].only && m->part[k].joint != g_thing[i].only) || (m->part[k].joint && g_thing[i].without >> (m->part[k].joint - 1) & 1)) continue;
-            vkCmdPushConstants(c, modern ? g_mlayout : g_layout, STAGES, 0, modern ? 16 : 4, p), vkCmdDraw(c, m->part[k].count, 1, m->first + m->part[k].first, g_s.nobjs * VIEWS + i), n->calls++, n->triangles += m->part[k].count / 3;
+            if (!modern) p[1] = (uint32_t)(SDL_clamp(g_thing[i].shade, 0, 1) * 65535);
+            vkCmdPushConstants(c, modern ? g_mlayout : g_layout, STAGES, 0, modern ? 16 : 8, p), vkCmdDraw(c, m->part[k].count, 1, m->first + m->part[k].first, g_s.nobjs * VIEWS + i), n->calls++, n->triangles += m->part[k].count / 3;
         }
     }
     vkCmdSetCullMode(c, VK_CULL_MODE_NONE);
@@ -1804,6 +1811,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
     } else g_history = g_awake = g_lensed = 0;
     g_plain = !v->look;
     if (g_plain) under_cars(&f, sky), memcpy(g_plant_eye, v->eye, 12), memcpy(g_plant_see, see, sizeof g_plant_see), g_plant_far = 1280;
+    f.cast_info[2] = (uint32_t)g_envpic, f.cast_info[3] = (uint32_t)g_nosunpic;
     memcpy(f.plant_uv, g_plant_uv, sizeof f.plant_uv);
     for (i = 0; i < 4; i++) f.plant_size[i][0] = g_plant_size[i][0], f.plant_size[i][1] = g_plant_size[i][1];
     memcpy(g_f->data.map, &f, sizeof f);

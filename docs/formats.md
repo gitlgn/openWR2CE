@@ -168,6 +168,20 @@ As in the original: each tuft of `.ro4` is one upright picture of its kind from 
 
 Ours: the original also presses plants down under a car and removes them for good when hit hard; not built. The modern look keeps its own grass.
 
+## Paint, glass and chrome, original look (`coat` in src/shader.hlsl, `build` in src/wr2car.c)
+
+As in the original, for World Racing 2's cars (body, wheels, traffic, drivers). `MatClass` of a material = [?, shader class, blend, flags]: class 0 notx, 1 bdy, 2 bdy2, 3 ovl, 4 ovl1, 5 ovl2; flags bit 3 = the reflection is constant. With N normal, V to the eye, R = V mirrored at N, S towards the sun:
+
+* diffuse D = 0.9 x SunCol x max(N.S, 0), gloss G = 0.9 x SunCol x max(R.S, 0)^3; in rain (weather 3, no sun) D x 0.33 and G x 0.33 x 0.33;
+* g = 1 - 0.7 s (0.4 s in rain), s = how much the car is in the scenery's shade (`ShdwMap.smp`, eased as for the shadow);
+* L = D g + AmbCol, E = G g + AmbCol, base = Diffuse x L + Ambient + Specular2 x E, spec = m x Specular x g^6, with m the alpha of `Env_Cube` at R;
+* F = 0.08 + 0.6 x (1 - N.V)^3; 0 if Reflect is 0; with flags bit 3 Reflect's red. mirrored = F x Env_Cube at R;
+* notx 2(base + spec) + mirrored; bdy 2(base tex + spec) + mirrored, alpha x tex.a; bdy2 from base x tex to 2(base x tex + spec) + mirrored by tex.a; ovl 2((1-a) base + a L tex / 2 + spec) + mirrored; ovl1 from 2(base + spec) + mirrored to L tex by a; ovl2 2((1-a) base + a tex base + spec) + mirrored (a = tex.a). Haze as on the ground.
+
+`Env_Cube.tga` is `V<n>/extra/` of the scenery, else `stdstuff/`: 192 x 256, a standing cross of squares of 64: +Y on top, then -X +Z +X, then -Y, then -Z turned by 180 degrees. The sun's spot in its alpha lies where the scenery's sun is.
+
+Ours: our painted pictures already hold the paint where the car's picture is clear, so the shader takes it out again (their alpha is kept for that); the scratch picture covers the paint; tracks of N.I.C.E. use `stdstuff`'s cube and count as sunny. Not built: the three special paints of the original (tables `LiquidSilver`, `DaytonaP`, `AvusGalaxy`, chosen by colour numbers 15 and up; which paints of the menu have these is not known) and its live cube (`EnvMode`). Guess: a second light constant in the original's vertex shader is taken as 0. N.I.C.E.'s cars, the menu's showroom and the scenery stay as they were.
+
 ## Cars
 
 `Autos/<name>/`: `<name>.mox` and `.mtl` = the body, `<name>_r_vl`, `_r_vr`, `_r_hl`, `_r_hr` = the wheels (front/rear, left/right), `<name>_colli.cob` =

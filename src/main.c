@@ -202,16 +202,32 @@ static void blob_under(const draw_thing *g, const car *c, int touching, float al
     for (i = 0; i < 4; i++) for (k = 0; k < 3; k++) o->at[i][k] = mid[k] + .1f * n[k] + b[k] * (i == 1 || i == 2 ? hi[0] : lo[0]) + a[k] * (i < 2 ? hi[2] : lo[2]);
 }
 /* a racing car: number i, its five things from g[first] on. The more of it stands in the shade, the more of its shadow is the blob */
-static void car_shadow(const draw_thing *g, int first, int i, const car *c, const drive_pose *p, float passed, int parked /* the eye is not placed yet */)
+static void car_shadow(draw_thing *g, int first, int i, const car *c, const drive_pose *p, float passed, int parked /* the eye is not placed yet */)
 {
     float at[3], x, far = 0, s; int k; const float *eye = g_sight.eye;
     for (k = 0; k < 3; k++) at[k] = p->pos[k] + p->axis[1][k] * 6, x = p->pos[k] - eye[k], far += x * x;
     s = wr2_shaded(&g_shade, at) ? 1.f : 0.f;
     if (passed >= 0) { const float step = passed / (.6f - SDL_min(.4f, fabsf(p->speed) / 11)); s = SDL_clamp(s, g_shady[i] - step, g_shady[i] + step); }
     g_shady[i] = s;
+    for (k = 0; k < 5; k++) g[first + k].shade = s;
     if (g_nosun || (!parked && far > 800.f * 800.f)) { blob_under(g + first, c, p->touching, .85f); return; }
     blob_under(g + first, c, p->touching, .85f * s);
     if (s < 1 && g_ncast < DRIVE_CARS) g_cast[g_ncast].thing = first, g_cast[g_ncast++].strength = 1 - s;
+}
+static void shade_five(draw_thing *g, const drive_pose *p)     /* a car of the traffic: no easing */
+{
+    float at[3]; int k;
+    for (k = 0; k < 3; k++) at[k] = p->pos[k] + p->axis[1][k] * 6;
+    for (k = 0; k < 5; k++) g[k].shade = (float)wr2_shaded(&g_shade, at);
+}
+/* what World Racing 2's paint mirrors: the scenery's own, else the one for all */
+static void coats(const wr2_scenery *s, int weather)
+{
+    char path[600]; wr2_picture p; int ok = 0;
+    if (!s->game) snprintf(path, sizeof path, "%s/V%d/extra/Env_Cube.tga", s->folder, weather), ok = wr2_load_tga(path, &p);
+    if (!ok) snprintf(path, sizeof path, "%s/stdstuff/Env_Cube.tga", g_folder), ok = wr2_load_tga(path, &p);
+    draw_coats(ok ? draw_texture(&p) : 0, g_nosun);
+    if (ok) wr2_free_picture(&p);
 }
 /* how long since the last frame, s; < 0: so long that nothing is to be eased */
 static float shade_time(void) { const Uint64 now = SDL_GetTicks(); const float t = g_shaded_at ? (now - g_shaded_at) / 1000.f : -1; g_shaded_at = now; return t > .5f ? -1 : t; }
@@ -220,7 +236,7 @@ static void show_shadows(void) { draw_shadows(g_blob, g_nblob, g_blobpic, g_cast
 /* all four wheels on the ground; v: a look at it from the side behind */
 static int park(const wr2_scenery *s, int weather, int track, int node, draw_view *v, float *yaw, float *pitch)
 {
-    int n, i, k, r; wr2_node *t = world_track(s, weather, track, &n); float ax[3][3] = {{0}}, at[3], foot[4][3]; draw_thing g[5];
+    int n, i, k, r; wr2_node *t = world_track(s, weather, track, &n); float ax[3][3] = {{0}}, at[3], foot[4][3]; draw_thing g[5] = {0};
     if (!t) return 0;
     node = ((node % n) + n) % n;
     for (k = 0; k < 3; k++) at[k] = t[node].pos[k], ax[2][k] = t[(node + 2) % n].pos[k] - at[k];
@@ -625,7 +641,7 @@ static void show_car(const drive_pose *p)
     for (i = 0; i <= g_rivals; i++) n += parts_of(i ? &g_other[i - 1] : &g_car, i, 5 * i, g, n);
     n += people_of(p, g, n);
     n += bits_of(g + n);
-    for (i = 0; i < g_street; i++) if (g_street_pose[i][1].resets) drive_between(&g_street_pose[i][0], &g_street_pose[i][1], g_rest, &q), n += things_of(&q, &g_kind[g_kind_of[i]], g_street_model[i], ID_TRAFFIC + 5 * i, g + n), blob_under(g + n - 5, &g_kind[g_kind_of[i]], q.touching, 216 / 255.f);
+    for (i = 0; i < g_street; i++) if (g_street_pose[i][1].resets) drive_between(&g_street_pose[i][0], &g_street_pose[i][1], g_rest, &q), n += things_of(&q, &g_kind[g_kind_of[i]], g_street_model[i], ID_TRAFFIC + 5 * i, g + n), blob_under(g + n - 5, &g_kind[g_kind_of[i]], q.touching, 216 / 255.f), shade_five(g + n - 5, &q);
     n += shots_of(g + n);
     if (g_photo.on) { draw_things(g, n), show_shadows(); return; }        /* what only shows the way is not in the world */
     n += signs_of(p, g + n);
@@ -1963,7 +1979,7 @@ int main(int argc, char **argv)
     if (code[0] && !s.game) take_traffic(s.name, g_on ? g_task.r.traffic : g_last.knock == RACE_RUSH && armed() ? SDL_max(g_last.traffic, 70) : g_last.traffic);
     if (g_on && (g_task.r.open || g_task.r.mode >= 4)) gate_models();
     if (code[0]) sign_models();
-    effect_pictures();
+    effect_pictures(), coats(&s, weather);
     if (!draw_scenery(g_folder, &s, &grass, &missing)) return stop(quiet, "the scenery does not fit into the graphics card");
     free(grass.tuft), free(grass.cell);
     if (!s.nskies) return stop(quiet, "the scenery has no sky");
