@@ -18,7 +18,7 @@ typedef struct { float pos[3], along /* the track so far, dm */, radius /* m, > 
 
 typedef struct { char name[64]; float grip, grip_rear /* 1 = asphalt */, roll /* holds the wheels back */; int air /* "NoKoli": nothing meets it */, marks /* 1 = hard: a sliding tyre leaves black marks and gets hot, 2 = soft: each tyre leaves its trace */; float dust /* 1 = all of it flies */; int sounds /* rolling: 0 like asphalt, 1 grass, 2 gravel, else nothing */, made_of /* hitting it: 0 stone, 1 metal, 2 earth */; } wr2_surface;
 typedef struct { float pos[3]; char name[32] /* of a file in Sounds/ */; float loud, pitch, radius /* m */; int how /* bit 0 = once and again, with a pause, else without end; bit 1 = its pitch varies a little */; float pause[2] /* s, from .. to */; } wr2_sound;
-typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3], shadow[4] /* CarShd: colour and how much, of the shadow a car throws */; } wr2_sky;
+typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3], shadow[4] /* CarShd: colour and how much, of the shadow a car throws */; float puff[2][3] /* WlkAmb, WlkSun: how smoke and dust are lit */; int puffs /* both are there */; } wr2_sky;
 
 typedef struct {
     char folder[300], name[64];                          /* .../Scenarios/<name> */

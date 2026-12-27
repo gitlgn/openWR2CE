@@ -40,10 +40,21 @@ float4 ground_ps(gout i) : SV_Target
 struct xin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float2 uv : TEXCOORD; [[vk::location(2)]] float4 col : COLOR; };
 struct xout { float4 pos : SV_Position; float3 p : P; float2 uv : UV; float4 col : COLOR; };
 xout fx_vs(xin i) { xout o; o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj), o.uv = i.uv, o.col = i.col; return o; }
+/* smoke and dust (the original's ps_Woelkchen): 2 (WlkAmb + WlkSun a), a = how the sun meets a ball whose side at each corner points out and towards the eye */
+float3 puff_light(xout i)
+{
+    float2 a = ddx(i.uv), b = ddy(i.uv); float3 px = ddx(i.p), py = ddy(i.p); float det = a.x * b.y - a.y * b.x, one = det < 0 ? -1 : 1;
+    float3 along = normalize(px * b.y - py * a.y) * one, up_ = normalize(py * a.x - px * b.x) * one;      /* the picture's two sides in the world */
+    float3 n = normalize(along * (2 * i.uv.x - 1) + up_ * (2 * i.uv.y - 1) - .75 * normalize(fwd.xyz));
+    float sun = .9 * dot(sun_col.rgb, 1. / 3) * max(dot(n, sun_dir.xyz), 0) * (cast_info.w ? .33 : 1);
+    float3 amb = float3(draw.pass >> 16 & 255, draw.pass >> 8 & 255, draw.pass & 255) / 255, lit = float3(draw.b >> 16 & 255, draw.b >> 8 & 255, draw.b & 255) / 255;
+    return 2 * (amb + lit * sun);
+}
 float4 fx_ps(xout i) : SV_Target
 {
     float4 x = i.col; float d = length(i.p - eye.xyz) * eye.w;
     if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);
+    if (draw.a == 3 && draw.pass) x.rgb *= puff_light(i);
     if (draw.a >= 4) return float4(x.rgb * x.a * exp(-d * d), 0);                        /* gives light */
     return float4(haze(x.rgb, i.p) * x.a, x.a);
 }
@@ -84,8 +95,14 @@ float4 coat(oout i)
     float3 mirrored = f * env.rgb, own = x.rgb;
     if (kind >= 3 && M.v3.x >= 0) own = max(x.rgb - M.v3.xyz * (1 - x.a), 0);       /* the paint was mixed into the picture already: take it out again */
     else if (kind >= 3) own = x.rgb * x.a;
+    uint special = (uint)M.u3.y; float3 lp = 0;      /* a special paint (Metallic_*_EL): the sun and shade times the table, in place of diffuse and the second specular */
+    if (special) lp = L * pictures[special].SampleLevel(smp, clamp(float2(.5 + .5 * dot(r, sun_dir.xyz), 1 - max(dot(n, v), 0)), .5 / 64, 1 - .5 / 64), 0).rgb;
     float3 q = skin && M.t2 ? pictures[M.t2].Sample(smp, i.uv).rgb : 0; float scratch = M.t2 ? pictures[M.t2].Sample(smp, i.uv).a * saturate(i.col.r) : 0;
-    if (kind == 1) c = 2 * (base * x.rgb + spec) + mirrored;
+    if (special && kind == 4) c = lerp(lp + 2 * spec + mirrored, L * x.rgb, x.a);
+    else if (special && kind == 5) { float3 b = lp + M.u1.rgb; c = (1 - x.a) * b + b * own + 2 * spec + mirrored; }
+    else if (special && kind == 3) c = (1 - x.a) * (lp + M.u1.rgb) + L * own / 2 + 2 * spec + mirrored;
+    else if (special) c = lp + 2 * spec + mirrored;
+    else if (kind == 1) c = 2 * (base * x.rgb + spec) + mirrored;
     else if (kind == 2) { float3 b = base * x.rgb; c = lerp(b, 2 * (b + spec) + mirrored, x.a); }
     else if (kind == 3) c = 2 * ((1 - x.a) * base + L * own / 2 + spec) + mirrored;
     else if (kind == 4) c = (1 - x.a) * (2 * (base + spec) + mirrored) + L * own;

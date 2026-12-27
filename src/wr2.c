@@ -192,6 +192,8 @@ static void load_sky(wr2_scenery *s, const char *path)
         else if (!_stricmp(key, "FogCol")) colour(val, k->fog);
         else if (!_stricmp(key, "SunCol")) colour(val, k->sun);
         else if (!_stricmp(key, "AmbCol")) colour(val, k->ambient);
+        else if (!_stricmp(key, "WlkAmb")) colour(val, k->puff[0]), k->puffs |= 1;
+        else if (!_stricmp(key, "WlkSun")) colour(val, k->puff[1]), k->puffs |= 2;
         else if (!_stricmp(key, "CarShd")) { unsigned v = 0; sscanf(val, "%x", &v); colour(val, k->shadow), k->shadow[3] = (v >> 24) / 255.f; }
     }
     free(b);

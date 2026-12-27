@@ -11,8 +11,8 @@ One line for each gap that was found by going through the games' files and rules
 | Small plants in the original look | done | original look only; the modern look has its own grass |
 | Reflections in paint, glass and chrome in the original look | done | original look only |
 | Sky by the fog table, haze, shade map for cars in the original look | done | original look only, sceneries of World Racing 2 |
-| Smoke and dust in the light of the sky file | open | original look only; being built |
-| Three special paints (the colours 16 to 18 of a car) | open | both looks; being built |
+| Smoke and dust in the light of the sky file | done | original look only |
+| Three special paints (the colours 16 to 18 of a car) | done | both looks; in the modern one lit our way |
 | Thick fog | dead | belongs to the weather "foggy", which a single race cannot have (see below) |
 | Reflections of the living surroundings in the paint (its option) | no | the modern look has true ones |
 | Rotor of the helicopter turns, sun picture | done | the rotor in both looks; the sun: original look only |

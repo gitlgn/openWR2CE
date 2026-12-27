@@ -110,7 +110,7 @@ static VkPipelineLayout g_flayout; static VkDescriptorSet g_fset[2]; static VkPi
 /* a car alone in the menu. In g_fpic: 0 white, 1 the finished view, 2 .. its own pictures */
 #define KEPT 35                                          /* the last: the driving mirror */
 static target g_mview, g_mcolor, g_mdepth; static draw_view g_back; static int g_backs /* it is wanted */, g_mw, g_mh;
-typedef struct { float view[4], lens[4], colour[4]; uint32_t picture, surface, cut; } turned;
+typedef struct { float view[4], lens[4], colour[4]; uint32_t picture, surface, cut, special; float premix[3]; } turned;
 static target g_sview, g_scolor, g_sdepth, g_spic[KEPT]; static int g_sw, g_sh, g_nspart, g_scorners; static struct { int first, count; turned look; } g_spart[256]; static buffer g_svert; static int g_sroom; static float g_sfrom[2] = {35, 10}, g_slong, g_shigh; static VkPipeline g_spipe[2];
 static target g_shadow, g_light, g_behind, g_picture, g_depth1, g_raw, g_effects, g_bloom, g_drops, g_moves, g_wasmoves, g_now, g_steady, g_past, g_tiles, g_blurred; static VkImageView g_layer[5 + LAMP_VIEWS], g_step[STEPS]; static int g_bigw, g_bigh, g_bigrw;
 static buffer g_eyes; static int g_awake /* g_eyes holds something */, g_lensed /* frames of this very view in g_blurred */;
@@ -1004,6 +1004,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat++]; const car_part *p = &d->part[k];
             memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture, q->tex[1] = p->scratch, q->tex[2] = p->dirt;
+            q->layer[4][1] = (float)p->special;
             if (p->shader) {      /* the original look's own: ambient, specular, the second specular, diffuse; then picture, paint in it */
                 const float *from[4] = {p->ambient, p->specular, p->specular2, p->diffuse}; int j_;
                 for (j_ = 0; j_ < 4; j_++) memcpy(q->layer[j_], from[j_], 12);
@@ -1042,7 +1043,7 @@ int draw_model(const car_mesh *m, const int *pictures)
     g_corner = v;
     if (!(d->part = malloc((size_t)m->nparts * sizeof *d->part + 1))) return -1;
     memcpy(v + g_ncorners, m->vert, (size_t)m->nverts * sizeof *v), memcpy(d->part, m->part, (size_t)m->nparts * sizeof *d->part);
-    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].skin = m->part[i].skin ? pictures[m->part[i].skin - 1] : 0, d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0, d->part[i].dirt = m->part[i].dirt ? pictures[m->part[i].dirt - 1] : 0;
+    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].skin = m->part[i].skin ? pictures[m->part[i].skin - 1] : 0, d->part[i].special = m->part[i].special ? pictures[m->part[i].special - 1] : 0, d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0, d->part[i].dirt = m->part[i].dirt ? pictures[m->part[i].dirt - 1] : 0;
     for (i = 0; i < m->nverts * 3; i++) { const float x = m->vert[i / 3].pos[i % 3]; if (i < 3 || x < d->lo[i % 3]) d->lo[i % 3] = x; if (i < 3 || x > d->hi[i % 3]) d->hi[i % 3] = x; }
     d->next = NULL, d->first = g_ncorners, d->count = m->nverts, d->nparts = m->nparts, g_ncorners += m->nverts;
     return g_nmodels++;
@@ -1149,6 +1150,7 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_c
 typedef struct { uint32_t material, pass, a, b; } push;
 void draw_effects(const effect_corner *v, const int first[EFFECT_KINDS + 1], const int picture[EFFECT_KINDS]) { g_fx = v, memcpy(g_fxfirst, first, sizeof g_fxfirst), memcpy(g_fxpicture, picture, sizeof g_fxpicture); }
 /* smoke, sparks, tyre marks: from .. to */
+static uint32_t g_puff_light[2];                         /* WlkAmb and WlkSun as 0x1rrggbb, for this frame of the original look; 0 = puffs are not lit */
 static void draw_fx(VkCommandBuffer c, VkPipelineLayout l, VkPipeline p, int from, int to, draw_count *n)
 {
     VkDeviceSize o = 0; int k;
@@ -1157,7 +1159,7 @@ static void draw_fx(VkCommandBuffer c, VkPipelineLayout l, VkPipeline p, int fro
     for (k = from; k < to; k++) {
         const int m = g_fxfirst[k + 1] - g_fxfirst[k]; push q = {0};
         if (m <= 0) continue;
-        q.material = (uint32_t)g_fxpicture[k], q.a = k, vkCmdPushConstants(c, l, STAGES, 0, sizeof q, &q), vkCmdDraw(c, m, 1, g_fxfirst[k], 0), n->calls++, n->triangles += m / 3;
+        q.material = (uint32_t)g_fxpicture[k], q.a = k, q.pass = k == EFFECT_SMOKE ? g_puff_light[0] : 0, q.b = k == EFFECT_SMOKE ? g_puff_light[1] : 0, vkCmdPushConstants(c, l, STAGES, 0, sizeof q, &q), vkCmdDraw(c, m, 1, g_fxfirst[k], 0), n->calls++, n->triangles += m / 3;
     }
 }
 static void draw_into(VkCommandBuffer c, int w, int h, const VkRenderingAttachmentInfo *color, const VkRenderingAttachmentInfo *depth);
@@ -1696,6 +1698,7 @@ int draw_stage(const car *c)
             const car_part *p = &q->part[k]; turned *l = &g_spart[g_nspart].look;
             g_spart[g_nspart].first = n + p->first, g_spart[g_nspart++].count = p->count, memset(l, 0, sizeof *l);
             memcpy(l->colour, p->colour, 12), l->colour[3] = 1 - p->clear, l->picture = p->picture >= 0 && p->picture < KEPT - 3 ? p->picture + 2 : 0, l->surface = p->surface, l->cut = p->cut;
+            l->special = p->special > 0 && p->special <= KEPT - 3 && p->surface == SURFACE_PAINT ? (uint32_t)p->special + 1 : 0, memcpy(l->premix, p->premix, 12);
         }
         for (k = 0; k < q->nverts; k++) {
             wr2_mesh_vertex o = q->vert[s < 0 ? k / 3 * 3 + 2 - k % 3 : k];                         /* a mirrored wheel is turned inside out */
@@ -1799,6 +1802,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         f.eye[i] = v->eye[i], f.sun_dir[i] = g_s.sun[i], f.sun_col[i] = k->sun[i], f.ambient[i] = k->ambient[i], f.fog_col[i] = k->fog[i];
         f.right[i] = v->right[i] * tan_x, f.up[i] = v->up[i] * v->tan_y, f.fwd[i] = v->fwd[i];
     }
+    for (i = 0; i < 2; i++) g_puff_light[i] = v->look == LOOK_ORIGINAL && !g_s.game && k->puffs == 3 ? 0x1000000u | (uint32_t)(k->puff[i][0] * 255 + .5f) << 16 | (uint32_t)(k->puff[i][1] * 255 + .5f) << 8 | (uint32_t)(k->puff[i][2] * 255 + .5f) : 0;
     f.view_proj[12] = -dot(v->eye, v->right) / tan_x, f.view_proj[13] = -dot(v->eye, v->up) / v->tan_y, f.view_proj[14] = znear, f.view_proj[15] = -dot(v->eye, v->fwd);
     if (g_s.game == 2 && v->look) {       /* made for a picture without exposure, and we take the sky's light from the horizon: both as bright as in the other game */
         static const float sun_[3] = {.552f, .53f, .50f}; const float up = .76f / SDL_max(f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f, .2f);
