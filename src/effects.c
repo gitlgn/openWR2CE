@@ -420,6 +420,12 @@ void effects_board(const wr2_mesh *m, const float at[3][4], const uint8_t colour
         if (i == m->part[part].count - 1) { g_nboard += i + 1; break; }
     }
 }
+void effects_strip(const float p[4][3], const float along[2], const uint8_t colour[2][4])
+{
+    static const int turn[6] = {0, 1, 2, 2, 1, 3}; int i; const float whole = 3 * floorf(along[0] / 3);
+    if (g_nboard + 6 > BOARDS) return;
+    for (i = 0; i < 6; i++) { effect_corner *o = &g_board[g_nboard++]; const int j = turn[i]; memcpy(o->pos, p[j], 12), memcpy(o->colour, colour[j >> 1], 4), o->uv[0] = 4.f + (j & 1), o->uv[1] = (along[j >> 1] - whole) / 3; }      /* uv from 4 on: the shaders draw arrowheads, one in 3 m */
+}
 static effect_corner g_shot[SHOTS]; static int g_nshot;
 void effects_shot(const wr2_mesh_vertex *v, int n, const float at[3][4], float level)
 {

@@ -13,7 +13,7 @@ static int *g_next, *g_tight /* the next bend from each point on; of at most 100
 static wr2_bend *g_bend; static wr2_board *g_board; static light *g_light; static int g_nbends, g_nboards;
 static const wr2_streets *g_net;
 static float g_m[3][2], g_pos[3];                        /* of the map: right and ahead on the ground */
-static guide_arrow g_arrow;
+static guide_arrow g_arrow; static float g_pace /* m/s */, g_grip = 1;
 
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
 static float clamp(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
@@ -114,6 +114,7 @@ void guide_step(const float pos[3], const float ahead[3], const float vel[3], fl
 {
     float road[3], haste, way = 0, to = 1e9f, far; int a, kind = 0, nodes = 0, near; uint8_t c[3];
     if (!g_t.n) return;
+    g_pace = sqrtf(dot(vel, vel)), g_grip = clamp(grip, .2f, 3);
     wr2_track_find(&g_t, pos, &g_at), memcpy(road, g_at.m[2], 12);
     haste = wr2_track_haste(&g_t, &g_at, vel, grip, .6f, &nodes), speed_colour(haste, c);
     if ((a = g_next[g_at.at]) >= 0) { to = g_t.node[a].along - g_t.node[g_at.at].along; if (to < 0) to += g_t.length; }
@@ -151,6 +152,60 @@ int guide_line(float at[GUIDE_LINE][3][4])
     if (!g_t.n || g_at.at < 0) return 0;
     for (i = 0; i < GUIDE_LINE; i++) { const wr2_node *a = &g_t.node[wrap(g_at.at + 1 + i)]; for (r = 0; r < 3; r++) for (at[i][r][3] = a->pos[r] + a->m[3 * r] * a->ideal, k = 0; k < 3; k++) at[i][r][k] = a->m[3 * r + k]; }
     return GUIDE_LINE;
+}
+
+/* How fast may each point be passed? From behind to front: a bend by its radius, slope aside and the borders of speed in the file, as the computer drivers reckon; before it as fast as the
+ * brakes still manage. A tenth of the grip is kept in hand, for hands are not a computer */
+int guide_strip(guide_piece *o, int most, int all)
+{
+    static float may[2 * GUIDE_STRIP + 2], seen[2 * GUIDE_STRIP + 2], far[2 * GUIDE_STRIP + 2]; const float A = .9f * 9.81f * g_grip, reach = clamp(g_pace * 5, 80, 260); int i, k, n, last, j = 0;
+    if (!g_t.n || g_at.at < 0) return 0;
+    if (most > GUIDE_STRIP) most = GUIDE_STRIP;
+    n = g_t.n - 1 < 2 * GUIDE_STRIP ? g_t.n - 1 : 2 * GUIDE_STRIP;
+    for (far[0] = 0, i = 1; i <= n; i++) { float d = g_t.node[wrap(g_at.at + i)].along_ideal - g_t.node[wrap(g_at.at + i - 1)].along_ideal; if (d < 0) d += g_t.length_ideal; far[i] = far[i - 1] + clamp(d * .1f, 0, 200); }
+    for (last = 1; last < n && last < most && far[last] < reach; last++) ;
+    for (i = n; i >= 0; i--) {
+        const wr2_node *a = &g_t.node[wrap(g_at.at + i)]; const float r = g_t.radius[wrap(g_at.at + i)], R = fabsf(r); float v = 1000, side, u;
+        if (r) v = sqrtf(R * A / fmaxf(.3f, 1 + (r > 0 ? 1.f : -1.f) * a->m[3] * g_grip));
+        if (a->speed[0] && a->speed[0] < 255) v = fminf(v, a->speed[0]);
+        if (a->speed[1] && a->speed[1] < 255) v = fmaxf(v, a->speed[1]);
+        if (i < n && may[i + 1] < v) {                   /* what the bend takes is not there for the brakes */
+            u = may[i + 1], side = r ? clamp(u * u / R / A, 0, .95f) : 0, v = fminf(v, sqrtf(u * u + 2 * A * sqrtf(1 - side * side) * (far[i + 1] - far[i])));
+        }
+        may[i] = fmaxf(v, 1);
+    }
+    for (i = 0; i <= last; i++) { const float q = g_pace / may[i]; seen[i] = (all ? 1 : clamp((q - .90f) / .08f, 0, 1)) * clamp((far[last] - far[i]) / 30, 0, 1) * clamp(far[i] / 6, .15f, 1); }
+    for (i = 0; i < last && j < most; i++) {
+        guide_piece *q = &o[j]; int e;
+        if (seen[i] <= 0 && seen[i + 1] <= 0) continue;
+        for (e = 0; e < 2; e++) {
+            const wr2_node *a = &g_t.node[wrap(g_at.at + i + e)]; const float x = clamp((g_pace / may[i + e] - 1) * 10, -1, 1), at = a->along_ideal * .1f;
+            for (k = 0; k < 3; k++) q->at[2 * e][k] = a->pos[k] + a->m[3 * k] * (a->ideal - 6) + a->m[3 * k + 1] * 1.2f, q->at[2 * e + 1][k] = a->pos[k] + a->m[3 * k] * (a->ideal + 6) + a->m[3 * k + 1] * 1.2f;
+            q->along[e] = e ? q->along[0] + far[i + 1] - far[i] : at, q->colour[e][0] = (uint8_t)(255 * fminf(1, 1 + x)), q->colour[e][1] = (uint8_t)(230 * fminf(1, 1 - x)), q->colour[e][2] = 0, q->colour[e][3] = (uint8_t)(255 * seen[i + e]);
+        }
+        j++;
+    }
+    return j;
+}
+static float outside(const wr2_node *a, const float *pos, float *high)       /* m from the border of the road at this point */
+{
+    float d[3], r[3], u[3], x; int k;
+    for (column(a, 0, r), column(a, 1, u), k = 0; k < 3; k++) d[k] = pos[k] - a->pos[k];
+    return x = dot(d, r), *high = dot(d, u) * .1f, fmaxf(x - a->right * .1f, a->left * .1f - x) * .1f;
+}
+int guide_off(const float pos[3], guide_astray *o)
+{
+    float d[3], best = 1e30f, high, apart; int i, k, near = -1;
+    memset(o, 0, sizeof *o), o->beyond = -1;
+    if (!g_t.n || g_at.at < 0) return 0;
+    o->beyond = fmaxf(g_at.offset - g_at.right, g_at.left - g_at.offset) * .1f;
+    { const wr2_node *a = &g_t.node[g_at.at]; for (i = g_at.at; (apart = g_t.node[i].along - a->along, apart < 0 ? apart + g_t.length : apart) < 200 && wrap(i + 1) != g_at.at; i = wrap(i + 1)) ; }
+    for (k = 0; k < 3; k++) o->to[k] = g_t.node[i].pos[k] + g_t.node[i].m[3 * k] * g_t.node[i].ideal;
+    if (o->beyond < 3) return 1;
+    for (i = 0; i < g_t.n; i++) { for (k = 0; k < 3; k++) d[k] = pos[k] - g_t.node[i].pos[k]; if (dot(d, d) < best) best = dot(d, d), near = i; }
+    apart = fabsf(g_t.node[near].along - g_at.along), apart = fminf(apart, g_t.length - apart);
+    o->other = apart > 1000 && outside(&g_t.node[near], pos, &high) < 5 && fabsf(high) < 4;
+    return 1;
 }
 
 /* ---- the map: 36 dm a pixel */

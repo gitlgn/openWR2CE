@@ -25,6 +25,13 @@ int  guide_track(const wr2_node *node, int n, const wr2_bend *bend, int nbends, 
 void guide_step(const float pos[3], const float ahead[3], const float vel[3], float grip, int arrows, float dt);
 void guide_turn(guide_arrow *a);                         /* what to show at the top of the picture */
 int  guide_lights(const float eye[3], guide_light *o, int most);
+/* ours: the ideal line as a strip on the road, piece by piece; colour: green = go on, yellow = just right, red = brake; the last one of each: how much of it is seen */
+#define GUIDE_STRIP 160
+typedef struct { float at[4][3] /* near left, near right, far left, far right */, along[2] /* m, runs on evenly */; uint8_t colour[2][4] /* near, far */; } guide_piece;
+int  guide_strip(guide_piece *o, int most, int all /* 0 = only where to brake */);
+/* ours: away from the road */
+typedef struct { float beyond /* m from its border; < 0 = on the road */, to[3] /* where to come back */; int other /* on another part of the track than the one that counts */; } guide_astray;
+int  guide_off(const float pos[3], guide_astray *o);     /* after guide_step; 0 = no track */
 int  guide_line(float at[GUIDE_LINE][3][4]);             /* the ideal line ahead, place -> world; how many */
 void guide_map_begin(guide_map *m, const float pos[3], const float ahead[3]);            /* streets, track, start */
 void guide_map_spot(guide_map *m, const float pos[3], int what, float size, const uint8_t colour[4]);      /* a gate becomes a pointer at the edge */

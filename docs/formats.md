@@ -659,6 +659,10 @@ After the original's rules. In the options: arrows off / arcade (light arrows in
 
 Ours:
 
+* **Ideal line in colours** (`guide_strip`; options, Display: off / where to brake / full, coloured / original = the markers above). A strip of arrowheads on the road, 1.2 m wide, up to 5 s ahead (80 to 260 m). Its colour compares the speed now
+  with the fastest one from which every bend ahead can still be reached at its own speed, braking with nine tenths of the grip the car has (so it comes earlier in the wet where the grip counts): green, yellow within a tenth, red above. "Where to brake" hides what is green. It is drawn in both looks, not in a photo.
+* **Way back to the track** (`guide_off`; a switch, on at the start): from 8 m beside the road until 2 m, in races of laps, the distance and an arrow to the ideal line 20 m further on. The place in a race follows the track from where the car left it, as in the original, which has no checkpoints there:
+  who comes back at another part of it, more than 100 m along the track away, is not counted there. Then the line says so. The check drives 40 times straight across the map on each track: the place either follows or the message comes.
 * The original shows the ideal line in one game mode only, we in every drive on a track. Arrows, map and line are there when just driving about too; they follow the chosen track.
 * The jump tile blinks red, half a second on, half off, in the zones of kind 9, as in the original; here only if arrows are on. The fork tile is never shown, in the original neither.
 * The ways of gates across country have no arrows and no track on the map.
@@ -979,6 +983,7 @@ For tests: `--menu championship|table --cup n[:start[:1]]` = race n of a season 
 * **Series:** `InitCShip` cars, points 30 24 18 12 6 3; the next grid is the last result.
 * **Carried over** by `InitCode`: start place, seconds left as head start or as time limit, the lead at the finish as head start; opponents 10 % weaker.
 * **Head start:** with `LeadPositions` all from that place on start `LeadTime` later, else each place that much after the one before; `LeadMetre` puts the first car so far ahead.
+* **Weather, ours:** MissionRacesDB names none and World Racing 2 has only dry roads, so a race of its career is dry whatever the player has chosen for single races; "Weather in the career" in the Extras takes the player's own. The grip stays dry either way.
 * **Ours, or not there yet:** "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
 
 ## Pages that are lists (src/pages.c, `page_sheet` in src/menu.c)

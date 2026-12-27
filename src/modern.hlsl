@@ -1237,8 +1237,18 @@ float4 final_ps(sout i) : SV_Target
 struct xin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float2 uv : TEXCOORD; [[vk::location(2)]] float4 col : COLOR; };
 struct xout { float4 pos : SV_Position; float3 p : P; float2 uv : UV; float4 col : COLOR; float open : OPEN; /* .15 = in a tunnel, where no sky lights it .. 1 */ };
 xout fx2_vs(xin i) { xout o; o.open = lerp(.15, 1, in_rain(i.p)), o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj), o.uv = i.uv, o.col = i.col; return o; }
+/* a piece of the ideal line: arrowheads on the road, uv.x 4 .. 5 across, uv.y one for each */
+float strip_part(float2 uv)
+{
+    float x = abs(uv.x * 2 - 9), y = frac(uv.y + x * .30), w = max(fwidth(uv.y) * 1.5, .02), k = smoothstep(0, w, y) * (1 - smoothstep(.62, .62 + w, y));
+    return lerp(k, .85, saturate(fwidth(uv.y) * 2 - .3)) * (1 - smoothstep(.86, 1, x));
+}
 float4 fx2_ps(xout i) : SV_Target
 {
+    if (draw.a == 7 && i.uv.x >= 3.5) {                  /* as bright by night as by day: it is no light, only a sign */
+        float k = strip_part(i.uv) * i.col.a * .85;
+        return float4(lin(i.col.rgb) * .9 / max(eyes.z * (ON(EYES) ? eyes_now[0].y : 1), 1e-3) * k, k);
+    }
     if (draw.a == 8) {                                   /* water in the air: mist, and with v below 0 .. -1 drops drawn out along their way */
         float3 w = i.p - eye.xyz; float far_ = dot(w, fwd.xyz), k, r = length(frac(abs(i.uv)) * 2 - 1); float2 h = effect(i.pos, far_); bool mist = i.uv.y >= 0;
         k = mist ? pow(saturate(1 - r), 1.5) * (.55 + .45 * vnoise(i.uv * 5 + i.col.r * 60)) : saturate(1.6 - r * 1.6);

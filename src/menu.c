@@ -440,7 +440,7 @@ static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paint
 enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_SURF, G_TREES, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}, {"Surf on beaches", G_SURF, LOOK_SURF}, {"Full trees", G_TREES, LOOK_TREES}};
 enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_AROUND, O_ENGINES, O_MUSIC, O_TUNES, O_MENU, OPTION_ROWS };
-enum { D_VIEW, D_CAMERA, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, DISPLAY_ROWS };
+enum { D_VIEW, D_CAMERA, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, D_OFF, DISPLAY_ROWS };
 enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_HELPED, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
 enum { Y_NAME, Y_TEXT, Y_PLATE, Y_BODY /* one of the menu's drivers */, Y_NAMES, Y_LOCK, Y_STATS, PLAYER_ROWS };
 #define BODIES 10
@@ -712,7 +712,7 @@ static void page_display(int scene)
     static const char *const view[VIEW_COUNT] = {"Far", "Near", "Driver", "Bonnet", "Bumper"};
     frame("Display", "Logos/HUD.tga", T(2), scene, NULL);
     option("View", view[SDL_clamp(g_c->view, 0, VIEW_COUNT - 1)], D_VIEW), option("Camera", g_c->extra[EXTRA_CAMERA] ? "Calm" : "Original", D_CAMERA), option("Dials", g_c->dials > 1 ? "Large" : g_c->dials ? "Original" : "Off", D_DIALS), option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), D_ARROWS);
-    option(T(379), g_c->map ? "On" : "Off", D_MAP), option(T(469), g_c->ideal ? "On" : "Off", D_IDEAL), option("Ghost car", g_c->ghost > 1 ? "Always" : g_c->ghost ? "When alone" : "Off", D_GHOST), option("Gap to best lap", g_c->delta ? "On" : "Off", D_GAP), option("Driving mirror", g_c->mirror ? "On" : "Off", D_MIRROR), option("Speed in", g_c->miles ? "mph" : "km/h", D_MILES), option("Tricks", g_c->tricks > 1 ? "Original" : g_c->tricks ? "Forgiving" : "Off", D_TRICKS), option("Start", g_c->retro ? "Lights" : "Numbers", D_LIGHT);
+    option(T(379), g_c->map ? "On" : "Off", D_MAP), option(T(469), g_c->ideal == 1 ? "Original" : g_c->ideal == 2 ? "Where to brake" : g_c->ideal ? "Full, coloured" : "Off", D_IDEAL), option("Ghost car", g_c->ghost > 1 ? "Always" : g_c->ghost ? "When alone" : "Off", D_GHOST), option("Gap to best lap", g_c->delta ? "On" : "Off", D_GAP), option("Driving mirror", g_c->mirror ? "On" : "Off", D_MIRROR), option("Speed in", g_c->miles ? "mph" : "km/h", D_MILES), option("Tricks", g_c->tricks > 1 ? "Original" : g_c->tricks ? "Forgiving" : "Off", D_TRICKS), option("Start", g_c->retro ? "Lights" : "Numbers", D_LIGHT), option("Way back to the track", g_c->extra[EXTRA_NO_OFF] ? "Off" : "On", D_OFF);
 }
 static void page_films(int scene)
 {
@@ -1308,6 +1308,18 @@ static void map(const guide_map *m, float x, float y)    /* x, y: its middle */
     for (i = 0; i < m->nstrokes; i++) { const guide_stroke *s = &m->stroke[i]; const float dx = s->b[0] - s->a[0], dy = s->b[1] - s->a[1]; turned(0, x + (s->a[0] + s->b[0]) / 2, y + (s->a[1] + s->b[1]) / 2, hypotf(dx, dy), s->wide, atan2f(dy, dx), 0, 0, 1, 1, s->colour); }
     for (i = 0; font && i < m->nmarks; i++) { const guide_mark *k = &m->mark[i]; const float *c = cut[k->what]; const float wide = k->what == GUIDE_POINTER ? k->size * 5 / 9 : k->size, high = k->what == GUIDE_START ? k->size / 2 : k->size; turned(font, x + k->at[0], y + k->at[1], wide, high, k->turn, c[0] / 256, c[1] / 256, c[2] / 256, c[3] / 256, k->colour); }
 }
+/* off the track: how far, where it is, and whether the place still counts. Ours */
+static void astray(const menu_show *s)
+{
+    char t[96]; const float y = 176, c = cosf(s->back), q = sinf(s->back); static const uint8_t dark[4] = {0, 0, 0, 170}, bright[4] = {255, 196, 64, 255}; static const float plain[4] = {1, 1, 1, 1}, warns[4] = {1, .45f, .35f, 1}; int i, k; const int pad = controls_has(BY_PAD) && g_controls.bind[BY_PAD][DO_RESET];
+    for (k = 0; k < 2; k++) for (i = -1; i < 2; i++) {           /* an arrow of three strokes */
+        const float x0 = i * 6.2f, y0 = i ? -8.f : 2, x = c * x0 - q * y0, z = q * x0 + c * y0;
+        turned(0, 424 + x + (k ? 0 : 1), y - 22 + z + (k ? 0 : 1), k ? 5.5f : 8.f, (i ? 19.f : 27.f) + (k ? 0 : 2.5f), s->back - i * .785f, 0, 0, 1, 1, k ? bright : dark);
+    }
+    if (s->elsewhere) snprintf(t, sizeof t, "Another part of the track: your place does not count here"); else snprintf(t, sizeof t, s->miles ? "Off the track: %.0f ft" : "Off the track: %.0f m", s->miles ? s->beyond * 3.28084f : s->beyond);
+    text2(t, 124, y, 600, 26, MIDDLE, 1, s->elsewhere ? warns : plain, s->elsewhere ? warns : plain);
+    if (s->elsewhere || s->beyond > 40) snprintf(t, sizeof t, "%s: back to where you left it", controls_name(DO_RESET, pad ? BY_PAD : BY_KEY)), text(t, 224, y + 24, 400, 20, MIDDLE, .8f, 160);
+}
 /* the start light, drawn by us: as coarse as pictures were in 1997, two hooded lamps in a dark box */
 enum { LAMP = 24 };
 static int start_lamp(int green, int on)
@@ -1403,6 +1415,7 @@ void menu_drive(int w, int h, const menu_show *s)
     if (s->turn.kind) arrow(&s->turn, (s->left > 0 && !original ? 66.f : 15.f) + (s->mirror > 0 ? MIRROR_H + 4 : 0));
     if (s->map) map(s->map, 848 - edge - 16 - GUIDE_MAP, (!s->cars ? 14.f : original ? 50.f : 108.f) + GUIDE_MAP);
     if (s->hurts) hurts(s, edge + 16, column);
+    if (s->beyond > 0) astray(s);
     if (s->wreck && !s->cars) text2(T(537), 224, 110, 400, 50, MIDDLE, 1.6f, white, gold);
     if (!original || !s->cars) {                         /* overtaking, two wheels, jumps; drifts have their own place above */
         const float good[4] = {.4f, 1, .4f, 1}; float y = 138 + (s->mirror > 0 ? MIRROR_H + 4 : 0); int i;
@@ -1651,7 +1664,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_GRAPHICS && row == G_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }
     else if (g_page == MENU_DISPLAY) {
         static const int how[] = {GUIDE_OFF, GUIDE_ARCADE, GUIDE_CLASSIC};
-        if (row == D_VIEW) g_c->view = (g_c->view + by + VIEW_COUNT) % VIEW_COUNT; else if (row == D_CAMERA) g_c->extra[EXTRA_CAMERA] = !g_c->extra[EXTRA_CAMERA]; else if (row == D_DIALS) g_c->dials = (g_c->dials + by + 3) % 3; else if (row == D_ARROWS) g_c->arrows = step(g_c->arrows, how, 3, by); else if (row == D_MAP) g_c->map = !g_c->map; else if (row == D_GHOST) g_c->ghost = (g_c->ghost + by + 3) % 3; else if (row == D_GAP) g_c->delta = !g_c->delta; else if (row == D_LIGHT) g_c->retro = !g_c->retro; else if (row == D_MIRROR) g_c->mirror = !g_c->mirror; else if (row == D_MILES) g_c->miles = !g_c->miles; else if (row == D_TRICKS) g_c->tricks = (g_c->tricks + by + 3) % 3; else g_c->ideal = !g_c->ideal;
+        if (row == D_VIEW) g_c->view = (g_c->view + by + VIEW_COUNT) % VIEW_COUNT; else if (row == D_CAMERA) g_c->extra[EXTRA_CAMERA] = !g_c->extra[EXTRA_CAMERA]; else if (row == D_DIALS) g_c->dials = (g_c->dials + by + 3) % 3; else if (row == D_ARROWS) g_c->arrows = step(g_c->arrows, how, 3, by); else if (row == D_MAP) g_c->map = !g_c->map; else if (row == D_GHOST) g_c->ghost = (g_c->ghost + by + 3) % 3; else if (row == D_GAP) g_c->delta = !g_c->delta; else if (row == D_LIGHT) g_c->retro = !g_c->retro; else if (row == D_MIRROR) g_c->mirror = !g_c->mirror; else if (row == D_MILES) g_c->miles = !g_c->miles; else if (row == D_TRICKS) g_c->tricks = (g_c->tricks + by + 3) % 3; else if (row == D_OFF) g_c->extra[EXTRA_NO_OFF] = !g_c->extra[EXTRA_NO_OFF]; else { static const int line[] = {0, 2, 3, 1}; g_c->ideal = step(g_c->ideal, line, 4, by); }
         return MENU_CHANGED;
     }
     else if (g_page == MENU_PLAYER) {

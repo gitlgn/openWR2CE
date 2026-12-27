@@ -50,8 +50,15 @@ float3 puff_light(xout i)
     float3 amb = float3(draw.pass >> 16 & 255, draw.pass >> 8 & 255, draw.pass & 255) / 255, lit = float3(draw.b >> 16 & 255, draw.b >> 8 & 255, draw.b & 255) / 255;
     return 2 * (amb + lit * sun);
 }
+/* a piece of the ideal line: arrowheads on the road, uv.x 4 .. 5 across, uv.y one for each */
+float strip_part(float2 uv)
+{
+    float x = abs(uv.x * 2 - 9), y = frac(uv.y + x * .30), w = max(fwidth(uv.y) * 1.5, .02), k = smoothstep(0, w, y) * (1 - smoothstep(.62, .62 + w, y));
+    return lerp(k, .85, saturate(fwidth(uv.y) * 2 - .3)) * (1 - smoothstep(.86, 1, x));
+}
 float4 fx_ps(xout i) : SV_Target
 {
+    if (draw.a == 7 && i.uv.x >= 3.5) { float k = strip_part(i.uv) * i.col.a * .85; return float4(haze(i.col.rgb, i.p) * k, k); }
     float4 x = i.col; float d = length(i.p - eye.xyz) * eye.w;
     if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);
     if (draw.a == 3 && draw.pass) x.rgb *= puff_light(i);

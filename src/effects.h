@@ -40,6 +40,7 @@ void effects_step(float dt);                                             /* once
 const effect_corner *effects_show(const float eye[3], const float right[3], const float up[3], float rest, int first[EFFECT_KINDS + 1]);
 void effects_flame(int car, const wr2_mesh *m, const float size[2] /* the most wide, long */, const float at[3][4], const float eye[3]);           /* only for the next effects_show; place -> world */
 void effects_board(const wr2_mesh *m, const float at[3][4], const uint8_t colour[4]);          /* likewise */
+void effects_strip(const float p[4][3] /* near left, near right, far left, far right */, const float along[2] /* m */, const uint8_t colour[2][4] /* near, far */);          /* likewise: a piece of the line on the road */
 void effects_shot(const wr2_mesh_vertex *v, int n, const float at[3][4], float level /* 0 .. 1 */);          /* likewise: n corners, three a triangle, their picture that of EFFECT_SHOT */
 void effects_lamp(const float at[3], const float ahead[3] /* where it shines */, float size, const uint8_t colour[4], float level /* 0 .. 1 */, const float eye[3], const float right[3], const float up[3], float tan_y);          /* likewise */
 #endif

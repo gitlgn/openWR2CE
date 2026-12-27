@@ -61,7 +61,7 @@ The fourth track of Austria:
 * World Racing 2's physics rebuilt from the original and compared with it piece by piece. Cars of N.I.C.E. keep theirs.
 * Up to seven opponents without rubber band and extra grip, unless you want the original's.
 * Crashes: dents, scratches, doors and bonnets that swing and fall off, breaking windows and trees, smoke, fire, cars that float and sink. As in the original, stronger, or off.
-* Set-up for each car, ghost car, gears by hand, steering wheel, aids as switches.
+* Set-up for each car, ghost car, ideal line in colours with braking points, a pointer back to the track, gears by hand, steering wheel, aids as switches.
 * Street traffic with right of way, indicators, sirens, and engines you can hear.
 
 ### Things to do
