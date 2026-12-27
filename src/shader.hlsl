@@ -40,10 +40,21 @@ float4 ground_ps(gout i) : SV_Target
 struct xin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float2 uv : TEXCOORD; [[vk::location(2)]] float4 col : COLOR; };
 struct xout { float4 pos : SV_Position; float3 p : P; float2 uv : UV; float4 col : COLOR; };
 xout fx_vs(xin i) { xout o; o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj), o.uv = i.uv, o.col = i.col; return o; }
+/* smoke and dust (the original's ps_Woelkchen): 2 (WlkAmb + WlkSun a), a = how the sun meets a ball whose side at each corner points out and towards the eye */
+float3 puff_light(xout i)
+{
+    float2 a = ddx(i.uv), b = ddy(i.uv); float3 px = ddx(i.p), py = ddy(i.p); float det = a.x * b.y - a.y * b.x, one = det < 0 ? -1 : 1;
+    float3 along = normalize(px * b.y - py * a.y) * one, up_ = normalize(py * a.x - px * b.x) * one;      /* the picture's two sides in the world */
+    float3 n = normalize(along * (2 * i.uv.x - 1) + up_ * (2 * i.uv.y - 1) - .75 * normalize(fwd.xyz));
+    float sun = .9 * dot(sun_col.rgb, 1. / 3) * max(dot(n, sun_dir.xyz), 0) * (cast_info.w ? .33 : 1);
+    float3 amb = float3(draw.pass >> 16 & 255, draw.pass >> 8 & 255, draw.pass & 255) / 255, lit = float3(draw.b >> 16 & 255, draw.b >> 8 & 255, draw.b & 255) / 255;
+    return 2 * (amb + lit * sun);
+}
 float4 fx_ps(xout i) : SV_Target
 {
     float4 x = i.col; float d = length(i.p - eye.xyz) * eye.w;
     if (draw.a != 1) x *= pictures[draw.material].Sample(smp, i.uv);
+    if (draw.a == 3 && draw.pass) x.rgb *= puff_light(i);
     if (draw.a >= 4) return float4(x.rgb * x.a * exp(-d * d), 0);                        /* gives light */
     return float4(haze(x.rgb, i.p) * x.a, x.a);
 }

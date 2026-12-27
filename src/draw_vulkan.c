@@ -1150,6 +1150,7 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_c
 typedef struct { uint32_t material, pass, a, b; } push;
 void draw_effects(const effect_corner *v, const int first[EFFECT_KINDS + 1], const int picture[EFFECT_KINDS]) { g_fx = v, memcpy(g_fxfirst, first, sizeof g_fxfirst), memcpy(g_fxpicture, picture, sizeof g_fxpicture); }
 /* smoke, sparks, tyre marks: from .. to */
+static uint32_t g_puff_light[2];                         /* WlkAmb and WlkSun as 0x1rrggbb, for this frame of the original look; 0 = puffs are not lit */
 static void draw_fx(VkCommandBuffer c, VkPipelineLayout l, VkPipeline p, int from, int to, draw_count *n)
 {
     VkDeviceSize o = 0; int k;
@@ -1158,7 +1159,7 @@ static void draw_fx(VkCommandBuffer c, VkPipelineLayout l, VkPipeline p, int fro
     for (k = from; k < to; k++) {
         const int m = g_fxfirst[k + 1] - g_fxfirst[k]; push q = {0};
         if (m <= 0) continue;
-        q.material = (uint32_t)g_fxpicture[k], q.a = k, vkCmdPushConstants(c, l, STAGES, 0, sizeof q, &q), vkCmdDraw(c, m, 1, g_fxfirst[k], 0), n->calls++, n->triangles += m / 3;
+        q.material = (uint32_t)g_fxpicture[k], q.a = k, q.pass = k == EFFECT_SMOKE ? g_puff_light[0] : 0, q.b = k == EFFECT_SMOKE ? g_puff_light[1] : 0, vkCmdPushConstants(c, l, STAGES, 0, sizeof q, &q), vkCmdDraw(c, m, 1, g_fxfirst[k], 0), n->calls++, n->triangles += m / 3;
     }
 }
 static void draw_into(VkCommandBuffer c, int w, int h, const VkRenderingAttachmentInfo *color, const VkRenderingAttachmentInfo *depth);
@@ -1801,6 +1802,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         f.eye[i] = v->eye[i], f.sun_dir[i] = g_s.sun[i], f.sun_col[i] = k->sun[i], f.ambient[i] = k->ambient[i], f.fog_col[i] = k->fog[i];
         f.right[i] = v->right[i] * tan_x, f.up[i] = v->up[i] * v->tan_y, f.fwd[i] = v->fwd[i];
     }
+    for (i = 0; i < 2; i++) g_puff_light[i] = v->look == LOOK_ORIGINAL && !g_s.game && k->puffs == 3 ? 0x1000000u | (uint32_t)(k->puff[i][0] * 255 + .5f) << 16 | (uint32_t)(k->puff[i][1] * 255 + .5f) << 8 | (uint32_t)(k->puff[i][2] * 255 + .5f) : 0;
     f.view_proj[12] = -dot(v->eye, v->right) / tan_x, f.view_proj[13] = -dot(v->eye, v->up) / v->tan_y, f.view_proj[14] = znear, f.view_proj[15] = -dot(v->eye, v->fwd);
     if (g_s.game == 2 && v->look) {       /* made for a picture without exposure, and we take the sky's light from the horizon: both as bright as in the other game */
         static const float sun_[3] = {.552f, .53f, .50f}; const float up = .76f / SDL_max(f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f, .2f);

@@ -200,6 +200,12 @@ The original's paint page is a strip of 18 (`BGround/CarColors.tga`, slider of 1
 
 Ours: in the modern look and in the menu the three take their colour from the same tables by the same two angles, lit like any paint there; the dust, sparks and map take the table's mean colour. The menu counts 1 to 18 as before.
 
+## Smoke and dust lit, original look (`puff_light` in src/shader.hlsl; sceneries of World Racing 2)
+
+As the original draws its little clouds (`ps_Woelkchen`, blended source alpha over one minus it, no depth written): colour = 2 x puff x `particle1` x (`WlkAmb` + `WlkSun` x a), the two from the weather's `.sky`. a = 0.9 x mean of `SunCol` x max(N . sun, 0), a third of it in weather without sun. N is a ball's: at each corner the corner's direction from the middle (length root 2 across the sight) less 0.75 towards the eye, so the side turned to the sun is the bright one. Sparks, flames, stones and bits stay as they were.
+
+Ours: N is found again for each pixel from the picture's coordinates (the same values as between the original's corners). The modern look and the tracks of N.I.C.E. are as before.
+
 ## Cars
 
 `Autos/<name>/`: `<name>.mox` and `.mtl` = the body, `<name>_r_vl`, `_r_vr`, `_r_hl`, `_r_hr` = the wheels (front/rear, left/right), `<name>_colli.cob` =
