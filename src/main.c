@@ -579,6 +579,7 @@ static int people_of(const drive_pose *p, draw_thing *g, int at)
 }
 /* ---- weapons (arms.c): what they do to the cars, how it looks and sounds */
 static int old_track(const char *name) { if (!SDL_strncasecmp(name, "n2_", 3)) name += 3; return !SDL_strncasecmp(name, "N1", 2) || !SDL_strncasecmp(name, "R1", 2); }      /* of N.I.C.E. 1 */
+static int g_sandy;                                      /* a desert of N.I.C.E. 1; also while one only flies about */
 static int n1_car_rules(const car *c) { return !drive_n1old && ((g_place && old_track(g_place->name)) || !SDL_strncmp(c->code, "N1", 2)); }      /* a race or a car of N.I.C.E. 1 */
 static int g_shape[ARMLOOK_ALL]; static float g_mount[DRIVE_CARS][ARMLOOK_ALL - ARMS_ALL][3];       /* what each car carries of it, and where */
 static int g_gun;                                        /* the player's machine gun fires */
@@ -1418,7 +1419,7 @@ static void air(float dt, draw_view *v, float wide, int driving)
     static float was[3], speed; static double turn; const drive_pose *p = &g_pose[1]; float up[3], l = 0, ahead = 0, side = 0; int k, open = 1; ground_hit h; const double now = atan2(p->axis[2][0], p->axis[2][2]);
     g_looks = v->look, effects_rich(v->look & LOOK_CRASH), effects_jet(v->look ? g_last.flames : 0);
     if (!(dt > 0)) return;
-    sky_now((v->look & LOOK_RAIN) != 0, dt), weather_step(dt);
+    sky_now((v->look & LOOK_RAIN) != 0, dt), weather_sand((float)g_sandy), weather_step(dt);
     for (k = 0; k < 3; k++) { const float m = (v->eye[k] - was[k]) / dt; v->moves[k] += (m - v->moves[k]) * SDL_min(1, dt * 8), l += m * m, up[k] = v->eye[k] + (k == 1) * 600, was[k] = v->eye[k]; }
     if (l > 2000.f * 2000) memset(v->moves, 0, sizeof v->moves);       /* it was put somewhere else */
     if (driving) {
@@ -2097,6 +2098,7 @@ int main(int argc, char **argv)
     free(grass.tuft), free(grass.cell);
     if (!s.nskies) return stop(quiet, "the scenery has no sky");
     sky = SDL_clamp(sky, 1, s.nskies) - 1;
+    g_sandy = old_track(s.name) && (strstr(s.name, "Egypt") || strstr(s.name, "Cactus"));
     printf("%s V%d: %d triangles, %d objects, %d files missing, loaded in %.0f ms on %s\n", s.name, weather, s.npolys, s.nobjs, missing, (SDL_GetTicksNS() - t0) / 1e6, draw_card());
     memcpy(back, g_at, 12), memcpy(back + 3, g_ahead, 12);
     for (i = 0; i < 32 && !(code[0] ? park(&s, weather, track, node, placed ? NULL : &v, &yaw, &pitch) : placed || stand(&s, weather, track, node, &v, &yaw, &pitch)); i++) track = track % 32 + 1;

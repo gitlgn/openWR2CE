@@ -1409,7 +1409,8 @@ static void draw_original(VkCommandBuffer c, const frame_data *f, int sky, int c
 }
 /* ---- the modern look */
 static int rains(const draw_view *v) { return v->look & LOOK_RAIN && v->air && (v->air->rain > 0 || v->air->wet > 0 || v->air->snow > 0 || v->air->white > 0); }
-static int roofed(const draw_view *v) { return rains(v) || (g_s.game == 2 && v->look & LOOK_REFLECTIONS); }          /* the picture from above is needed: their tunnels must not mirror the sky */
+static int sands(const draw_view *v) { return v->look & LOOK_ALIVE && v->air && v->air->sand > 0; }
+static int roofed(const draw_view *v) { return rains(v) || sands(v) || (g_s.game == 2 && v->look & LOOK_REFLECTIONS); }          /* the picture from above is needed: their tunnels must not mirror the sky */
 static float len3(const float *a) { return sqrtf(dot(a, a)); }
 /* the lamps, where in the picture each may be seen, and what their headlights see */
 static int light_up(const draw_view *v, float tan_x, frame_data *f, int n)
@@ -1720,6 +1721,7 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
         static const int most[2] = {12000, 30000};
         for (vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_RAIN]), i = 0; i < 2; i++) { const int k = (int)(most[i] * v->air->snow); tell(c, 0, 0, 3 + i, 0), vkCmdDraw(c, 6, k, 0, 0), n->calls++, n->triangles += 2 * k; }
     }
+    if (sands(v)) { const int k = (int)(16000 * v->air->sand); vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_RAIN]), tell(c, 0, 0, 5, 0), vkCmdDraw(c, 6, k, 0, 0), n->calls++, n->triangles += 2 * k; }
     if (f->look & LOOK_LAMPS && g_nlamps && f->night[0] + f->rain[0] + f->rain[2] > 0) vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_BEAMS]), tell(c, 0, 0, 0, 0), vkCmdDraw(c, 3, 1, 0, 0), n->calls++;
     vkCmdEndRendering(c), turn(c, g_picture.i, ca, co, ro), turn(c, g_light.i, ca, co, ro), turn(c, g_bloom.i, ca, none, ge);
     if (f->look & (LOOK_STEADY | LOOK_BLUR | LOOK_RAYS)) {           /* one picture out of the samples, then out of the frames, then drawn out */
@@ -1923,7 +1925,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         f.wind[0] = v->air->wind[0], f.wind[1] = v->air->wind[1], f.wind[2] = v->air->force, f.wind[3] = v->air->blown, f.rain[0] = falls, f.rain[1] = wet, f.rain[2] = over, f.rain[3] = v->look & LOOK_DROPS && v->ndrops > 0 ? 1.f : 0;
         for (i = 0; i < 3; i++) f.sun_col[i] *= 1 - .62f * over, f.fog_col[i] += (grey * (i == 2 ? 1.05f : 1) - f.fog_col[i]) * over * .85f, f.moves[i] = v->moves[i];
         f.snow[0] = v->look & LOOK_RAIN ? v->air->snow : 0, f.snow[1] = v->look & LOOK_RAIN ? v->air->white : 0;
-        f.snow[2] = v->look & LOOK_RAIN ? v->air->fog : 0;
+        f.snow[2] = v->look & LOOK_RAIN ? v->air->fog : 0, f.snow[3] = v->look & LOOK_ALIVE ? v->air->sand : 0;
         for (i = 0; i < 3; i++) f.fog_col[i] *= 1 + .12f * f.snow[0], f.sun_col[i] *= 1 - .55f * f.snow[2];
         f.eye[3] *= 1 + .75f * falls + 1.9f * f.snow[0] /* the original: 2.7 times as dense as in the rain */, memcpy(f.rings, v->air->ring, sizeof f.rings);
     }

@@ -8,7 +8,7 @@ enum { WEATHER_DRY, WEATHER_LIGHT, WEATHER_HEAVY, WEATHER_TURNS /* it changes, b
 #define WEATHER_DROPS 900
 typedef struct {
     float wind[2] /* x, z: where it blows to, length 1 */, force /* 0 calm .. 1 a storm */, blown /* dm the air has moved so far: gusts travel with it */;
-    float rain /* 0 .. 1 */, wet /* 0 .. 1, the ground */, cover /* 0 .. 1, cloud: it comes before the rain */, snow /* 0 .. 1, falling; rain is less then */, white /* 0 .. 1, how much of it lies; wet is less then */, fog /* 0 .. 1 */;
+    float rain /* 0 .. 1 */, wet /* 0 .. 1, the ground */, cover /* 0 .. 1, cloud: it comes before the rain */, snow /* 0 .. 1, falling; rain is less then */, white /* 0 .. 1, how much of it lies; wet is less then */, fog /* 0 .. 1 */, sand /* 0 .. 1, how much blows over the ground */;
     float ring[WEATHER_RINGS][4];                        /* x, z in the world, age in s, strength (0 = none) */
 } weather;
 typedef struct { float x, y /* 0 .. 1 from the bottom left, x in heights of the picture */, r /* of its half width */, dx, dy /* its way in the last second */, white /* 1 a flake .. 0 a drop */; } weather_drop;
@@ -22,6 +22,7 @@ void weather_turn(weather_course *c, int kind, int seed, float now);     /* from
 void weather_at(const weather_course *c, float t, float o[WEATHER_PARTS]);
 void weather_set(const float at[WEATHER_PARTS]);                     /* that is how it is just now */
 const weather *weather_now(void);
+void weather_sand(float much);                           /* how much this place has, when dry */
 void weather_step(float dt);                             /* wind, rings */
 float weather_puddle_in(float x, float z, float wet);     /* the same for a ground so wet */
 float weather_ice(float x, float z);                    /* the same places under snow: ice, 0 .. 1; ice() in modern.hlsl */

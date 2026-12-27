@@ -623,11 +623,22 @@ static int below(const wr2_vertex *v, const uint32_t *x, float px, float pz)
     const float *a = v[x[0]].pos, *b = v[x[1]].pos, *c = v[x[2]].pos, d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]), u = ((px - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (pz - a[2])) / d, w = ((b[0] - a[0]) * (pz - a[2]) - (px - a[0]) * (b[2] - a[2])) / d;
     return u >= 0 && w >= 0 && u + w <= 1;
 }
+/* the boats there: marked, so that the modern look lets them rise and fall */
+static void boats(wr2_scenery *s, const wr2_part *p)
+{
+    int t, k;
+    for (t = p->poly; t < p->poly + p->npoly; t++) {
+        const uint32_t *q = s->index + 3 * (size_t)t; int in = 0;
+        for (k = 0; k < 3; k++) { const wr2_vertex *v = &s->vert[q[k]]; in += v->uv[0] > .855f && v->uv[1] < .42f && v->pos[1] < 60; }
+        for (k = 0; in == 3 && k < 3; k++) s->vert[q[k]].blend[0] = 255;
+    }
+}
 static int bay(wr2_scenery *s)
 {
     int i, k, t, n = 0, from = s->npolys, open = 0, m, hit; char name[32]; wr2_vertex *v; uint32_t *x; wr2_part *p;
     for (i = 0; i < s->nparts; i++) if (s->mat[s->part[i].mat].mode == 32 && (!_stricmp(s->tex[s->mat[s->part[i].mat].tex[0]], "Malta") || !_stricmp(s->tex[s->mat[s->part[i].mat].tex[0]], "Bonus"))) break;
     if (i == s->nparts) return 1;
+    boats(s, &s->part[i]);
     if (!(v = realloc(s->vert, ((size_t)s->nverts + 3 * (size_t)s->part[i].npoly + 1) * sizeof *v))) return 0;
     s->vert = v;
     if (!(x = realloc(s->index, (3 * ((size_t)s->npolys + s->part[i].npoly) + 1) * sizeof *x))) return 0;

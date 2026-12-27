@@ -25,6 +25,7 @@ float4 placed(uint n, float2 at, float4 u, float4 v, float3 p);
 #define EYES 67108864
 #define SURF 134217728
 #define CITY 536870912
+#define ALIVE 1073741824
 #define ON(x) ((look & (x)) != 0)
 
 [[vk::binding(0, 1)]] Texture2DArray<float> shadow_map;          /* the fifth: seen from above, for the rain */
@@ -221,8 +222,27 @@ float2 effect(float4 pos, float z)
 #define FOG_AIR (AIR * .95 + SUN * .06)
 float3 fogged(float3 c, float d) { return snow.z > 0 ? lerp(FOG_AIR, c, exp(-d * snow.z / 395)) : c; }
 /* haze: thicker near the ground, shining towards the sun where the sun gets into it */
+/* sand that the wind carries over the ground in the deserts of N.I.C.E. 1 */
+static const float3 SAND = float3(.60, .43, .25);
+float2 with_wind(float2 q) { return float2(dot(q, wind.xy) - right.w * 130, dot(q, float2(-wind.y, wind.x))); }
+float veils(float2 q) { q = with_wind(q); return smoothstep(.30, .80, vnoise(float2(q.x / 330, q.y / 95 + sin(q.x * .008) * .5)) * .65 + vnoise(float2(q.x / 90 + 7, q.y / 38)) * .35); }
+float3 sanded(float3 c, float3 p, float sun)
+{
+    float3 v = p - eye.xyz; float d = length(v), ground = min(eye.y - 13, p.y), a = max(eye.y - ground, 0), b = max(p.y - ground, 0), k = b - a, low, high, much;
+    k = abs(k) < .5 ? .5 : k, b = a + k;
+    low = (exp(-a / 11) - exp(-b / 11)) * 11 / k, high = (exp(-a / 130) - exp(-b / 130)) * 130 / k;
+    much = low * min(d, 2500) * .0011 * (veils(eye.xz + v.xz * min(1, 1500 / d) * .35) * .6 + veils(eye.xz + v.xz * min(1, 1500 / d) * .8)) + high * d * .00011;
+    return lerp(c, SAND * (SUN * .33 * (.35 + .65 * sun) + AIR * .8), (1 - exp(-much)) * snow.w * .8);
+}
+/* thin bands that snake over the road, and what has come to rest in its corners */
+float drift(float2 q)
+{
+    float2 w = with_wind(q); float a = vnoise(float2(w.x / 120, w.y / 17 + sin(w.x * .021 + w.y * .01) * 1.1)), b = vnoise(float2(w.x / 46 + 3, w.y / 6.5 + a * 2));
+    return saturate(smoothstep(.52, .86, a * .62 + b * .38) * .75 * (.45 + .55 * veils(q)) + smoothstep(.62, .86, vnoise(q / 60) * .7 + vnoise(q / 13) * .3) * .35);
+}
 float3 haze(float3 c, float3 p, float sun)
 {
+    if (snow.w > 0) c = sanded(c, p, sun);
     float3 v = p - eye.xyz; float d = length(v), s = saturate(dot(v / d, S)), low, t; float3 air;
     c = fogged(c, d);
     if (!ON(HAZE)) { d *= eye.w; return lerp(AIR, c, exp(-d * d)); }
@@ -494,8 +514,16 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
 
 struct gout { float4 pos : SV_Position; float3 p : P; float3 n : N; float2 uv : UV; float4 blend : BLEND; float3 light : L; };
 float4 seen(float3 p) { return draw.pass > 6 ? mul(float4(p, 1), lamp_views[draw.pass - 7]) : draw.pass == 6 ? mul(float4(p, 1), roof) : draw.pass ? mul(float4(p, 1), cascade[draw.pass - 1]) : mul(float4(p, 1), view_proj); }
+/* a boat of N.I.C.E. 1's Malta goes with the swell, which is longer than it: so it tilts, too. It lies a little deeper than there, else its bottom would come out */
+void afloat(inout gin i)
+{
+    if (!ON(ALIVE) || M.damp != 3 || M.mode != 32 || i.blend.x < .5) return;
+    const float force = .6 + .8 * wind.z, t = right.w;
+    i.p.y += -3 + force * (1.5 * sin(dot(i.p.xz, float2(.0148, .0121)) - t * 1.31) + .9 * sin(dot(i.p.xz, float2(-.0132, .0237)) - t * 1.77 + 2));
+}
 gout ground2_vs(gin i)
 {
+    afloat(i);
     gout o; o.p = i.p, o.pos = seen(i.p), o.n = i.n.zyx * 2 - 1, o.uv = i.uv, o.blend = i.blend, o.light = i.light.zyx;
     return o;
 }
@@ -562,6 +590,7 @@ float4 ground2_ps(gout i) : SV_Target
     float lies = M.mode == 224 || M.mode == 240 || M.damp == 64 ? 0 : snow_on(i.p, g, M.mode != 0 ? 1 - grassy(r.rgb) : 0) * (1 - .8 * wetness);
     if (M.mode == 208) lies = (ON(RAIN) ? snow.y : 0) * smoothstep(.15, .75, vnoise(i.p.xz * .35 + i.p.y * .5)) * .8 * leafy(r.rgb) * in_snow(i.p);          /* woods and hedges that are pictures */
     if (lies > 0) r.rgb = lerp(r.rgb, .92, lies), c = lerp(c, SNOW * (.90 + .20 * vnoise(i.p.xz * .9) * vnoise(i.p.xz * .13)), lies), n = normalize(lerp(n, g, lies * .75)), rough = lerp(rough, .8, lies), wetness *= 1 - lies;
+    if (snow.w > 0 && g.y > .85 && M.mode != 208 && M.mode != 240 && z < 4000) { float s = drift(i.p.xz) * snow.w * saturate(2 - z / 2000) * in_rain(i.p) * smoothstep(.85, .95, g.y); c = lerp(c, SAND, s), rough = lerp(rough, .9, s), n = normalize(lerp(n, g, s * .7)); }
     float foam = 0, film = 0;
     if (ON(SURF) && M.mode == 0 && M.diffuse.y > 0 && i.p.y > M.diffuse.x - 1.5 && i.p.y < M.diffuse.x + 7) {      /* waves run up here, and leave the sand wet */
         float up = i.p.y - M.diffuse.x, steep = sqrt(saturate(1 - g.y * g.y)), broad = .06 + 1.6 * steep, wet; float3 s = swash(i.p.xz); float back = saturate((s.x - .3) / .7) * saturate((1 - s.x) * 8), net = lace(i.p.xz, right.w);
@@ -659,6 +688,7 @@ static const float3 SIDE_U[6] = {float3(0, 1, 0), float3(0, 1, 0), float3(0, 0, 
 float4 on_side(float3 p, uint k) { p -= around_at.xyz; return float4(dot(p, SIDE_R[k]), dot(p, SIDE_U[k]), 1, dot(p, SIDE[k])); }
 gout around_ground_vs(gin i, uint k : SV_ViewID)
 {
+    afloat(i);
     gout o; o.p = i.p, o.pos = on_side(i.p, k), o.n = i.n.zyx * 2 - 1, o.uv = i.uv, o.blend = i.blend, o.light = i.light.zyx;
     return o;
 }
@@ -854,6 +884,7 @@ float4 sky2_ps(sout i) : SV_Target
     c += SUN * 24 * smoothstep(.99985, .99996, saturate(dot(d, S))) * (1 - .8 * cloud.a) * (1 - rain.z) * (1 - night.x);
     c = lerp(c, AIR * 1.1 + SUN * .05, exp(-max(d.y, 0) * 18) * (night.y > 0 ? .25 : .7));
     if (ON(HAZE)) c += SUN * (.002 + .035 * pow(saturate(dot(d, S)), 5)) * e.y * e.y;
+    if (snow.w > 0) c = lerp(c, SAND * (SUN * .33 + AIR * .8), snow.w * .62 * exp(-max(d.y, 0) * 13));
     c = lerp(c, FOG_AIR, snow.z * lerp(1, .88, saturate(d.y)));
     return float4(c, 1);
 }
@@ -929,6 +960,7 @@ float4 waves_ps(gout i)
     /* foam: where it runs up the shore, and on the crests in a strong wind */
     hit = vnoise(q * .55 + blow.xz * t * -2) * .5 + vnoise(q * 1.7 + x.xy * 2) * .5;
     white = smoothstep(.62, .95, (1 - saturate(deep / (2.5 + 6 * force))) * (.72 + .28 * sin(deep * 1.4 + t * 1.1 + hit * 4)) + (hit - .5) * .8) * saturate(.3 + force * 1.2) * saturate(2 - d / 2500);
+    if (LAKE && M.diffuse.w > .5) white *= .55 * lace(q, t);             /* a harbour has no surf: a little lace along the bank, whose painted ground lies just below */
     if (ON(SURF) && M.diffuse.y > 0 && deep < 30) {      /* a wave comes nearer, breaks, and its foam is drawn back */
         float3 s = swash(q); float line_ = (1 - s.x) * (1 - s.x) * (6 + 14 * force), net = lace(q, t), near_ = saturate(1 - line_ / (6 + 14 * force)) * saturate((1 - s.x) * 8), w = .35 + .16 * line_, o = deep - line_;
         white = max(net * exp(-deep / (1.2 + 2.5 * force)) * (.75 + .25 * cos(6.2832 * s.x)) + .5 * exp(-deep / .9) * (.4 + hit), near_ * saturate(.35 + force) * exp(-o * o / (w * w) * (o < 0 ? 1.6 : .45)) * saturate(.35 + 1.1 * net + hit * .4)) * saturate(2 - d / 2500);
@@ -1329,9 +1361,18 @@ rout rain_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
 {
     static const uint corner_[6] = {0, 1, 2, 2, 1, 3};
     static const float3 BOX[5] = {float3(240, 170, 240), float3(900, 420, 900), float3(420, 1, 420), float3(170, 130, 170), float3(620, 340, 620)};
-    uint q = corner_[vid], h = mixed(id * 3 + draw.a * 77777 + 1), h2 = mixed(h), h3 = mixed(h2); float3 r = float3(h & 65535, h2 & 65535, h3 & 65535) / 65535., box = BOX[draw.a], p, l, side, v; float t = right.w, pixel = length(up.xyz) * 2 * screen.w, z, w, y; rout o = (rout)0;
+    uint q = corner_[vid], h = mixed(id * 3 + draw.a * 77777 + 1), h2 = mixed(h), h3 = mixed(h2); float3 r = float3(h & 65535, h2 & 65535, h3 & 65535) / 65535., box = BOX[min(draw.a, 4)], p, l, side, v; float t = right.w, pixel = length(up.xyz) * 2 * screen.w, z, w, y; rout o = (rout)0;
     o.pos = float4(0, 0, -1, 1), o.uv = float2(q & 1 ? 1 : -1, q >> 1);
-    if (draw.a > 2) {                                    /* flakes: they sink slowly and tumble; what counts is how they pass the eye */
+    if (draw.a == 5) {                                   /* grains of sand: they skim over the ground */
+        const float s = .02 + .02 * r.y; box = float3(620, 1, 620);
+        v = float3(wind.x, 0, wind.y) * (95 + 60 * r.y);
+        p = eye.xyz + (frac(r + v * fmod(t, 3600) / box - (eye.xyz + fwd.xyz * box.x * .3) / box) - .5) * box + fwd.xyz * box.x * .3;
+        if (!roof_over(p.xz, y) || y > eye.y + 40) return o;
+        p.y = y + .15 + 13 * pow(h3 >> 16 & 255, 3) / 16581375. + .5 * sin(t * 3 + r.x * 40), z = dot(p - eye.xyz, fwd.xyz);
+        if (z < 6) return o;
+        l = (v - moves.xyz) * .006, side = normalize(cross(l, p - eye.xyz) + 1e-5), w = max(s, z * pixel * .6);
+        o.much = float2(s / w * saturate((z - 6) / 12) * saturate((box.x * .8 - z) / (box.x * .3)) * veils(p.xz), 0), p += side * o.uv.x * w - l * o.uv.y;
+    } else if (draw.a > 2) {                                    /* flakes: they sink slowly and tumble; what counts is how they pass the eye */
         const float s = .034 + .046 * r.z * r.z;
         v = float3(wind.x, 0, wind.y) * wind.z * (38 + 22 * r.y), v.y = -(9 + 6 * r.x);
         p = r + v * fmod(t, 3600) / box, p += float3(sin(t * (1.1 + r.x) + r.z * 40), .3 * sin(t * 1.7 + r.y * 40), cos(t * (1.3 + r.y) + r.x * 40)) * 3.5 / box;
@@ -1361,7 +1402,8 @@ rout rain_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
 float4 rain_ps(rout i) : SV_Target
 {
     float a = i.much.x; float3 c = AIR * .85 + sky_light(float3(0, 1, 0)) * .5 + i.lit * 1.6;
-    if (draw.a > 2) a *= saturate(1.25 * (1 - dot(i.uv, i.uv))), c = sky_light(float3(0, 1, 0)) * 1.25 + AIR * .35 + SUN * .3 + i.lit * 1.4;
+    if (draw.a == 5) a *= (1 - i.uv.x * i.uv.x) * smoothstep(0, .25, i.uv.y) * smoothstep(1, .5, i.uv.y), c = SAND * 1.3 * (SUN * .5 + sky_light(float3(0, 1, 0)) + i.lit);
+    else if (draw.a > 2) a *= saturate(1.25 * (1 - dot(i.uv, i.uv))), c = sky_light(float3(0, 1, 0)) * 1.25 + AIR * .35 + SUN * .3 + i.lit * 1.4;
     else if (draw.a < 2) a *= (1 - i.uv.x * i.uv.x) * smoothstep(0, .25, i.uv.y) * smoothstep(1, .5, i.uv.y);
     else { float r = length(float2(i.uv.x, i.uv.y * (1 + i.much.y))), w = .25 + .7 * i.much.y; a *= saturate(1 - abs(r - w) * 5) * (.4 + .6 * step(.45, frac(atan2(i.uv.y, i.uv.x) * 2.3 + i.much.y))); }
     return float4(c * a, a);

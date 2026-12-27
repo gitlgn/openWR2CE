@@ -59,6 +59,7 @@ void weather_turn(weather_course *c, int kind, int seed, float now)
     i = now > 1 ? (int)now : 1, weather_at(c, now, o), memcpy(c->at[i], o, sizeof o), lay(c, i, kind, seed);
 }
 void weather_set(const float at[WEATHER_PARTS]) { g_w.rain = at[0] * (1 - at[3]), g_w.wet = at[1] * (1 - at[3]), g_w.cover = at[2], g_w.snow = at[0] * at[3], g_w.white = at[1] * at[3], g_w.fog = at[4]; }
+void weather_sand(float much) { g_w.sand = much * (1 - g_w.wet) * (1 - g_w.white) * (1 - g_w.rain) * (1 - .8f * g_w.fog); }
 const weather *weather_now(void) { return &g_w; }
 void weather_step(float dt)
 {
