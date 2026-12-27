@@ -1332,7 +1332,7 @@ static float plates(const menu_show *s, float l, float r)
     if (s->gold > 0) clock_of(s->gold, t, sizeof t), FACT_PLATE(T(34), s->time > s->gold ? g_missed : g_white);
     if (s->limit > 0) clock_of(s->limit, t, sizeof t), FACT_PLATE(T(181), s->time > s->limit ? g_missed : g_white);
     if (s->target > 0) clock_of(s->target, t, sizeof t), FACT_PLATE("To beat", s->best > 0 && s->best <= s->target ? g_met : g_white);
-    if (s->average_asked > 0) { char v[16]; speed_said(s, s->average, t, sizeof t), snprintf(v, sizeof v, "/%s", speed_said(s, (float)s->average_asked, v + 8, 8)), SDL_strlcat(t, v, sizeof t), FACT_PLATE(T(528), s->average >= s->average_asked ? g_met : g_white); }
+    if (s->average_asked > 0) { char v[16], w[8]; speed_said(s, s->average, t, sizeof t), snprintf(v, sizeof v, "/%s", speed_said(s, (float)s->average_asked, w, sizeof w)), SDL_strlcat(t, v, sizeof t), FACT_PLATE(T(528), s->average >= s->average_asked ? g_met : g_white); }
     if (s->fast_asked > 0) snprintf(t, sizeof t, "%d/%d", s->fast_done, s->fast_asked), FACT_PLATE(T(527), s->fast_done >= s->fast_asked ? g_met : g_white);
     if (s->drifts_asked > 0) snprintf(t, sizeof t, "%d/%d", s->drifts, s->drifts_asked), FACT_PLATE(T(126), s->drifts >= s->drifts_asked ? g_met : g_white);
     if (s->drift > 4 || s->drifted > 0) { const int n = s->drift > 4 ? s->drift : s->drifted; snprintf(t, sizeof t, "%d", n), FACT_PLATE(T(127), n >= 10 ? g_met : g_white); }
