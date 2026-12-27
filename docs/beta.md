@@ -32,16 +32,16 @@ One line for each gap that was found by going through the games' files and rules
 
 | what | state | note |
 |---|---|---|
-| Radio messages (8 sounds) | decide | |
+| Radio messages (8 sounds) | done | 7 of 8 by the original's rule, in its cars, with "Messages while racing"; when the eighth is spoken is not certain |
 | Its own sounds for skidding, blows, tyres | done | with "N.I.C.E. engines: Own", while driving one of its cars; N.I.C.E. 1's cars likewise |
-| "Opponents wait": over 600 m ahead they slow down | decide | |
-| Warm-up laps, race by distance, gravity and grip as options | decide | |
-| Pictures in the career: drivers, sponsors, weapons, cars | decide | |
-| Profiles of the drivers, descriptions of the weapons | decide | |
-| Its own models of the weapons | decide | ours are drawn by numbers |
-| Its real sky, snow | decide | World Racing 2's sky; light rain for snow |
-| Race cheats, three of seven career cheats | decide | |
-| Its own replays and ghosts | decide | |
+| "Opponents wait": over 600 m ahead they slow down | decide | proposal: no. Players dislike opponents that adapt; ours have a set strength |
+| Warm-up laps, race by distance, gravity and grip as options | decide | proposal: no for the beta |
+| Pictures in the career: drivers, sponsors, weapons, cars | decide | proposal: build |
+| Profiles of the drivers, descriptions of the weapons | decide | proposal: build, together with the pictures |
+| Its own models of the weapons | decide | proposal: build |
+| Its real sky, snow | decide | proposal: no for the beta, World Racing 2's sky looks better |
+| Race cheats, three of seven career cheats | decide | proposal: no |
+| Its own replays and ghosts | decide | proposal: no, another format and another physics |
 | Number plates with own text on its cars | no | their models have no plate; World Racing 2's cars have it |
 | 71 films that no moment of the career plays | no | most were never played there; the player shows them |
 
@@ -50,12 +50,12 @@ One line for each gap that was found by going through the games' files and rules
 | what | state | note |
 |---|---|---|
 | Nitro: each car its own, no filling up by laps | done | |
-| 35 of 39 sounds | decide | |
-| False start | decide | |
-| Pit lane | decide | |
-| Turbine of the Hellcat | decide | |
-| Repair set mends more than tyres, repairs by hand | decide | |
-| Pictures: drivers, puzzle, tracks, advertisements | decide | without the pictures of real people |
-| Cockpits | decide | |
-| Its own models of the weapons | decide | |
-| Cheats, lap records of each league | decide | |
+| 35 of 39 sounds | decide | skids, blows and burst tyres are its own now; proposal: the others together with what they belong to |
+| False start | decide | proposal: build |
+| Pit lane | decide | proposal: build |
+| Turbine of the Hellcat | decide | proposal: build |
+| Repair set mends more than tyres, repairs by hand | decide | proposal: build |
+| Pictures: drivers, puzzle, tracks, advertisements | decide | proposal: build, without the pictures of real people |
+| Cockpits | decide | proposal: no for the beta |
+| Its own models of the weapons | decide | proposal: build, together with those of N.I.C.E. 2 |
+| Cheats, lap records of each league | decide | proposal: lap records yes, cheats no |

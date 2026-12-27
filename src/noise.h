@@ -12,6 +12,7 @@ void noise_arm(int what /* ARMS_ */, int kind /* ARM_ */, const float at[3] /* d
 void noise_chased(int on, float dt);                      /* a missile follows the player */
 void noise_engines(int own);                              /* cars of N.I.C.E. 2 and 1: 1 = their own engines and horns, 0 = those of World Racing 2 */
 void noise_around(int percent);                           /* how loud the surroundings are: birds, water, a town */
+void noise_radio(int place, int cars /* still in the race */, float hurt /* 0 .. 1, the worst part */, int wreck, float dt);     /* the player races in a car of N.I.C.E. 2: what the pits tell them; dt < 0 = a new race */
 void noise_horn(int on);                                         /* that of the player's car */
 void noise_sheltered(int on);                                    /* rain does not reach the eye */
 #endif

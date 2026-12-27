@@ -85,13 +85,13 @@ static int nice_engine(int i, const drive_noise *q, const float *at)
     return 1;
 }
 /* what else that game has of its own for driving, when the player sits in one of its cars: tyres that slide, blows, a tyre that bursts. -1 = as in World Racing 2 */
-static struct { char folder[300]; int skid, wall, car, burst; } g_nice = {"", -1, -1, -1, -1};
+static struct { char folder[300]; int of1 /* of N.I.C.E. 1 */, skid, wall, car, burst; } g_nice = {"", 0, -1, -1, -1, -1};
 static void nice_sounds(int cars)
 {
     drive_noise q; const char *of = g_engines && cars > 0 && drive_sounds(0, &q) && q.folder && strncmp(q.engine, "Traffic/", 8) ? q.folder : "";
     if (!strcmp(of, g_nice.folder)) return;
-    snprintf(g_nice.folder, sizeof g_nice.folder, "%s", of), g_nice.skid = g_nice.wall = g_nice.car = g_nice.burst = -1;
-    if (of[0]) g_nice.skid = sound_load_from(of, "Sounds/Brems"), g_nice.wall = sound_load_from(of, strncmp(q.engine, "SOUNDS", 6) ? "Sounds/krach1" : "Sounds/Rempler" /* N.I.C.E. 1 */), g_nice.car = sound_load_from(of, "Sounds/Rempler2"), g_nice.burst = sound_load_from(of, "Sounds/Platzer");
+    snprintf(g_nice.folder, sizeof g_nice.folder, "%s", of), g_nice.of1 = of[0] && !strncmp(q.engine, "SOUNDS", 6), g_nice.skid = g_nice.wall = g_nice.car = g_nice.burst = -1;
+    if (of[0]) g_nice.skid = sound_load_from(of, "Sounds/Brems"), g_nice.wall = sound_load_from(of, !g_nice.of1 ? "Sounds/krach1" : "Sounds/Rempler" /* N.I.C.E. 1 */), g_nice.car = sound_load_from(of, "Sounds/Rempler2"), g_nice.burst = sound_load_from(of, "Sounds/Platzer");
 }
 /* an engine: samples of three speeds, always the two around its own at a time; the exhaust likewise; intake with the throttle closed, load with it open */
 static void engine(int i, const drive_noise *q, float dt, const float *at)
@@ -256,6 +256,23 @@ void noise_arm(int what, int kind, const float at_[3], int mine)
 }
 void noise_chased(int on, float dt) { static float left; if (!on) left = 0; else if ((left -= dt) <= 0) left = .5f, sound_once(g_arm[7], .5f * g_loud.cars, 1, NULL, 1); }
 void noise_engines(int own) { if (own != g_engines) memset(g_car, 0, sizeof g_car); g_engines = own; }
+void noise_radio(int place, int cars, float hurt, int wreck, float dt)
+{
+    static float first, last, told; float *t[2] = {&first, &last}; static const char *const file[2][2] = {{"FunkFX/funkfx09", "FunkFX/funkfx10"}, {"FunkFX/funkfx07", "FunkFX/funkfx08"}}; const char *say = NULL; int i;
+    if (dt < 0) { first = last = told = 0; return; }
+    if (!g_nice.folder[0] || g_nice.of1) return;
+    for (i = 0; i < 2; i++) {                            /* in front or behind all others for 10 and for 30 s */
+        const float was = *t[i];
+        if (i ? cars <= 2 || place != cars : place != 1) { *t[i] = 0; continue; }
+        *t[i] += dt;
+        if (was < 10 && *t[i] >= 10) say = file[i][0]; else if (was < 30 && *t[i] >= 30) say = file[i][1];
+    }
+    if (wreck) { if (told < 1) say = "FunkFX/funkfx03", told = 1; }
+    else if (hurt >= .95f) { if (told < .95f) say = "FunkFX/funkfx02", told = .95f; }
+    else if (hurt >= .8f) { if (told < .8f) say = "FunkFX/funkfx06", told = .8f; }
+    else told = 0;                                       /* repaired */
+    if (say) printf("radio: %s\n", say), sound_once(sound_load_from(g_nice.folder, say), .8f, 1, NULL, 1);
+}
 void noise_horn(int on) { g_horning = on; }
 void noise_sheltered(int on) { g_dry = on; }
 void noise_follow(float dt, int cars, const float eye[3], const float right[3])

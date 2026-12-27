@@ -890,6 +890,7 @@ static void judging(void)
     if (g_drift.count > drifts_ && (i = judge_grade(g_drift.last)) > 0) say(drifted[i], "", "");
     drifts_ = g_drift.count;
     if (!g_race.on) return;                              /* points are taken off in races only */
+    if (!g_last.extra[EXTRA_NO_LINE]) { const wr2_damage *h = drive_damage(0); noise_radio(g_race.car[0].place, g_race.still ? g_race.still : g_race.cars, h && h->on ? fmaxf(h->motor, fmaxf(h->springs, h->body)) / 100 : 0, h && h->dead, 1.f / DRIVE_RATE); }
     q.track = !g_ngates && drive_where(0, &at[0]), q.resets = p->resets, q.speed = p->speed, q.pace = p->pace, q.beyond = drive_beyond(0), q.along = at[0].along, q.lap = at[0].lap, q.due = drive_due;
     for (i = 0; i < n; i++) {
         const int other = b[i].car ? b[i].car : b[i].other;
@@ -1342,7 +1343,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     if (g_camp.of) camp_parts(0);
     g_tuned = tuned(code, &others), drive_tune(&g_tuned), drive_self(0, 0);
     if (!g_film.on) memset(&g_drove, 0, sizeof g_drove), g_taken = 0, judge_clear(&g_judge);
-    memset(&g_line_said, 0, sizeof g_line_said), moment_clear(&g_moment), g_again.due = g_again.on = 0;
+    memset(&g_line_said, 0, sizeof g_line_said), moment_clear(&g_moment), noise_radio(0, 0, 0, 0, -1), g_again.due = g_again.on = 0;
     g_line.on = 0, g_ngates = 0, g_gold = 0, memset(&g_did, 0, sizeof g_did), memset(&g_drift, 0, sizeof g_drift), g_drifted = 0, tricks_clear(&g_tricks);
     if (r && r->open) g_ngates = gates_way(g_folder, s->name, r->number, g_gate, &g_gold);
     if (r && r->open) {                                  /* on the first gate */

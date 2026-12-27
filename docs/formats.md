@@ -313,7 +313,7 @@ N.I.C.E. 2: one sample a car, `Autos/<car>/Motor.wav`, played with revs / `#SOUN
 5 times the drag of the engine as a share of 1.5 times its most torque). No sound of changing gears. The horn, `Autos/<car>/Hupe.wav`, sounds once each time. The engine would take a second sample `Motor2.wav` for high revs; no car has one.
 N.I.C.E. 1: `SOUNDS/MOTOR2.WAV` for every car, 5.1 Hz for each rev a minute; horn `SOUNDS/HUPE.WAV`.
 Ours: the switch "N.I.C.E. engines" (`--engines 0` = the engines of World Racing 2, borrowed); loudness measured so that they are as loud as World Racing 2's; cars without a horn (formula, kart) borrow one;
-tyres, wind, blows stay World Racing 2's; what is played much faster than recorded is averaged, so no false tones come up (`passed` in src/sound.c). Its skid (`Brems`), hard blow (`krach1`, in N.I.C.E. 1 `Rempler`, chosen by its name), blow against a car (`Rempler2`) and burst tyre (`Platzer`) are heard while the player sits in such a car; when and how loud follows World Racing 2 (ours).
+tyres, wind, blows stay World Racing 2's; what is played much faster than recorded is averaged, so no false tones come up (`passed` in src/sound.c). Its skid (`Brems`), hard blow (`krach1`, in N.I.C.E. 1 `Rempler`, chosen by its name), blow against a car (`Rempler2`) and burst tyre (`Platzer`) are heard while the player sits in such a car; when and how loud follows World Racing 2 (ours). Radio messages (`FunkFX`, `noise_radio`): alone in front for 10 and 30 s (`funkfx09`, `10`), behind all others of more than two likewise (`07`, `08`); engine, springs or body at 80 % (`06`), 95 % (`02`), wrecked (`03`). `11` belongs to a distance that is not understood; left out.
 
 ## Music (src/music.c)
 
