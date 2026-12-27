@@ -224,7 +224,7 @@ static int park(const wr2_scenery *s, int weather, int track, int node, draw_vie
 static ground *g_ground; static loose *g_loose; static fell *g_fell; static water *g_water; static drive_pose g_pose[2]; static float g_rest, g_wheel, g_cam_y, g_turned[2]; static int g_seen; static SDL_Gamepad *g_pad;
 static drive_pose g_poses[RIVALS][2];
 static race g_race; static race_gate g_gate[GATES]; static int g_ngates; static float g_gold /* s */;
-static car g_thing; enum { THING_FIRST, THING_GATE, THING_LAST, THING_ARROW, THINGS }; static int g_thing_model[THINGS]; static float g_thing_side[THINGS][2] /* dm, the least and the most x of it */;
+static car g_thing; enum { THING_FIRST, THING_GATE, THING_LAST, THING_ARROW, THING_OVER, THINGS }; static int g_thing_model[THINGS]; static float g_thing_side[THINGS][2] /* dm, the least and the most x of it */, g_thing_high /* of the gates */;
 /* the start light over the line, as in the original: two posts, a beam as wide as the road, a light in the middle of either half */
 static struct { int on; float pos[3], m[9], left, right /* dm */; } g_line; enum { LIGHT_LEFT, LIGHT_RIGHT, LIGHT_BEAM, LIGHT_LAMPS, LIGHTS }; static int g_light_model[LIGHTS]; static wr2_point g_lamp[8]; static int g_nlamps;
 static void on_line(float aside, float up, float at[3][4])
@@ -257,21 +257,27 @@ static void line_lamps(const draw_view *v)               /* two more on each sid
     }
 }
 /* the same thing keeps its number from frame to frame (draw.h): the cars, the traffic, what swings on a car, what lies about, the arrow */
-enum { ID_CARS = 1, ID_TRAFFIC = ID_CARS + 5 * DRIVE_CARS, ID_PARTS = ID_TRAFFIC + 5 * TRAFFIC_MOST, ID_DRIVERS = ID_PARTS + CAR_JOINTS * DRIVE_CARS, ID_BITS = ID_DRIVERS + 2 * DRIVE_CARS, ID_ARROW = ID_BITS + CRASH_BITS, ID_COUNT };
+enum { ID_CARS = 1, ID_TRAFFIC = ID_CARS + 5 * DRIVE_CARS, ID_PARTS = ID_TRAFFIC + 5 * TRAFFIC_MOST, ID_DRIVERS = ID_PARTS + CAR_JOINTS * DRIVE_CARS, ID_BITS = ID_DRIVERS + 2 * DRIVE_CARS, ID_ARROW = ID_BITS + CRASH_BITS, ID_OVER, ID_COUNT };
 SDL_COMPILE_TIME_ASSERT(ids, (int)ID_COUNT <= (int)DRAW_IDS);
 /* the gate to come and the one after it, and an arrow over the car that points to it */
 static int gates_of(const drive_pose *p, draw_thing *g)
 {
     int i, k, n = 0; float to[3], l;
     if (!g_race.on || !g_ngates || g_race.car[0].there) return 0;
-    for (i = g_race.at; i < g_ngates && i < g_race.at + 2; i++) {
-        const race_gate *q = &g_gate[i]; const int what = i == g_ngates - 1 ? THING_LAST : i ? THING_GATE : THING_FIRST; int side;
-        for (side = q->half > 0 ? -1 : 0; side <= 1 && (side || !(q->half > 0)); side += 2, n++) {      /* on a track one just outside of each border, else one in the way */
-            const float off = side < 0 ? -q->half - g_thing_side[what][1] : side ? q->half - g_thing_side[what][0] : 0;
+    /* all of them, those behind too. On a track two posts just inside of the borders; across country one in the way, at the start and the end two, 8 m apart */
+    for (i = 0; i < g_ngates; i++) {
+        const race_gate *q = &g_gate[i]; const int track = q->half > 0, what = track ? THING_GATE : i == g_ngates - 1 ? THING_LAST : i ? THING_GATE : THING_FIRST, two = track || what != THING_GATE; int side;
+        for (side = two ? -1 : 0; side <= 1; side += two ? 2 : 3, n++) {
+            const float half = track ? q->half : 40, off = side < 0 ? -half - g_thing_side[what][0] : side ? half - g_thing_side[what][1] : 0;
             for (g[n].model = g_thing_model[what], k = 0; k < 9; k++) g[n].at[k / 3][k % 3] = q->m[k];
-            for (k = 0; k < 3; k++) g[n].at[k][3] = q->pos[k] + q->m[3 * k] * off - (side && k == 1 ? 15 : 0);
-            if (!side) { n++; break; }
+            for (k = 0; k < 3; k++) g[n].at[k][3] = q->pos[k] + q->m[3 * k] * off - (track && k == 1 ? 15 : 0);
         }
+    }
+    if (g_race.at < g_ngates) {                          /* a second arrow turns over the gate to come */
+        const race_gate *q = &g_gate[g_race.at]; const float t = g_race.time, s = sinf(2 * t) * .4f, c = cosf(2 * t) * .4f;
+        g[n].model = g_thing_model[THING_OVER], g[n].id = ID_OVER, g[n].at[0][0] = c, g[n].at[0][2] = s, g[n].at[1][1] = .4f, g[n].at[2][0] = -s, g[n].at[2][2] = c;
+        for (k = 0; k < 3; k++) g[n].at[k][3] = q->pos[k];
+        g[n].at[1][3] += SDL_max(50.f, g_thing_high) + 30 + 25 * sinf(4 * t) - (q->half > 0 ? 15 : 0), n++;
     }
     if (g_race.at < g_ngates) {
         for (k = 0; k < 3; k++) to[k] = g_gate[g_race.at].pos[k] - p->pos[k];
@@ -577,7 +583,7 @@ static void weapons(const drive_input *in)               /* after all have moved
 }
 static void show_car(const drive_pose *p)
 {
-    static draw_thing g[7 * DRIVE_CARS + 7 + 8 + 5 * TRAFFIC_MOST + GUIDE_LINE + CAR_JOINTS * DRIVE_CARS + CRASH_BITS + SIGNS + ARMS_SHOTS]; drive_pose q; int i, n; memset(g, 0, sizeof g), n = things_of(p, &g_car, g_model, ID_CARS, g);
+    static draw_thing g[7 * DRIVE_CARS + 2 * GATES + 7 + 8 + 5 * TRAFFIC_MOST + GUIDE_LINE + CAR_JOINTS * DRIVE_CARS + CRASH_BITS + SIGNS + ARMS_SHOTS]; drive_pose q; int i, n; memset(g, 0, sizeof g), n = things_of(p, &g_car, g_model, ID_CARS, g);
     const int dirty = g_looks & LOOK_DIRT;
     for (i = 0; i < g_rivals; i++) drive_between(&g_poses[i][0], &g_poses[i][1], g_rest, &q), n += things_of(&q, &g_other[i], g_other_model[i], ID_CARS + 5 * (i + 1), g + n);
     for (i = 0; dirty && i < 5 * (g_rivals + 1); i++) g[i].dirt = effects_dirt(i / 5);
@@ -749,10 +755,10 @@ static int career_rivals(void)
 }
 static void gate_models(void)
 {
-    static const char *const name[THINGS] = {"CHECKPOINT_start", "CHECKPOINT1", "CHECKPOINT_finish", "Pfeil1"}; int i, k, model[5];
+    static const char *const name[THINGS] = {"CHECKPOINT_start", "CHECKPOINT1", "CHECKPOINT_finish", "Pfeil1", "Pfeil2"}; int i, k, model[5];
     for (i = 0; i < THINGS; i++) {
         g_thing_model[i] = wr2_load_thing(g_folder, name[i], &g_thing) && take_car(&g_thing, model) ? model[0] : -1;
-        for (g_thing_side[i][0] = g_thing_side[i][1] = 0, k = 0; g_thing_model[i] >= 0 && k < g_thing.mesh[0].nverts; k++) g_thing_side[i][0] = SDL_min(g_thing_side[i][0], g_thing.mesh[0].vert[k].pos[0]), g_thing_side[i][1] = SDL_max(g_thing_side[i][1], g_thing.mesh[0].vert[k].pos[0]);
+        for (g_thing_side[i][0] = g_thing_side[i][1] = 0, k = 0; g_thing_model[i] >= 0 && k < g_thing.mesh[0].nverts; k++) g_thing_side[i][0] = SDL_min(g_thing_side[i][0], g_thing.mesh[0].vert[k].pos[0]), g_thing_side[i][1] = SDL_max(g_thing_side[i][1], g_thing.mesh[0].vert[k].pos[0]), g_thing_high = i < THING_ARROW ? SDL_max(g_thing_high, g_thing.mesh[0].vert[k].pos[1]) : g_thing_high;
         car_free(&g_thing);
     }
 }

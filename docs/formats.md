@@ -763,7 +763,7 @@ Ours: it is there on a closed track when there are opponents or laps to drive; t
   There the first gate is the line: it is reached some seconds after the start (the times in `.cpt` fit that) and counts when it is crossed.
 * Race modes: 3 = a way of gates with a time limit; 4 = the same, but each gate gives the seconds to the next, and at 0 it is over; 5 = like 4 on a closed track, with opponents.
 * Ours: the career's ways across country can be driven outside it as well, against the makers' time; they are in the list of tracks ("G" and a number).
-* The models are the game's: `stdstuff/CHECKPOINT_start.MOX` for the first gate, `CHECKPOINT1.MOX` for those between, `CHECKPOINT_finish.MOX` for the last (`CHECKPOINT.MOX` is not named in the program), `Pfeil1.mox` the arrow. Across country one post stands in the gate; on a track two, one just outside of each border of the road. Ours: the gate to come and the one after it are shown; how the arrow floats over the car.
+* The models are the game's, all of them there all the time, those behind too. Across country `stdstuff/CHECKPOINT_start.MOX` for the first gate and `CHECKPOINT_finish.MOX` for the last, two posts each, 8 m apart; between them one `CHECKPOINT1.MOX` in the way. On a track `CHECKPOINT1.MOX` twice for each gate, just inside of the borders. (`CHECKPOINT.MOX` is not named in the program.) `Pfeil2.mox`, 0.4 times as large, turns with 2 rad/s over the gate to come, 3 m above the posts and 2.5 m up and down (sin 4t). `Pfeil1.mox` floats over the car; how it does is ours.
 
 ## A championship of one's own (src/series.c, `page_series`, `page_table` in src/menu.c; check: tools/series.c)
 

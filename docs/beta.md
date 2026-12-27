@@ -6,20 +6,22 @@ One line for each gap that was found by going through the games' files and rules
 
 | what | state | note |
 |---|---|---|
-| Gates: a model each for the start, the middle and the end | done | on tracks two posts beside the road |
+| Gates: a model each for the start, the middle and the end | done | as many posts and where as there |
 | Shadow under the cars in the original look | open | original look only; the modern look has real shadows |
 | Small plants in the original look | open | original look only; the modern look has its own grass |
 | Reflections in the paint in the original look | open | original look only |
-| Fog tables and further light values of the sky files, shade map of the ground | look | |
-| Rotor of the helicopter, small clouds, sun picture | look | |
+| Sky by the fog table, thickness of the haze, dust in the light of the sky file, shade map for cars | open | original look only |
+| Rotor of the helicopter turns, sun picture | open | the sun: original look only |
 | Penalties: driving errors, short cuts, unfair driving | open | |
 | Praise for drifts and tricks | open | |
 | Rows Misfortune, Fairness, Cheating of the driver's page | open | |
 | Filters for cars and tracks | open | |
 | Portraits, logos of rims and vinyls, icons of the race modes | open | |
 | Surface and heights on the track's page | open | |
-| Weather of single races: cloudy, foggy, changeable | look | |
-| News page, joker race, second arrow | look | |
+| Weather of single races: cloudy, foggy, changeable | dead | the choice does nothing there in a single race (only between computers); ours has rain and changing weather |
+| News page, joker race | dead | leftover tables, no page |
+| Second arrow over the gate to come | done | |
+| Instant replay after a great drift, jump or crash | open | option there: "praise" |
 | Volume of the surroundings on its own | done | options, "Surroundings" |
 | List of the pieces of music | done | the player has it: each piece on or off |
 | Steering wheel alone (view without a driver) | no | the driver's hands hold ours |
