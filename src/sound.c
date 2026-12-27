@@ -9,7 +9,7 @@
 #include "sound.h"
 #include "music.h"
 #include "wr2.h"
-#define SAMPLES 256
+#define SAMPLES 400
 #define VOICES (SOUND_KEPT + 48)
 #define BIT 256                                          /* frames in which loudness and pitch go over to new ones */
 typedef struct { char file[300] /* with its folder: both older games have an Explo1 */; float *data /* one channel, a frame more than n */; int n, rate; } sample;
