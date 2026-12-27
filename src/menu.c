@@ -397,7 +397,7 @@ static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paint
 /* ---- pages */
 enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}};
-enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_ENGINES, O_MUSIC, O_TUNES, O_MENU, OPTION_ROWS };
+enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_AROUND, O_ENGINES, O_MUSIC, O_TUNES, O_MENU, OPTION_ROWS };
 enum { D_VIEW, D_CAMERA, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, DISPLAY_ROWS };
 enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_HELPED, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
 enum { Y_NAME, Y_TEXT, Y_PLATE, Y_NAMES, Y_LOCK, Y_STATS, PLAYER_ROWS };
@@ -596,7 +596,7 @@ static void page_options(int scene)
     option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), option("N.I.C.E. damage", g_c->frail ? "On" : "Off", O_FRAIL), option("Weapons", g_c->arms ? "On" : "Off", O_ARMS), option("Opponents' cars", g_c->alike ? "Same class" : "As fast", O_ALIKE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
     option("Track objects", g_c->things ? "On" : "Off", O_THINGS), option("Wet road", g_c->slick ? "Slippery" : "As dry", O_SLICK);
     option("Player", "...", O_PLAYER), option("Controls", "...", O_CONTROLS), option("Aids, steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
-    snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), option("N.I.C.E. engines", g_c->engines ? "Own" : "World Racing 2", O_ENGINES), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Extras", "...", O_MENU);
+    snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", 100 - SDL_clamp(g_c->extra[EXTRA_QUIET], 0, 100)), option("Surroundings", t, O_AROUND), option("N.I.C.E. engines", g_c->engines ? "Own" : "World Racing 2", O_ENGINES), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Extras", "...", O_MENU);
 }
 /* who drives: name and plate are typed, the car beside them wears it at once */
 static void page_player(int scene)
@@ -1528,6 +1528,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_OPTIONS && row == O_DAMAGE) { g_c->damage = (g_c->damage + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_MUSIC) { g_c->music = step(g_c->music, loud, 5, by), music_volume(g_c->music); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_TUNES) { turn_tunes(by > 0 ? 1 : -1); return MENU_CHANGED; }
+    else if (g_page == MENU_OPTIONS && row == O_AROUND) { g_c->extra[EXTRA_QUIET] = 100 - step(100 - g_c->extra[EXTRA_QUIET], loud, 5, by); return MENU_CHANGED; }
     else if (g_page == MENU_OPTIONS && row == O_SOUND) { g_c->sound = step(g_c->sound, loud, 5, by), sound_volume(g_c->sound); return MENU_CHANGED; }
     return MENU_STAY;
 }

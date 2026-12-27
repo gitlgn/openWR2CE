@@ -11,6 +11,7 @@ void noise_arms(const char *nice2);                       /* the weapons' sounds
 void noise_arm(int what /* ARMS_ */, int kind /* ARM_ */, const float at[3] /* dm */, int mine);
 void noise_chased(int on, float dt);                      /* a missile follows the player */
 void noise_engines(int own);                              /* cars of N.I.C.E. 2 and 1: 1 = their own engines and horns, 0 = those of World Racing 2 */
+void noise_around(int percent);                           /* how loud the surroundings are: birds, water, a town */
 void noise_horn(int on);                                         /* that of the player's car */
 void noise_sheltered(int on);                                    /* rain does not reach the eye */
 #endif

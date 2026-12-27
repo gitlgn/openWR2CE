@@ -20,8 +20,8 @@ One line for each gap that was found by going through the games' files and rules
 | Surface and heights on the track's page | open | |
 | Weather of single races: cloudy, foggy, changeable | look | |
 | News page, joker race, second arrow | look | |
-| Volume of the surroundings on its own | open | |
-| List of the pieces of music | open | |
+| Volume of the surroundings on its own | done | options, "Surroundings" |
+| List of the pieces of music | done | the player has it: each piece on or off |
 | Steering wheel alone (view without a driver) | no | the driver's hands hold ours |
 | 27 sounds, 9 sounds of traffic, two cloud pictures, `CHECKPOINT.MOX`, `diamant` | dead | in no list and not named in the program |
 | Split screen | no | owner's word |

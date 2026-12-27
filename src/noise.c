@@ -180,6 +180,8 @@ static void street(void)                                 /* the traffic: an engi
         sound_keep(STREET + 3 * i, g_street[i].engine, (.5f * v.gas + .5f) * g_loud.other, d->sound_revs > 0 ? v.revs / d->sound_revs : 1, at, v.vel, NEAR), sound_keep(STREET + 3 * i + 1, g_street[i].horn, v.horn * .5f, 1, at, v.vel, NEAR), sound_keep(STREET + 3 * i + 2, g_street[i].siren, v.siren > 0 ? .6f * g_loud.other : 0, 1, at, v.vel, 2 * NEAR);
     }
 }
+static float g_place = 1;
+void noise_around(int percent) { g_place = limit(percent / 100.f, 0, 1); }
 /* springs, crickets, a town: some go on, others come again and again somewhere around their place */
 static void around(float dt, const float *ear)
 {
@@ -189,11 +191,11 @@ static void around(float dt, const float *ear)
         if (g_around[i].sample < 0) continue;
         for (k = 0; k < 3; k++) at[k] = s->pos[k] * .1f, l += (at[k] - ear[k]) * (at[k] - ear[k]);
         x = 4 * s->radius / (sqrtf(l) + 4 * s->radius + 1e-3f), x = fminf(1, x * x * s->loud);
-        if (!(s->how & 1)) { if (AMBIENT + i < SOUND_KEPT) sound_keep(AMBIENT + i, g_around[i].sample, limit((x - .05f) * 100, 0, 1) * s->loud * .8f, s->pitch, at, NULL, 15 * s->radius); continue; }
+        if (!(s->how & 1)) { if (AMBIENT + i < SOUND_KEPT) sound_keep(AMBIENT + i, g_around[i].sample, limit((x - .05f) * 100, 0, 1) * s->loud * .8f * g_place, s->pitch, at, NULL, 15 * s->radius); continue; }
         if (g_around[i].wait > 0) g_around[i].wait -= dt;
         if (x <= .05f || g_around[i].wait > 0 || !(s->pause[1] > 0)) continue;
         for (k = 0; k < 3; k++) at[k] += (chance() * 2 - 1) * s->radius * .1f;
-        sound_once(g_around[i].sample, s->loud * .8f, s->pitch * (s->how & 2 ? .95f + .1f * chance() : 1), at, 15 * s->radius), g_around[i].wait = s->pause[0] + (s->pause[1] - s->pause[0]) * chance();
+        sound_once(g_around[i].sample, s->loud * .8f * g_place, s->pitch * (s->how & 2 ? .95f + .1f * chance() : 1), at, 15 * s->radius), g_around[i].wait = s->pause[0] + (s->pause[1] - s->pause[0]) * chance();
     }
 }
 /* the same of N.I.C.E. 2, which has its own rules */
@@ -215,8 +217,8 @@ static void far_away(float dt, const float *eye, const float *right)
         float at[3]; const int s = h[i].wave >= 0 ? g_heard[h[i].wave] : -1;
         if (s < 0) continue;
         for (k = 0; k < 3; k++) at[k] = h[i].placed ? h[i].at[k] * .1f : eye[k] * .1f + right[k] * h[i].pan;
-        if (h[i].once) sound_once(s, h[i].loud * .8f, h[i].pitch, at, 1e6f);         /* the distance is reckoned in already */
-        else if (AMBIENT + h[i].channel < SOUND_KEPT) sound_keep(AMBIENT + h[i].channel, s, h[i].loud * .8f, h[i].pitch, at, NULL, 1e6f);
+        if (h[i].once) sound_once(s, h[i].loud * .8f * g_place, h[i].pitch, at, 1e6f);         /* the distance is reckoned in already */
+        else if (AMBIENT + h[i].channel < SOUND_KEPT) sound_keep(AMBIENT + h[i].channel, s, h[i].loud * .8f * g_place, h[i].pitch, at, NULL, 1e6f);
     }
 }
 static int g_arm[12] = {-1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1, -1};
