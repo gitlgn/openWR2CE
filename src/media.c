@@ -40,7 +40,7 @@ static void film_fill(menu_sheet *s, int at)
     if (!g_still) g_at += SDL_min((now - g_last) / 1e9, .25);          /* the first picture of a long film takes a moment */
     g_last = now, video_size(g_v, &w, &h), p = video_at(g_v, g_at, &fresh);
     if (p && (fresh || !g_picture)) p = turned(p, w * h);
-    if (p && (fresh || !g_picture)) { const int k = draw_menu_film(p, w, h); if (k) g_picture = k; }
+    if (p && (fresh || !g_picture)) { const int k = draw_menu_film(0, p, w, h); if (k) g_picture = k; }
     g_over = !g_still && video_ended(g_v), s->film = g_picture ? g_picture : -1, s->shape = h > 0 ? (float)w / h : 4 / 3.f, s->over = g_over;
     if (g_still) S(s->note, "%d:%02d / %d:%02d   Space goes on   Left, Right 10 s   Esc ends", (int)g_at / 60, (int)g_at % 60, (int)video_length(g_v) / 60, (int)video_length(g_v) % 60);
 }
@@ -50,7 +50,7 @@ static void film_close(void)
     if (g_lock) SDL_LockMutex(g_lock);
     g_v = NULL, g_heard = 0;
     if (g_lock) SDL_UnlockMutex(g_lock);
-    video_close(v), draw_menu_film(NULL, 0, 0), g_picture = 0, music_duck(1);
+    video_close(v), draw_menu_film(0, NULL, 0, 0), g_picture = 0, music_duck(1);
 }
 static int film_act(int r, int by)
 {

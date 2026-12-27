@@ -17,6 +17,8 @@ void campaign_open(const char *nice2, const char *(*beside)(const char *name), i
 const campaign_race *campaign_now(void);                 /* the race the menu wants (menu_choice.camp) */
 void campaign_done(const campaign_race *r, const campaign_drive *d);            /* once it is over: into the career, and written */
 int  campaign_show(const char *name);                     /* for --menu: one of these pages with those it hangs on below it; 0 = none of them */
+float campaign_record(void);                             /* s, the lap record of the race taken last (N.I.C.E. 1); 0 = it sets none */
+void campaign_lap(float seconds);                        /* the player has got under it: into the records, at once */
 float campaign_limit(void);                              /* s, the lap to beat in the race taken last (qualification of N.I.C.E. 1); 0 = none */
 const char *campaign_page(int of);                       /* the page to come back to, for --menu; it shows what came of the race */
 int  campaign_fits(const campaign_race *r);              /* 0 = one out of a file that cannot be */

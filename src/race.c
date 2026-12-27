@@ -11,6 +11,7 @@ void race_start(race *r, int cars, int laps, const float *late)
     memset(r, 0, sizeof *r), r->cars = r->still = cars, r->fell = -1, r->laps = laps, r->fox = -1, r->wait = 3 + QUIET + (late ? late[0] : 0), r->on = 1, r->count = 99;
     for (i = 0; i < cars; i++) r->car[i].place = i + 1, r->late[i] = late ? late[i] : 0;
 }
+void race_bar(race *r, float bar) { r->bar = bar, r->beat = 0; }
 void race_kind(race *r, int kind)
 {
     if (r->cars < 2 && kind != RACE_RUSH) kind = RACE_LAPS;
@@ -93,6 +94,7 @@ int race_step(race *r, const drive_spot *spot, const float *speed, float dt)
         {   /* the moment it crossed the line, not the end of the step */
             const float over = speed[i] > 1 ? spot[i].along / speed[i] : 0, at = r->time - (over < 0 ? 0 : over > dt ? dt : over), lap = at - c->since;
             c->laps++, c->last = lap, c->since = at; if (!c->best || lap < c->best) c->best = lap;
+            if (lap < r->bar) { r->bar = lap; if (!i) r->beat = lap; }                               /* N.I.C.E. 1: a lap of anybody raises the bar, only the player's is written */
             if (c->laps >= r->laps) c->there = 1, c->time = at;
             if (!i) what = c->there ? RACE_FINISH : RACE_LAP;
             if (r->knock && c->place == r->still && r->still > 1 && r->cars - c->laps < c->place) {      /* the original's rule: the last one as it crosses the line itself, the first time after one lap */

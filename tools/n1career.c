@@ -37,6 +37,24 @@ static void book(const n1book *b)
     for (i = 0; i < N1C_PEOPLE; i++) { CHECK(b->name[i][0] && memchr(b->name[i], 0, 64)); for (k = 0; k < i; k++) CHECK(strcmp(b->name[i], b->name[k])); }
     for (i = 0; i < 2; i++) for (k = 0; k < 3; k++) for (t = 0; t < N1C_TRACKS; t++) CHECK(!b->limit[i][k][t] || within(b->limit[i][k][t], 30000, 300000));
 }
+static void laps(const n1book *b)
+{
+    static n1records own, back; static char text[16384]; const int was = g_faults; int k, n, l, t;
+    const n1record *r;
+    for (l = 0; l < N1C_LEAGUES; l++) for (t = 0; t < 12; t++) for (k = 0; k < 2; k++) if (b->from & N1C_RECORDS) CHECK(b->record.r[l][t][k].ms >= 20000 && b->record.r[l][t][k].name[0]);
+    memset(&own, 0, sizeof own);
+    CHECK(!n1record_beat(b, &own, 0, 0, 0, 0, "A") && !n1record_beat(b, &own, 9, 0, 0, 50, "A"));
+    r = n1record_of(b, &own, 1, 3, 0), CHECK(r->ms == b->record.r[1][3][1].ms);
+    CHECK(n1record_beat(b, &own, 1, 3, 0, 25.5f, "Some One") && n1record_of(b, &own, 1, 3, 0)->ms == 25500 && !n1record_beat(b, &own, 1, 3, 0, 25.5f, "Other"));
+    CHECK(n1record_of(b, &own, 1, 3, 1)->ms == b->record.r[1][3][0].ms);
+    for (k = 0; k < 300; k++) n1record_beat(b, &own, dice(N1C_LEAGUES), dice(N1C_TRACKS), dice(2), 20 + dice(5000) / 100.f, "N \"x\" y");
+    n = n1records_save(&own, text, sizeof text), CHECK(n > 0 && n1records_load(&back, text) && !memcmp(&own, &back, sizeof own));
+    CHECK(!n1records_save(&own, text, 40));
+    n1records_save(&own, text, sizeof text);
+    for (k = 0; k < 4000; k++) { char *cut = malloc((size_t)n + 1); const int m = dice(n); memcpy(cut, text, (size_t)n + 1); if (dice(2)) cut[m] = (char)dice(256); else cut[m] = 0; n1records_load(&back, cut); free(cut); }
+    CHECK(!n1records_load(&back, "") && !n1records_load(&back, "openwr2ce n1records 1\nlap 3 0 0 5 x\n"));
+    done("lap records: beaten, saved, damaged", was);
+}
 static void state(const n1career *c)
 {
     int i, k, who[N1C_CARS], seen = 0, grid = 0, faces = 0;
@@ -169,8 +187,8 @@ static void files(const char *folder)
     if (!e) { printf("no program in the folder: skipped\n"); free(t); return; }
     from = n1book_read(&b, e, n, t, m), book(&b);
     for (i = 0; i < 2 * 3 * N1C_TRACKS; i++) times += b.limit[i / 72][i / N1C_TRACKS % 3][i % N1C_TRACKS] > 0;
-    printf("read: prices %d, prizes %d, times %d (%d), names %d\n", from & 1, from >> 1 & 1, from >> 2 & 1, times, from >> 3 & 1);
-    CHECK(from == 15);
+    printf("read: prices %d, prizes %d, times %d (%d), names %d, records %d (%d ms %s)\n", from & 1, from >> 1 & 1, from >> 2 & 1, times, from >> 3 & 1, from >> 4 & 1, b.record.r[0][0][1].ms, b.record.r[0][0][1].name);
+    CHECK(from == 31), laps(&b);
     for (i = 0; i < 300; i++) career(&b, i);
     if ((x = malloc(n))) for (i = 0; i < 12; i++) {      /* cut, and bytes changed */
         const size_t part = i % 3 ? n : (size_t)dice((int)n) + 1; uint8_t *y;
@@ -246,7 +264,7 @@ int main(int argc, char **argv)
     for (i = 0; i < n; i++) career(&b, i * 7919);
     printf("%d careers: %d seasons, %d races, %d duels, %d up, %d qualifications (%d won), %d puzzles, %d ended\n", n, g_seasons, g_races, g_duels, g_ups, g_tries, g_won, g_puzzles, g_ends);
     done("careers by lot, shop, saves", before);
-    n1book_new(&b), moments(&b);
+    n1book_new(&b), moments(&b), laps(&b);
     for (i = 2; i < argc; i++) files(argv[i]), there(argv[i]);
     if (g_faults) printf("%d faults\n", g_faults); else printf("all fine\n");
     return g_faults != 0;

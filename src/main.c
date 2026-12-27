@@ -1042,6 +1042,7 @@ static void referee(void)
     drive_spot at[DRIVE_CARS]; float speed[DRIVE_CARS]; int i, what;
     for (i = 0; i < g_race.cars; i++) if (!drive_where(i, &at[i])) { if (!g_ngates) return; memset(&at[i], 0, sizeof at[i]); } else speed[i] = i ? g_poses[i - 1][1].speed : g_pose[1].speed;
     what = race_step(&g_race, at, speed, 1.f / DRIVE_RATE), passing(at);
+    if (g_race.beat > 0) campaign_lap(g_race.beat), g_race.beat = 0;
     if (g_race.car[0].laps > laps[0] && !g_gaps.list) g_gaps.list = 10;
     if (g_ngates) { const int k = race_through(&g_race, g_pose[1].pos, 1.f / DRIVE_RATE); if (k == RACE_GATE) sound_play(SOUND_GATE); if (k) what = k; }
     for (i = 1; i < g_race.cars; i++) if (race_goes(&g_race, i)) drive_who(i), drive_go(!g_race.car[i].dropped);
@@ -1434,6 +1435,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
     if (g_laps && (way || g_ngates)) {
         const int kind = r ? r->mode == 7 ? RACE_KNOCK : RACE_LAPS : g_rivals ? g_last.knock : RACE_LAPS, knock = kind == RACE_KNOCK;
         race_start(&g_race, g_rivals + 1, knock && !r ? g_rivals : g_laps, late), race_kind(&g_race, kind);
+        if (g_camp.of && !g_film.on && !g_film.file) race_bar(&g_race, campaign_record());
     }
     arms_begin();
     /* each game's own rule on its own tracks; not where the opponents are no racers, and not between computers, where there is more than one player */

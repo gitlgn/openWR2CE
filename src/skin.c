@@ -91,6 +91,16 @@ bad:
     free(b);
     return 0;
 }
+unsigned char *skin_image(const char *game, const char *path, int *w, int *h)
+{
+    char was[sizeof s_game]; skin_img g; int ok;
+    if (!game || strlen(game) >= sizeof s_game) return NULL;
+    memcpy(was, s_game, sizeof was), snprintf(s_game, sizeof s_game, "%s", game);
+    ok = s_tga(path, &g), memcpy(s_game, was, sizeof was);
+    if (!ok) return NULL;
+    *w = g.w, *h = g.h;
+    return g.px;
+}
 static void s_drop(skin_img *g) { free(g->px); memset(g, 0, sizeof *g); }
 static void s_keyed(skin_img *g) { int i; for (i = 0; i < g->w * g->h; i++) if (g->px[4 * i] < 8 && g->px[4 * i + 1] < 8 && g->px[4 * i + 2] < 8) g->px[4 * i + 3] = 0; }
 
