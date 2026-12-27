@@ -392,6 +392,25 @@ static const char *dressed(int i)
     return t[i];
 }
 
+/* the sign of who made the rim or the vinyl that is looked at, from the folder Logos beside FrontEnd: a rim's by its name, a vinyl's as
+ * VinylsLogoList.txt ("vinyl,maker") says, else the game's picture for an unknown one. With nothing put on: the sign of rims or vinyls */
+static const char *logo_of(int i)
+{
+    static char was[2][FOLDER_NAME], path[2][48]; char who[FOLDER_NAME], full[420], *list, *a; const char *name = g_dress.now[i]; const size_t n = strlen(name);
+    if (!n) return i ? "Logos/Vinyls.tga" : "Logos/Rims.tga";
+    if (!strcmp(was[i], name)) return path[i];
+    snprintf(was[i], sizeof was[i], "%s", name), snprintf(who, sizeof who, "%s", i ? "" : name);
+    if (i) {
+        snprintf(full, sizeof full, "%s/Logos/VinylsLogoList.txt", g_game);
+        for (list = SDL_LoadFile(full, NULL), a = list; a && *a; a += strcspn(a, "\n"), a += *a == '\n')
+            if (!SDL_strncasecmp(a, name, n) && a[n] == ',') { snprintf(who, sizeof who, "%.*s", (int)strcspn(a + n + 1, "\r\n"), a + n + 1); break; }
+        SDL_free(list);
+    }
+    snprintf(path[i], sizeof path[i], "../../Logos/%.30s.tga", who), snprintf(full, sizeof full, "%s/FrontEnd/Daten/%s", g_game, path[i]);
+    if (!who[0] || strlen(who) > 30 || strpbrk(who, "/\\.") || !SDL_GetPathInfo(full, NULL)) snprintf(path[i], sizeof path[i], "../../Logos/%s.tga", i ? "DefVinyl" : "DefRim");
+    return path[i];
+}
+
 /* the car chosen, turning on its own. It is read from its files, so not while the player still runs through the list */
 static void stage(float x, float y, float w, float h)
 {
@@ -596,7 +615,8 @@ static const char *race_icon(int mode)
 static void page_race(int scene)
 {
     char t[64]; const int k = track_now();
-    frame(T(g_c->way ? 544 : g_c->laps ? 57 : 128), race_icon(g_c->way ? 3 : !g_c->laps ? 0 : !g_c->rivals ? 2 : g_c->knock == RACE_KNOCK ? 7 : 1), T(2), scene, NULL);
+    const int part = g_row[MENU_RACE] == R_RIMS ? 0 : g_row[MENU_RACE] == R_VINYL ? 1 : -1;          /* on these two lines the head shows the maker's sign */
+    frame(T(g_c->way ? 544 : g_c->laps ? 57 : 128), part >= 0 && g_c->who && g_c->car[0] == '@' ? (dress(), logo_of(part)) : race_icon(g_c->way ? 3 : !g_c->laps ? 0 : !g_c->rivals ? 2 : g_c->knock == RACE_KNOCK ? 7 : 1), T(2), scene, NULL);
     text(track_name(k, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
     {
         const int race = g_c->laps && !g_c->way, others = !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock == RACE_KNOCK && others, free_ = race && others && g_c->knock >= RACE_DEATH; static const char *const kinds[RACE_KINDS] = {"Laps", "Knock-out", "Fox: escape", "Fox: hunt", "Death match", "Rush hour"}; int r = 0; char how[32];

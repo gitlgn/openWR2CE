@@ -614,6 +614,11 @@ rule was not traced). The player's page: the driver's portrait (`drivers/Driver0
 `body`) and the plate (`Plates`) with its text. Ours: their places and sizes (the original's portrait fills the middle of its sheet, where our values stand). The cups (`Cup_Gold`, `_Silver`, `_Bronze`) stand on the
 original's overview of the career with how many of each were won; we have no such page and show the cup just won on the page after the race.
 
+**Makers of rims and vinyls.** While the original's pages of rims and vinyls are open, the engine draws the maker's sign into the head's box (`LogoRim`, `LogoVinyl`; 280 x 280 `.tga` in the folder
+`Logos` of the game, not below `FrontEnd`): a rim's by its name, else `DefRim.tga`; a vinyl's as `Logos/VinylsLogoList.txt` says (lines `vinyl,maker`), else `DefVinyl.tga`. Ours: on the rim and vinyl
+lines of the race page, for cars of World Racing 2; with nothing put on, `Rims.tga` or `Vinyls.tga`. The car page keeps `Car.tga` (what `LogoCar` draws for the empty maker names of `CarsDB` was not
+looked up).
+
 ## A race
 
 `src/race.c`, after the original where it was looked up:
