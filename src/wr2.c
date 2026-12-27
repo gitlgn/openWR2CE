@@ -185,15 +185,40 @@ static void load_sky(wr2_scenery *s, const char *path)
     if (!b) return;
     for (l = strtok(b, "\r\n"); l; l = strtok(NULL, "\r\n")) {
         char key[32] = "", val[64] = "";
-        if (l[0] == '#') { k = s->nskies < 32 ? &s->sky[s->nskies++] : NULL; continue; }
+        if (l[0] == '#') { k = s->nskies < 32 ? &s->sky[s->nskies++] : NULL; if (k) k->shadow[3] = 192 / 255.f; continue; }
         if (!k || sscanf(l, "%31s %63[^\r\n]", key, val) < 2) continue;
         if (!_stricmp(key, "SkyTex")) strcpy(k->sky, val);
         else if (!_stricmp(key, "FogTab")) strcpy(k->fogtab, val);
         else if (!_stricmp(key, "FogCol")) colour(val, k->fog);
         else if (!_stricmp(key, "SunCol")) colour(val, k->sun);
         else if (!_stricmp(key, "AmbCol")) colour(val, k->ambient);
+        else if (!_stricmp(key, "CarShd")) { unsigned v = 0; sscanf(val, "%x", &v); colour(val, k->shadow), k->shadow[3] = (v >> 24) / 255.f; }
     }
     free(b);
+}
+
+int wr2_load_shade(const wr2_scenery *s, int weather, wr2_shade *m)
+{
+    char path[400]; uint8_t *b; int n = 0, i; float v[15];
+    memset(m, 0, sizeof *m), snprintf(path, sizeof path, "%s/V%d/extra/ShdwMap.smp", s->folder, weather);
+    if (!(b = load(path, &n))) return 0;
+    if (n >= 68) m->w = i32(b), m->h = i32(b + 4), memcpy(v, b + 8, 60);
+    if (n < 68 || m->w < 2 || m->h < 2 || m->w > 16384 || m->h > 16384 || 68 + 4ll * m->w * m->h > n || !(m->height = malloc((size_t)m->w * m->h * 4))) { free(b), memset(m, 0, sizeof *m); return 0; }
+    for (i = 0; i < 3; i++) m->lo[i] = v[2 * i], m->step[i] = v[2 * i + 1];
+    memcpy(m->m, v + 6, 36), memcpy(m->height, b + 68, (size_t)m->w * m->h * 4), free(b);
+    return 1;
+}
+int wr2_shaded(const wr2_shade *m, const float pos[3])
+{
+    float c[3]; int i, x, z;
+    if (!m->height) return 0;
+    for (i = 0; i < 3; i++) { if (!m->step[i]) return 0; c[i] = (pos[0] * m->m[i] + pos[1] * m->m[3 + i] + pos[2] * m->m[6 + i] - m->lo[i]) / m->step[i]; }
+    if (!(c[0] >= 0 && c[1] >= 0 && c[0] < m->w - 1 && c[1] < m->h - 1)) return 0;
+    x = (int)c[0], z = (int)c[1], c[0] -= x, c[1] -= z;
+    {
+        const float *h = m->height + (size_t)z * m->w + x;
+        return c[2] > (h[0] + (h[1] - h[0]) * c[0]) * (1 - c[1]) + (h[m->w] + (h[m->w + 1] - h[m->w]) * c[0]) * c[1] + m->step[0] / m->step[2];
+    }
 }
 
 /* one array of the .qad after the other; keeps the reading inside the file */

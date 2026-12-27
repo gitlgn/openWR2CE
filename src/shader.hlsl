@@ -75,6 +75,29 @@ float4 object_ps(oout i, bool front : SV_IsFrontFace) : SV_Target
 }
 float4 glass_ps(oout i, bool front : SV_IsFrontFace) : SV_Target { return float4(object_ps(i, front).rgb, M.diffuse.a); }     /* windows of cars */
 
+/* the shadow a car throws (the original's rule): first its shape as the sun sees it, how near to the sun it is; then the ground once more */
+float4 cast_vs(oin i) : SV_Position
+{
+    float4 p = float4(dot(i.p, i.m0.xyz) + i.m0.w, dot(i.p, i.m1.xyz) + i.m1.w, dot(i.p, i.m2.xyz) + i.m2.w, 1); uint k = draw.material * 3;
+    return float4(dot(p, cast[k]) * 2 - 1, dot(p, cast[k + 1]) * 2 - 1, dot(p, cast[k + 2]), 1);
+}
+struct dout { float4 pos : SV_Position; float3 p : P; };
+dout dark_vs(gin i) { dout o; o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj); return o; }
+float4 dark_ps(dout i) : SV_Target
+{
+    float4 p = float4(i.p, 1); float most = 0; uint k; int c;
+    for (k = 0; k < cast_info.x; k++) {
+        float2 at = float2(dot(p, cast[3 * k]), dot(p, cast[3 * k + 1])); float z = dot(p, cast[3 * k + 2]), v[4];
+        if (any(abs(i.p.xz - cast_at[k].xz) > 100) || any(at <= .004) || any(at >= .996)) continue;
+        at = at * 256 - .5; int2 q = int2(floor(at)), tile = int2(k & 3, k >> 2) * 256; float2 f = frac(at);
+        for (c = 0; c < 4; c++) { float d = pictures[cast_info.y].Load(int3(tile + q + int2(c & 1, c >> 1), 0)).r; v[c] = d > z ? d : 0; }      /* smoother edges: ours */
+        most = max(most, lerp(lerp(v[0], v[1], f.x), lerp(v[2], v[3], f.x), f.y) * cast_at[k].w);
+    }
+    most *= cast_colour.a;
+    if (most <= 0) discard;
+    return float4(haze(cast_colour.rgb, i.p) * most, most);
+}
+
 struct sout { float4 pos : SV_Position; float3 d : D; };
 sout sky_vs(uint id : SV_VertexID)
 {

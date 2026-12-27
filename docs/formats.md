@@ -151,6 +151,17 @@ Keys `"#XXXX"` in one line, their values in the next. `REIF` half track front an
 * No flashing with the headlights (the original's do so when a car is in the way within 100 m), they do not knock things over. What breaks on them: see "Traffic gets hurt".
 * `tools/traffic.c` lets the traffic drive without a window and counts what goes wrong.
 
+## Shadows under cars, original look (`car_shadow`, `blob_under` in src/main.c, `under_cars`, `draw_casts` in src/draw_vulkan.c, `dark_ps` in src/shader.hlsl)
+
+As in the original:
+
+* A blob (`stdstuff/carshdw.ptx`) on the ground under every car: a quad in the plane of the four points where the wheels touch, its four sides at the ends of the body's box. None while a wheel does not touch or the car blinks. Street traffic has the blob only, at 216/255.
+* Race cars also throw a shadow along the sun on the ground, in the colour and strength of `CarShd` (AARRGGBB) of the weather's `.sky` file (strength 192/255 if the line is missing).
+* `V<n>/extra/ShdwMap.smp` says where the scenery lies in shade: 68 bytes (width, height, then for three axes start and step, then a 3 x 3 matrix whose columns are the axes), then width x height floats of depth. A point deeper than the map is shaded. The car's own shadow fades out and its blob fades in as it drives into shade, within 0.6 s, quicker when fast (down to 0.2 s).
+* In rain (weather 3) there is no sun: blob only, at 0.85. Otherwise the blob is 0.85 times the share of shade.
+
+Ours: the shadow's edge is smoothed with 4 samples of a 256 x 256 depth picture per car; a car farther than 800 from the eye has the blob only; the contact points are the wheels' middles less their radius; the unit of the speed in the fading time is guessed; tracks without `ShdwMap.smp` (those of N.I.C.E.) count as sunny. The modern look has its own shadows and none of this.
+
 ## Cars
 
 `Autos/<name>/`: `<name>.mox` and `.mtl` = the body, `<name>_r_vl`, `_r_vr`, `_r_hl`, `_r_hr` = the wheels (front/rear, left/right), `<name>_colli.cob` =

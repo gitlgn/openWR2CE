@@ -18,7 +18,7 @@ typedef struct { float pos[3], along /* the track so far, dm */, radius /* m, > 
 
 typedef struct { char name[64]; float grip, grip_rear /* 1 = asphalt */, roll /* holds the wheels back */; int air /* "NoKoli": nothing meets it */, marks /* 1 = hard: a sliding tyre leaves black marks and gets hot, 2 = soft: each tyre leaves its trace */; float dust /* 1 = all of it flies */; int sounds /* rolling: 0 like asphalt, 1 grass, 2 gravel, else nothing */, made_of /* hitting it: 0 stone, 1 metal, 2 earth */; } wr2_surface;
 typedef struct { float pos[3]; char name[32] /* of a file in Sounds/ */; float loud, pitch, radius /* m */; int how /* bit 0 = once and again, with a pause, else without end; bit 1 = its pitch varies a little */; float pause[2] /* s, from .. to */; } wr2_sound;
-typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3]; } wr2_sky;
+typedef struct { char sky[64], fogtab[64]; float fog[3], sun[3], ambient[3], shadow[4] /* CarShd: colour and how much, of the shadow a car throws */; } wr2_sky;
 
 typedef struct {
     char folder[300], name[64];                          /* .../Scenarios/<name> */
@@ -68,5 +68,9 @@ int  wr2_in_zone(const wr2_zone *z, const float pos[3]);
 typedef struct { int from, to /* points of the track, over the line if to < from */, first, count /* boards */; } wr2_bend;
 typedef struct { float pos[3], m[9] /* columns right (the way it is seen along), up, ahead */, wave /* 0.1 more with each one */; uint32_t look; /* 1, 2 = seen against, along right; 0x10 = 4 m high, 0x20 = 2 m */ } wr2_board;        /* a light arrow beside the track */
 int wr2_load_boards(const wr2_scenery *s, int weather, int track, int nodes, wr2_bend **bend, int *nbends, wr2_board **board);          /* how many; 0 = none, and nothing to free. nodes: as wr2_load_track said */
+/* V<w>/extra/ShdwMap.smp: how high the sun reaches down, seen along its rays. 0 = not there */
+typedef struct { int w, h; float lo[3], step[3], m[9]; float *height; } wr2_shade;
+int  wr2_load_shade(const wr2_scenery *s, int weather, wr2_shade *m);
+int  wr2_shaded(const wr2_shade *m, const float pos[3]);                 /* 1 = the point lies in the shade */
 wr2_node *wr2_load_track(const wr2_scenery *s, int weather, int track, int *n);       /* NULL = not there */
 #endif
