@@ -1216,9 +1216,12 @@ static void use(VkCommandBuffer c, int pipe, VkBuffer vert, VkBuffer index)
 static void name(VkCommandBuffer c, uint32_t mat) { vkCmdPushConstants(c, g_layout, STAGES, 0, 4, &mat); }
 
 /* the things of N.I.C.E. 2 have a back that is not there: a banner is two faces in one place, each with its own writing. Plants turn to the eye and are wound the other way */
-static void one_sided(VkCommandBuffer c, int on) { if (g_s.game == 2) vkCmdSetCullMode(c, on ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE); }
-/* N.I.C.E. 1 and 2 show the front of a face only (n2track.c winds them by the stored normal): boards and barriers lie back to back in one plane */
-static void ground_sided(VkCommandBuffer c, int on) { if (g_s.game == 2) vkCmdSetCullMode(c, on ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE); }
+static void one_sided(VkCommandBuffer c, int on) { if (g_s.game == 2 || !on) vkCmdSetCullMode(c, on ? VK_CULL_MODE_BACK_BIT : VK_CULL_MODE_NONE); }
+/* World Racing 2 hides the backs of all things but a few (D3DRS_CULLMODE 3 from the start of each frame): but for its trees: boards, signs, fences and railings are two faces in one plane, one lit and one in the shade, which flickered */
+
+static void solid_sided(VkCommandBuffer c, const wr2_mesh_part *p) { if (!g_s.game) vkCmdSetCullMode(c, p->leaves || p->lod >= 0 || p->cut == ROTOR ? VK_CULL_MODE_NONE : VK_CULL_MODE_FRONT_BIT); }
+/* the ground the same; N.I.C.E. 1 and 2 show the front of a face only (n2track.c winds them by the stored normal): boards and barriers lie back to back in one plane */
+static void ground_sided(VkCommandBuffer c, int on) { if (!g_s.game || g_s.game == 2) vkCmdSetCullMode(c, on ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_NONE); }
 
 /* the cars, their instances lie behind those of all objects; clear: 0 = all but clear glass, 1 = that */
 static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_count *n)
@@ -1366,7 +1369,7 @@ static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, dr
         for (i = 0; i < g_s.nkinds; i++) for (l = 0; l < 4; l++) {
             const mesh *m = shape(i); int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
             if (b > 0) for (one_sided(c, g_s.prop[i][0] != 3 || full(i)), j = 0; j < m->nparts; j++) if ((m->part[j].lod < 0 || m->part[j].lod == l) && m->part[j].cut != ROTOR)
-                name(c, m->mat + j), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
+                solid_sided(c, &m->part[j]), name(c, m->mat + j), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
         }
         one_sided(c, 0);
     }
@@ -1498,7 +1501,7 @@ static void draw_objects(VkCommandBuffer c, int pipe, int pass, draw_count *n)
     use(c, 1, g_mvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[pipe]);
     for (i = 0; i < g_s.nkinds; i++) for (l = 0; l < 4; l++) {
         const mesh *m = shape(i); int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
-        if (b > 0) for (one_sided(c, !pass && g_s.prop[i][0] != 3 && !full(i)), j = 0; j < m->nparts; j++) if ((m->part[j].lod < 0 || m->part[j].lod == l) && !(m->part[j].cut == ROTOR && (pipe == P_OBJECTS || pipe == P_DEPTH_OBJECTS))) tell(c, m->mat + j, pass, 0, 0), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
+        if (b > 0) for (one_sided(c, !pass && g_s.prop[i][0] != 3 && !full(i)), j = 0; j < m->nparts; j++) if ((m->part[j].lod < 0 || m->part[j].lod == l) && !(m->part[j].cut == ROTOR && (pipe == P_OBJECTS || pipe == P_DEPTH_OBJECTS))) (void)(pass ? (void)0 : solid_sided(c, &m->part[j])), tell(c, m->mat + j, pass, 0, 0), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
     }
     one_sided(c, 0);
 }

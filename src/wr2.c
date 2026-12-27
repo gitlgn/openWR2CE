@@ -332,6 +332,7 @@ static void material(const char *t, int id, wr2_mesh_part *p)
     p->diffuse[0] = p->diffuse[1] = p->diffuse[2] = .5f;
     snprintf(key, sizeof key, "# 0x%04x", id);
     for (a = t; a && _strnicmp(a, key, strlen(key)); ) if ((a = strchr(a, '\n'))) a++;
+    if (!a && (a = strstr(t, "\n# 0x"))) a = strstr(a + 1, "\n# 0x") ? NULL : a + 1;      /* three old models ask for a number that is not there (cow, boats): the only one there is */
     if (!a) return;
     if (!(e = strstr(a + 1, "\n# "))) e = a + strlen(a);
     while (a && a < e) {

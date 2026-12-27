@@ -723,7 +723,7 @@ float4 car_ps(oout i) : SV_Target
     if (!M.t2 && s == PAINT && i.col.r > 0) bare = saturate(vnoise(i.uv * 60) * .6 + vnoise(i.uv * 190) * .6 + i.col.r * 1.3 - 1.05), c = lerp(c, float3(.16, .155, .15), bare);          /* the traffic's cars have no picture of their scratches */
     float grime = draw.a / 65535.;
     if (grime > 0 && s != LAMP) {                        /* dirt: the game's own picture of it, laid out like the car's; where that is thick it shows first. Wheels have none */
-        float4 q = M.t3 ? pictures[M.t3].Sample(smp, i.uv) : float4(.60, .50, .38, .45 + .5 * vnoise(i.uv * 9) * vnoise(i.uv * 31 + 7) + .2 * vnoise(i.uv * 70)); float w = saturate((q.a + grime * 1.05 - 1) * (M.t3 ? 3 : 1.6)) * (M.t3 ? .92 : .8);
+        float4 q = M.t3 ? pictures[M.t3].Sample(smp, i.uv) : float4(.60, .50, .38, .45 + .5 * vnoise(i.uv * 9) * vnoise(i.uv * 31 + 7) + .2 * vnoise(i.uv * 70)); float w = saturate((q.a + grime * 1.05 - 1) * (M.t3 ? 3 : 1.6)) * (M.t3 ? .92 : .8) * lerp(.3, 1, saturate(grime * 1.15));       /* a film at first, a crust later */
         c = lerp(c, lin(q.rgb) * .8, w), bare = max(bare, w), grime = w;
     } else grime = 0;
     if (draw.b >> 3 && !(draw.b >> 1 & 3) && s != LAMP) {      /* snow that the wheels have thrown up: low on the sides, high on the back, in lumps */
@@ -1129,7 +1129,9 @@ float3 rgb(float3 c) { return float3(c.x + c.y - c.z, c.x + c.z, c.x - c.y - c.z
     if (any(uv < 0) || any(uv > 1)) { steady_out[to] = float4(c, sure); return; }
     {   /* something stood before it: what is there now was not seen yet */
         int2 a = int2(floor(uv * screen.xy - .5)); float off = 1e9; for (x = 0; x < 4; x++) off = min(off, abs(was_moves[clamp(a + int2(x & 1, x >> 1), 0, top)].z - near_.w));
-        if (off > min(.6 + near_.w * (.01 + near_.w * length(up.xyz) * screen.w * .1), near_.w * .1 + 4)) {          /* along a flat road the distance grows with its square from pixel to pixel */ steady_out[to] = float4(c, sure); return; }
+        const float most = min(.6 + near_.w * (.01 + near_.w * length(up.xyz) * screen.w * .1), near_.w * .1 + 4);
+        if (off > most) for (x = 0; x < 16; x++) off = min(off, abs(was_moves[clamp(a + int2(x & 3, x >> 2) - 1, 0, top)].z - near_.w));      /* the edge was looked for among the neighbours, so it may have been a pixel further away: leaves flickered without this */
+        if (off > most) {          /* along a flat road the distance grows with its square from pixel to pixel */ steady_out[to] = float4(c, sure); return; }
     }
     m /= 9, dev = sqrt(max(q / 9 - m * m, 0)) * 1.25 + 1e-4, h = ycc(past_at(uv, n));
     h -= m, k = max(max(abs(h.x) / dev.x, abs(h.y) / dev.y), abs(h.z) / dev.z), h = m + h / max(k, 1);              /* what no neighbour looks like is no longer there */

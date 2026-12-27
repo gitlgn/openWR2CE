@@ -1,7 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - viewer for the sceneries of World Racing 2.
  *   openwr2ce [game folder] [--scenery Italien] [--weather 1..3] [--sky 1..] [--track 1..32] [--node n]
- *             [--at x y z yaw pitch] [--size WxH] [--reach metres] [--shot file.bmp] [--bench frames, with --shot]
+ *             [--at x y z yaw pitch] [--size WxH] [--reach metres] [--shot file.bmp] [--bench frames, with --shot] [--walk frames dm, with --shot: so many more pictures, file.bmp.000 and on, the camera so far ahead from one to the next at 60 a second]
  *             [--look original|modern|sum of the numbers in draw.h]
  *             [--nice2 folder of N.I.C.E. 2 --car name] [--car @name: one of World Racing 2] [--paint n] [--orbit degrees distance height]
  *             [--ease 0 .. 100: World Racing 2's cars from simulation to arcade]
@@ -1864,7 +1864,7 @@ int main(int argc, char **argv)
     int plate_id = 0; const char *plate_text = NULL;     /* --plate */
     int tune_ = 0; setup tuned_ = {{0}};                 /* --tune */
     int cup_ = 0, cup_grid = 0, cup_go = 0;              /* --cup */
-    float moment_ = -1, pilot_part = 0; const char *lan_way = NULL; int lan_players = 2 /* a test: the host starts when so many are there */; int way_ = 0, movers = 1 /* 0: a test without them */; static wr2_scenery s; static wr2_grass grass; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; const char *leaf = NULL /* a page of pages.h */, *picks = NULL /* for tests: rows of it, one after the other; "3+" and "3-" turn, "b" = back */, *wav = NULL, *filmed = NULL /* this replay */, *again = NULL /* a test: the drive is written there and reckoned again */; float film_at = -1; float alarm = 0, blind_steer = 0, blind = 0, blind_shove = 0, soil = 0, sick = 0, ram = 0; int blind_hand = 0, blind_boost = 0, blind_still = 0, blind_brake = 0, blind_up = 0, tunes = 0, orbit = 0, quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, mission = 0, nth = 1, rivals = 0, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, paint = 0, fresh = 0 /* look at the car that comes, do not stay */, look = 0, quit = 0, page = MENU_CLOSED, plain = 1 /* started without saying what to load */, leave = 0, picture = 0, frames = 0, driving = 0, there = 0, pilot = 0, watch = -1;
+    float moment_ = -1, pilot_part = 0, walk_far = 0; int walk = 0; const char *lan_way = NULL; int lan_players = 2 /* a test: the host starts when so many are there */; int way_ = 0, movers = 1 /* 0: a test without them */; static wr2_scenery s; static wr2_grass grass; char why[300] = "", title[400]; const char *scen = "Italien", *shot = NULL; const char *leaf = NULL /* a page of pages.h */, *picks = NULL /* for tests: rows of it, one after the other; "3+" and "3-" turn, "b" = back */, *wav = NULL, *filmed = NULL /* this replay */, *again = NULL /* a test: the drive is written there and reckoned again */; float film_at = -1; float alarm = 0, blind_steer = 0, blind = 0, blind_shove = 0, soil = 0, sick = 0, ram = 0; int blind_hand = 0, blind_boost = 0, blind_still = 0, blind_brake = 0, blind_up = 0, tunes = 0, orbit = 0, quiet = SDL_getenv("OPENWR2CE_QUIET") != NULL, i, mission = 0, nth = 1, rivals = 0, w = 1600, h = 900, bench = 0, weather = 1, sky = 1, track = 1, node = 0, placed = 0, missing, next = -1, paint = 0, fresh = 0 /* look at the car that comes, do not stay */, look = 0, quit = 0, page = MENU_CLOSED, plain = 1 /* started without saying what to load */, leave = 0, picture = 0, frames = 0, driving = 0, there = 0, pilot = 0, watch = -1;
     float back[6], yaw = 0, pitch = 0, speed = 300, seconds = 0, told = 0; double gpu = 0; char code[32] = "", kept_[700]; draw_view v = {0}; draw_count c; SDL_Window *win = NULL; Uint64 t0; static menu_choice m;
     v.passed = 1.f / DRIVE_RATE, v.tan_y = .52f, v.reach = 14000, remember(0), v.look = g_last.modern ? LOOK_MODERN : LOOK_ORIGINAL;
     for (i = 1; i < argc; i++) quiet |= !strcmp(argv[i], "--shot");
@@ -1960,6 +1960,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--pilot") && left) pilot_part = (float)atof(argv[++i]), pilot_part = SDL_clamp(pilot_part, 0, 3600), pilot = (int)ceilf(pilot_part), driving = 1;
         else if (!strcmp(a, "--shot") && left) shot = argv[++i];
         else if (!strcmp(a, "--look") && left) a = argv[++i], v.look = !strcmp(a, "original") ? LOOK_ORIGINAL : !strcmp(a, "modern") ? LOOK_MODERN : atoi(a) & LOOK_MODERN;
+        else if (!strcmp(a, "--walk") && left >= 2) walk = atoi(argv[++i]), walk = SDL_clamp(walk, 0, 999), walk_far = (float)atof(argv[++i]);
         else if (!strcmp(a, "--bench") && left) bench = atoi(argv[++i]), bench = SDL_clamp(bench, 0, 10000);
         else if (!strcmp(a, "--size") && left) { if (sscanf(argv[++i], "%dx%d", &w, &h) != 2 || w < 16 || h < 16 || w > 8192 || h > 8192) return stop(quiet, "--size WxH"); }
         else if (!strcmp(a, "--at") && left >= 5) { int k; for (k = 0; k < 3; k++) v.eye[k] = (float)atof(argv[++i]); yaw = (float)atof(argv[++i]), pitch = (float)atof(argv[++i]), placed = 1; }
@@ -2161,6 +2162,12 @@ int main(int argc, char **argv)
             for (i = 0; ms && i < bench + 2; i++) { view_from(&v, yaw + (i & 1) * .015f, pitch), draw_frame(&v, sky, &c);          /* it swings, or nothing would be drawn out */ if (c.gpu_ms > 0) ms[n++] = c.gpu_ms; if (!draw_picture(NULL)) return stop(1, "the graphics card is lost"); }
             if (n) qsort(ms, n, sizeof *ms, by_size), printf("graphics card: median %.2f ms, slowest 5 %% from %.2f ms, %d frames of %dx%d\n", ms[n / 2], ms[n * 95 / 100], n, w, h);
             free(ms), view_from(&v, yaw, pitch);
+        }
+        for (i = -16; walk && i < walk; i++) {           /* what flickers shows in pictures that follow each other */
+            char t[700]; int k; const float f[3] = {sinf(yaw) * cosf(pitch), sinf(pitch), cosf(yaw) * cosf(pitch)};
+            for (k = 0; k < 3; k++) v.eye[k] += f[k] * walk_far;
+            v.passed = 1.f / 60, v.time += v.passed, view_from(&v, yaw, pitch), draw_frame(&v, sky, &c), snprintf(t, sizeof t, "%s.%03d", shot, i);
+            if (!draw_picture(i < 0 ? NULL : t)) return stop(1, "picture not written");
         }
         { menu_show q; if (g_photo.on) photo_show(&q, v.focus); else if (g_film.on) film_show(&q); else if (g_again.on) again_said(&q); else if (driving) fill(&q, 1);
         if (driving && g_race.on && !g_photo.on) { static char t[600]; int n = 0; for (i = 0; i < q.nlines; i++) n += snprintf(t + n, sizeof t - n, "%d. %.40s %.2f best %.2f\n", i + 1, q.line[i].name, q.line[i].time, q.line[i].best); printf("race: %.2f s, count %d, lap %d, place %d\n%s", g_race.time, q.count, q.lap, q.place, t); { drive_spot w; for (i = 0; i <= g_rivals; i++) if (drive_where(i, &w)) printf("%s%.0f m, %.0f %%", i ? "; " : "way of the cars: ", w.laps * w.lap + w.along, w.strength * 100); printf("\n"); } }

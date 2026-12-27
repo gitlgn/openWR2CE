@@ -54,7 +54,8 @@ Modes 0 and 16 were read off the game's shaders; the rest follows the tool kit a
 * `.mox` model: "!XOM", version, i32 vertices, triangles, chunks, materials, parts, blinkers; 40 bytes a vertex (place, normal, uv, uv2),
   3 u16 a triangle. Version 0x02..: 24 bytes a chunk (?, material, first, count, ..), 336 a material, 196 a part with matrix and parent.
   Version 0x0001 (from World Racing 1, still used for signs and flowers): 12 bytes a chunk (?, material, first, count as u16), no parts.
-* `.mtl`: text beside it, one section for each material.
+* `.mtl`: text beside it, one section for each material. Three old models (`Kuhl1`, `Boot1` twice) name a number that is not there; their only section is taken (ours: how the original finds it was not looked up).
+* Only the front of a face is drawn (`D3DRS_CULLMODE` 3 from the start of a frame, 0x4dc32d), but for trees: boards, signs, fences and railings are two faces in one plane, each with its own picture or light.
 * `.tree`: "EERT", i32 vertices, leaf vertices, indices; 2 x 64 text (bark, leaves); 3 steps of the trunk (first vertex, count, first
   index, triangles); 3 steps of the leaves (the same and the number of indices, four times in a row: four orders of drawing);
   32 bytes a vertex; for each leaf vertex 16 bytes: the bundle's centre and colour (grey 108-255: light and dark bundles of the crown). Leaf bundles face the eye.
@@ -435,7 +436,7 @@ Check: `tools/fell.c`.
 
 `Autos/<car>/textures_PC/dirt.ptx`, in 86 of the 90 cars, is laid out like the car's own picture. Its alpha says in which order it gets dirty, the arcs of the wipers stay clean. One number for each car, 0 .. 1.
 
-As in the original: it grows with each wheel that throws up dust, by its slip x (dust + .01) x (1 - sqrt(dirt)) x 1e-4 a second; water and zones of kind 14 wash it off. Ours: 25 times as fast, else one would drive for hours to see it; rolling on soft ground is enough;
+As in the original: it grows with each wheel that throws up dust, by its slip x (dust + .01) x (1 - sqrt(dirt)) x 1e-4 a second; water and zones of kind 14 wash it off. Ours: 5 times as fast, else one would drive for hours to see it, and a thin film at first that thickens; rolling on soft ground is enough;
 rain washes slowly on hard ground; the glass and, without a picture of their own, the wheels get dirty too. Seen in the modern look only. Switch: `LOOK_DIRT`.
 
 ## Smoke, fire, sparks with light (src/effects.c, switch `LOOK_CRASH`)
