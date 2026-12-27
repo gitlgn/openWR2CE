@@ -188,6 +188,12 @@ As in the original: the sky is a flat roof at height 2048. Where the sight from 
 
 Guesses: below the horizon and beyond 200000 along the sight there is FogCol alone (the original treats these apart, how was not read); the special fog of some weathers (density 0.001) is not built. Tracks of N.I.C.E. keep the plain gradient.
 
+## Rotors, both looks (`rotor_ps` in src/shader.hlsl, `rotor2_ps` in src/modern.hlsl)
+
+As in the original: the picture `rotor` of the flying things' models is turned about its middle at 10 rad/s, its corners clamped, and blended by its alpha over what is behind. Here the turning is done while sampling, not by drawing a turned copy of the picture first.
+
+Guesses: the direction of turning. Ours: the disc is drawn after all solid things and hides nothing; shadows, rays and mirrorings on cars take it as before (a solid picture with holes, not turning).
+
 ## Cars
 
 `Autos/<name>/`: `<name>.mox` and `.mtl` = the body, `<name>_r_vl`, `_r_vr`, `_r_hl`, `_r_hr` = the wheels (front/rear, left/right), `<name>_colli.cob` =

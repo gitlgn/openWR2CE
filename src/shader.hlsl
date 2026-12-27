@@ -107,6 +107,14 @@ float4 object_ps(oout i, bool front : SV_IsFrontFace) : SV_Target
 }
 float4 glass_ps(oout i, bool front : SV_IsFrontFace) : SV_Target { return float4(object_ps(i, front).rgb, M.diffuse.a); }     /* windows of cars */
 
+/* a rotor (the original's rule): its picture turns about its middle, 10 rad/s, and is blended */
+float2 spun(float2 uv) { float a = right.w * 10, s = sin(a), k = cos(a); float2 q = uv - .5; return clamp(float2(q.x * k - q.y * s, q.x * s + q.y * k) + .5, .5 / 128, 1 - .5 / 128); }
+float4 rotor_ps(oout i) : SV_Target
+{
+    float4 x = pictures[M.t1].Sample(smp, spun(i.uv)); float3 n = normalize(i.n), l = sun_col.rgb * saturate(dot(n, sun_dir.xyz)) * (1 - i.col.w) + ambient.rgb * (1 + .4 * n.y);
+    return float4(haze(x.rgb * M.diffuse.rgb * 2 * M.gain * l, i.p), x.a);
+}
+
 /* the shadow a car throws (the original's rule): first its shape as the sun sees it, how near to the sun it is; then the ground once more */
 float4 cast_vs(oin i) : SV_Position
 {

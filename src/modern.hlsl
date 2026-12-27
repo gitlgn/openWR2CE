@@ -567,6 +567,14 @@ float4 object2_ps(oout i) : SV_Target
     return float4(haze(c + lit, i.p, e.y), a);
 }
 
+/* a rotor: its picture turns about its middle, 10 rad/s, and is blended (as spun() in shader.hlsl) */
+float4 rotor2_ps(oout i) : SV_Target
+{
+    float a = right.w * 10, s = sin(a), k = cos(a); float2 q = i.uv - .5, uv = clamp(float2(q.x * k - q.y * s, q.x * s + q.y * k) + .5, .5 / 128, 1 - .5 / 128);
+    float4 x = PICTURE(M.t1).Sample(smp, uv); float3 v = i.p - eye.xyz, n = normalize(i.n); float2 e = effect(i.pos, dot(v, fwd.xyz));
+    return float4(haze(lin(x.rgb * M.diffuse.rgb) * (SUN * saturate(abs(dot(n, S))) + sky_light(n)), i.p, e.y), x.a);
+}
+
 /* ---- the surroundings of a car: all six sides of a cube in one go, simple light, no effects */
 static const float3 SIDE[6] = {float3(1, 0, 0), float3(-1, 0, 0), float3(0, 1, 0), float3(0, -1, 0), float3(0, 0, 1), float3(0, 0, -1)};
 static const float3 SIDE_R[6] = {float3(0, 0, -1), float3(0, 0, 1), float3(1, 0, 0), float3(1, 0, 0), float3(1, 0, 0), float3(-1, 0, 0)};
