@@ -40,6 +40,7 @@ One line for each gap that was found by going through the games' files and rules
 | Its real sky, snow | decide | World Racing 2's sky; light rain for snow |
 | Race cheats, three of seven career cheats | decide | |
 | Its own replays and ghosts | decide | |
+| Number plates with own text on its cars | no | their models have no plate; World Racing 2's cars have it |
 | 71 films that no moment of the career plays | no | most were never played there; the player shows them |
 
 ## N.I.C.E. 1
