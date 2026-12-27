@@ -20,6 +20,7 @@ typedef struct { int (*name)(const char *code, char *title, int size), (*load)(c
 extern const nice2_more *nice2_guests;
 void nice2_lamps(car *c, const float lamp[2][3] /* tail, head: x to the side, y above the middle of the wheel, z */, float radius);
 uint8_t *nice2_file(const char *game, const char *dir, const char *name, size_t *size);     /* unpacked, to be freed */
+int nice2_tga(const uint8_t *b, size_t n, int keyed, wr2_picture *p);                     /* a .TGA as the games have them; keyed: black is a hole, of 32 bits its own alpha */
 n2_mesh *nice2_mesh(const char *game, const char *dir, const char *name);
 /* pictures, wheel_pictures: a folder, or the code of a car; y of the body from the wheels' middle; z of the axles */
 int nice2_make_car(const char *game, const char *pictures, const n2_mesh *body, const char *wheel_pictures, const n2_mesh *wheel, float radius, const float half[2], const float z[2], car *c);

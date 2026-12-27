@@ -61,7 +61,7 @@ static uint8_t *read_file(const char *game, const char *dir, const char *name, s
 }
 
 /* ---- pictures: .TGA with 8, 16, 24 or 32 bits; made into BGRA with all smaller sizes */
-static int tga(const uint8_t *b, size_t n, int keyed, wr2_picture *p)
+int nice2_tga(const uint8_t *b, size_t n, int keyed, wr2_picture *p)
 {
     int w, h, bpp, x, y, k, pal, palbytes; size_t off, need;
     memset(p, 0, sizeof *p);
@@ -154,7 +154,7 @@ static int picture(const char *game, const char *code, const char *name, int key
             if (i) snprintf(dir, sizeof dir, "Div/Textures"); else snprintf(dir, sizeof dir, strchr(code, '/') ? "%s" : "Autos/%s/Textures", code);
             snprintf(file, sizeof file, "%s.TGA", s);
             if (!(b = read_file(game, dir, file, &n))) continue;
-            ok = tga(b, n, keyed, &c->picture[c->npictures]), free(b);
+            ok = nice2_tga(b, n, keyed, &c->picture[c->npictures]), free(b);
             if (ok) return c->npictures++;
             wr2_free_picture(&c->picture[c->npictures]);
         }

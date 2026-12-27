@@ -1,10 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * openWR2CE - check of src/arms.c: gcc -Isrc tools/arms.c src/arms.c src/ground.c src/loose.c src/world.c src/n2track.c src/wr2.c -lm
+ * openWR2CE - check of src/arms.c: gcc -Isrc tools/arms.c src/arms.c src/ground.c src/loose.c src/world.c src/n2track.c src/wr2.c src/armlook.c src/nice2.c src/finer.c src/plate.c src/nice1/nice1.c src/alps4.c src/nice1/n1track.c src/nice1/n1car.c -lm
+ * With two arguments, the folders of N.I.C.E. 2 and N.I.C.E. 1 ("" = not there): every weapon's model of them is read (armlook.c).
  * Then N.I.C.E. 1's two (arms_n1) and weapons loaded one by one (arms_load). Each weapon against a car that stands ahead (or drives over what lies there), then ten minutes of a wild crowd, twice: finite, and the same both times. */
 #include <math.h>
 #include <stdio.h>
 #include <string.h>
-#include "arms.h"
+#include "armlook.h"
+#include <stdlib.h>
 #define DT (1.f / DRIVE_RATE)
 static arms_body b[ARMS_BODIES]; static int failed, g_n1;
 static void put(int i, float x, float z, float speed)
@@ -90,9 +92,23 @@ static void loaded(void)
     arms_left(0, left), arms_look(0, &v);
     CHECK(other == 2 && left[ARM_DEFLECTOR] == 0 && left[ARM_BALLS] == 2 && left[ARM_GATLING] == -1 && v.arm == ARM_BALLS, "they work: %d hits turned, %d deflector hits and %d bearing loads left", other, left[ARM_DEFLECTOR], left[ARM_BALLS]);
 }
-int main(void)
+/* the models as the originals have them: all corners finite, all parts inside the mesh and their pictures there */
+static void looks(const char *nice2, const char *nice1)
+{
+    static car c; int k, old, i, j, got = 0, bad = 0;
+    for (old = 0; old < 2; old++) for (k = 0; k < ARMLOOK_ALL; k++) {
+        if (!armlook_model(nice2, nice1, old, k, &c)) continue;
+        for (got++, i = 0; i < c.mesh[0].nverts; i++) for (j = 0; j < 3; j++) bad += !isfinite(c.mesh[0].vert[i].pos[j]) || !isfinite(c.mesh[0].vert[i].normal[j]) || fabsf(c.mesh[0].vert[i].pos[j]) > 200;
+        for (i = 0; i < c.mesh[0].nparts; i++) bad += c.mesh[0].part[i].first + c.mesh[0].part[i].count > c.mesh[0].nverts || c.mesh[0].part[i].picture >= c.npictures;
+        printf("old %d weapon %d: %d corners, %d parts, %d pictures\n", old, k, c.mesh[0].nverts, c.mesh[0].nparts, c.npictures);
+        car_free(&c), memset(&c, 0, sizeof c);
+    }
+    CHECK(!bad, "models: %d of %d read, %d things wrong in them", got, 2 * ARMLOOK_ALL, bad);
+}
+int main(int argc, char **argv)
 {
     int a, t, n, i, h1, h2; const arms_hit *h; const arms_news *q; double x, y;
+    if (argc > 2) looks(argv[1], argv[2]);
     for (a = 0; a < ARMS; a++) {
         const int behind = a == ARM_COUNTER; int hits = 0, spelled = 0, self = 0; float hurt = 0, push = 0, small = 1;
         arms_stop(), arms_start(NULL, 2, 0, 0, 0), memset(b, 0, sizeof b), arms_give(0, a);
