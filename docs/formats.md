@@ -601,6 +601,12 @@ The car in our menu (`src/stage.hlsl`, `draw_stage`) is our own: smaller, so tha
 spacing was not looked up); long texts get narrower; what a wide window shows beside the sheet is its mirror image; behind the pause the race shows through; "Light" (morning, day, evening = V1, V2, V3, named
 by their colours: the game's own words for its weathers are not tied to a folder in its data), "Driving" and "Graphics" are our words, in English only.
 
+**The filter of the car and the track page.** The original has three signs below the head of the list (`Navigation/Filter1..3.tga` at 574, 598, 622 / 128, 16 x 16, a box of 20 x 20 behind
+the one in force): all, bought (`FlagRelease` > 0), available (not owned, `Score` or `mDistance` < money x 10). One that would show nothing is marked with `NoFilter.tga` and passed over. Ours: the same signs
+and places; "available" = not owned and payable at our prices; our lists stay grouped by maker and scenery (not sorted by price) and show 10 lines so that the signs have room; F or the gamepad's west button
+turns it, a click too, and its word (`Texte` 29, 31, 30) stands between the two buttons. Kept in the settings (`EXTRA_CARS`, `EXTRA_TRACKS`). The original's altitude profile and road surface on the track page
+are never shown by its script and are left out.
+
 ## A race
 
 `src/race.c`, after the original where it was looked up:

@@ -38,7 +38,7 @@ static int g_font, g_wide[256]; static int g_pick /* the track and car pages cho
 static draw_quad g_q[QUADS]; static int g_nq; static float g_scale, g_left; static int g_w, g_h;
 static struct { float x, y, w, h; int act; } g_spot[60]; static int g_nspots;                /* where the mouse finds something */
 enum { R_PAINT, R_RIMS, R_VINYL, R_SETUP, R_KIND, R_RIVALS, R_STRENGTH, R_LAPS, R_LIGHT, R_RAIN, R_TRAFFIC, R_GO, RACE_ROWS };
-enum { A_UP = 1, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_PAINT, A_ROW = 100 };
+enum { A_UP = 1, A_DOWN, A_LEFT, A_RIGHT, A_OK, A_BACK, A_PAINT, A_FILTER, A_SHOW /* and the two after it */, A_ROW = 100 };
 static float g_mouse[2]; static int g_stick;
 static char g_nice[300], g_shown[32]; static int g_shown_paint = -1, g_paints, g_there /* a car stands on the stage */; static Uint64 g_since /* the choice last changed */, g_turning;
 
@@ -331,6 +331,27 @@ static int buy(int kind, int i)
     return g_poor ? MENU_STAY : MENU_CHANGED;
 }
 
+/* The original's filter of the two long lists: all, bought, or what the money does for. One that would show nothing is passed over */
+enum { SHOW_ALL, SHOW_BOUGHT, SHOW_OPEN, SHOWS };
+#define LISTED 10                                        /* lines of these two lists: the filter's signs stand above them */
+static int items(int kind) { return kind == PROFILE_CAR ? g_ncars : g_front.ntracks; }
+static int chosen(int kind) { return kind == PROFILE_CAR ? car_now() : track_now(); }
+static void take(int kind, int i) { if (kind == PROFILE_CAR) set_car(i); else set_track(i); }
+static int kin(int kind, int i, int k) { return kind == PROFILE_CAR ? same_group(i, k) : g_front.track[i].scenery == g_front.track[k].scenery; }
+static int passes(int kind, int i, int how) { return how == SHOW_ALL || (how == SHOW_BOUGHT ? may(kind, i) : !may(kind, i) && price(kind, i) <= profile_money(g_c->who, points())); }
+static int any(int kind, int how) { int i; for (i = 0; i < items(kind); i++) if (passes(kind, i, how)) return 1; return 0; }
+static int *wanted(int kind) { return &g_c->extra[kind == PROFILE_CAR ? EXTRA_CARS : EXTRA_TRACKS]; }
+static int shown_how(int kind) { const int how = *wanted(kind); return how > SHOW_ALL && how < SHOWS && any(kind, how) ? how : SHOW_ALL; }
+static void show_only(int kind, int how)                 /* what is chosen stays if it may, else the first of its group or of all */
+{
+    int i, now, to = -1;
+    if (!any(kind, how)) return;
+    *wanted(kind) = how, now = chosen(kind);
+    if (passes(kind, now, how)) return;
+    for (i = 0; i < items(kind); i++) if (passes(kind, i, how)) { if (kin(kind, i, now)) { to = i; break; } if (to < 0) to = i; }
+    take(kind, to);
+}
+
 /* rims and vinyls: what there is for this car, and what is being looked at */
 static struct { char car[32], now[2][FOLDER_NAME]; folders all[2]; } g_dress; static const int g_part[2] = {PROFILE_RIM, PROFILE_VINYL};
 static SDL_EnumerationResult SDLCALL a_vinyl(void *into, const char *dir, const char *name)
@@ -505,21 +526,41 @@ static const char *flag_of(const char *folder)
     for (i = 0; i < (int)SDL_arraysize(f); i++) if (!SDL_strcasecmp(f[i][0], folder)) return f[i][1];
     return NULL;
 }
+/* the three signs of the filter where the original has them, and its word for the one in force beside the key of it */
+static void filter_signs(int kind, int how)
+{
+    static const char *const sign[SHOWS] = {"Navigation/Filter1.tga", "Navigation/Filter2.tga", "Navigation/Filter3.tga"}; static const int word[SHOWS] = {29, 31, 30}; int i; char t[64];
+    for (i = 0; i < SHOWS; i++) {
+        const float x = 574 + 24.f * i;
+        if (i == how) box(x - 2, 126, 20, 20, 255, 255, 255, 90);
+        image(sign[i], x, 128, 16, 16, 255, 255, 255, 255), spot(x - 4, 124, 24, 24, A_SHOW + i);
+        if (!any(kind, i)) image("Navigation/NoFilter.tga", x - 2, 126, 20, 20, 255, 255, 255, 255);
+    }
+    snprintf(t, sizeof t, "F: %s", T(word[how])), text(t, 320, 422, 150, 20, MIDDLE, .8f, 128), spot(320, 416, 150, 32, A_FILTER);
+}
+/* the right column of the two pages: what the filter lets through of this group, and what is chosen in any case */
+static void long_list(int kind, const char *group)
+{
+    const int how = shown_how(kind), now = chosen(kind); int i, first = now, end, n = 0, at = 0, top, line = 0; char t[64];
+    while (first > 0 && kin(kind, first - 1, now)) first--;
+    for (end = first; end < items(kind) && kin(kind, end, now); end++) if (end == now || passes(kind, end, how)) { if (end == now) at = n; n++; }
+    head_of_list(group, n), filter_signs(kind, how);
+    top = SDL_min(at - LISTED / 2, n - LISTED), top = SDL_max(top, 0);
+    for (i = first, n = 0; i < end && line < LISTED; i++) {
+        if ((i != now && !passes(kind, i, how)) || n++ < top) continue;
+        const float y = 148 + 24.f * line++;
+        if (i == now) bar(470, y, 190);
+        text(kind == PROFILE_CAR ? g_car[i].title : track_name(i, t, sizeof t), 480, y, 170, 24, MIDDLE, 1, i == now ? 255.f : may(kind, i) ? 128.f : 64.f), spot(470, y, 190, 24, A_ROW + i);
+    }
+}
 static void page_track(int scene)
 {
     static const char *const behind[] = {"", "Italy", "Egypt", "Hawaii", "Miami", "Testcenter", "HHeimRing"}, *const flag[] = {"", "FlagItaly", "FlagEgypt", "FlagHawaii", "flagusa", "flaggermany", "flaggermany"};
-    char a[64], b[64], t[64]; const int now = track_now(), s = scenery_now(); int i, first = now, n, top;
+    char a[64], b[64], t[64]; const int now = track_now(), s = scenery_now();
     if (s < 7) snprintf(a, sizeof a, "sceneries/BG_%s.tga", behind[s]), snprintf(b, sizeof b, "sceneries/%s.tga", flag[s]);
     else { const char *f = flag_of(g_land[s - 7].folder); if (f) snprintf(b, sizeof b, "sceneries/%s.tga", f); else snprintf(b, sizeof b, "Logos/Drive.tga"); }
     frame(T(12), b, offer(PROFILE_TRACK, now), scene, s < 7 ? a : NULL);
-    while (first > 0 && g_front.track[first - 1].scenery == s) first--;
-    for (n = 0; first + n < g_front.ntracks && g_front.track[first + n].scenery == s;) n++;
-    head_of_list(scenery_name(s), n), top = window(n, now - first);
-    for (i = 0; i < ROWS && top + i < n; i++) {
-        const int k = first + top + i; const float y = 130 + 24.f * i;
-        if (k == now) bar(470, y, 190);
-        text(track_name(k, t, sizeof t), 480, y, 170, 24, MIDDLE, 1, k == now ? 255.f : may(PROFILE_TRACK, k) ? 128.f : 64.f), spot(470, y, 190, 24, A_ROW + k);
-    }
+    long_list(PROFILE_TRACK, scenery_name(s));
     if (g_front.track[now].way) way_map(now, 196, 170, 232); else if (s > 6) line_map(now, 196, 170, 232); else image(g_front.track[now].map, 196, 170, 232, 232, 255, 255, 255, 255);
     if (g_front.track[now].direction == 1 || g_front.track[now].direction == 2) image(g_front.track[now].direction == 1 ? "TrackMaps/Direction1.tga" : "TrackMaps/Direction2.tga", 372, 136, 64, 64, 255, 255, 255, 255);
     snprintf(t, sizeof t, "%d m", g_front.track[now].metres), text(t, 316, 110, 120, 24, RIGHT, 1, 192);
@@ -527,17 +568,10 @@ static void page_track(int scene)
 }
 static void page_car(int scene)
 {
-    const int now = car_now(); int i, first = now, n, top; char t[64]; const char *kmh = T(203); float y = 266;
+    const int now = car_now(); char t[64]; const char *kmh = T(203); float y = 266;
     frame(T(13), "Logos/Rims.tga", g_ncars ? offer(PROFILE_CAR, now) : T(2), scene, NULL);
     if (!g_ncars) return;
-    while (first > 0 && same_group(first - 1, now)) first--;
-    for (n = 0; first + n < g_ncars && same_group(first + n, now);) n++;
-    head_of_list(g_car[now].group, n), top = window(n, now - first);
-    for (i = 0; i < ROWS && top + i < n; i++) {
-        const int k = first + top + i; const float line = 130 + 24.f * i;
-        if (k == now) bar(470, line, 190);
-        text(g_car[k].title, 480, line, 170, 24, MIDDLE, 1, k == now ? 255.f : may(PROFILE_CAR, k) ? 128.f : 64.f), spot(470, line, 190, 24, A_ROW + k);
-    }
+    long_list(PROFILE_CAR, g_car[now].group);
     text(g_car[now].group, 316, 84, 120, 24, RIGHT, 1, 192), text(g_car[now].title, 316, 110, 120, 24, RIGHT, 1, 255);
     stage(170, 134, 280, 132);
     if (g_car[now].own >= 0) {
@@ -1461,8 +1495,25 @@ static int turn(int by)                                  /* left, right */
     static const int busy[] = {0, 40, 70, 100}, tank[] = {0, 50, 100}, hard[] = {60, 80, 100, 0}, ease[] = {0, 50, 100}, lights[] = {1, 2, 3, 4 /* night */}, loud[] = {0, 25, 50, 75, 100}, laps[] = {0, 1, 2, 3, 5, 10};
     const int row = g_row[g_page];
     if (g_page == MENU_SHEET) return sheet_does(by);
-    if (g_page == MENU_TRACK) { int i, s = scenery_now(); s = (s - 1 + by + 6 + g_nlands) % (6 + g_nlands) + 1; for (i = 0; i < g_front.ntracks; i++) if (g_front.track[i].scenery == s) { set_track(i); break; } }
-    else if (g_page == MENU_CAR && g_ncars) { int i = car_now(), k = i; do i = (i + by + g_ncars) % g_ncars; while (i != k && same_group(i, k)); while (i > 0 && same_group(i - 1, i)) i--; set_car(i); }
+    if (g_page == MENU_TRACK) {                          /* the next scenery that has something to show */
+        const int how = shown_how(PROFILE_TRACK), all = 6 + g_nlands; int i, k, s = scenery_now();
+        for (k = 0; k < all; k++) {
+            s = (s - 1 + by + all) % all + 1;
+            for (i = 0; i < g_front.ntracks && (g_front.track[i].scenery != s || !passes(PROFILE_TRACK, i, how)); i++) ;
+            if (i < g_front.ntracks) { set_track(i); break; }
+        }
+    }
+    else if (g_page == MENU_CAR && g_ncars) {            /* the next maker likewise */
+        const int how = shown_how(PROFILE_CAR), was = car_now(); int i = was, j, k;
+        for (k = 0; k < g_ncars; k++) {
+            i = (i + by + g_ncars) % g_ncars;
+            if (same_group(i, was) || !passes(PROFILE_CAR, i, how)) continue;
+            for (j = i; j > 0 && same_group(j - 1, i); ) j--;
+            while (!passes(PROFILE_CAR, j, how)) j++;
+            set_car(j);
+            break;
+        }
+    }
     else if (g_page == MENU_CAREER && g_nlist) { int k = place_in_list(g_mission) + by * (ROWS - 1); g_mission = g_list[SDL_clamp(k, 0, g_nlist - 1)]; }
     else if (g_visit && g_page == MENU_RACE && (row == R_KIND || row == R_TRAFFIC)) return MENU_STAY;       /* neither is there between computers */
     else if (g_page == MENU_MISSION) paint(by);
@@ -1534,8 +1585,11 @@ static int turn(int by)                                  /* left, right */
 }
 static void move(int by)
 {
-    if (g_page == MENU_TRACK) { int i = track_now(), k = i + by; if (k >= 0 && k < g_front.ntracks && g_front.track[k].scenery == g_front.track[i].scenery) set_track(k); }
-    else if (g_page == MENU_CAR) { int i = car_now(), k = i + by; if (k >= 0 && k < g_ncars && same_group(i, k)) set_car(k); }
+    if (g_page == MENU_TRACK || g_page == MENU_CAR) {
+        const int kind = g_page == MENU_CAR ? PROFILE_CAR : PROFILE_TRACK; int i, k, how;
+        if (!items(kind)) return;
+        for (how = shown_how(kind), i = chosen(kind), k = i + by; k >= 0 && k < items(kind) && kin(kind, i, k); k += by) if (passes(kind, k, how)) { take(kind, k); break; }
+    }
     else if (g_page == MENU_CAREER) { const int k = place_in_list(g_mission) + by; if (k >= 0 && k < g_nlist) g_mission = g_list[k]; }
     else if (g_page == MENU_SHEET) { const int n = g_sheet.n; int i, k = *pages_row(); for (i = 0; i < n; i++) if (k = (k + by + n) % n, g_sheet.r[k].can) { *pages_row() = k; break; } }
     else if (g_page == MENU_PAUSE) do g_row[g_page] = (g_row[g_page] + by + PAUSE_ROWS) % PAUSE_ROWS; while (!pauses(g_row[g_page]));
@@ -1655,6 +1709,16 @@ static int act(int a)
     case A_RIGHT: return turn(1);
     case A_OK: return ok();
     case A_BACK: return back();
+    case A_FILTER: case A_SHOW + SHOW_ALL: case A_SHOW + SHOW_BOUGHT: case A_SHOW + SHOW_OPEN:
+        if (g_page == MENU_TRACK || g_page == MENU_CAR) {
+            const int kind = g_page == MENU_CAR ? PROFILE_CAR : PROFILE_TRACK; int how = a == A_FILTER ? shown_how(kind) : a - A_SHOW;
+            if (!items(kind)) break;
+            if (a == A_FILTER) do how = (how + 1) % SHOWS; while (!any(kind, how));
+            else if (!any(kind, how)) break;
+            show_only(kind, how);
+            return MENU_CHANGED;
+        }
+        break;
     case A_PAINT: if (g_page == MENU_CAR || g_page == MENU_RACE || g_page == MENU_MISSION) paint(1); else if (g_page == MENU_SERIES) paint(1), to_plan(); break;
     default: if (a >= A_ROW) { a -= A_ROW; if (g_page == MENU_TRACK) set_track(a); else if (g_page == MENU_CAR) set_car(a); else if (g_page == MENU_CAREER) g_mission = g_list[SDL_clamp(a, 0, g_nlist - 1)]; else if (g_page == MENU_SHEET) { if (a < g_sheet.n && g_sheet.r[a].can) *pages_row() = a; } else g_row[g_page] = a; }
     }
@@ -1698,6 +1762,7 @@ int menu_event(const SDL_Event *e)
         case SDLK_RIGHT: a = A_RIGHT; break;
         case SDLK_RETURN: case SDLK_KP_ENTER: case SDLK_SPACE: a = e->key.repeat ? 0 : A_OK; break;
         case SDLK_L: a = e->key.repeat ? 0 : A_PAINT; break;                /* as while driving */
+        case SDLK_F: a = e->key.repeat ? 0 : A_FILTER; break;
         case SDLK_BACKSPACE: case SDLK_ESCAPE: a = e->key.repeat ? 0 : A_BACK; break;
         }
         break;
@@ -1710,6 +1775,7 @@ int menu_event(const SDL_Event *e)
         case SDL_GAMEPAD_BUTTON_SOUTH: a = A_OK; break;
         case SDL_GAMEPAD_BUTTON_EAST: a = A_BACK; break;
         case SDL_GAMEPAD_BUTTON_NORTH: a = A_PAINT; break;
+        case SDL_GAMEPAD_BUTTON_WEST: a = A_FILTER; break;
         case SDL_GAMEPAD_BUTTON_START: a = g_page == MENU_PAUSE ? A_BACK : A_OK; break;
         }
         break;
