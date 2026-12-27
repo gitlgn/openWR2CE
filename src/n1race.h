@@ -33,4 +33,11 @@ static inline int n1_turbo_step(n1_turbo *t, int held, int key /* a driver's: pr
     return t->on;
 }
 static inline float n1_turbo_push(float v /* m/s forwards */) { return 7000 / 256.f / fmaxf(1, (v * 256 - 28444.4f) * .002f); }     /* m/s^2 */
+/* ---- the repair set (0x406710 a driver's key, 0x412516 computer drivers, 0x41e13a each step): a load works for 5 s at most and takes 4 % of damage a
+ * second; when the time or the damage is used up it stops, and only then the tyres are whole. One may drive meanwhile. Computer drivers: 20 s between two */
+#define N1_REPAIR_TIME 5.f                               /* s: its timer of 20, which sinks as the damage does */
+#define N1_REPAIR_RATE 4.f                               /* % a second */
+#define N1_REPAIR_FROM 20.f                              /* a driver: from this damage on, or with a flat tyre */
+#define N1_REPAIR_AI 50.f                                /* a computer driver: above this */
+#define N1_REPAIR_WAIT 20.f
 #endif

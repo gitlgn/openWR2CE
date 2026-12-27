@@ -479,6 +479,14 @@ void drive_struck(const float at[3], const float dv[3], float keeps, float spin,
     h->body += hurt, h->motor += hurt * .6f, wr2_damage_sum(h);
     if (h->body >= 100) h->dead = 1;
 }
+void drive_heal(float x)
+{
+    wr2_damage *h = g_me->drive && g_me->drive->damage ? (wr2_damage *)g_me->drive->damage(-1) : NULL; int i;
+    if (!h || !h->on || h->dead) return;
+    h->motor = fmaxf(0, h->motor - x), h->gearbox = fmaxf(0, h->gearbox - x), h->springs = fmaxf(0, h->springs - x), h->body = fmaxf(0, h->body - x), h->brakes = fmaxf(0, h->brakes - x);
+    for (i = 0; i < 4; i++) if (h->tyre[i] < 99) h->tyre[i] = fmaxf(0, h->tyre[i] - x);       /* a flat one only at the end */
+    wr2_damage_sum(h);
+}
 static void hexed(void)                                  /* after the step: what no pedal does */
 {
     static const float none[3]; const drive_hex *h = drive_hexed; loose_car c = {0}; float dv[3] = {0}, l; drive_pose p; int k;

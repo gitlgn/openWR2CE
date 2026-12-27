@@ -555,6 +555,7 @@ static int people_of(const drive_pose *p, draw_thing *g, int at)
 }
 /* ---- weapons (arms.c): what they do to the cars, how it looks and sounds */
 static int old_track(const char *name) { if (!SDL_strncasecmp(name, "n2_", 3)) name += 3; return !SDL_strncasecmp(name, "N1", 2) || !SDL_strncasecmp(name, "R1", 2); }      /* of N.I.C.E. 1 */
+static int n1_car_rules(const car *c) { return !drive_n1old && ((g_place && old_track(g_place->name)) || !SDL_strncmp(c->code, "N1", 2)); }      /* a race or a car of N.I.C.E. 1 */
 static int g_shape[ARMS_ALL];
 static int g_first_arm = -1, g_fires /* steps between two shots */;                             /* for tests */
 static void take_arms(void)                              /* before the scenery */
@@ -582,6 +583,7 @@ static int arms_bodies(arms_body *b)
         memcpy(q->pos, p[1].pos, 12), memcpy(q->axis, p[1].axis, 36), h = street ? traffic_damage(j) : drive_damage(i);
         for (k = 0; k < 3; k++) q->vel[k] = p[1].resets != p[0].resets ? 0 : (p[1].pos[k] - p[0].pos[k]) * .1f * DRIVE_RATE;
         q->hi[0] = c->wheel[1].at[0] + 1.5f, q->hi[1] = 13, q->hi[2] = c->wheel[0].at[2] + 8, q->lo[0] = -q->hi[0], q->lo[1] = 0, q->lo[2] = c->wheel[2].at[2] - 8, q->mass = 1300;
+        q->old = !street && n1_car_rules(c);
         q->there = p[1].safe <= 0, q->tank = p[1].nitro > 0 ? 1.f : full_tank() > 0 && !(g_camp.of && g_camp.once) ? 1.f : 0.f;
         if (h) q->out = h->dead, q->flat = ((h->burst & 5) == 5 ? 1 : 0) | ((h->burst & 10) == 10 ? 2 : 0), q->hurt = h->total;
         if (street) q->out |= traffic_stopped(j);
@@ -615,10 +617,11 @@ static void weapons(const drive_input *in)               /* after all have moved
     if (in && !(g_self > 0)) arms_fire(0, in->fire, in->arm);
     n = arms_bodies(b), arms_step(b, n, g_race.on ? g_race.time : 1e4f, drive_where(0, &at) ? at.lap : 0, 1.f / DRIVE_RATE);
     for (n = arms_hits(&h), i = 0; i < n; i++) {
-        if (h[i].body < DRIVE_CARS) { if (h[i].body <= g_rivals) drive_who(h[i].body), h[i].what == ARM_DEFLECTOR ? drive_spare(1) : (void)0, drive_struck(h[i].at, h[i].dv, h[i].keeps, h[i].spin, h[i].hurt * (g_camp.of && g_camp.fierce ? 2.5f : 1), h[i].flat, h[i].mends); }
+        if (h[i].body < DRIVE_CARS) { if (h[i].body <= g_rivals) drive_who(h[i].body), h[i].what == ARM_DEFLECTOR ? drive_spare(1) : (void)0, h[i].heal > 0 ? drive_heal(h[i].heal) : drive_struck(h[i].at, h[i].dv, h[i].keeps, h[i].spin, h[i].hurt * (g_camp.of && g_camp.fierce ? 2.5f : 1), h[i].flat, h[i].mends); }
         else traffic_struck(h[i].body - DRIVE_CARS, h[i].at, h[i].dv, h[i].keeps, h[i].what == ARM_GATLING ? 3 : h[i].what == ARM_NAILGUN ? 1 : h[i].hurt * (h[i].what == ARM_GRENADE ? 10 : 5), h[i].what == ARM_MISSILE || h[i].what == ARM_MINE || h[i].flat);
     }
     for (i = 0; i <= g_rivals; i++) drive_who(i), drive_spare(0);
+    { static int mends[DRIVE_CARS]; for (i = 0; i <= g_rivals; i++) if (mends[i] != arms_mending(i)) { const wr2_damage *d = drive_damage(i); mends[i] = arms_mending(i), printf("repair set: car %d %s at %.1f %% damage\n", i, mends[i] ? "starts" : "is done", d ? d->total : 0); } }
     drive_who(0);
     for (n = arms_told(&q), i = 0; i < n; i++) {
         static const float none[3]; const float *v = q[i].body >= 0 ? b[q[i].body].vel : none;

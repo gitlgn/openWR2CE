@@ -11,8 +11,8 @@ enum { ARM_GATLING, ARM_OIL, ARM_NAILS, ARM_NAILGUN, ARM_SLICER, ARM_MINE, ARM_M
 enum { ARM_BALLS = ARMS, ARM_DEFLECTOR, ARMS_ALL };    /* N.I.C.E. 1's. The deflector is never chosen or fired: it works by itself */
 #define ARMS_BODIES (DRIVE_CARS + 16)                    /* the racers, then the traffic */
 #define ARMS_SHOTS 96
-typedef struct { int there, out /* drives no more */, flat /* 1 left, 2 right side */, finished; float pos[3] /* on the ground */, axis[3][3], vel[3], lo[3], hi[3] /* in its axes */, mass, hurt /* % */, tank, along /* m of the race */, road[3] /* the way of the road there, for the deflector; all 0 = not known */; } arms_body;
-typedef struct { int body, by, what /* ARM_ */, flat /* as above */, mends /* its tyres */; float at[3], dv[3] /* change of speed, where it was struck */, keeps /* so much of its speed */, spin /* rad/s about up */, hurt /* %, the body */; } arms_hit;
+typedef struct { int there, out /* drives no more */, flat /* 1 left, 2 right side */, finished; float pos[3] /* on the ground */, axis[3][3], vel[3], lo[3], hi[3] /* in its axes */, mass, hurt /* % */, tank, along /* m of the race */, road[3] /* the way of the road there, for the deflector; all 0 = not known */; int old /* N.I.C.E. 1's rules: its repair set (n1race.h) */; } arms_body;
+typedef struct { int body, by, what /* ARM_ */, flat /* as above */, mends /* its tyres */; float at[3], dv[3] /* change of speed, where it was struck */, keeps /* so much of its speed */, spin /* rad/s about up */, hurt /* %, the body */; float heal /* % off every part of the damage (N.I.C.E. 1's repair set) */; } arms_hit;
 typedef struct { int kind /* ARM_ of who fired it */; float pos[3], axis[3][3], age, left; } arms_shot;
 enum { ARMS_FIRE, ARMS_BOOM, ARMS_SPARK, ARMS_BOUNCE, ARMS_ZAP, ARMS_TICK /* ammunition is out or no target */, ARMS_CUT, ARMS_WARN };
 typedef struct { int what, kind, body /* who, -1 = nobody */; float at[3]; } arms_news;
@@ -30,6 +30,7 @@ void arms_self(int car, int on);                         /* the computer uses th
 void arms_step(const arms_body *b, int n, float time /* of the race, s */, float lap /* m, 0 = none */, float dt);
 int  arms_hits(const arms_hit **h);                      /* of this step */
 int  arms_told(const arms_news **q);                     /* likewise, for eye and ear */
+int arms_mending(int car);                               /* N.I.C.E. 1's repair set is at work on it */
 const drive_hex *arms_spell(int body);                   /* what weapons do to its driving just now; NULL = nothing */
 float arms_size(int body);                               /* 1 = as large as it is */
 int  arms_shots(arms_shot *o, int most);

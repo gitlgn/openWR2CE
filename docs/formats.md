@@ -808,6 +808,13 @@ From its program (the English `nice1.exe`); addresses are those. 256 units are a
 * Sound `turbine.wav`, looping, instead of the engine (0x40e413). No flame was found in the program.
 * **Ours:** on every track, on the nitro key (the display is the nitro gauge); its flame at the nozzle of the model (the nitro flame of our other cars); the engine's own rpm runs down in our physics instead of falling 32 % a second. Replays from before it (version 4 and older) are reckoned without it and without the pit lane. In a LAN race the nitro bit says that it drives.
 
+### The repair set
+* Item 11. A driver may use it from 20 % damage on or with a flat tyre (0x406710): one load goes, a timer of 20 starts.
+* Each step (0x41e13a) timer and damage both sink by 4 a second: 5 s and 20 % at most. It ends when either is used up, and only then the flat tyres are whole. One drives on meanwhile; `repair.wav` loops.
+* Computer drivers (0x412516): above 50 % or with a flat tyre, 20 s between two.
+* No repair by hand in a race: "Manuelle Reparatur" (0x43de18) is a page of the garage.
+* **Ours:** for cars of N.I.C.E. 1 anywhere and for all cars on its tracks (elsewhere N.I.C.E. 2's rule: flat tyres only). Each part of our damage sinks by the 4 %.
+
 ## Tracks of N.I.C.E. 2 (src/n2track.c, src/world.c)
 Formats: opennice's documentation. A scenery whose name begins with `n2_` is one of these (`--scenery n2_Austria1`); track 1 as it is, 2 reversed, 3 mirrored, 4 both. Check: `tools/n2track.c`.
 * 1 unit = 1 dm in both games. The road points become the nodes of a `.trk`, so opponents, laps, arrows and map work as on WR2's tracks.

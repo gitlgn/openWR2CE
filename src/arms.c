@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "arms.h"
+#include "n1race.h"
 #define SHOTS ARMS_SHOTS
 #define LINED .2f                                        /* aside / ahead: so far from the middle a target may be */
 #define SIGHT 1000.f
@@ -24,6 +25,7 @@ static const float lasts[SPELLS] = {5, 5, 15, 7, 10, 15, 5, 5, 5, 5, 7, 1};
 static const char *const name[ARMS_ALL] = {"Gatling gun", "Oil", "Nails", "Nail gun", "Slicer", "Mines", "Missile", "EMP missile", "Grenades", "Tyre repair", "On rails", "Ground effect", "", "Shrink", "", "Bungee", "Steering swap", "Engine jam", "Brake jam", "Turbo boost", "Missile control", "", "Ball bearings", "Deflector"};
 typedef struct { int kind /* ARM_ + 1, 0 = free */, by, target, uses; float pos[3], vel[3], axis[3][3], age, left; } shot;
 typedef struct { int self, arm, count[ARMS_ALL] /* -1 = it has not got it */, full[ARMS_ALL], held, trigger, turn; float again; int grudge[ARMS_BODIES]; float cool, delay, tick; int plan, rounds, aim;
+    float mend_wait /* s until a computer driver of N.I.C.E. 1 takes its repair set again */;
     int deflect, seen, struck /* a weapon moved it in the last step */; float glance /* s */, wait /* s until the computer may drop balls */, vel[3], pos[3]; /* of the step before */ } owner;
 static struct { const ground *g; int on, n1, racers, n, streets, hunt; float from, time, lap, half; unsigned dice; owner o[DRIVE_CARS]; float spell[ARMS_BODIES][SPELLS]; drive_hex hex[ARMS_BODIES]; int hexed[ARMS_BODIES], by[ARMS_BODIES]; float since[ARMS_BODIES]; shot s[SHOTS]; arms_body b[ARMS_BODIES]; arms_hit hit[64]; int nhits; arms_news news[64]; int nnews; } g;
 
@@ -78,6 +80,7 @@ const char *arms_name(int arm) { return arm >= 0 && arm < ARMS_ALL ? name[arm] :
 int  arms_struck(int body) { return g.since[body] < 10 ? g.by[body] : -1; }
 int  arms_hits(const arms_hit **h) { *h = g.hit; return g.nhits; }
 int  arms_told(const arms_news **q) { *q = g.news; return g.nnews; }
+int arms_mending(int car) { return g.on && car >= 0 && car < DRIVE_CARS && g.b[car].old && g.spell[car][REPAIR] > 0; }
 const drive_hex *arms_spell(int body) { return g.on && g.hexed[body] ? &g.hex[body] : NULL; }
 float arms_size(int i) { const float t = g.spell[i][SHRINK]; return !g.on || t <= 0 ? 1 : 1 - .5f * fminf(1, fminf(t, lasts[SHRINK] - t)); }
 void arms_fire(int car, int held, int turn) { owner *o = &g.o[car]; if (held && !o->held) o->trigger = 1; o->held = held; if (turn) o->turn = turn; }
@@ -172,7 +175,9 @@ static int use(int me, int arm, int aim)                 /* 0 = it cannot be don
     case ARM_BALLS: if (!drop(arm, me, BALL_LIFE, BALL_BEHIND)) return 0; break;
     case ARM_MISSILE: case ARM_EMP: for (s = fresh(arm, me), s->target = aim, s->left = aim < 0 ? 7.f : 20.f, up_from(b, 6, s->pos), k = 0; k < 3; k++) s->vel[k] = b->vel[k] + 10 * b->axis[2][k]; break;
     case ARM_GRENADE: for (s = fresh(arm, me), s->left = 10, up_from(b, 4, s->pos), k = 0; k < 3; k++) s->vel[k] = b->vel[k] + 30 * b->axis[2][k] + 3 * b->axis[1][k]; break;
-    case ARM_REPAIR: if (!b->flat) return 0; /* fall through */
+    case ARM_REPAIR:
+        if (b->old) { if (!(b->flat || b->hurt >= N1_REPAIR_FROM) || g.spell[me][REPAIR] > 0) return 0; g.spell[me][REPAIR] = N1_REPAIR_TIME; break; }
+        if (!b->flat) return 0; /* fall through */
     case ARM_SLICER: case ARM_CARRERA: case ARM_GROUND: if (g.spell[me][spell_of[arm]] > 0) return 0; g.spell[me][spell_of[arm]] = lasts[spell_of[arm]]; break;
     case ARM_COUNTER: {                                  /* the first that follows this car now follows the one who sent it */
         float d[3]; const int i = chaser(me); int him;
@@ -254,7 +259,9 @@ static void think(int me, float dt)
     owner *o = &g.o[me]; const arms_body *b = &g.b[me];
     o->held = 0;
     if (g.time < g.from || b->out || b->finished || !b->there) { o->plan = -1; return; }
-    if (b->flat && !g.hunt && g.spell[me][REPAIR] <= 0 && o->plan < 0 && (o->tick += dt) > 5) { o->tick = 0; if (o->count[ARM_REPAIR] > 0) { o->arm = ARM_REPAIR, o->trigger = 1; return; } }
+    o->mend_wait = fmaxf(0, o->mend_wait - dt);
+    if (b->old && (b->hurt > N1_REPAIR_AI || b->flat) && o->mend_wait <= 0 && g.spell[me][REPAIR] <= 0 && o->plan < 0 && o->count[ARM_REPAIR] > 0) { o->mend_wait = N1_REPAIR_WAIT, o->arm = ARM_REPAIR, o->trigger = 1; return; }
+    if (!b->old && b->flat && !g.hunt && g.spell[me][REPAIR] <= 0 && o->plan < 0 && (o->tick += dt) > 5) { o->tick = 0; if (o->count[ARM_REPAIR] > 0) { o->arm = ARM_REPAIR, o->trigger = 1; return; } }
     if (o->plan < 0 && o->arm == ARM_COUNTER && chaser(me) >= 0) { if ((o->delay -= dt) <= 0) o->trigger = 1, o->delay = 1; return; }
     o->cool -= dt;
     if (o->plan >= 0) {
@@ -438,7 +445,11 @@ void arms_step(const arms_body *b, int n, float time, float lap, float dt)
     for (i = 0; i < n; i++) {
         g.since[i] += dt;
         if (!g.b[i].there) { memset(g.spell[i], 0, sizeof g.spell[i]), g.since[i] = 1e6f, g.by[i] = -1; continue; }
-        if (g.spell[i][REPAIR] > 0 && g.spell[i][REPAIR] <= dt) strike(i, -1, ARM_REPAIR, g.b[i].pos)->mends = 1;
+        if (g.spell[i][REPAIR] > 0 && g.b[i].old) {      /* N.I.C.E. 1's: it mends as it goes, the tyres at its end */
+            const int done = g.spell[i][REPAIR] <= dt || g.b[i].hurt <= 0;
+            strike(i, -1, ARM_REPAIR, g.b[i].pos)->heal = N1_REPAIR_RATE * dt;
+            if (done) strike(i, -1, ARM_REPAIR, g.b[i].pos)->mends = 1, g.spell[i][REPAIR] = 0;
+        } else if (g.spell[i][REPAIR] > 0 && g.spell[i][REPAIR] <= dt) strike(i, -1, ARM_REPAIR, g.b[i].pos)->mends = 1;
         for (k = 0; k < SPELLS; k++) g.spell[i][k] = fmaxf(0, g.spell[i][k] - dt);
     }
     if (g.n1) for (i = 0; i < g.racers && i < n; i++) { deflect(i, dt); if (g.o[i].self) behind(i, dt); }
