@@ -30,6 +30,7 @@ void arms_self(int car, int on);                         /* the computer uses th
 void arms_step(const arms_body *b, int n, float time /* of the race, s */, float lap /* m, 0 = none */, float dt);
 int  arms_hits(const arms_hit **h);                      /* of this step */
 int  arms_told(const arms_news **q);                     /* likewise, for eye and ear */
+int arms_working(int car, int arm);                       /* ARM_SLICER, ARM_GROUND, ARM_REPAIR: it is at work */
 int arms_mending(int car);                               /* N.I.C.E. 1's repair set is at work on it */
 const drive_hex *arms_spell(int body);                   /* what weapons do to its driving just now; NULL = nothing */
 float arms_size(int body);                               /* 1 = as large as it is */

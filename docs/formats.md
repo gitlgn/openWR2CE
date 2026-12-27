@@ -815,6 +815,30 @@ From its program (the English `nice1.exe`); addresses are those. 256 units are a
 * No repair by hand in a race: "Manuelle Reparatur" (0x43de18) is a page of the garage.
 * **Ours:** for cars of N.I.C.E. 1 anywhere and for all cars on its tracks (elsewhere N.I.C.E. 2's rule: flat tyres only). Each part of our damage sinks by the 4 %.
 
+### Sounds (`SOUNDS`, 39 files; table 0x465b78, played at 0x405394, stopped at 0x405420)
+Heard when the player's car is of N.I.C.E. 1 and "N.I.C.E. engines: Own" is on. That game has one buffer of each, so a sound that still plays is not begun again.
+
+| File | When |
+| --- | --- |
+| `Motor2`, `Hupe`, `Turbine` | engine, horn, the Hellcat's turbine |
+| `Rempler`, `Rempler2`, `Platzer` | hits a wall, a car; a tyre bursts |
+| `Brems` / `Bremst` | braking (brake over 200 of 255, on the ground) / in a tunnel |
+| `Quietsch`, `Schleif` | the wheels slide; scraping along |
+| `Aufsetz1`, `Aufsetz2` | comes down faster than 1000 units a second: on a slope / on the flat, louder the harder |
+| `Saug1` | a gear change |
+| `Erstaunt` | two wheels leave the ground after at least 0.05 s on it |
+| `Kaputt2`, `Kaputt` | damage over 85 %, over 92 %, once each |
+| `Anlass`, `Orgel` | 2 s into the start; finishing first to third |
+| `Motor2t` | added in a tunnel |
+| `Tab`, `Leer` | the next weapon; nothing left or no target |
+| `Hmgun`, `Guntreff`, `Gtreffin` | the gun fires (loop); one's shot hits; one is hit |
+| `Oel`, `Nagel`, `Rakete2`, `Explo1` | oil, nails or bearings dropped; rocket or EMP fired; an explosion |
+| `Empmisn`, `Lpmodul` | the EMP strikes; the barrier module works |
+| `Gsucker`, `Schlitze`, `Suckteil`, `Repair`, `Platten` | loops of the ground effect and the knife; the knife cuts; repair set (loop); flat tyre above 1000 units a second (loop) |
+| `Anlasser`, `MineWarn`, `MineAtta`, `Jubel1` | **not played**: the engine never has to be restarted here; N.I.C.E. 1's mine is stuck onto another car by ramming (0x412060), ours is N.I.C.E. 2's, laid on the road |
+
+**Ours:** a tunnel is what lies under a roof for the rain (there: road flag 12); scraping is told by a wall just hit; `Lpmodul` once at each deflection (there a loop while the module is on); `Guntreff` and the weapons' sounds only for a car of N.I.C.E. 1.
+
 ## Tracks of N.I.C.E. 2 (src/n2track.c, src/world.c)
 Formats: opennice's documentation. A scenery whose name begins with `n2_` is one of these (`--scenery n2_Austria1`); track 1 as it is, 2 reversed, 3 mirrored, 4 both. Check: `tools/n2track.c`.
 * 1 unit = 1 dm in both games. The road points become the nodes of a `.trk`, so opponents, laps, arrows and map work as on WR2's tracks.

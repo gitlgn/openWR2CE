@@ -5,7 +5,9 @@
 #include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
+#include <stdlib.h>
 #include <string.h>
+#include "arms.h"
 #include "drive.h"
 #include "n2ambient.h"
 #include "noise.h"
@@ -15,7 +17,7 @@
 #define NICE_LOUD 2.4f                                   /* those samples, measured beside World Racing 2's: there an engine and an exhaust sound together ... */
 #define NICE_OTHERS .55f                                 /* ... but of the opponents only one, and quieter */
 #define NEAR 75.f                                        /* m */
-enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, SHOWER = STREET + 3 * TRAFFIC_MOST, HISS, HORN, AMBIENT };
+enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, SHOWER = STREET + 3 * TRAFFIC_MOST, HISS, HORN, N1_KEPT, AMBIENT = N1_KEPT + 8 };
 static struct { float ground, load, tyres, own, other, things, bounces, walls, cars, load_from, load_curve, exhaust, intake_from, intake_curve, intake; } g_loud = {.4f, .5f, 1, .3f, .25f, 1, 1, 1, 1, .3f, .3f, 1.5f, .5f, 2, 1};
 static struct { int id[4], n[8], gear, stage, boost; float wait; char its[80]; int own, horn, turbine; } g_car[DRIVE_CARS];
 static int g_skid[3], g_roll[3], g_flap, g_pop = -1, g_bang = -1, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready, g_shower = -1, g_hiss = -1, g_splash = -1, g_glass = -1, g_horn = -1, g_horning;
@@ -92,12 +94,79 @@ static int nice_engine(int i, const drive_noise *q, const float *at)
 }
 /* what else that game has of its own for driving, when the player sits in one of its cars: tyres that slide, blows, a tyre that bursts. -1 = as in World Racing 2 */
 static struct { char folder[300]; int of1 /* of N.I.C.E. 1 */, skid, wall, car, burst; } g_nice = {"", 0, -1, -1, -1, -1};
+static void n1_load(const char *of);
 static void nice_sounds(int cars)
 {
     drive_noise q; const char *of = g_engines && cars > 0 && drive_sounds(0, &q) && q.folder && strncmp(q.engine, "Traffic/", 8) ? q.folder : "";
     if (!strcmp(of, g_nice.folder)) return;
     snprintf(g_nice.folder, sizeof g_nice.folder, "%s", of), g_nice.of1 = of[0] && !strncmp(q.engine, "SOUNDS", 6), g_nice.skid = g_nice.wall = g_nice.car = g_nice.burst = -1;
     if (of[0]) g_nice.skid = sound_load_from(of, "Sounds/Brems"), g_nice.wall = sound_load_from(of, !g_nice.of1 ? "Sounds/krach1" : "Sounds/Rempler" /* N.I.C.E. 1 */), g_nice.car = sound_load_from(of, "Sounds/Rempler2"), g_nice.burst = sound_load_from(of, "Sounds/Platzer");
+    if (g_nice.of1) n1_load(of);
+}
+/* ---- N.I.C.E. 1's sounds, for its cars: when which plays is that game's (table 0x465b78; docs/formats.md) */
+enum { N1_QUIETSCH, N1_SCHLEIF, N1_AUFSETZ1, N1_AUFSETZ2, N1_SAUG, N1_HMGUN, N1_TAB, N1_KAPUTT, N1_KAPUTT2, N1_GUNTREFF, N1_GTREFFIN, N1_ERSTAUNT, N1_MOTORT, N1_BREMST, N1_ANLASS, N1_ORGEL, N1_OEL, N1_GSUCKER,
+    N1_RAKETE, N1_SCHLITZE, N1_SUCKTEIL, N1_NAGEL, N1_EXPLO, N1_PLATTEN, N1_LPMODUL, N1_LEER, N1_EMP, N1_REPAIR, N1_SOUNDS };
+static const char *const n1_file[N1_SOUNDS] = {"Quietsch", "Schleif", "Aufsetz1", "Aufsetz2", "Saug1", "Hmgun", "Tab", "Kaputt", "Kaputt2", "Guntreff", "Gtreffin", "Erstaunt", "Motor2t", "Bremst", "Anlass", "Orgel", "Oel", "Gsucker",
+    "Rakete2", "Schlitze", "Suckteil", "Nagel", "Explo1", "Platten", "Lpmodul", "Leer", "Empmisn", "Repair"};
+static int g_n1s[N1_SOUNDS]; static const char *g_log;
+static int n1_has(int s) { return g_nice.of1 && g_n1s[s] >= 0; }
+static void n1_say(int s) { if (g_log) printf("n1 sound: %s\n", n1_file[s]); }
+static float g_n1time, g_n1until[N1_SOUNDS];             /* that game has one of each: what still plays is not begun again */
+static void n1_once(int s, float loud, const float *at, float near) { if (n1_has(s) && loud > 0 && (g_n1time >= g_n1until[s] || g_n1until[s] - g_n1time > 20)) g_n1until[s] = g_n1time + sound_seconds(g_n1s[s]), n1_say(s), sound_once(g_n1s[s], loud, 1, at, near); }
+static void n1_keep(int n, int s, float loud)             /* a loop of the player's car, in slot n */
+{
+    static int on[8]; const int now = n1_has(s) && loud > 0;
+    if (now && on[n] != s + 1) n1_say(s);
+    on[n] = now ? s + 1 : 0, sound_keep(N1_KEPT + n, now ? g_n1s[s] : 0, now ? loud : 0, 1, NULL, NULL, 0);
+}
+static void n1_load(const char *of)
+{
+    char name[40]; int i; g_log = getenv("OPENWR2CE_SOUNDLOG");
+    for (i = 0; i < N1_SOUNDS; i++) snprintf(name, sizeof name, "Sounds/%s", n1_file[i]), g_n1s[i] = sound_load_from(of, name);
+}
+void noise_hit(int what, int by_me, int at_me) { if (what == ARM_GATLING) { if (at_me) n1_once(N1_GTREFFIN, .6f * g_loud.cars, NULL, 1); else if (by_me) n1_once(N1_GUNTREFF, .6f * g_loud.cars, NULL, 1); } }
+void noise_n1(const noise_race *r, float dt)
+{
+    static int arm = -1, gear, airs, told, place; static float since, grounded, fell; drive_noise q; int i, air = 0; float at[3];
+    if (!g_ready || !g_nice.of1 || !drive_sounds(0, &q)) { for (i = 0; i < 8; i++) n1_keep(i, 0, 0); arm = -1, gear = 0, told = 0, place = 0, since = 0, airs = 0; return; }
+    g_n1time += dt;
+    const wr2_damage *h = drive_damage(0); const float hurt = h && h->on ? h->total : 0, v = q.pace * 256;     /* v in that game's units */
+    for (i = 0; i < 4; i++) air += q.ground[i] < 0;
+    for (i = 0; i < 3; i++) at[i] = q.pos[i] * .1f;
+    if (r->arm >= 0 && arm >= 0 && r->arm != arm) n1_once(N1_TAB, .5f, NULL, 1);
+    arm = r->arm;
+    if (q.gear != gear && q.gear > 0 && gear > 0) n1_once(N1_SAUG, g_loud.own, at, NEAR);
+    gear = q.gear;
+    /* two wheels leave the ground after all of them were on it */
+    if (air >= 2) { if (grounded > .05f) n1_once(N1_ERSTAUNT, .7f, NULL, 1); grounded = 0; } else grounded += dt;
+    /* it comes down faster than 1000 units a second: on a slope one sound, on the flat one as loud as the fall */
+    if (airs >= 3 && air < 3 && fell * 256 < -1000) {
+        drive_wheel w[4]; drive_scrape s[4]; float slope = 0;
+        if (drive_wheels(0, w, s) >= 0) for (i = 0; i < 4; i++) if (w[i].touches) slope = fmaxf(slope, hypotf(w[i].normal[0], w[i].normal[2]));
+        if (slope > .1f) n1_once(N1_AUFSETZ1, g_loud.walls, at, NEAR); else n1_once(N1_AUFSETZ2, powf(10, fminf(0, (-fell * 256 - 1000) / 7 - 600) / 2000), at, NEAR);
+    }
+    airs = air, fell = q.vel[1];
+    if (hurt < 1) told = 0;                                /* each once: over 85 %, over 92 % */
+    if (hurt > 92 && !(told & 2)) told |= 3, n1_once(N1_KAPUTT, .8f, NULL, 1);
+    else if (hurt > 85 && !(told & 1)) told |= 1, n1_once(N1_KAPUTT2, .8f, NULL, 1);
+    since = r->waiting || since > 0 ? since + dt : 0;
+    if (since > 2 && since - dt <= 2) n1_once(N1_ANLASS, g_loud.own, at, NEAR);
+    if (since > 60) since = 0;
+    if (r->place && !place && r->place <= 3) n1_once(N1_ORGEL, .6f, NULL, 1);
+    place = r->place;
+    n1_keep(0, N1_HMGUN, r->gun ? .5f * g_loud.cars : 0);
+    n1_keep(1, N1_SCHLITZE, r->knife ? .6f : 0);
+    n1_keep(2, N1_GSUCKER, r->sucker ? .5f : 0);
+    n1_keep(3, N1_REPAIR, r->mending ? .7f : 0);
+    n1_keep(4, N1_PLATTEN, q.burst && v > 1000 && air < 4 ? fminf(1, q.pace / 25) * .7f * g_loud.tyres : 0);
+    n1_keep(5, N1_MOTORT, g_dry && q.runs ? .5f * g_loud.own : 0);        /* under a roof; there the game goes by a mark of its road */
+    n1_keep(6, N1_BREMST, 0);
+    n1_keep(7, N1_SCHLEIF, drive_clear(0, BANG_WALL) < .1f && q.pace > 3 ? fminf(1, q.pace / 30) * g_loud.walls : 0);      /* ours: these cars' physics tells of no scrape but of the wall */
+    {   /* brakes at speed: Brems, under a roof Bremst */
+        const float x = q.brake * 255 > 200 && air < 4 && q.pace > 4 && q.gear >= 0 ? .7f * g_loud.tyres : 0;
+        if (g_dry) n1_keep(6, N1_BREMST, x);
+        else { static int on; if (g_log && x > 0 && !on) printf("n1 sound: Brems\n"); on = x > 0, sound_keep(N1_KEPT + 6, x > 0 && g_nice.skid >= 0 ? g_nice.skid : 0, g_nice.skid >= 0 ? x : 0, 1, NULL, NULL, 0); }
+    }
 }
 /* an engine: samples of three speeds, always the two around its own at a time; the exhaust likewise; intake with the throttle closed, load with it open */
 static void engine(int i, const drive_noise *q, float dt, const float *at)
@@ -145,7 +214,8 @@ static void tyres(const drive_noise *q)                  /* only of the car one 
     float skid[3] = {0}, roll[3] = {0}, most = 0, x; const float pitch = .75f + .5f * sqrtf(q->pace / 30); int k;
     for (k = 0; k < 4; k++) if (q->ground[k] >= 0 && q->ground[k] < 3) skid[q->ground[k]] += .25f * q->slide[k], roll[q->ground[k]] += fminf(1, q->pace / (q->ground[k] ? 12.f : 32.f)) * q->weight[k];
     for (k = 0; k < 3; k++) {
-        x = fminf(1, skid[k]) * .75f * (k ? 1 : 1 - weather_now()->wet), sound_keep(SKID + k, !k && g_nice.skid >= 0 ? g_nice.skid : g_skid[k], x > .01f ? x * g_loud.tyres : 0, 1, NULL, NULL, 0);
+        x = fminf(1, skid[k]) * .75f * (k ? 1 : 1 - weather_now()->wet), sound_keep(SKID + k, !k && n1_has(N1_QUIETSCH) ? g_n1s[N1_QUIETSCH] : !k && g_nice.skid >= 0 ? g_nice.skid : g_skid[k], x > .01f ? x * g_loud.tyres : 0, 1, NULL, NULL, 0);
+        if (!k && g_log && n1_has(N1_QUIETSCH)) { static int on; if (x > .01f && !on) n1_say(N1_QUIETSCH); on = x > .01f; }
         x = fminf(1, roll[k]) * .66f, most = fmaxf(most, x), sound_keep(ROLL + k, g_roll[k], x > .01f ? x * g_loud.tyres : 0, pitch, NULL, NULL, 0);
     }
     sound_keep(FLAP, g_flap, q->burst ? 3 * most * g_loud.tyres : 0, pitch, NULL, NULL, 0);
@@ -257,6 +327,12 @@ void noise_arm(int what, int kind, const float at_[3], int mine)
 {
     enum { FIRE, BOOM, SPARK, BOUNCE, ZAP, TICK, CUT, WARN }; const float at[3] = {at_[0] * .1f, at_[1] * .1f, at_[2] * .1f}; int s = what;          /* as ARMS_ in arms.h */
     if (what == TICK && !mine) return;
+    if (g_nice.of1) {                                    /* N.I.C.E. 1's */
+        const int n = what == FIRE ? kind == ARM_OIL ? N1_OEL : kind == ARM_NAILS || kind == ARM_BALLS ? N1_NAGEL : kind == ARM_MISSILE || kind == ARM_EMP ? N1_RAKETE : kind == ARM_GATLING && !mine ? N1_HMGUN : -1
+            : what == BOOM ? N1_EXPLO : what == TICK ? N1_LEER : what == CUT ? N1_SUCKTEIL : what == ZAP && kind == ARM_EMP ? N1_EMP : what == SPARK && kind == ARM_DEFLECTOR ? N1_LPMODUL : -1;
+        if (n >= 0 && n1_has(n)) { n1_once(n, (what == BOOM ? 1 : .6f) * g_loud.cars, what == TICK ? NULL : at, what == BOOM ? 30.f : 12.f); return; }
+        if (what == FIRE && ((kind == ARM_GATLING && n1_has(N1_HMGUN)) || kind == ARM_SLICER || kind == ARM_GROUND || kind == ARM_REPAIR)) return;          /* they are loops */
+    }
     if (what == FIRE) s = kind == 0 || kind == 3 ? 0 : kind == 6 || kind == 7 ? 8 : kind == 8 ? 9 : kind == 1 ? 10 : kind == 2 || kind == 5 || kind == 22 ? 11 : 5;
     sound_once(g_arm[s], (s == 0 ? .35f : s == BOOM ? 1 : .6f) * g_loud.cars, s ? 1 : .95f + .1f * chance(), what == TICK ? NULL : at, s == BOOM ? 30.f : 12.f);
 }

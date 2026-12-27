@@ -80,6 +80,7 @@ const char *arms_name(int arm) { return arm >= 0 && arm < ARMS_ALL ? name[arm] :
 int  arms_struck(int body) { return g.since[body] < 10 ? g.by[body] : -1; }
 int  arms_hits(const arms_hit **h) { *h = g.hit; return g.nhits; }
 int  arms_told(const arms_news **q) { *q = g.news; return g.nnews; }
+int arms_working(int car, int arm) { return g.on && car >= 0 && car < DRIVE_CARS && arm >= 0 && arm < ARMS_ALL && spell_of[arm] && g.spell[car][spell_of[arm]] > 0; }
 int arms_mending(int car) { return g.on && car >= 0 && car < DRIVE_CARS && g.b[car].old && g.spell[car][REPAIR] > 0; }
 const drive_hex *arms_spell(int body) { return g.on && g.hexed[body] ? &g.hex[body] : NULL; }
 float arms_size(int i) { const float t = g.spell[i][SHRINK]; return !g.on || t <= 0 ? 1 : 1 - .5f * fminf(1, fminf(t, lasts[SHRINK] - t)); }
