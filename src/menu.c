@@ -15,6 +15,7 @@
 #include "n2track.h"
 #include "nice1/nice1.h"
 #include "guests.h"
+#include "bigfont.h"
 #include "menu.h"
 #include "art.h"
 #include "plate.h"
@@ -1277,6 +1278,24 @@ static void hurts(const menu_show *s, float x, float y)
     if (s->most < 0 || s->dials == 1) return;
     { const float good[4] = {.4f, 1, .4f, 1}, bad[4] = {1, .3f, .2f, 1}, *c = s->damage <= s->most ? good : bad; snprintf(t, sizeof t, "%d %%", s->damage), text2(t, x, y, 60, 22, LEFT, .8f, c, c), snprintf(t, sizeof t, "/ %d %%", s->most), text(t, x + 50, y, 60, 22, LEFT, .8f, 100); }
 }
+/* the countdown as the original shows it (0x4e8884): white, black behind it, over the middle; within a second it shrinks from 262 to 37 lines of 600 and fades */
+static void countdown(int n, float left)                  /* left 0 = only made ready */
+{
+    static bigfont f; static int tried, picture_; char t[12]; int pass, i; float size = (3 * left + .5f) * 75 * .8f, wide = 0, x; bigfont_cut q; const float off = SDL_max(1, floorf(size * .1f / .8f)) * .8f, solid = left * 192 / 255;
+    if (!tried) {
+        char full[420]; wr2_picture p;
+        tried = 1, snprintf(full, sizeof full, "%s/stdstuff/BigFont.vef", g_game);
+        if (bigfont_load(full, &f, &p)) picture_ = draw_menu_picture(&p), wr2_free_picture(&p); else fprintf(stderr, "%s is missing or damaged\n", full);
+    }
+    if (left <= 0) return;
+    if (n > 0) snprintf(t, sizeof t, "%d", n); else snprintf(t, sizeof t, "GO!");
+    if (!picture_) { const float c[4] = {1, 1, 1, 1}; text2(t, 324, 120, 200, 110, MIDDLE, 3.6f, c, c); return; }
+    for (i = 0; t[i]; i++) if (bigfont_sign(&f, t[i], &q)) wide += q.step * size;
+    for (pass = 0; pass < 2; pass++) for (x = 424 - wide / 2 + (pass ? 0 : off), i = 0; t[i]; i++) if (bigfont_sign(&f, t[i], &q)) {
+        const float c[4] = {(float)pass, (float)pass, (float)pass, solid}, line = 240 - 80 + size / 2 + (pass ? 0 : off);
+        quad(picture_, x + q.x * size, line + q.y * size, q.w * size, q.h * size, q.u0, q.v0, q.u1, q.v1, c, c), x += q.step * size;
+    }
+}
 static void turned(int number, float x, float y, float w, float h, float turn, float u0, float v0, float u1, float v1, const uint8_t *colour)        /* around its middle */
 {
     const float c[4] = {colour[0] / 255.f, colour[1] / 255.f, colour[2] / 255.f, colour[3] / 255.f}; const int at = g_nq;
@@ -1429,7 +1448,7 @@ void menu_drive(int w, int h, const menu_show *s)
         if (s->said) text2(s->said, 174, 370, 500, 26, MIDDLE, 1, gold, gold);
         if (s->news && !s->there) snprintf(t, sizeof t, "%.40s %s", s->news, T(540)), text2(t, 174, 396, 500, 26, MIDDLE, 1, gold, gold);
         if (s->light) start_light(s->light == 2);
-        else if (s->count > 0) snprintf(t, sizeof t, "%d", s->count), text2(t, 324, 120, 200, 110, MIDDLE, 3.6f, white, gold);
+        else if (s->cars) countdown(s->count, s->count >= 0 ? s->count_left : 0);
         if (s->kind == RACE_FLEE || s->kind == RACE_CHASE) {
             const int fox = s->kind == RACE_FLEE; const float *c = fox == (s->fled > 0) ? low : white;
             if (s->hunters > 0) snprintf(t, sizeof t, fox ? "The hunters start in %.0f s" : "The fox is off: %.0f s", ceilf(s->hunters)); else if (s->fled > 0) snprintf(t, sizeof t, fox ? "Get ahead: %.0f s" : "Hold the fox: %.0f s", ceilf(s->fled)); else snprintf(t, sizeof t, fox ? "Stay ahead" : "Overtake the fox");
