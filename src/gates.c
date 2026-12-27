@@ -33,7 +33,7 @@ int gates_way(const char *game, const char *scenery, int number, race_gate *g, f
     for (i = 0; i < n; i++) {
         memcpy(g[i].pos, b + 16 + 52 * i + 4, 12), memcpy(g[i].m, b + 16 + 52 * i + 16, 36);
         for (k = 0; k < 3; k++) g[i].ahead[k] = g[i].m[3 * k + 2];
-        g[i].reach = 70, g[i].wide = 1, g[i].gives = i < m ? gives[i] : 0;
+        g[i].reach = 70, g[i].half = 0, g[i].gives = i < m ? gives[i] : 0;
         if (!fits(&g[i])) { free(b); return 0; }
     }
     for (i = 0; i < n; i++) {                            /* many look the wrong way in the file: each has to look to the next one, the last away from the one before, as the original turns them */
@@ -52,7 +52,7 @@ int gates_track(const char *game, const char *scenery, int number, const wr2_nod
         if (node[i] < 0 || node[i] >= n) continue;
         a = &way[node[i]], half = (a->right - a->left) / 20.f, middle = (a->right + a->left) / 20.f;
         for (k = 0; k < 3; k++) q->pos[k] = a->pos[k] + a->m[3 * k] * middle, q->ahead[k] = a->m[3 * k + 2];
-        memcpy(q->m, a->m, 36), q->pos[1] += 15, q->reach = half + 10, q->wide = half / 50, q->gives = gives[i];
+        memcpy(q->m, a->m, 36), q->pos[1] += 15, q->reach = half + 10, q->half = half, q->gives = gives[i];
         if (fits(q) && half > 5) got++;
     }
     return got;

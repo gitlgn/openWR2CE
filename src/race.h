@@ -9,7 +9,7 @@ enum { RACE_LAPS, RACE_KNOCK /* at the end of each lap the last one drops out */
 #define RACE_CAUGHT 30.f                                 /* s it may be behind one of them */
 #define RACE_LIMIT 180.f
 typedef struct { int laps /* complete */, place, there /* over the line for the last time */; float time /* s; then the whole */, since /* the lap began */, last, best /* 0 = none */; double way; int dropped /* knocked out: the how manieth, 0 = still in it */, score /* cars of the traffic */, wreck; } race_car;
-typedef struct { float pos[3], ahead[3] /* length 1 */, reach /* dm */, gives /* s */, m[9] /* for the eye: columns right, up, forward */, wide /* likewise: 1 = 11 m */; } race_gate;
+typedef struct { float pos[3], ahead[3] /* length 1 */, reach /* dm */, gives /* s */, m[9] /* for the eye: columns right, up, forward */, half /* dm, on a track: from pos to the borders of the road, where its two posts stand; 0 = one post in the middle */; } race_gate;
 typedef struct {
     int told /* a bit for each car that another computer counts for */; int kind, fox /* which car, -1 = none */, won /* 1 the player's side, -1 the other; 0 = nobody yet, or a race where places count */; int news /* 1 + who was wrecked since the last step */; float fled /* s the fox is not the first */;
     int knock /* set by race_kind */, still /* so many are in it */, fell /* the car that dropped out in this step, -1 = none */; int cars, laps, on, out /* the time ran out, or the car is a wreck */, count /* 3, 2, 1, 0 = go; more = not yet shown */; float late[DRIVE_CARS] /* s each starts after the first ones */, wait /* s until the player starts */, time /* s since then */, after /* s since the player's finish */; race_car car[DRIVE_CARS];

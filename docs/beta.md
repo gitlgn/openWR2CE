@@ -1,0 +1,58 @@
+# On the way to the first beta: what the three games have and we do not
+
+One line for each gap that was found by going through the games' files and rules (2026-12-27). A beta needs every line to be **done**, **no** (decided: we leave it out, with the reason) or **dead** (the original does not use it either). **open** = to be built, **decide** = the owner chooses, **look** = not certain yet.
+
+## World Racing 2
+
+| what | state | note |
+|---|---|---|
+| Gates: a model each for the start, the middle and the end | done | on tracks two posts beside the road |
+| Shadow under the cars in the original look | open | original look only; the modern look has real shadows |
+| Small plants in the original look | open | original look only; the modern look has its own grass |
+| Reflections in the paint in the original look | open | original look only |
+| Fog tables and further light values of the sky files, shade map of the ground | look | |
+| Rotor of the helicopter, small clouds, sun picture | look | |
+| Penalties: driving errors, short cuts, unfair driving | open | |
+| Praise for drifts and tricks | open | |
+| Rows Misfortune, Fairness, Cheating of the driver's page | open | |
+| Filters for cars and tracks | open | |
+| Portraits, logos of rims and vinyls, icons of the race modes | open | |
+| Surface and heights on the track's page | open | |
+| Weather of single races: cloudy, foggy, changeable | look | |
+| News page, joker race, second arrow | look | |
+| Volume of the surroundings on its own | open | |
+| List of the pieces of music | open | |
+| Steering wheel alone (view without a driver) | no | the driver's hands hold ours |
+| 27 sounds, 9 sounds of traffic, two cloud pictures, `CHECKPOINT.MOX`, `diamant` | dead | in no list and not named in the program |
+| Split screen | no | owner's word |
+
+## N.I.C.E. 2
+
+| what | state | note |
+|---|---|---|
+| Radio messages (8 sounds) | decide | |
+| Its own sounds for skidding, blows, tyres, some weapons (11 of 23) | decide | |
+| "Opponents wait": over 600 m ahead they slow down | decide | |
+| Warm-up laps, race by distance, gravity and grip as options | decide | |
+| Pictures in the career: drivers, sponsors, weapons, cars | decide | |
+| Profiles of the drivers, descriptions of the weapons | decide | |
+| Its own models of the weapons | decide | ours are drawn by numbers |
+| Its real sky, snow | decide | World Racing 2's sky; light rain for snow |
+| Race cheats, three of seven career cheats | decide | |
+| Its own replays and ghosts | decide | |
+| 71 films that no moment of the career plays | no | most were never played there; the player shows them |
+
+## N.I.C.E. 1
+
+| what | state | note |
+|---|---|---|
+| Nitro: each car its own, no filling up by laps | done | |
+| 35 of 39 sounds | decide | |
+| False start | decide | |
+| Pit lane | decide | |
+| Turbine of the Hellcat | decide | |
+| Repair set mends more than tyres, repairs by hand | decide | |
+| Pictures: drivers, puzzle, tracks, advertisements | decide | without the pictures of real people |
+| Cockpits | decide | |
+| Its own models of the weapons | decide | |
+| Cheats, lap records of each league | decide | |
