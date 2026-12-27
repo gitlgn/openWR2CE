@@ -6,9 +6,9 @@
 #include "arms.h"
 #include "drive.h"
 enum { CAMPAIGN_NONE, CAMPAIGN_NICE2, CAMPAIGN_ARCADE, CAMPAIGN_NICE1, CAMPAIGNS };
-typedef struct { char car[32] /* its folder in Autos */, name[24]; int32_t paint, grid /* 1 = in front */, strength /* % */, part[5] /* as drive_nice2_parts */, times[5] /* or, if not 0, as drive_nice2_times, thousandths */, load[ARMS_ALL] /* shots, -1 = not there, all -2 = as arms.c hands them out */; } campaign_car;
+typedef struct { char car[32] /* its folder in Autos */, name[24]; int32_t paint, grid /* 1 = in front */, strength /* % */, part[5] /* as drive_nice2_parts */, times[5] /* or, if not 0, as drive_nice2_times, thousandths */, load[ARMS_ALL] /* shots, -1 = not there, all -2 = as arms.c hands them out */, tank /* nitro, %, if the race has "once" */; } campaign_car;
 typedef struct {                                         /* plain numbers and letters: goes into a replay as it is */
-    int32_t of /* CAMPAIGN_... */; char scenery[32]; int32_t track, light /* 1 .. 4 */, rain /* WEATHER_ */, laps, kind /* RACE_ */, cars, nitro /* % */, breaks, arms, fierce /* weapons do 2.5 times the damage */, endless /* a test drive: no race, just drive */;
+    int32_t of /* CAMPAIGN_... */; char scenery[32]; int32_t track, light /* 1 .. 4 */, rain /* WEATHER_ */, laps, kind /* RACE_ */, cars, nitro /* % */, breaks, arms, fierce /* weapons do 2.5 times the damage */, endless /* a test drive: no race, just drive */, once /* each car starts with its own nitro and no lap fills it up */;
     int32_t worn[6];                                     /* %, the player's car: engine, tyres, brakes, springs, body, gearbox */
     campaign_car car[DRIVE_CARS];                        /* 0 = the player */
 } campaign_race;

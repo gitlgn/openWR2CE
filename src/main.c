@@ -160,7 +160,7 @@ static int take_car(car *c, int *model)                                /* into t
 }
 /* ---- the traffic. Several cars of one kind share its model */
 static car g_kind[TRAFFIC_MOST]; static int g_kind_pic[TRAFFIC_MOST][32], g_street_model[TRAFFIC_MOST][2] /* a body for each, for its dents; the wheel is that of its kind */; static dents g_street_dents[TRAFFIC_MOST]; static car_lamps g_street_lamps[TRAFFIC_MOST]; static int g_kind_of[TRAFFIC_MOST], g_street; static drive_pose g_street_pose[TRAFFIC_MOST][2]; static float g_street_stop[TRAFFIC_MOST];
-static int armed(void); static float full_tank(void);
+static int armed(void); static float full_tank(void), tank_of(int car);
 static int street_breaks(void) { return g_last.damage == 2 || armed(); }
 static void take_traffic(const char *scenery, int percent)               /* before the scenery */
 {
@@ -518,7 +518,7 @@ static int arms_bodies(arms_body *b)
         memcpy(q->pos, p[1].pos, 12), memcpy(q->axis, p[1].axis, 36), h = street ? traffic_damage(j) : drive_damage(i);
         for (k = 0; k < 3; k++) q->vel[k] = p[1].resets != p[0].resets ? 0 : (p[1].pos[k] - p[0].pos[k]) * .1f * DRIVE_RATE;
         q->hi[0] = c->wheel[1].at[0] + 1.5f, q->hi[1] = 13, q->hi[2] = c->wheel[0].at[2] + 8, q->lo[0] = -q->hi[0], q->lo[1] = 0, q->lo[2] = c->wheel[2].at[2] - 8, q->mass = 1300;
-        q->there = p[1].safe <= 0, q->tank = p[1].nitro > 0 ? 1.f : full_tank() > 0 ? 1.f : 0.f;
+        q->there = p[1].safe <= 0, q->tank = p[1].nitro > 0 ? 1.f : full_tank() > 0 && !(g_camp.of && g_camp.once) ? 1.f : 0.f;
         if (h) q->out = h->dead, q->flat = ((h->burst & 5) == 5 ? 1 : 0) | ((h->burst & 10) == 10 ? 2 : 0), q->hurt = h->total;
         if (street) q->out |= traffic_stopped(j);
         else { if (g_race.on) q->out |= g_race.car[i].dropped != 0, q->finished = g_race.car[i].there; if (drive_where(i, &at)) q->along = at.laps * at.lap + at.along; }
@@ -889,6 +889,7 @@ static void drove(const char *code, const char *scenery, int track)             
     profile_drove(&g_who, &r), who_file(1);
 }
 static float full_tank(void) { return g_camp.of && g_camp.endless ? 0 : (g_on ? g_task.r.nitro : g_last.nitro) / 100.f; }      /* what the race gives */
+static float tank_of(int car) { return g_camp.of && g_camp.once && !g_camp.endless ? g_camp.car[car].tank / 100.f : full_tank(); }        /* what this car starts with */
 static struct { int car; float left /* s it is still shown */; } g_news;
 static int armed(void) { return g_camp.of ? g_camp.arms : !g_on && (g_last.arms || (g_rivals && g_laps && g_last.knock >= RACE_DEATH)); }      /* who dropped out last */
 /* when each car came past every fiftieth metre, for the gaps in the list of drivers; only for the display */
@@ -940,7 +941,7 @@ static void referee(void)
     if (g_on) measure(&g_pose[1]);
     if (!g_film.on && g_race.on && g_race.wait <= 0 && !g_race.car[0].there) g_drove.way += g_pose[1].pace / DRIVE_RATE, g_drove.top = SDL_max(g_drove.top, g_pose[1].speed * 3.6f), g_drove.steps++, g_drove.first += g_race.car[0].place == 1;
     if (g_race.car[0].laps > laps[0]) g_lap_points += g_race.cars + 1 - g_race.car[0].place;
-    for (i = 0; i < g_race.cars; i++) { const int n = g_race.car[i].laps; if (n > laps[i] && n < g_race.laps && full_tank() > 0) drive_who(i), drive_nitro(full_tank(), 1); laps[i] = n; }      /* each lap fills it up */
+    for (i = 0; i < g_race.cars; i++) { const int n = g_race.car[i].laps; if (n > laps[i] && n < g_race.laps && full_tank() > 0 && !(g_camp.of && g_camp.once)) drive_who(i), drive_nitro(full_tank(), 1); laps[i] = n; }      /* each lap fills it up */
     drive_who(0);
     if (what == RACE_COUNT && g_race.count <= 3) sound_play(SOUND_GO + g_race.count);
     if (what == RACE_FINISH || what == RACE_OUT) sound_play(SOUND_SELECT), drive_self(!g_task.r.open && !g_race.car[0].dropped ? .6f : 0, 0);       /* it rolls on by itself */
@@ -1067,7 +1068,7 @@ static int bits_of(draw_thing *g)
     for (i = 0; i < CRASH_BITS; i++) if (bits_show(i, (1 - g_rest) / DRIVE_RATE, g[n].at, &who, &joint) && who <= g_rivals) g[n].model = who ? g_other_model[who - 1][0] : g_model[0], g[n].only = joint + 1, g[n].id = ID_BITS + i, g[n++].without = 0;
     return n;
 }
-static void mend(int all) { int i; for (drive_breaks(g_on || g_last.damage || armed() || (g_camp.of && g_camp.breaks)), i = all ? g_rivals : 0; i >= 0; i--) drive_who(i), drive_repair(), drive_nitro(full_tank(), 0); }
+static void mend(int all) { int i; for (drive_breaks(g_on || g_last.damage || armed() || (g_camp.of && g_camp.breaks)), i = all ? g_rivals : 0; i >= 0; i--) drive_who(i), drive_repair(), drive_nitro(tank_of(i), 0); }
 static void turn_back(void) { drive_back(); if (!g_race.on) mend(0); }        /* in a race the damage stays; just driving about, this is also the garage */
 static int g_paint, g_kept /* this drive's replay is in a file */; static struct { wr2_scenery *s; const char *code; int weather, track; } g_sat;       /* what the last drive began with */
 /* the weather of this drive. Two of them: what is seen, and what the tyres feel, which has to go the same way in a replay whatever is chosen to be seen there */
@@ -1865,7 +1866,7 @@ int main(int argc, char **argv)
             if (film_at >= 0) film_look(-1, &v, &yaw, &pitch); else g_film.on = 0;
         }
         { float o[3]; weather_at(&g_sky, sky_clock(), o), printf("weather: kind %d, rain %.2f, wet %.2f, cloud %.2f, %s\n", g_sky.kind, o[0], o[1], o[2], g_slick ? drive_tyres(0) ? "slippery, rain tyres" : "slippery" : "as dry"); }
-        tape(NULL, NULL, 0, 0), free(way), printf("driven %d s: at %.0f %.0f %.0f, %.0f km/h, gear %d, put back %d times\n", pilot, g_pose[1].pos[0], g_pose[1].pos[1], g_pose[1].pos[2], g_pose[1].speed * 3.6f, g_pose[1].gear, g_pose[1].resets - 1);
+        tape(NULL, NULL, 0, 0), free(way), printf("driven %d s: at %.0f %.0f %.0f, %.0f km/h, gear %d, put back %d times\n", pilot, g_pose[1].pos[0], g_pose[1].pos[1], g_pose[1].pos[2], g_pose[1].speed * 3.6f, g_pose[1].gear, g_pose[1].resets - 1); if (g_camp.of && g_camp.once) { printf("nitro left, %%:"); for (i = 0; i < g_race.cars; i++) printf(" %.0f of %d", 100 * (i ? g_poses[i - 1][1].nitro : g_pose[1].nitro), (int)g_camp.car[i].tank); printf("\n"); }
         if (g_third.done) printf("third %d: %.2f s, %+.2f s against the best lap%s\n", g_third.done, g_third.time, g_third.behind, g_third.rated ? "" : " (there is none)");
         if (g_who_at[0] && !g_attract && g_race.on && settled()) drove(code, s.name, track);
         if (g_on) printf("career: %s, gate %d of %d, clock %.1f, %.0f m, %d times fast, %d drifts %d points, over %d\n", s.name, g_race.at, g_ngates, g_race.left, g_did.way, g_did.fast, g_drift.count, g_drift.total, settled());

@@ -555,11 +555,12 @@ static int race_n1(void)
 {
     const n1race *t = &g_nrace; int i, k;
     memset(&g_race, 0, sizeof g_race), g_race.of = CAMPAIGN_NICE1, S(g_race.scenery, "%s", t->scenery), g_race.track = t->way, g_race.laps = t->laps, g_race.light = t->night ? 4 : 2, g_race.rain = WEATHER_DRY;
-    g_race.kind = RACE_LAPS, g_race.cars = SDL_clamp(t->cars, 1, DRIVE_CARS), g_race.breaks = 1, g_race.endless = t->kind == N1C_TEST, g_race.fierce = t->fierce, g_race.nitro = SDL_clamp(t->car[0].load[0], 0, 5) * 20;
+    g_race.kind = RACE_LAPS, g_race.cars = SDL_clamp(t->cars, 1, DRIVE_CARS), g_race.breaks = 1, g_race.endless = t->kind == N1C_TEST, g_race.fierce = t->fierce, g_race.once = 1;
     for (i = 0; i < 6; i++) g_race.worn[i] = (int)SDL_clamp(t->car[0].hurt, 0, 99);
     for (i = 0; i < g_race.cars; i++) {
         const n1start *q = &t->car[i]; campaign_car *c = &g_race.car[i]; const float by[5] = {q->power, q->grip, q->brakes, q->stiff, q->body};
         S(c->car, "%s", q->model), S(c->name, "%s", i ? q->name : me()), c->paint = q->paint, c->grid = q->grid, c->strength = 100;          /* the power has their strength in it */
+        c->tank = SDL_clamp(q->load[0], 0, 5) * 20, g_race.nitro = SDL_max(g_race.nitro, c->tank);     /* five shots a full tank */
         for (k = 0; k < 5; k++) c->times[k] = (int)SDL_clamp(by[k] * 1000 + .5f, 300, 3000);
         for (k = 0; k < ARMS_ALL; k++) c->load[k] = -1;
         for (k = 0; k < N1C_FITTED; k++) { const int arm = n1career_arm(N1C_NITRO + k); if (arm >= 0 && q->load[k] >= 0) c->load[arm] = q->load[k], g_race.arms = 1; }
@@ -853,11 +854,11 @@ static int in(int32_t x, int32_t a, int32_t b) { return x >= a && x <= b; }
 static int plain(const char *s, int size) { return memchr(s, 0, (size_t)size) && !strpbrk(s, "/\\:"); }
 int campaign_fits(const campaign_race *r)
 {
-    int i, k, ok = in(r->of, 1, CAMPAIGNS - 1) && plain(r->scenery, sizeof r->scenery) && !strchr(r->scenery, '.') && in(r->track, 1, 32) && in(r->light, 1, 4) && in(r->rain, 0, WEATHER_RAINS - 1) && in(r->laps, 0, 99) && in(r->kind, 0, RACE_KINDS - 1) && in(r->cars, 1, DRIVE_CARS) && in(r->nitro, 0, 100) && in(r->breaks, 0, 1) && in(r->arms, 0, 1) && in(r->endless, 0, 1) && in(r->fierce, 0, 1);
+    int i, k, ok = in(r->of, 1, CAMPAIGNS - 1) && plain(r->scenery, sizeof r->scenery) && !strchr(r->scenery, '.') && in(r->track, 1, 32) && in(r->light, 1, 4) && in(r->rain, 0, WEATHER_RAINS - 1) && in(r->laps, 0, 99) && in(r->kind, 0, RACE_KINDS - 1) && in(r->cars, 1, DRIVE_CARS) && in(r->nitro, 0, 100) && in(r->breaks, 0, 1) && in(r->arms, 0, 1) && in(r->endless, 0, 1) && in(r->fierce, 0, 1) && in(r->once, 0, 1);
     for (i = 0; i < 6; i++) ok = ok && in(r->worn[i], 0, 100);
     for (i = 0; i < DRIVE_CARS; i++) {
         const campaign_car *c = &r->car[i];
-        ok = ok && plain(c->car, sizeof c->car) && !strchr(c->car, '.') && memchr(c->name, 0, sizeof c->name) && in(c->paint, 0, 99) && in(c->grid, 0, DRIVE_CARS) && in(c->strength, 0, 200);
+        ok = ok && plain(c->car, sizeof c->car) && !strchr(c->car, '.') && memchr(c->name, 0, sizeof c->name) && in(c->paint, 0, 99) && in(c->grid, 0, DRIVE_CARS) && in(c->strength, 0, 200) && in(c->tank, 0, 100);
         for (k = 0; k < 5; k++) ok = ok && in(c->part[k], 0, 5) && (!c->times[k] || in(c->times[k], 300, 3000));
         for (k = 0; k < ARMS_ALL; k++) ok = ok && in(c->load[k], -2, 9999);
     }
