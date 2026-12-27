@@ -44,7 +44,7 @@ INSTANCE_CALLS(DECLARE) SURFACE_CALLS(DECLARE) DEVICE_CALLS(DECLARE) SHOW_CALLS(
 #define TILES_Y 18
 typedef struct { float view_proj[16], eye[4], sun_dir[4], sun_col[4], ambient[4], fog_col[4], right[4], up[4], fwd[4];
     float cascade[4][16], cascade_end[4], cascade_texel[4], screen[4]; uint32_t sky_picture, look, grass_picture, spare; float around_at[4], wind[4], rain[4], moves[4], roof[16], roof_y[4], rings[WEATHER_RINGS][4], lamps[LAMPS][4][4]; uint32_t tiles[TILES_X * TILES_Y][4]; float lamp_views[LAMP_VIEWS][16], was_at[4], was_right[4], was_up[4], was_fwd[4], jitter[4], night[4], stars[3][4], whole[4], eyes[4], lens[4];
-    float cast[DRAW_CASTS][3][4], cast_at[DRAW_CASTS][4], cast_colour[4]; uint32_t cast_info[4]; float plant_uv[4][4], plant_size[4][4]; } frame_data;
+    float cast[DRAW_CASTS][3][4], cast_at[DRAW_CASTS][4], cast_colour[4]; uint32_t cast_info[4]; float plant_uv[4][4], plant_size[4][4], snow[4]; } frame_data;
 typedef struct { float layer[6][4]; int mode, leaves, cut; float gain, diffuse[4]; uint32_t tex[3], damp; } material;
 typedef struct { float m[3][4], shade; } instance;
 typedef struct { VkBuffer b; char *map; } buffer;
@@ -1178,8 +1178,8 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_c
             vkCmdSetCullMode(c, pass ? VK_CULL_MODE_NONE : d > 0 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT);
         }
         for (m = &g_model[g_thing[i].model], k = 0; k < m->nparts; k++) {
-            uint32_t p[4] = {0}; p[0] = m->mat + k, p[1] = pass, p[2] = (uint32_t)(SDL_clamp(g_thing[i].dirt, 0, 1) * 65535), p[3] = g_thing[i].sign == 2;
-            if (((m->part[k].clear > 0) != clear && !p[3]) || (g_thing[i].only && m->part[k].joint != g_thing[i].only) || (m->part[k].joint && g_thing[i].without >> (m->part[k].joint - 1) & 1)) continue;
+            uint32_t p[4] = {0}; p[0] = m->mat + k, p[1] = pass, p[2] = (uint32_t)(SDL_clamp(g_thing[i].dirt, 0, 1) * 65535), p[3] = (uint32_t)(g_thing[i].sign == 2) | (uint32_t)SDL_clamp(g_thing[i].tread, 0, 3) << 1 | (uint32_t)(SDL_clamp(g_thing[i].snowed, 0, 1) * 255) << 3;
+            if (((m->part[k].clear > 0) != clear && !(p[3] & 1)) || (g_thing[i].only && m->part[k].joint != g_thing[i].only) || (m->part[k].joint && g_thing[i].without >> (m->part[k].joint - 1) & 1)) continue;
             if (!modern) p[1] = (uint32_t)(SDL_clamp(g_thing[i].shade, 0, 1) * 65535);
             vkCmdPushConstants(c, modern ? g_mlayout : g_layout, STAGES, 0, modern ? 16 : 8, p), vkCmdDraw(c, m->part[k].count, 1, m->first + m->part[k].first, g_s.nobjs * VIEWS + i), n->calls++, n->triangles += m->part[k].count / 3;
         }
@@ -1351,7 +1351,7 @@ static void draw_original(VkCommandBuffer c, const frame_data *f, int sky, int c
     vkCmdEndRendering(c);
 }
 /* ---- the modern look */
-static int rains(const draw_view *v) { return v->look & LOOK_RAIN && v->air && (v->air->rain > 0 || v->air->wet > 0); }
+static int rains(const draw_view *v) { return v->look & LOOK_RAIN && v->air && (v->air->rain > 0 || v->air->wet > 0 || v->air->snow > 0 || v->air->white > 0); }
 static int roofed(const draw_view *v) { return rains(v) || (g_s.game == 2 && v->look & LOOK_REFLECTIONS); }          /* the picture from above is needed: their tunnels must not mirror the sky */
 static float len3(const float *a) { return sqrtf(dot(a, a)); }
 /* the lamps, where in the picture each may be seen, and what their headlights see */
@@ -1567,7 +1567,7 @@ static void draw_glass(VkCommandBuffer c, const draw_view *v)
         const weather_drop *d = &v->drop[i]; const float l = hypotf(d->dx, d->dy), a = l > 1e-4f ? d->dx / l : 0, b = l > 1e-4f ? d->dy / l : 1, r = d->r * 1.45f, s = r * (1 + SDL_min(l * 1.2f, .7f));       /* seen only above a certain height, so it is drawn larger; the faster, the longer */
         for (k = 0; k < 6; k++, o++) {
             const float x = as[k] & 1 ? r : -r, y = as[k] & 2 ? s : -s;
-            memset(o, 0, sizeof *o), o->pos[0] = (d->x + x * b + y * a) / wide * 2 - 1, o->pos[1] = (d->y - x * a + y * b) * 2 - 1, o->pos[2] = r, o->uv[0] = (float)(as[k] & 1), o->uv[1] = (float)(as[k] >> 1);
+            memset(o, 0, sizeof *o), o->pos[0] = (d->x + x * b + y * a) / wide * 2 - 1, o->pos[1] = (d->y - x * a + y * b) * 2 - 1, o->pos[2] = r, o->uv[0] = (float)(as[k] & 1), o->uv[1] = (float)(as[k] >> 1), o->colour[3] = (uint8_t)(SDL_clamp(d->white, 0, 1) * 255);
         }
     }
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_DROPS]), vkCmdBindVertexBuffers(c, 0, 1, &g_f->drops.b, &zero), tell(c, 0, 0, 0, 0), vkCmdDraw(c, n * 6, 1, 0, 0);
@@ -1657,6 +1657,10 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     if (rains(v) && v->air->rain > 0) {
         static const int most[3] = {9000, 14000, 5000};
         for (vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_RAIN]), i = 0; i < 3; i++) { const int k = (int)(most[i] * v->air->rain); tell(c, 0, 0, i, 0), vkCmdDraw(c, 6, k, 0, 0), n->calls++, n->triangles += 2 * k; }
+    }
+    if (rains(v) && v->air->snow > 0) {
+        static const int most[2] = {12000, 30000};
+        for (vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_RAIN]), i = 0; i < 2; i++) { const int k = (int)(most[i] * v->air->snow); tell(c, 0, 0, 3 + i, 0), vkCmdDraw(c, 6, k, 0, 0), n->calls++, n->triangles += 2 * k; }
     }
     if (f->look & LOOK_LAMPS && g_nlamps && f->night[0] + f->rain[0] + f->rain[2] > 0) vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[P_BEAMS]), tell(c, 0, 0, 0, 0), vkCmdDraw(c, 3, 1, 0, 0), n->calls++;
     vkCmdEndRendering(c), turn(c, g_picture.i, ca, co, ro), turn(c, g_light.i, ca, co, ro), turn(c, g_bloom.i, ca, none, ge);
@@ -1860,7 +1864,9 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         const float falls = v->look & LOOK_RAIN ? v->air->rain : 0, wet = v->look & LOOK_RAIN ? v->air->wet : 0, grey = (f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f) * .86f; const float over = SDL_max(SDL_min(falls * 1.6f, 1), v->look & LOOK_RAIN ? v->air->cover : 0);
         f.wind[0] = v->air->wind[0], f.wind[1] = v->air->wind[1], f.wind[2] = v->air->force, f.wind[3] = v->air->blown, f.rain[0] = falls, f.rain[1] = wet, f.rain[2] = over, f.rain[3] = v->look & LOOK_DROPS && v->ndrops > 0 ? 1.f : 0;
         for (i = 0; i < 3; i++) f.sun_col[i] *= 1 - .62f * over, f.fog_col[i] += (grey * (i == 2 ? 1.05f : 1) - f.fog_col[i]) * over * .85f, f.moves[i] = v->moves[i];
-        f.eye[3] *= 1 + .75f * falls, memcpy(f.rings, v->air->ring, sizeof f.rings);
+        f.snow[0] = v->look & LOOK_RAIN ? v->air->snow : 0, f.snow[1] = v->look & LOOK_RAIN ? v->air->white : 0;
+        for (i = 0; i < 3; i++) f.fog_col[i] *= 1 + .12f * f.snow[0];
+        f.eye[3] *= 1 + .75f * falls + 1.9f * f.snow[0] /* the original: 2.7 times as dense as in the rain */, memcpy(f.rings, v->air->ring, sizeof f.rings);
     }
 #define HEAVEN .22f                                       /* so bright are the pictures of N.I.C.E. 1's night; as in modern.hlsl */
     if (v->look & LOOK_NIGHT && v->night > 0) {          /* the moon stands where the sun stood: the shadows painted into the ground stay right */

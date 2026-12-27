@@ -33,7 +33,8 @@ int  effects_lights(effect_light *o, int most);                          /* fire
 void  effects_soil(int car, float much);                 /* for pictures: so dirty it is */
 float effects_dirt(int car);
 void effects_soil(int car, float much);                  /* so dirty it is now, 0 .. 1 */                                             /* 0 .. 1, by the original's rule: grows with what the wheels tear out of soft ground */
-void effects_wash(int car, float much);
+void effects_wash(int car, float much);                  /* dirt and snow */
+float effects_snowed(int car);                           /* ours: snow that its wheels have thrown onto it, 0 .. 1 */
 void effects_step(float dt);                                             /* once after all cars */
 /* the triangles as they are now, three corners each; first[kind] .. first[kind + 1] belong to a kind. rest: how long after the last step, s, up to a step before it */
 const effect_corner *effects_show(const float eye[3], const float right[3], const float up[3], float rest, int first[EFFECT_KINDS + 1]);

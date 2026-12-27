@@ -505,7 +505,7 @@ static void head_of_list(const char *s, int count)
     box(490, 120, 160, 1.5f, 168, 130, 0, 255);
 }
 static void strength(char *t, int size) { if (g_c->strength) snprintf(t, size, "%d %%", g_c->strength); else snprintf(t, size, "%s", "Original"); }
-static const char *rain(void) { static const char *const n[] = {"Dry", "Light", "Heavy", "Changing", "Coming", "Clearing"}; return n[SDL_clamp(g_c->rain, 0, WEATHER_RAINS - 1)]; }
+static const char *rain(void) { static const char *const n[] = {"Dry", "Light", "Heavy", "Changing", "Coming", "Clearing", "Snow"}; return n[SDL_clamp(g_c->rain, 0, WEATHER_RAINS - 1)]; }
 static const char *light(void) { static const char *const n[] = {"Morning", "Day", "Evening", "Night"}; return n[SDL_clamp(g_c->weather, 1, 4) - 1]; }
 
 static void way_map(int i, float x, float y, float size)  /* the gates from above, joined; north is up as on the game's own maps */
@@ -625,7 +625,7 @@ static void page_race(int scene)
         stage(170, 122, 280, 104), g_letters = .8f, g_high = 17.6f, g_big = .92f, snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1));
 #define SET(label, now, row) (value(label, now, 220 + 17.6f * r, row), choice(label, 96 + 24.6f * r, row), r++)
         SET("Colour", t, R_PAINT), SET("Rims", dressed(0), R_RIMS), SET("Vinyl", dressed(1), R_VINYL), SET("Set-up", set_up_as(), R_SETUP), SET("Race type", !race || g_visit ? "-" : kinds[race && others ? g_c->knock : 0], R_KIND), snprintf(t, sizeof t, others && g_nice[0] && g_c->others ? "%d %s" : "%d", others, g_c->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, R_RIVALS), strength(how, sizeof how), SET(T(214), how, R_STRENGTH);
-        snprintf(t, sizeof t, race && !free_ ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 || g_visit ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(g_visit ? "OK" : T(14), 96 + 24.6f * r + 6, R_GO), g_letters = g_big = 1, g_high = 24;
+        snprintf(t, sizeof t, race && !free_ ? "%d" : "-", knock ? others : g_c->laps), SET(T(81), t, R_LAPS), SET("Light", light(), R_LIGHT), SET("Rain, snow", rain(), R_RAIN), SET(T(1057), T(g_c->traffic <= 0 || g_visit ? 134 : g_c->traffic <= 40 ? 1058 : g_c->traffic <= 70 ? 362 : 1059), R_TRAFFIC), choice(g_visit ? "OK" : T(14), 96 + 24.6f * r + 6, R_GO), g_letters = g_big = 1, g_high = 24;
 #undef SET
     }
 }
@@ -657,7 +657,7 @@ static void page_options(int scene)
     frame(T(5), "Logos/GameControl.tga", T(2), scene, NULL);
     option("Driving", g_c->ease < 25 ? T(217) : g_c->ease < 75 ? "50 %" : T(218), O_EASE), option("Gearbox", g_c->gears == 2 ? "Manual + reverse" : g_c->gears ? "Manual" : "Automatic", O_GEARS), strength(t, sizeof t), option(T(214), t, O_STRENGTH);
     option(T(784), g_c->damage == 2 ? "Strong" : g_c->damage ? "Original" : "Off", O_DAMAGE), option("N.I.C.E. damage", g_c->frail ? "On" : "Off", O_FRAIL), option("Weapons", g_c->arms ? "On" : "Off", O_ARMS), option("Opponents' cars", g_c->alike ? "Same class" : "As fast", O_ALIKE), snprintf(t, sizeof t, "%d %%", g_c->nitro), option(T(1060), g_c->nitro ? t : "Off", O_NITRO);
-    option("Track objects", g_c->things ? "On" : "Off", O_THINGS), option("Wet road", g_c->slick ? "Slippery" : "As dry", O_SLICK);
+    option("Track objects", g_c->things ? "On" : "Off", O_THINGS), option("Wet, icy road", g_c->slick ? "Slippery" : "As dry", O_SLICK);
     option("Player", "...", O_PLAYER), option("Controls", "...", O_CONTROLS), option("Aids, steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
     snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", 100 - SDL_clamp(g_c->extra[EXTRA_QUIET], 0, 100)), option("Surroundings", t, O_AROUND), option("N.I.C.E. engines", g_c->engines ? "Own" : "World Racing 2", O_ENGINES), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Extras", "...", O_MENU);
 }
@@ -732,7 +732,7 @@ static void page_setup(int scene)
 {
     static const struct { const char *name, *less, *more; } part[SETS] = {{"Gears", "Short: pulls harder", "Long: faster on the straight"}, {"Springs", "Soft: sits lower, leans more", "Hard: sits higher, leans less"}, {"Dampers", "Soft: swings, lifts off over bumps", "Hard: holds the road, but shakes"},
         {"Roll bars", "Soft: leans in bends", "Hard: stays level in bends"}, {"Differential", "Open: the inner wheel may spin", "Locked: the loaded wheel pushes"}, {"Brakes", "Rear: the rear wheels lock first", "Front: the front wheels lock first"}, {"Tyres", "By weather: chosen at the start and in the pits", "Rain tyres hold less on a dry road"}};
-    static const char *const tyre[TYRES] = {"By weather", "Road", "Rain"}; const int row = g_row[g_page], wr2 = g_c->car[0] == '@'; int i, k; char t[16]; setup s = {{0}};
+    static const char *const tyre[TYRES] = {"By weather", "Road", "Rain", "Snow"}; const int row = g_row[g_page], wr2 = g_c->car[0] == '@'; int i, k; char t[16]; setup s = {{0}};
     if (g_c->book && !g_c->task) s = setup_of(g_c->book, g_c->car);
     frame("Set-up", "Logos/GameControl.tga", T(2), scene, NULL);
     text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
@@ -750,7 +750,7 @@ static void page_setup(int scene)
         const int turns = row != SET_TYRES;
         snprintf(t, sizeof t, "%s", turns ? "-" : ""), text(t, 160, 324, 12, 22, LEFT, .8f, 160), text(part[row].less, turns ? 174.f : 160.f, 324, 262, 22, LEFT, .8f, s.at[row] < 0 ? 240.f : 160.f);
         snprintf(t, sizeof t, "%s", turns ? "+" : ""), text(t, 160, 344, 12, 22, LEFT, .8f, 160), text(part[row].more, turns ? 174.f : 160.f, 344, 262, 22, LEFT, .8f, s.at[row] > 0 ? 240.f : 160.f);
-        if (!turns && !(g_c->slick && g_c->modern)) text("Of no matter while \"Wet road\" is \"As dry\"", 160, 364, 276, 22, LEFT, .8f, 160);
+        if (!turns && !(g_c->slick && g_c->modern)) text("Of no matter while \"Wet, icy road\" is \"As dry\"", 160, 364, 276, 22, LEFT, .8f, 160);
     }
     if (g_setup_from == MENU_PAUSE && !g_c->task) text("Counts from the next start on", 160, 386, 276, 22, LEFT, .8f, 144);
 }
@@ -932,7 +932,7 @@ static const char *const g_grid_name[GRIDS] = {"Last result", "Leader last", "By
 static void small(const char *s, float y, int row, int side) { const float g = g_row[g_page] == row ? 255.f : 144.f; if (side == LEFT && g > 200) bar(470, y - 1, 190); text(s, side == LEFT ? 476.f : 610.f, y, side == LEFT ? 136.f : 46.f, 21, side, .78f, g); if (side == LEFT) spot(470, y, 190, 21, A_ROW + row); }
 static void page_series(int scene)
 {
-    static const char *const lights[] = {"By turns", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light", "Heavy", "By lot", "Changing", "Coming", "Clearing"};
+    static const char *const lights[] = {"By turns", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light", "Heavy", "By lot", "Changing", "Coming", "Clearing", "Snow"};
     const series *q = g_c->cup; char t[96], n[64]; int i, r = 0; float y = 92; const int row = g_row[g_page];
     frame(T(8), "Logos/Drive.tga", T(2), scene, NULL);
     text(g_ncars ? g_car[car_now()].title : "", 316, 84, 120, 24, RIGHT, 1, 192), snprintf(t, sizeof t, "%s: %d", T(56), q->n), text(t, 316, 108, 120, 22, RIGHT, .8f, 144);
@@ -940,7 +940,7 @@ static void page_series(int scene)
     g_letters = .82f, g_high = 17.6f;
 #define SET(label, now, w) (value(label, now, 248 + 17.6f * r, w), spot(154, 251 + 17.6f * r, 140, 17, A_ROW + w), r++)
     snprintf(t, sizeof t, "%d/%d", g_c->paint + 1, SDL_max(g_paints, 1)), SET(T(13), "Change", C_CAR), SET("Colour", t, C_PAINT), SET("Set-up", set_up_as(), C_SETUP);
-    snprintf(t, sizeof t, g_nice[0] && q->others ? "%d %s" : "%d", q->rivals, q->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, C_RIVALS), SET("Light", lights[q->light], C_LIGHT), SET("Rain", rains[q->rain], C_RAIN);
+    snprintf(t, sizeof t, g_nice[0] && q->others ? "%d %s" : "%d", q->rivals, q->others == 1 ? "N.I.C.E. 2" : "Mixed"), SET(T(26), t, C_RIVALS), SET("Light", lights[q->light], C_LIGHT), SET("Rain, snow", rains[q->rain], C_RAIN);
     snprintf(t, sizeof t, "%d", plan_laps()), SET(T(81), plan_laps() ? t : "Mixed", C_LAPS), SET(T(75), g_table_name[q->table], C_POINTS), SET("Starting order", g_grid_name[q->grid], C_GRID), g_letters = 1, g_high = 24;
 #undef SET
     for (i = 0; i < q->n; i++, y += 21) {
@@ -964,7 +964,7 @@ static void page_table(int scene)
         snprintf(t, sizeof t, "Winner: %s", q->car_[who[0]].name), text(q->cars && who[0] ? t : "", 200, 362, 230, 26, MIDDLE, 1, 192);
         snprintf(t, sizeof t, "%s %d", T(56), q->n), text(t, 316, 84, 120, 24, RIGHT, 1, 192);
     } else {
-        static const char *const lights[] = {"", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light rain", "Heavy rain", "Changing", "Rain to come", "Clearing up"};
+        static const char *const lights[] = {"", "Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light rain", "Heavy rain", "Changing", "Rain to come", "Clearing up", "Snow"};
         snprintf(t, sizeof t, "%s %d/%d", T(55), q->at + 1, q->n), text(t, 316, 84, 120, 24, RIGHT, 1, 192), text(cup_track(r, n, sizeof n), 316, 108, 120, 24, RIGHT, 1, 255);
         small_map(r, 206, 196, 176);
         snprintf(t, sizeof t, "%d %s   %s   %s", r->laps, T(81), lights[series_light(q, q->at)], rains[series_rain(q, q->at)]), text(t, 190, 380, 246, 24, MIDDLE, .85f, 208);
@@ -1520,7 +1520,7 @@ static int turn_plan(int row, int by)
     case C_SETUP: if (by > 0) g_setup_from = MENU_SERIES, g_row[MENU_SETUP] = 0, g_page = MENU_SETUP; break;
     case C_RIVALS: at = (q->rivals > 3) + 2 * (g_nice[0] ? q->others : 0), i = g_nice[0] ? 6 : 2, at = (at + by + i) % i, q->rivals = at & 1 ? 7 : 3, q->others = at / 2; break;
     case C_LIGHT: q->light = (q->light + by + 5) % 5; break;
-    case C_RAIN: q->rain = (q->rain + by + 7) % 7; break;
+    case C_RAIN: q->rain = (q->rain + by + 8) % 8; break;
     case C_LAPS: at = plan_laps(), at = step(at ? at : 3, laps, 5, at ? by : 0); for (i = 0; i < q->n; i++) if (q->race[i].laps) q->race[i].laps = at; break;
     case C_POINTS: q->table = (q->table + by + SERIES_TABLES) % SERIES_TABLES; break;
     case C_GRID: q->grid = (q->grid + by + GRIDS) % GRIDS; break;

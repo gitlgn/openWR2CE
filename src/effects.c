@@ -32,7 +32,7 @@ static spray g_spray[SPRAYS]; static int g_nsprays, g_wait; static struct { floa
 #define BURNERS EFFECT_BURNERS
 typedef struct { float pos[3], vel[3] /* dm/s */, size, grow /* dm/s */, life, age, strong, heat, rise /* dm/s */; uint8_t colour[3], shape; } billow;
 #define BILLOWS 1100
-static billow g_billow[BILLOWS]; static int g_nbillows, g_rich; static struct { float burnt /* s, 0 = not on fire */, flame, smoke, at[3]; int dead; } g_burn[BURNERS]; static float g_dirt[DRIVE_CARS], g_bubble, g_flash /* a ball of fire just now */, g_flash_at[3];
+static billow g_billow[BILLOWS]; static int g_nbillows, g_rich; static struct { float burnt /* s, 0 = not on fire */, flame, smoke, at[3]; int dead; } g_burn[BURNERS]; static float g_dirt[DRIVE_CARS], g_snowed[DRIVE_CARS], g_bubble, g_flash /* a ball of fire just now */, g_flash_at[3];
 
 static float chance(void) { g_chance = g_chance * 1664525u + 1013904223u; return (float)(g_chance >> 16) / 65536; }
 static float dot(const float *a, const float *b) { return a[0] * b[0] + a[1] * b[1] + a[2] * b[2]; }
@@ -40,7 +40,7 @@ static void cross(const float *a, const float *b, float *o) { o[0] = a[1] * b[2]
 static float limit(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
 static uint8_t byte(float x) { return (uint8_t)(limit(x, 0, 1) * 255 + .5f); }
 
-void effects_clear(void) { memset(g_exhaust, 0, sizeof g_exhaust), memset(g_wheels, 0, sizeof g_wheels), g_nbillows = g_nsprays = g_npuffs = g_nsparks = g_nbits = g_nmarks = g_nflame = 0, memset(g_burn, 0, sizeof g_burn), memset(g_dirt, 0, sizeof g_dirt), g_flash = 0; }
+void effects_clear(void) { memset(g_exhaust, 0, sizeof g_exhaust), memset(g_wheels, 0, sizeof g_wheels), g_nbillows = g_nsprays = g_npuffs = g_nsparks = g_nbits = g_nmarks = g_nflame = 0, memset(g_burn, 0, sizeof g_burn), memset(g_dirt, 0, sizeof g_dirt), memset(g_snowed, 0, sizeof g_snowed), g_flash = 0; }
 
 static void add_puff(const float *at, const float *vel /* m/s */, float size, float grow, float life, float r, float g, float b)
 {
@@ -74,18 +74,19 @@ static void add_spray(const float *at, const float *vel /* m/s */, float size, f
 }
 static void throw_water(int car, int i, const float *was, const drive_wheel *o, float dt)
 {
-    const weather *w = weather_now(); float way[3], fast, go[3], at[3], v[3], pool, part, far_; int k;
-    if (w->wet <= .02f || !o->hard) return;
+    const weather *w = weather_now(); float way[3], fast, go[3], at[3], v[3], pool, part, far_; const float lies = w->wet + w->white * (o->hard ? .8f : 1.2f); int k;
+    if (lies <= .02f || (!o->hard && w->white <= .02f)) return;
     for (k = 0; k < 3; k++) way[k] = o->at[k] - was[k];
     fast = sqrtf(dot(way, way)) / dt * .1f;              /* m/s */
     if (fast < 2 || fast > 150) return;
     for (k = 0; k < 3; k++) go[k] = way[k] / (fast * 10 * dt);
-    pool = o->normal[1] > .98f ? weather_puddle(o->at[0], o->at[2]) : 0, far_ = car ? .6f : 1;
-    for (g_wet[car].mist[i] += dt * w->wet * limit((fast - 4) / 26, 0, 1.4f) * 46 * far_ * (1 + pool); g_wet[car].mist[i] >= 1; g_wet[car].mist[i]--) {        /* a plume behind it, drawn along by the car */
+    pool = o->hard && o->normal[1] > .98f ? weather_puddle(o->at[0], o->at[2]) : 0, far_ = car ? .6f : 1;
+    for (g_wet[car].mist[i] += dt * lies * limit((fast - 4) / 26, 0, 1.4f) * 46 * far_ * (1 + pool); g_wet[car].mist[i] >= 1; g_wet[car].mist[i]--) {        /* a plume behind it, drawn along by the car */
         const float s = chance() * 2 - 1, up = .5f + 1.6f * chance(), f = .25f + .3f * chance();
         for (part = chance(), k = 0; k < 3; k++) at[k] = was[k] + way[k] * part + o->normal[k] * (.5f + chance()) + o->side[k] * s * .8f, v[k] = go[k] * fast * f + o->normal[k] * up * (1 + fast * .035f) + o->side[k] * s * (.5f + fast * .03f);
-        add_spray(at, v, 1.1f + chance(), 6 + fast * .16f, .45f + .5f * chance(), (.10f + .10f * chance()) * limit(fast / 25, .3f, 1.2f) * (.5f + .5f * w->wet), 0);
+        add_spray(at, v, 1.1f + chance(), 6 + fast * .16f, .45f + .5f * chance(), (.10f + .10f * chance()) * limit(fast / 25, .3f, 1.2f) * (.5f + .5f * lies), 0);
     }
+    if (!o->hard) return;
     for (g_wet[car].drops[i] += dt * limit(fast, 0, 45) * (w->wet * 1.2f + pool * 22) * far_; g_wet[car].drops[i] >= 1; g_wet[car].drops[i]--) {               /* out of a puddle to both sides, a flat sheet that tears */
         const float s = chance() < .5f ? -1.f : 1.f, out = (pool > .1f ? .16f + .20f * chance() : .06f * chance()) * fast, up = (.05f + .12f * chance()) * fast + .8f, f = (.15f + .5f * chance()) * fast;
         for (part = chance(), k = 0; k < 3; k++) at[k] = was[k] + way[k] * part + o->side[k] * s * o->width * .5f + o->normal[k] * .3f, v[k] = o->side[k] * s * out + o->normal[k] * up + go[k] * f;
@@ -235,9 +236,10 @@ int effects_lights(effect_light *o, int most)
     for (j = 0; j < 4 && n < most; j++) if (c[j].n > 5) { const float f = fminf(c[j].n * .35f, 22); for (k = 0; k < 3; k++) o[n].at[k] = c[j].at[k] / c[j].n; o[n].at[1] += 2, o[n].reach = 170, o[n].colour[0] = f, o[n].colour[1] = f * .55f, o[n++].colour[2] = f * .2f; }
     return n;
 }
-void effects_soil(int car, float much) { g_dirt[car] = limit(much, 0, 1); }
+void effects_soil(int car, float much) { much = limit(much, 0, 1), g_snowed[car] = much * weather_now()->white, g_dirt[car] = much - g_snowed[car]; }
+float effects_snowed(int car) { return g_snowed[car]; }
 float effects_dirt(int car) { return g_dirt[car]; }
-void effects_wash(int car, float much) { g_dirt[car] = limit(g_dirt[car] - much, 0, 1); }
+void effects_wash(int car, float much) { g_dirt[car] = limit(g_dirt[car] - much, 0, 1), g_snowed[car] = limit(g_snowed[car] - much, 0, 1); }
 
 int effects_spray(const float at[3])
 {
@@ -283,20 +285,25 @@ void effects_wheels(int car, const drive_wheel w[4], float dt)
         const drive_wheel *o = &w[i]; float strength = 0, fast, half = o->width / 2; const float *colour = black;
         if (!o->touches) { q->touched &= ~(1 << i), q->hot[i] = fmaxf(0, q->hot[i] - dt), draw_mark(&q->track[i], o, 0, black); continue; }
         if (!(q->touched >> i & 1)) memcpy(q->was[i], o->at, 12), q->touched |= 1 << i;
-        if (o->hard && o->slide > .5f && weather_now()->wet < .3f) strength = fminf(.7f, (o->slide - .4f) * 1.6666f);
+        if (o->hard && o->slide > .5f && weather_now()->wet + weather_now()->white < .3f) strength = fminf(.7f, (o->slide - .4f) * 1.6666f);
         if (strength > .65f && o->spins) {               /* the tyre smokes */
             q->hot[i] = fminf(4, q->hot[i] + dt);
             add_puff(o->at, NULL, .5f * (.8f + (1.5f + 3 * chance()) * o->width * .5f), 2 * q->hot[i], q->hot[i] * .25f * (2 + 6 * chance()), .847f, .847f, .847f);
         } else q->hot[i] = fmaxf(0, q->hot[i] - dt);
-        { float half_[3]; if (!o->hard && o->soft) for (strength = .25f, colour = half_, k = 0; k < 3; k++) half_[k] = o->colour[k] / 2; draw_mark(&q->track[i], o, strength, colour); }
+        { float half_[3]; if (!o->hard && o->soft) for (strength = .25f, colour = half_, k = 0; k < 3; k++) half_[k] = o->colour[k] / 2; if (weather_now()->white > .3f) { static const float pressed[3] = {.36f, .38f, .42f}; strength = (o->hard ? .34f : .28f) * weather_now()->white, colour = pressed; }      /* every wheel leaves its track in the snow */
+            draw_mark(&q->track[i], o, strength, colour); }
         throw_water(car, i, q->was[i], o, dt);
         fast = hypotf(o->slip[0], o->slip[1]);
         {   /* dirt: the more there is, the slower it grows. The original's rule; it grows 25 times as fast here, there one would have to drive for hours, and rolling through soft ground is our own */
             const float d[3] = {o->at[0] - q->was[i][0], o->at[1] - q->was[i][1], o->at[2] - q->was[i][2]}, roll = fminf(60, sqrtf(dot(d, d)) * .1f / dt), clean = 1 - sqrtf(g_dirt[car]);
-            if (o->dust > 0 || !o->hard) g_dirt[car] = limit(g_dirt[car] + ((fminf(fast, 30) + (o->hard ? 0 : roll * .06f)) * (o->dust + .01f) + (o->hard ? 0 : roll * .012f)) * clean * .0025f * dt, 0, 1);
+            if (o->dust > 0 || !o->hard) g_dirt[car] = limit(g_dirt[car] + ((fminf(fast, 30) + (o->hard ? 0 : roll * .06f)) * (o->dust + .01f) + (o->hard ? 0 : roll * .012f)) * clean * .0025f * (1 - .9f * weather_now()->white) /* frozen and covered */ * dt, 0, 1);
+            {   /* snow sticks to the back and the sides, quicker beside the road; most of it after a minute or so. Where none lies it melts, in the rain sooner */
+                const weather *w = weather_now(); const float s = g_snowed[car];
+                g_snowed[car] = limit(s + dt * (w->white > .3f ? roll / 30 * w->white * (o->hard ? .007f : .012f) * (1 - s) : -.006f - .02f * w->rain), 0, 1);
+            }
             if (o->hard && weather_now()->rain > 0) effects_wash(car, .0015f * weather_now()->rain * dt);
         }
-        if (o->dust > 0 && fast > 0 && weather_now()->wet < .5f) {                   /* the more it slides over the ground, the more of it flies; rolling raises none */
+        if (o->dust > 0 && fast > 0 && weather_now()->wet + weather_now()->white < .5f) {                   /* the more it slides over the ground, the more of it flies; rolling raises none */
             for (q->dust[i] += fminf(8, fast * o->dust * 3 * dt); q->dust[i] >= 1; q->dust[i]--) {
                 const float part = chance(), s = (o->slip[0] + (chance() * 2 - 1) * .4f * fast) * .5f, u = chance() * fast * .025f, f = (o->slip[1] - chance() * .1f * fast) * .5f; float at[3], v[3];
                 for (k = 0; k < 3; k++) at[k] = q->was[i][k] + (o->at[k] - q->was[i][k]) * part, v[k] = s * o->side[k] + u * o->normal[k] + f * o->ahead[k];

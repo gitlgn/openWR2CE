@@ -11,8 +11,8 @@
  *             [--traffic percent of World Racing 2's number of cars on the streets, 0 = none]
  *             [--street n: with --shot, a look at this car of the traffic]
  *             [--pipes: with --blind and --shot, the exhaust flames always on and large, seen from close behind; says how many pipes the car has]
- *             [--flames 0 the original's, 1 jet, 2 like a real car, 3 blue: at the exhaust, modern look] [--blur 0 none, 1 light, 2 strong: motion blur] [--rays 0 none, 1 shadows and light, 2 mirrors too: ray tracing] [--rain 0 dry, 1 light, 2 heavy, 3 changing, 4 coming, 5 clearing] [--wet 0|1: a wet road holds less] [--lot the number it changes by[:s it is already under way]] [--glass 0|1: drops on the glass before the eye]
- *             [--tune gears:springs:dampers:bars:lock:brakes, each -5 .. 5, :tyres 0 by the weather, 1 road, 2 rain]
+ *             [--flames 0 the original's, 1 jet, 2 like a real car, 3 blue: at the exhaust, modern look] [--blur 0 none, 1 light, 2 strong: motion blur] [--rays 0 none, 1 shadows and light, 2 mirrors too: ray tracing] [--rain 0 dry, 1 light, 2 heavy, 3 changing, 4 coming, 5 clearing, 6 snow] [--wet 0|1: a wet road holds less] [--lot the number it changes by[:s it is already under way]] [--glass 0|1: drops on the glass before the eye]
+ *             [--tune gears:springs:dampers:bars:lock:brakes, each -5 .. 5, :tyres 0 by the weather, 1 road, 2 rain, 3 snow]
  *             [--aids 0 | 1 | 2 brake assist, + 10 no traction control, + 100 all wheels driven] [--signals 1 horn + 2 headlights + 4 left + 8 right]
  *             [--rivals 0 .. 7: World Racing 2's cars like yours race you] [--strength 40 .. 100 percent, or 0 = as in the original: rubber band and more grip]
  *             [--career n[:k]: race k of mission n of the career, open or not; nothing of it is written]
@@ -371,10 +371,16 @@ static int signs_of(const drive_pose *p, draw_thing *g)
     }
     return n;
 }
+/* the tyres one can see: as they hold, or as the weather that is seen asks for while they make no difference. Ours, only in the modern look */
+static int tread_of(int car)
+{
+    const weather *w = weather_now(); const int on = drive_tyres(car), want = car < DRIVE_CARS ? drive_wants(car) : 0;
+    return on ? on : want ? want : tyres_for(w->wet + w->white, w->white > w->wet ? 1.f : 0.f);
+}
 static int things_of(const drive_pose *p, const car *c, const int *model, int id, draw_thing *g)
 {
     float at[5][3][4]; int i, k; const int gone = fmodf(p->safe, .5f) > .3f;           /* put back: it blinks for as long as it touches nobody */
-    for (drive_things(p, c, at), i = 0; i < 5; i++) { g[i].model = model[i ? c->wheel[i - 1].mesh : 0], g[i].id = id + i, memcpy(g[i].at, at[i], sizeof g[i].at); if (gone) for (k = 0; k < 9; k++) g[i].at[k / 3][k % 3] = 0; }
+    for (drive_things(p, c, at), i = 0; i < 5; i++) { g[i].model = model[i ? c->wheel[i - 1].mesh : 0], g[i].id = id + i, g[i].tread = !i ? 0 : id < ID_TRAFFIC ? tread_of(id ? (id - ID_CARS) / 5 : 0) : weather_now()->white > .5f ? TYRES_SNOW : 0, memcpy(g[i].at, at[i], sizeof g[i].at); if (gone) for (k = 0; k < 9; k++) g[i].at[k / 3][k % 3] = 0; }
     if (id && arms_on()) { const float s = arms_size(id < ID_TRAFFIC ? (id - ID_CARS) / 5 : DRIVE_CARS + (id - ID_TRAFFIC) / 5); if (s < 1) for (i = 0; i < 5; i++) for (k = 0; k < 12; k++) g[i].at[k / 4][k % 4] = k % 4 < 3 ? g[i].at[k / 4][k % 4] * s : p->pos[k / 4] + (g[i].at[k / 4][3] - p->pos[k / 4]) * s; }
     return 5;
 }
@@ -517,7 +523,7 @@ static void tracers(float level);
 static void show_effects(const draw_view *v, int driving)
 {
     drive_pose q; int first[EFFECT_KINDS + 1], i, j; float at[3][4];
-    lamps_begin(v->eye, v->fwd, (1 - SDL_clamp(v->night, 0.f, 1.f)) * (v->look & LOOK_RAIN && v->air ? 1 - SDL_max(SDL_min(v->air->rain * 3, 1), SDL_min(v->air->wet * 2, 1)) : 1));
+    lamps_begin(v->eye, v->fwd, (1 - SDL_clamp(v->night, 0.f, 1.f)) * (v->look & LOOK_RAIN && v->air ? 1 - SDL_max(SDL_min(v->air->rain * 3, 1), SDL_min((v->air->wet + v->air->white) * 2, 1)) : 1));
     for (i = 0; driving && i <= g_rivals; i++) {
         const car *c = i ? &g_other[i - 1] : &g_car;
         drive_between(i ? &g_poses[i - 1][0] : &g_pose[0], i ? &g_poses[i - 1][1] : &g_pose[1], g_rest, &q), shrunk(&q, i);
@@ -697,7 +703,8 @@ static void show_car(const drive_pose *p)
     const int dirty = g_looks & LOOK_DIRT;
     const float passed = shade_time(); g_nblob = g_ncast = 0, car_shadow(g, 0, 0, &g_car, p, passed, 0);
     for (i = 0; i < g_rivals; i++) drive_between(&g_poses[i][0], &g_poses[i][1], g_rest, &q), n += things_of(&q, &g_other[i], g_other_model[i], ID_CARS + 5 * (i + 1), g + n), car_shadow(g, n - 5, i + 1, &g_other[i], &q, passed, 0);
-    for (i = 0; dirty && i < 5 * (g_rivals + 1); i++) g[i].dirt = effects_dirt(i / 5);
+    for (i = 0; dirty && i < 5 * (g_rivals + 1); i++) g[i].dirt = effects_dirt(i / 5), g[i].snowed = effects_snowed(i / 5);
+    for (i = 0; dirty && i < n; i++) if (g[i].id >= ID_TRAFFIC && g[i].id < ID_PARTS) g[i].snowed = .6f * weather_now()->white;      /* those have been on their way for long */
     for (i = 0; i <= g_rivals; i++) n += parts_of(i ? &g_other[i - 1] : &g_car, i, 5 * i, g, n);
     n += people_of(p, g, n);
     n += bits_of(g + n);
@@ -1260,7 +1267,7 @@ static void sky_begin(float whole)                       /* a drive that will ta
 }
 static void sky_now(int seen, float dt)                  /* for each picture; what was changed in the menu or with a key takes effect */
 {
-    static const float dry[3]; float o[3]; const int same = g_film.on || g_film.file;
+    static const float dry[4]; float o[4]; const int same = g_film.on || g_film.file;
     if (g_last.rain != g_sky.kind) { if (same) weather_plan(&g_sky, g_last.rain, g_sky.seed, g_sky.whole); else weather_turn(&g_sky, g_last.rain, g_sky.seed, sky_clock() + g_idle); }
     if (!same && g_sat.s) {
         const int slick = g_last.slick && (seen || g_lan_on) && !g_on;
@@ -1272,9 +1279,9 @@ static void sky_now(int seen, float dt)                  /* for each picture; wh
 }
 static void sky_step(void)
 {
-    float o[3] = {0};
+    float o[4] = {0};
     if (g_slick) weather_at(&g_felt, sky_clock(), o);
-    drive_wet(g_slick ? o[1] : -1, weather_puddle_in), traffic_wet(g_slick ? o[1] : -1), g_sky_step++;
+    drive_wet(g_slick ? o[1] : -1, o[3], weather_puddle_in), traffic_wet(g_slick ? o[1] : -1, o[3]), g_sky_step++;
 }
 /* ---- a race between computers (lan.h). Each reckons its own car, the host the computer drivers too; the others' cars run along by the same physics and are drawn to where their computers say they are */
 static struct { int on, alone /* the host has gone: this computer drives on by itself */, step /* so many since the start */, shown /* the result */, over /* the others know that this one is through */; int seat[DRIVE_CARS] /* of each car here */, foreign[DRIVE_CARS], tune[DRIVE_CARS]; char said[80]; float left /* s it is shown */; } g_lan;
@@ -2117,8 +2124,8 @@ int main(int argc, char **argv)
             film_to(film_at >= 0 ? (int)(film_at * DRIVE_RATE) : n_), printf("again: %d of %d steps in %.0f ms, %s\n", g_film.at, n_, (SDL_GetTicksNS() - t0) / 1e6, g_film.broken ? "NOT as recorded" : "as recorded");
             if (film_at >= 0) film_look(-1, &v, &yaw, &pitch); else g_film.on = 0;
         }
-        { float o[3]; weather_at(&g_sky, sky_clock(), o), printf("weather: kind %d, rain %.2f, wet %.2f, cloud %.2f, %s\n", g_sky.kind, o[0], o[1], o[2], g_slick ? drive_tyres(0) ? "slippery, rain tyres" : "slippery" : "as dry"); }
-        tape(NULL, NULL, 0, 0), free(way), printf("driven %d s: at %.0f %.0f %.0f, %.0f km/h, gear %d, put back %d times\n", pilot, g_pose[1].pos[0], g_pose[1].pos[1], g_pose[1].pos[2], g_pose[1].speed * 3.6f, g_pose[1].gear, g_pose[1].resets - 1); if (g_camp.of && g_camp.once) { printf("nitro left, %%:"); for (i = 0; i < g_race.cars; i++) printf(" %.0f of %d", 100 * (i ? g_poses[i - 1][1].nitro : g_pose[1].nitro), (int)g_camp.car[i].tank); printf("\n"); }
+        { static const char *const on[TYRES] = {"", ", road tyres", ", rain tyres", ", snow tyres"}; float o[4]; weather_at(&g_sky, sky_clock(), o), printf("weather: kind %d, falls %.2f, wet %.2f, cloud %.2f, snow %.2f, %s%s\n", g_sky.kind, o[0], o[1], o[2], o[3], g_slick ? "slippery" : "as dry", on[drive_tyres(0)]); }
+        tape(NULL, NULL, 0, 0), free(way), printf("driven %d s: at %.0f %.0f %.0f, %.0f km/h, gear %d, put back %d times\n", pilot, g_pose[1].pos[0], g_pose[1].pos[1], g_pose[1].pos[2], g_pose[1].speed * 3.6f, g_pose[1].gear, g_pose[1].resets - 1); { drive_spot at_; printf("way, m:"); for (i = 0; i <= g_rivals; i++) if (drive_where(i, &at_)) printf(" %.0f", at_.laps * at_.lap + at_.along); printf("\n"); } if (g_camp.of && g_camp.once) { printf("nitro left, %%:"); for (i = 0; i < g_race.cars; i++) printf(" %.0f of %d", 100 * (i ? g_poses[i - 1][1].nitro : g_pose[1].nitro), (int)g_camp.car[i].tank); printf("\n"); }
         if (g_third.done) printf("third %d: %.2f s, %+.2f s against the best lap%s\n", g_third.done, g_third.time, g_third.behind, g_third.rated ? "" : " (there is none)");
         if (g_who_at[0] && !g_attract && g_race.on && settled()) drove(code, s.name, track);
         if (g_on) printf("career: %s, gate %d of %d, clock %.1f, %.0f m, %d times fast, %d drifts %d points, over %d\n", s.name, g_race.at, g_ngates, g_race.left, g_did.way, g_did.fast, g_drift.count, g_drift.total, settled());

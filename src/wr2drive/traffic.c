@@ -162,7 +162,7 @@ void traffic_start(const ground *g, int track, const traffic_racer *r, int n)
 
 /* ---- what it sees */
 static float g_holds = 1;
-void traffic_wet(float wet) { g_holds = wet < 0 ? 1 : tyres_hold(0, 1, wet); }
+void traffic_wet(float wet, float snow) { g_holds = wet < 0 ? 1 : tyres_hold(snow > .5f ? TYRES_SNOW : TYRES_ROAD, 1, wet, snow); }
 static float reach(const mover *m) { return m->d->body.grip * g_holds * G * .65f; }     /* m/s2: what it brakes and turns with */
 static float speed_ahead(const mover *m)                 /* the slowest it may drive in twice its way to stop */
 {

@@ -4,7 +4,7 @@
 #ifndef SETUP_H
 #define SETUP_H
 enum { SET_GEARS /* short .. long */, SET_SPRINGS /* soft .. hard */, SET_DAMPERS, SET_ROLL /* the bars against leaning */, SET_LOCK /* of the driven axles: open .. locked */, SET_BRAKES /* more at the rear .. at the front */, SET_TYRES /* TYRES_ */, SETS };
-enum { TYRES_WEATHER /* what the road asks for at the start and in the pits */, TYRES_ROAD, TYRES_RAIN, TYRES };
+enum { TYRES_WEATHER /* what the road asks for at the start and in the pits */, TYRES_ROAD, TYRES_RAIN, TYRES_SNOW, TYRES };
 #define SET_MOST 5                       /* each but the tyres: -5 .. 5, 0 = as built */
 typedef struct { signed char at[SETS]; } setup;
 int   setup_plain(const setup *s);                       /* as built, tyres by the weather */
@@ -13,9 +13,10 @@ void  setup_turn(setup *s, int what, int by);            /* in the menu */
 float setup_times(const setup *s, int what);             /* SET_GEARS (the ratios), _SPRINGS, _DAMPERS, _ROLL: so many times as much; 1 = as built */
 float setup_more(const setup *s, int what);              /* SET_LOCK, _BRAKES: so much more, 0 = as built */
 /* for a replay: never 0, which is what a replay from before there were set-ups says: all cars on road tyres */
-int   setup_bits(const setup *s);                        /* 26 bits */
+int   setup_bits(const setup *s);                        /* 27 bits */
 int   setup_from(setup *s, int bits);                    /* 0 = these are none */
-float tyres_hold(int rain /* tyres */, int hard /* ground */, float wet /* 0 .. 1 */);       /* so many times the grip of road tyres on a dry one */
+float tyres_hold(int tyres /* TYRES_, not _WEATHER */, int hard /* ground */, float wet /* 0 .. 1 */, float snow /* 0 .. 1: share of it that is snow */);       /* so many times the grip of road tyres on a dry one */
+int   tyres_for(float wet, float snow);                   /* what the road asks for: TYRES_ */
 
 /* all cars that are not as built */
 #define SETUP_CARS 300

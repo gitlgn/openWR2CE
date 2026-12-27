@@ -15,9 +15,9 @@ static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS], g_clear[DRIVE_CARS][2];
 static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go, held /* 1 from now on, 2 there */; float held_at[2]; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; float stood /* s, in the pits */; int pit, pit_aim /* a computer driver's stop in N.I.C.E. 1's pit lane: how far, 1 across the lane, 2 back to the middle */; struct { int on, news, dead; float age /* s since the last word */; drive_state s; } far; } g_all[DRIVE_CARS], *g_me = g_all;
 
-static float g_wet, (*g_pool)(float, float, float); static struct { int count, roof; } g_dry[DRIVE_CARS];
-static struct { int want /* TYRES_ */, rain, on; } g_tyres[DRIVE_CARS];
-void drive_wet(float wet, float (*pool)(float x, float z, float wet)) { int i; if (wet < 0) for (i = 0; i < DRIVE_CARS; i++) g_tyres[i].on = 0; g_wet = wet, g_pool = pool; }
+static float g_wet, g_snow, (*g_pool)(float, float, float); static struct { int count, roof; } g_dry[DRIVE_CARS];
+static struct { int want /* TYRES_ */, kind, on; } g_tyres[DRIVE_CARS];
+void drive_wet(float wet, float snow, float (*pool)(float x, float z, float wet)) { int i; if (wet < 0) for (i = 0; i < DRIVE_CARS; i++) g_tyres[i].on = 0; g_wet = wet, g_snow = snow, g_pool = pool; }
 void drive_tune(const setup *s) { g_tyres[g_car].want = s->at[SET_TYRES], g_tyres[g_car].on = 0, g_me->drive->tune(s); }
 void drive_worn(const float part[6])
 {
@@ -113,16 +113,19 @@ void drive_spare(int back)
     for (i = 0; i < 4; i++) h->tyre[i] = k->tyre[i];
     wr2_damage_sum(h);
 }
-int drive_tyres(int car) { return g_tyres[car].on && g_tyres[car].rain; }
-static void tyres(void) { if (g_wet >= 0 && !g_tyres[g_car].on) g_tyres[g_car].on = 1, g_tyres[g_car].rain = g_tyres[g_car].want == TYRES_WEATHER ? g_wet > .5f : g_tyres[g_car].want == TYRES_RAIN; }
+int drive_tyres(int car) { return g_tyres[car].on ? g_tyres[car].kind : 0; }
+int drive_wants(int car) { return g_tyres[car].want; }
+static void tyres(void) { if (g_wet >= 0 && !g_tyres[g_car].on) g_tyres[g_car].on = 1, g_tyres[g_car].kind = g_tyres[g_car].want == TYRES_WEATHER ? tyres_for(g_wet, g_snow) : g_tyres[g_car].want; }
 float drive_holds(const float at[3], int hard, int level, float pace)
 {
     float f, p;
-    const int rain = drive_tyres(g_car);
+    const int kind = drive_tyres(g_car);
     if (g_wet < 0) return 1;
-    if (g_wet == 0 || (at && g_dry[g_car].roof)) return tyres_hold(rain, hard || !at, 0);
-    f = tyres_hold(rain, hard || !at, g_wet);
-    if (at && hard && level && g_pool && pace > 14 && (p = g_pool(at[0], at[2], g_wet) * fminf(1, fmaxf(0, g_wet * 2 - .6f))) > 0) f *= 1 - (rain ? .2f : .45f) * p * fminf(1, (pace - 14) / 18);      /* it swims up */
+    if (g_wet == 0 || (at && g_dry[g_car].roof)) return tyres_hold(kind, hard || !at, 0, 0);
+    f = tyres_hold(kind, hard || !at, g_wet, g_snow);
+    if (!at) f *= 1 - .08f * g_wet * g_snow;             /* who drives there expects ice */
+    if (g_snow > 0 && at && hard && level && g_pool && (p = g_pool(at[0], at[2], 1) * g_wet * g_snow) > 0) f *= 1 - (kind == TYRES_SNOW ? .25f : .40f) * p;        /* ice */
+    if (at && hard && level && g_pool && pace > 14 && g_snow < 1 && (p = (1 - g_snow) * g_pool(at[0], at[2], g_wet) * fminf(1, fmaxf(0, g_wet * 2 - .6f))) > 0) f *= 1 - (kind == TYRES_RAIN ? .2f : kind == TYRES_SNOW ? .3f : .45f) * p * fminf(1, (pace - 14) / 18);      /* it swims up */
     return f;
 }
 static void look_up(void)                                /* ten times a second: is there a roof? */
@@ -372,7 +375,7 @@ static void zones(void)
     drive_spell s = {1, 0, 0, 1}; loose_car b = {0}; float *tank; int i;
     g_me->washed = 0, g_me->spell = s;
     if (g_nzones || g_pit.side) g_me->drive->body(&b);
-    if (g_wet >= 0 && g_tyres[g_car].want == TYRES_WEATHER) for (i = 0; i < g_nzones; i++) if (g_zone[i].kind == 7 && wr2_in_zone(&g_zone[i], b.from)) g_tyres[g_car].rain = g_wet > .5f;      /* the pits put on what the road asks for now, also for cars of N.I.C.E. 2 */
+    if (g_wet >= 0 && g_tyres[g_car].want == TYRES_WEATHER) for (i = 0; i < g_nzones; i++) if (g_zone[i].kind == 7 && wr2_in_zone(&g_zone[i], b.from)) g_tyres[g_car].kind = tyres_for(g_wet, g_snow);      /* the pits put on what the road asks for now, also for cars of N.I.C.E. 2 */
     if (!g_me->drive->spell) {
         for (i = 0; i < g_nzones && !(g_zone[i].kind == 7 && wr2_in_zone(&g_zone[i], b.from)); i++) ;
         if (i < g_nzones) nice_pits(sqrtf(dot(b.vel, b.vel))); else if (n1_in_lane()) n1_mend(sqrtf(dot(b.vel, b.vel))); else g_me->stood = 0;

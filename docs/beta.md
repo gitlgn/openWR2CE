@@ -43,7 +43,8 @@ One line for each gap that was found by going through the games' files and rules
 | Pictures in the career: drivers, sponsors, weapons, cars | done | `src/art.c` |
 | Profiles of the drivers, descriptions of the weapons | done | on the same pages |
 | Its own models of the weapons | done | `src/armlook.c`, switch in Extras; not the lightning on a car hit by the EMP |
-| Its real sky, snow | no | not for the beta, World Racing 2's sky looks better |
+| Its real sky | no | not for the beta, World Racing 2's sky looks better |
+| Snow | yes | a choice of "Rain", with cover, ice and snow tyres |
 | Race cheats, three of seven career cheats | no | owner's word |
 | Its own replays and ghosts | no | another format and another physics |
 | Number plates with own text on its cars | no | their models have no plate; World Racing 2's cars have it |

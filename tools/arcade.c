@@ -64,7 +64,7 @@ static int choose(const arcade *a, arcade_start *o, int *model)
     if (!arcade_next(a, m, nm, pick, *model, paint, w, o)) { CHECK(!"the choice is refused"); return 0; }
     CHECK(arcade_next(a, m, nm, pick, *model, paint, w, &again) && !memcmp(o, &again, sizeof again));
     CHECK(o->race == open[pick] && o->level == a->level && o->track == w && o->laps >= 3 && o->laps <= 24 && !strncmp(o->scenery, "n2_", 3));
-    CHECK(o->light >= 1 && o->light <= 4 && o->rain >= WEATHER_DRY && o->rain <= WEATHER_HEAVY && o->strength >= lowest[a->level] && o->strength <= 100 && o->weapons == (m[*model].klass == 9));
+    CHECK(o->light >= 1 && o->light <= 4 && ((o->rain >= WEATHER_DRY && o->rain <= WEATHER_HEAVY) || o->rain == WEATHER_SNOW) && o->strength >= lowest[a->level] && o->strength <= 100 && o->weapons == (m[*model].klass == 9));
     CHECK(!strcmp(o->driver[0].car, m[*model].code) && o->driver[0].paint == paint);
     for (i = 0; i < 8; i++) {
         const int j = car_at(o->driver[i].car); int k, have = 0;

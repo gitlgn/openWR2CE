@@ -6,8 +6,8 @@
 #include "weather.h"
 
 static weather g_w = {{.8f, .6f}, .3f}; static float g_time; static int g_ring;
-typedef struct { float x, y, r, vx, vy, left /* way until it leaves the next small one behind */, age; int runs; } drop;
-static drop g_drop[WEATHER_DROPS]; static weather_drop g_out[WEATHER_DROPS]; static int g_ndrops, g_wait; static float g_more, g_wide = 1.78f;
+typedef struct { float x, y, r, vx, vy, left /* way until it leaves the next small one behind */, age, white; int runs; } drop;
+static drop g_drop[WEATHER_DROPS]; static weather_drop g_out[WEATHER_DROPS]; static int g_ndrops, g_wait; static float g_more, g_flakes, g_wide = 1.78f;
 static uint32_t g_dice = 88172645u;
 static float chance(void) { g_dice ^= g_dice << 13, g_dice ^= g_dice >> 17, g_dice ^= g_dice << 5; return (float)(g_dice >> 8) / 16777216.f; }
 static float limit(float x, float a, float b) { return x < a ? a : x > b ? b : x; }
@@ -24,9 +24,10 @@ static float lot(int seed, int what)                     /* 0 .. 1 */
 static float wanted(const float turn[][2], int n, float t) { int i = n - 1; while (i > 0 && t < turn[i][0]) i--; return turn[i][1]; }
 static void lay(weather_course *c, int from, int kind, int seed)
 {
-    static const float falls[3] = {0, .4f, 1}; float turn[TURNS][2] = {{0}}, t = (float)from, rain, wet, cover; int n = 1, i;
+    static const float falls[3] = {0, .4f, 1}; float turn[TURNS][2] = {{0}}, t = (float)from, rain, wet, cover, snow; int n = 1, i; const int white = kind == WEATHER_SNOW;
     kind = kind < 0 || kind >= WEATHER_RAINS ? 0 : kind, c->kind = kind, c->seed = seed;
-    if (kind <= WEATHER_HEAVY) turn[0][1] = falls[kind];
+    if (white) turn[0][1] = .8f;
+    else if (kind <= WEATHER_HEAVY) turn[0][1] = falls[kind];
     else if (kind == WEATHER_COMES) t += c->whole * (.25f + .2f * lot(seed, 0)), turn[1][0] = t, turn[1][1] = falls[1], turn[2][0] = t + 20 + 20 * lot(seed, 1), turn[2][1] = falls[2], n = 3;
     else if (kind == WEATHER_CLEARS) turn[0][1] = falls[2], t += c->whole * (.2f + .15f * lot(seed, 0)), turn[1][0] = t, turn[1][1] = falls[1], turn[2][0] = t + 15 + 15 * lot(seed, 1), n = 3;
     else {
@@ -35,28 +36,28 @@ static void lay(weather_course *c, int from, int kind, int seed)
             now = (now + (lot(seed, 3 * n) < .5f ? 1 : 2)) % 3, turn[n][0] = t, turn[n][1] = falls[now], t += limit(c->whole * (.25f + .35f * lot(seed, 3 * n + 1)), 50, 420);
         }
     }
-    if (!from) rain = turn[0][1], c->at[0][0] = rain, c->at[0][1] = rain > 0 ? .6f + .4f * rain : 0, c->at[0][2] = limit(rain * 1.6f, 0, 1);
-    for (rain = c->at[from][0], wet = c->at[from][1], cover = c->at[from][2], i = from; i < WEATHER_COURSE; i++) {
+    if (!from) rain = turn[0][1], c->at[0][0] = rain, c->at[0][1] = white ? 1 : rain > 0 ? .6f + .4f * rain : 0, c->at[0][2] = limit(rain * 1.6f, 0, 1), c->at[0][3] = (float)white;
+    for (rain = c->at[from][0], wet = c->at[from][1], cover = c->at[from][2], snow = c->at[from][3], i = from; i < WEATHER_COURSE; i++) {
         const float want = wanted(turn, n, (float)i), soon = wanted(turn, n, (float)i + 40), slow = i > from + 6 ? 25.f : 6.f; float over;
-        rain += limit(want - rain, -1 / slow, 1 / slow), wet += limit((rain > 0 ? .6f + .4f * rain : 0) - wet, -1 / 90.f, 1 / 12.f);       /* it dries much more slowly */
+        rain += limit(want - rain, -1 / slow, 1 / slow), wet += limit((white ? 1 : rain > 0 ? .6f + .4f * rain : 0) - wet, -1 / 90.f, 1 / 12.f), snow += limit((float)white - snow, -1 / 25.f, 1 / 10.f);       /* it dries much more slowly */
         over = limit((soon > rain ? soon : rain) * 1.6f, 0, 1), cover += limit(over - cover, -1 / 40.f, 1 / 30.f), cover = limit(cover, limit(rain * 1.6f, 0, 1), 1);
-        c->at[i + 1][0] = rain, c->at[i + 1][1] = wet, c->at[i + 1][2] = cover;
+        c->at[i + 1][0] = rain, c->at[i + 1][1] = wet, c->at[i + 1][2] = cover, c->at[i + 1][3] = snow;
     }
 }
 void weather_plan(weather_course *c, int kind, int seed, float whole) { c->whole = limit(whole, 100, 2400), lay(c, 0, kind, seed); }
-void weather_at(const weather_course *c, float t, float o[3])
+void weather_at(const weather_course *c, float t, float o[4])
 {
     int i, k; float a;
     t = fmodf(t > 0 ? t : 0, 2 * WEATHER_COURSE), t = t > WEATHER_COURSE ? 2 * WEATHER_COURSE - t : t, i = (int)t, i = i >= WEATHER_COURSE ? WEATHER_COURSE - 1 : i, a = t - (float)i;
-    for (k = 0; k < 3; k++) o[k] = c->at[i][k] + (c->at[i + 1][k] - c->at[i][k]) * a;
+    for (k = 0; k < 4; k++) o[k] = c->at[i][k] + (c->at[i + 1][k] - c->at[i][k]) * a;
 }
 void weather_turn(weather_course *c, int kind, int seed, float now)
 {
-    float o[3]; int i;
+    float o[4]; int i;
     if (now >= WEATHER_COURSE - 1) { lay(c, 0, kind, seed); return; }    /* past the hour: at once */
     i = now > 1 ? (int)now : 1, weather_at(c, now, o), memcpy(c->at[i], o, sizeof o), lay(c, i, kind, seed);
 }
-void weather_set(const float at[3]) { g_w.rain = at[0], g_w.wet = at[1], g_w.cover = at[2]; }
+void weather_set(const float at[4]) { g_w.rain = at[0] * (1 - at[3]), g_w.wet = at[1] * (1 - at[3]), g_w.cover = at[2], g_w.snow = at[0] * at[3], g_w.white = at[1] * at[3]; }
 const weather *weather_now(void) { return &g_w; }
 void weather_step(float dt)
 {
@@ -77,6 +78,7 @@ static float noise(float x, float z)
     const float p = corner(n, m) + (corner(n + 1, m) - corner(n, m)) * a, q = corner(n, m + 1) + (corner(n + 1, m + 1) - corner(n, m + 1)) * a;
     return p + (q - p) * b;
 }
+float weather_ice(float x, float z) { return g_w.white * weather_puddle_in(x, z, 1); }
 float weather_puddle(float x, float z) { return weather_puddle_in(x, z, g_w.wet); }
 float weather_puddle_in(float x, float z, float wet)
 {
@@ -98,7 +100,7 @@ static void add(float x, float y, float r)
     memset(d, 0, sizeof *d), d->x = x, d->y = y, d->r = r, d->left = r * 2;
 }
 static float size(void) { const float a = chance(); return .0022f + .0085f * a * a * a * a + .0018f * chance(); }
-void weather_wipe(void) { g_ndrops = 0, g_more = 0; }
+void weather_wipe(void) { g_ndrops = 0, g_more = g_flakes = 0; }
 void weather_splash(int n) { for (; n > 0; n--) add(chance() * g_wide, chance(), size() * 1.25f); }
 void weather_glass(float dt, float wide, float speed, float ahead, float side, int open)
 {
@@ -106,9 +108,15 @@ void weather_glass(float dt, float wide, float speed, float ahead, float side, i
     if (!(dt > 0)) return;
     dt = limit(dt, 0, .1f), g_wide = wide;
     if (open && g_w.rain > 0) for (g_more += dt * g_w.rain * (5 + .15f * limit(speed, 0, 60)) * wide; g_more >= 1; g_more--) add(chance() * wide, chance(), size());
+    if (open && g_w.snow > 0) for (g_flakes += dt * g_w.snow * (2.5f + .10f * limit(speed, 0, 60)) * wide; g_flakes >= 1; g_flakes--) { const int n = g_ndrops; add(chance() * wide, chance(), .0035f + .0035f * chance()); if (g_ndrops > n) g_drop[n].white = 1; }
     for (i = 0; i < g_ndrops; i++) {
         drop *d = &g_drop[i]; const float out = d->x / wide * 2 - 1; float ax, ay, pull, hold, v, l;
         /* a pane that leans back: weight draws down, the air stream up and outwards; braking pushes it down, throttle up, a bend to the outside */
+        if (d->white > 0) {                              /* a flake lies there, melts, and what is left is a small drop; the air stream takes it away sooner */
+            d->white -= dt * (.35f + .5f * air * air);
+            if (d->white <= 0) d->white = 0, d->r *= .45f;
+            continue;
+        }
         ax = -side * .9f + out * air * air * 5, ay = -7 + air * air * 9 + ahead * .8f;
         l = sqrtf(ax * ax + ay * ay) + 1e-3f, pull = l * d->r * d->r * 1e4f, hold = d->runs ? 1.4f : 3.6f, d->age += dt;
         if (pull > hold) {
@@ -121,7 +129,7 @@ void weather_glass(float dt, float wide, float speed, float ahead, float side, i
     }
     for (i = 0; i < g_ndrops; i++) if (g_drop[i].runs || g_drop[i].r > .006f) for (j = 0; j < g_ndrops; j++) {
         drop *a = &g_drop[i]; const drop *b = &g_drop[j]; const float x = a->x - b->x, y = a->y - b->y, near_ = (a->r + b->r) * .8f;
-        if (i == j || b->r > a->r || x * x + y * y > near_ * near_ || (a->runs && b->age < .25f && b->r < a->r * .5f)) continue;
+        if (i == j || a->white > 0 || b->white > 0 || b->r > a->r || x * x + y * y > near_ * near_ || (a->runs && b->age < .25f && b->r < a->r * .5f)) continue;
         a->r = fminf(cbrtf(a->r * a->r * a->r + b->r * b->r * b->r), .017f), g_drop[j] = g_drop[--g_ndrops];
         if (i == g_ndrops) i = j;
         j--;
@@ -130,7 +138,7 @@ void weather_glass(float dt, float wide, float speed, float ahead, float side, i
 int weather_drops(const weather_drop **o)
 {
     int i;
-    for (i = 0; i < g_ndrops; i++) g_out[i].x = g_drop[i].x, g_out[i].y = g_drop[i].y, g_out[i].r = g_drop[i].r, g_out[i].dx = g_drop[i].vx, g_out[i].dy = g_drop[i].vy;
+    for (i = 0; i < g_ndrops; i++) g_out[i].x = g_drop[i].x, g_out[i].y = g_drop[i].y, g_out[i].r = g_drop[i].r, g_out[i].dx = g_drop[i].vx, g_out[i].dy = g_drop[i].vy, g_out[i].white = g_drop[i].white;
     *o = g_out;
     return g_ndrops;
 }

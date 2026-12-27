@@ -13,12 +13,14 @@ static int fits(const setup *s) { int i; for (i = 0; i < SETS; i++) if (i == SET
 int main(void)
 {
     static setup_book a, b; static char t[40000], u[40000]; int round, i, k, n; setup s, q; const setup plain = {{0}};
-    for (round = 0; round < 200000; round++) { s = any(), k = setup_bits(&s), CHECK(k > 0 && k < 1 << 26 && setup_from(&q, k) && !memcmp(&s, &q, sizeof s)); setup_from(&q, (int)((unsigned)rand() * 7919u ^ (unsigned)rand())), CHECK(fits(&q)); }
+    for (round = 0; round < 200000; round++) { s = any(), k = setup_bits(&s), CHECK(k > 0 && k < 1 << 27 && setup_from(&q, k) && !memcmp(&s, &q, sizeof s)); setup_from(&q, (int)((unsigned)rand() * 7919u ^ (unsigned)rand())), CHECK(fits(&q)); }
     CHECK(setup_from(&q, 0) && q.at[SET_TYRES] == TYRES_ROAD && q.at[SET_GEARS] == 0), CHECK(setup_plain(&plain));
     for (i = 0; i < SET_TYRES; i++) CHECK(setup_times(&plain, i) == 1 && setup_more(&plain, i) == 0);
     for (round = 0; round < 1000; round++) { s = any(), setup_turn(&s, rand() % SETS, rand() % 2 ? 1 : -1), CHECK(fits(&s)); for (i = 0; i < SET_TYRES; i++) CHECK(setup_times(&s, i) > 0); }
-    CHECK(tyres_hold(0, 1, 0) == 1 && tyres_hold(0, 1, 0) > tyres_hold(1, 1, 0) && tyres_hold(0, 1, .9f) < tyres_hold(1, 1, .9f));
-    CHECK(fabsf(tyres_hold(0, 1, .5f) - tyres_hold(1, 1, .5f)) < .001f);
+    /* each kind is the best one on its own ground, and the one the road asks for */
+    for (i = 0; i < 2; i++) { const int road = TYRES_ROAD, rain = TYRES_RAIN, snow = TYRES_SNOW; CHECK(tyres_hold(road, i, 0, 0) == 1 && tyres_hold(rain, i, 1, 0) > tyres_hold(road, i, 1, 0) && tyres_hold(rain, i, 1, 0) > tyres_hold(snow, i, 1, 0) && tyres_hold(snow, i, 1, 1) > tyres_hold(rain, i, 1, 1) && tyres_hold(rain, i, 1, 1) > tyres_hold(road, i, 1, 1) && tyres_hold(snow, i, 1, 1) < tyres_hold(rain, i, 1, 0)); }
+    CHECK(tyres_for(0, 0) == TYRES_ROAD && tyres_for(0, 1) == TYRES_ROAD && tyres_for(1, 0) == TYRES_RAIN && tyres_for(1, 1) == TYRES_SNOW && tyres_hold(TYRES_ROAD, 1, 0, 1) == 1);
+    CHECK(fabsf(tyres_hold(TYRES_ROAD, 1, .5f, 0) - tyres_hold(TYRES_RAIN, 1, .5f, 0)) < .001f);
     for (round = 0; round < 300; round++) {
         for (a.n = 0, i = rand() % 330; i > 0; i--) { char name[32]; snprintf(name, sizeof name, "%sCar %d x", i & 1 ? "@" : "", i), s = any(), setup_keep(&a, name, &s); q = setup_of(&a, name), CHECK(a.n == SETUP_CARS || !memcmp(&q, &s, sizeof s)); }
         CHECK((n = setup_write(&a, t, sizeof t)) > 0), setup_read(&b, t), CHECK(a.n == b.n && setup_write(&b, u, sizeof u) == n && !strcmp(t, u));

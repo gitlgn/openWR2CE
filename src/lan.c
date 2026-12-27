@@ -30,7 +30,7 @@ typedef int sock; typedef socklen_t socklen;
 #include <string.h>
 #include "lan.h"
 
-#define PROTO 3                                          /* goes up whenever a message changes, or how one drives */
+#define PROTO 4                                          /* goes up whenever a message changes, or how one drives */
 #define ROOM  1200                                       /* bytes of a message at most, so it is never cut into pieces on its way */
 #define HEAD  10
 #define ASKS  800                                        /* a question is at least as long as its answer: nobody can use the host to flood another */
@@ -200,14 +200,14 @@ static void w_rules(block *m, const lan_rules *q)
 static void r_rules(block *m, lan_rules *q)
 {
     int k;
-    memset(q, 0, sizeof *q), rs(m, q->scenery, 32, 1), q->track = within(m, 2, 0, 999), q->weather = within(m, 1, 1, 4), q->laps = within(m, 1, 1, 99), q->rivals = within(m, 1, 0, 7), q->strength = within(m, 1, 0, 100), q->damage = within(m, 1, 0, 2), q->nitro = within(m, 1, 0, 100), q->ease = within(m, 1, 0, 100), q->rain = within(m, 1, 0, 5);
+    memset(q, 0, sizeof *q), rs(m, q->scenery, 32, 1), q->track = within(m, 2, 0, 999), q->weather = within(m, 1, 1, 4), q->laps = within(m, 1, 1, 99), q->rivals = within(m, 1, 0, 7), q->strength = within(m, 1, 0, 100), q->damage = within(m, 1, 0, 2), q->nitro = within(m, 1, 0, 100), q->ease = within(m, 1, 0, 100), q->rain = within(m, 1, 0, 6);
     k = within(m, 1, 0, 7), q->slick = k & 1, q->frail = k >> 1 & 1, q->things = k >> 2, q->seed = (int)r(m, 2);
 }
 static void w_seat(block *m, const lan_seat *s) { ws(m, s->name, LAN_NAME), ws(m, s->car, 32), w(m, (uint32_t)s->paint, 1), w(m, (uint32_t)s->tune, 4), w(m, (s->here != 0) | (s->human != 0) << 1 | (s->ready != 0) << 2 | (s->lacks != 0) << 3, 1), w(m, (uint32_t)s->loaded, 2), w(m, (uint32_t)s->place, 1); }
 static void r_seat(block *m, lan_seat *s)
 {
     int k;
-    memset(s, 0, sizeof *s), rs(m, s->name, LAN_NAME, 0), rs(m, s->car, 32, 1), s->paint = within(m, 1, 0, 255), s->tune = (int)(r(m, 4) & 0x3ffffff), k = within(m, 1, 0, 15), s->here = k & 1, s->human = k >> 1 & 1, s->ready = k >> 2 & 1, s->lacks = k >> 3, s->loaded = (int)r(m, 2), s->place = within(m, 1, 0, LAN_SEATS);
+    memset(s, 0, sizeof *s), rs(m, s->name, LAN_NAME, 0), rs(m, s->car, 32, 1), s->paint = within(m, 1, 0, 255), s->tune = (int)(r(m, 4) & 0x7ffffff), k = within(m, 1, 0, 15), s->here = k & 1, s->human = k >> 1 & 1, s->ready = k >> 2 & 1, s->lacks = k >> 3, s->loaded = (int)r(m, 2), s->place = within(m, 1, 0, LAN_SEATS);
 }
 static int same_(where_ a, where_ b) { return a.ip == b.ip && a.port == b.port; }
 static double since(void) { return (now() - g_go) * LAN_RATE; }
@@ -460,7 +460,7 @@ const lan_rules *lan_race(void) { return &g_rules; }
 int lan_games(lan_game *g, int most) { int i; for (i = 0; i < g_nfound && i < most; i++) g[i] = g_found[i].g; return i; }
 void lan_mine(const char *name, const char *car, int paint, int tune, int ready, int lacks)
 {
-    memset(&g_own, 0, sizeof g_own), snprintf(g_own.name, sizeof g_own.name, "%s", name), snprintf(g_own.car, sizeof g_own.car, "%s", car), g_own.paint = SDL_clamp(paint, 0, 255), g_own.tune = tune & 0x3ffffff, g_own.ready = ready, g_own.lacks = lacks, g_own.here = g_own.human = 1;
+    memset(&g_own, 0, sizeof g_own), snprintf(g_own.name, sizeof g_own.name, "%s", name), snprintf(g_own.car, sizeof g_own.car, "%s", car), g_own.paint = SDL_clamp(paint, 0, 255), g_own.tune = tune & 0x7ffffff, g_own.ready = ready, g_own.lacks = lacks, g_own.here = g_own.human = 1;
     { int n = (int)strlen(g_own.name); while (n && (g_own.name[n - 1] & 0xc0) == 0x80 && n >= LAN_NAME - 4) g_own.name[--n] = 0; }
     if (g_phase >= LAN_LOADS) g_own.loaded = g_seat[SDL_max(g_me, 0)].loaded;
     if (g_host && g_phase == LAN_LOBBY) g_seat[0] = g_own;

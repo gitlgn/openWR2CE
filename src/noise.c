@@ -214,7 +214,7 @@ static void tyres(const drive_noise *q)                  /* only of the car one 
     float skid[3] = {0}, roll[3] = {0}, most = 0, x; const float pitch = .75f + .5f * sqrtf(q->pace / 30); int k;
     for (k = 0; k < 4; k++) if (q->ground[k] >= 0 && q->ground[k] < 3) skid[q->ground[k]] += .25f * q->slide[k], roll[q->ground[k]] += fminf(1, q->pace / (q->ground[k] ? 12.f : 32.f)) * q->weight[k];
     for (k = 0; k < 3; k++) {
-        x = fminf(1, skid[k]) * .75f * (k ? 1 : 1 - weather_now()->wet), sound_keep(SKID + k, !k && n1_has(N1_QUIETSCH) ? g_n1s[N1_QUIETSCH] : !k && g_nice.skid >= 0 ? g_nice.skid : g_skid[k], x > .01f ? x * g_loud.tyres : 0, 1, NULL, NULL, 0);
+        x = fminf(1, skid[k]) * .75f * (k ? 1 : 1 - weather_now()->wet - .7f * weather_now()->white), sound_keep(SKID + k, !k && n1_has(N1_QUIETSCH) ? g_n1s[N1_QUIETSCH] : !k && g_nice.skid >= 0 ? g_nice.skid : g_skid[k], x > .01f ? x * g_loud.tyres : 0, 1, NULL, NULL, 0);
         if (!k && g_log && n1_has(N1_QUIETSCH)) { static int on; if (x > .01f && !on) n1_say(N1_QUIETSCH); on = x > .01f; }
         x = fminf(1, roll[k]) * .66f, most = fmaxf(most, x), sound_keep(ROLL + k, g_roll[k], x > .01f ? x * g_loud.tyres : 0, pitch, NULL, NULL, 0);
     }

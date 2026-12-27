@@ -76,7 +76,7 @@ static int seats(void) { int i, n = 0; for (i = 0; i < LAN_SEATS; i++) n += lan_
 static void lobby_fill(menu_sheet *s, int row)
 {
     const menu_choice *c = menu_now(); const lan_rules *q = lan_race(); const int host = lan_hosts(); int i, k; char t[64];
-    static const char *const lights[] = {"Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light", "Heavy", "Changing", "Coming", "Clearing"}, *const hurts[] = {"Off", "Original", "Strong"};
+    static const char *const lights[] = {"Morning", "Day", "Evening", "Night"}, *const rains[] = {"Dry", "Light", "Heavy", "Changing", "Coming", "Clearing", "Snow"}, *const hurts[] = {"Off", "Original", "Strong"};
     pages_say(s->head, sizeof s->head, "%s", menu_text(466));
     if (lan_phase() < LAN_LOBBY) {
         s->n = 1, pages_say(s->r[0].left, 72, lan_phase() == LAN_JOINS ? "Asking the host ..." : "Back"), s->r[0].can = ROW_OK, pages_say(s->note, sizeof s->note, "%s", lan_phase() == LAN_JOINS ? "After a race this takes until the host is back in the lobby." : why());
@@ -104,7 +104,7 @@ static void lobby_fill(menu_sheet *s, int row)
     pages_say(s->scenery, sizeof s->scenery, "%s", q->scenery), s->track = q->track;
 #define FACT(label, ...) (pages_say(s->fact[s->nfacts][0], 48, "%s", label), pages_say(s->fact[s->nfacts++][1], 48, __VA_ARGS__))
     if (!host) FACT(menu_text(12), "%s", menu_track_title(q->scenery, q->track, t, sizeof t)), FACT(menu_text(81), "%d", q->laps);
-    FACT("Light, rain", "%s, %s", lights[SDL_clamp(q->weather, 1, 4) - 1], rains[SDL_clamp(q->rain, 0, 5)]);
+    FACT("Light, rain", "%s, %s", lights[SDL_clamp(q->weather, 1, 4) - 1], rains[SDL_clamp(q->rain, 0, 6)]);
     if (q->rivals && q->strength) FACT(menu_text(26), "%d, %d %%", q->rivals, q->strength); else FACT(menu_text(26), "%d", q->rivals);
     FACT("Damage", "%s", hurts[SDL_clamp(q->damage, 0, 2)]), FACT("Nitro", "%d %%", q->nitro), FACT("Driving", "%s", q->ease < 25 ? "Simulation" : q->ease < 75 ? "Middle" : "Arcade");
 #undef FACT

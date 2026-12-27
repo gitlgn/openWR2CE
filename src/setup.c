@@ -25,18 +25,25 @@ int setup_bits(const setup *s)
 {
     int i, v = 0;
     for (i = 0; i < SET_TYRES; i++) v |= (s->at[i] & 15) << 4 * i;
-    return v | (s->at[SET_TYRES] ? s->at[SET_TYRES] : 3) << 24;
+    return v | (s->at[SET_TYRES] == TYRES_SNOW ? 4 : s->at[SET_TYRES] ? s->at[SET_TYRES] : 3) << 24;
 }
 int setup_from(setup *s, int bits)
 {
-    int i, ok = bits >= 0 && bits < 1 << 26 && (bits >> 24 || !bits);
+    int i, ok = bits >= 0 && bits >> 24 <= 4 && (bits >> 24 || !bits);
     memset(s, 0, sizeof *s);
     for (i = 0; i < SET_TYRES; i++) { const int v = (bits >> 4 * i & 15) - (bits >> 4 * i & 8) * 2; ok &= v >= -SET_MOST && v <= SET_MOST, s->at[i] = (signed char)v; }
-    s->at[SET_TYRES] = bits >> 24 == 0 ? TYRES_ROAD : bits >> 24 == 3 ? TYRES_WEATHER : (signed char)(bits >> 24 & 3);
+    s->at[SET_TYRES] = bits >> 24 == 0 ? TYRES_ROAD : bits >> 24 == 3 ? TYRES_WEATHER : bits >> 24 == 4 ? TYRES_SNOW : (signed char)(bits >> 24 & 3);
     if (!ok) memset(s, 0, sizeof *s);
     return ok;
 }
-float tyres_hold(int rain, int hard, float wet) { return rain ? hard ? .92f - .09f * wet : 1 - .07f * wet : 1 - (hard ? .25f : .15f) * wet; }
+float tyres_hold(int tyres, int hard, float wet, float snow)
+{
+    static const float at[3][2][3] = {{{1, .85f, .55f}, {1, .75f, .50f}}, {{1, .93f, .62f}, {.92f, .83f, .58f}}, {{1, .92f, .78f}, {.88f, .79f, .72f}}};        /* road, rain, snow: soft and hard ground, each dry, soaked, under snow */
+    const float *a = at[tyres == TYRES_RAIN ? 1 : tyres == TYRES_SNOW ? 2 : 0][hard != 0];
+    if (snow <= 0 && tyres != TYRES_SNOW) return tyres == TYRES_RAIN ? hard ? .92f - .09f * wet : 1 - .07f * wet : 1 - (hard ? .25f : .15f) * wet;        /* to the last bit as before there was snow: replays */
+    return a[0] + (a[1] + (a[2] - a[1]) * snow - a[0]) * wet;
+}
+int tyres_for(float wet, float snow) { return wet <= .5f ? TYRES_ROAD : snow > .5f ? TYRES_SNOW : TYRES_RAIN; }
 
 static int low(char c) { return c >= 'A' && c <= 'Z' ? c + 32 : c; }
 static int same(const char *a, const char *b) { while (*a && low(*a) == low(*b)) a++, b++; return low(*a) == low(*b); }       /* the names of folders: large or small letters are the same */

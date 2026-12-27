@@ -462,11 +462,11 @@ In the original:
 
 Ours, in the modern look only; the original look stays as it was, without rain:
 
-* Rain is a choice of its own (dry, light, heavy) for each of the three lights, key N. It comes within seconds; the road takes a minute and a half to dry. As in the original it changes neither grip nor the computer drivers, unless "Wet road" says so (below); no marks, no smoke and no skid noise on wet asphalt.
+* Rain is a choice of its own (dry, light, heavy) for each of the three lights, key N. It comes within seconds; the road takes a minute and a half to dry. As in the original it changes neither grip nor the computer drivers, unless "Wet, icy road" says so (below); no marks, no smoke and no skid noise on wet asphalt.
 * **Weather that changes during a race** (rain "Changing", "Coming", "Clearing"; `weather_plan`; check: `tools/weather.c`). The original has one weather for a race: each is a folder with its own mesh and light. Ours: when it changes is reckoned at the start for every
   second of an hour, from one number and the time the race will take about (its length at 35 m/s), so a replay has the same weather; the number, the kind and the switch below stand in the replay (`film_start.weather`, bits 4 - 23; older replays: 0 = nobody said). "Coming": dry, rain after 25 to 45 % of the race, light first.
   "Clearing": the other way round after 20 to 35 %. "Changing": by lot, the first time after 20 to 45 %. Cloud comes up to 40 s before the rain, and takes sun and colours with it; the wind freshens. Key N changes it at any time.
-* **Wet road "Slippery"** (switch, off at the start = as in the original; `drive_holds`, `--wet 1`): a soaked road holds .75 of a dry one with road tyres (rain tyres: see "Set-up"), soft ground .85, less wet in proportion; in a puddle from 50 km/h on up to 45 % less again, on level road only. Under a roof it is dry. For the cars of N.I.C.E. it is the average of the four wheels.
+* **"Wet, icy road": "Slippery"** (switch, off at the start = as in the original; `drive_holds`, `--wet 1`): a soaked road holds .75 of a dry one with road tyres (rain tyres: see "Set-up"), soft ground .85, less wet in proportion; in a puddle from 50 km/h on up to 45 % less again, on level road only. Under a roof it is dry. For the cars of N.I.C.E. it is the average of the four wheels.
   The computer drivers and the brake assist reckon with .75 and brake earlier; street traffic reckons with the grip of road tyres on the wet road (`traffic_wet`): it brakes earlier and holds less. Not in the career, whose goals are made for a dry road, and not in the original look, which shows no rain. Changed during a drive, the replay ends there.
 * **One wind** for everything: a direction that turns slowly, a strength that rises with the rain, gusts that travel over the land. Trees, bushes, grass, waves, falling rain and spray follow it. Loose things and cars do not.
 * **Water**: five waves that run with the wind, small ones from the game's own picture; lower where it is shallow, so that a pond stays calm. It mirrors the surroundings, swallows red first, foams at the shore and, in a strong wind, on the crests; drops make rings on it. It cannot be driven in.
@@ -483,11 +483,22 @@ World Racing 2 has none. N.I.C.E. 2 has one (F12, in training and in the pits; d
 Ours (`src/setup.c`; check: `tools/setup.c`; tests: `--tune gears:springs:dampers:bars:lock:brakes:tyres`): from -5 to 5 with the same ends, for the cars of all games:
 * gears, springs (+-50 %) and dampers (+-80 %), these two apart. Only World Racing 2's physics knows the rest: the bars against leaning (+-90 %), how much of the torque goes to the wheel that bears more
   (`lock`, +-0.6 within 0 .. 1), and up to 30 % of the braking moved to the front or the rear (`brakes_front`, the one number in `physics.c` that is ours; 0 = as in the original). N.I.C.E. 2's physics brakes the car as a whole.
-* **Tyres** count only while "Wet road" is "Slippery". Rain tyres hold .92 on a dry road and .83 on a soaked one (road tyres 1 and .75), on soft ground 1 and .93 (1 and .85), and lose 20 % in a puddle instead of 45 %. "By weather" (the start value,
+* **Tyres** count only while "Wet, icy road" is "Slippery". Rain tyres hold .92 on a dry road and .83 on a soaked one (road tyres 1 and .75), on soft ground 1 and .93 (1 and .85), and lose 20 % in a puddle instead of 45 %. "By weather" (the start value,
   also that of all opponents) = rain tyres if the road is more than half wet at the start or whenever the car is in the pits.
 * The set-up is kept for each car in `openwr2ce-setups.txt` and counts from the next start on. The career drives its cars as built; the opponents too. Best laps and ghosts with a set-up of one's own are kept apart (an `s` in the file's name).
+* Snow tyres are ours, N.I.C.E. 2 puts its wet ones on for snow too. "By weather" takes them when it snows. Hard ground dry / soaked / under snow: road 1 / .75 / .50, rain .92 / .83 / .58, snow .88 / .79 / .72; soft ground 1 / .85 / .55, 1 / .93 / .62, 1 / .92 / .78 (`tyres_hold`, `tyres_for`).
+* One can see which are on (modern look; `tread` in `src/modern.hlsl`, painted onto the tyre by angle and width, for every car's wheels): road = slick, rain = grooves around it and a V, snow = blocks with fine cuts and snow in them.
 * In a replay it stands above bit 0 of `there`; 0 there = from before there were set-ups: all cars on road tyres.
 * Measured on level ground (Zonda, WR2's physics): gears -5 / 0 / 5: 0 - 100 in 2.97 / 3.23 / 3.25 s, top 262 / 316 / 314 km/h. Brakes at either end: 44 to 47 m instead of 40 m from 150 km/h: as built it stops shortest.
+
+
+## Snow (src/weather.c, src/modern.hlsl)
+N.I.C.E. 2 has snow as a weather (0x485724 = 2; 256 flakes, 5 to 17.6 units deep a second x 10, haze 2.7 times as dense as in rain, light as by day without gloss, the grip of rain) but keeps its ground green; none in Austral, Egypt, Hawaii, Arizona, AustKang (0x407240). World Racing 2 has none. Built on that, all ours:
+* A sixth choice of "Rain" (key N, `--rain 6`), never by lot; the careers of the older games use it where they had snow. Only in the modern look. In a course the fourth value says how much of what falls and lies is snow, so it turns into rain and back over seconds.
+* Flakes sink and tumble with the wind and are drawn out by the car's speed; none under a roof. A few land on the glass ("Lens drops"), melt within three seconds, sooner at speed, and leave a small drop.
+* White lies on what faces up: ground, roofs, crowns, flat pictures of plants (told by their green), grass. Roads are worn through in places; every wheel leaves its track. Mirrors and reflections show it too.
+* Where puddles stand in rain there is ice (`weather_ice`, `ice` in `modern.hlsl`: keep both alike): 25 % less grip with snow tyres, 40 % with others. Computer drivers reckon with 8 % less than their tyres hold.
+* Cars: the wheels throw snow onto the back and the lower sides (`effects_snowed`), most of it after a minute or so; it melts when none lies any more, sooner in rain, and a car wash takes it off. Covered ground makes a car a tenth as dirty. With the switch for dirt.
 
 ## The steady picture and motion blur (src/modern.hlsl, `draw_moves`, `remember_frame`)
 
@@ -966,7 +977,7 @@ The menus of N.I.C.E. 1 and 2 are **not** copied: which page leads where is ours
 
 ## The careers of the older games (src/campaign.c, "N.I.C.E. games" in the main menu)
 All three make one `campaign_race` (track, light, cars with parts, weapons, strength, wear); `camp_take` in src/main.c drives it instead of the player's settings, and it goes into a replay whole. Nothing of the games' words is in the source. Files beside the program: `openwr2ce-nice2.txt`, `-arcade.txt`, `-nice1.txt`, `-campaigns.txt`; a damaged one is put aside as `.damaged`.
-**Ours for all three:** there is no snow and no fog here: snow becomes light rain, fog a morning.
+**Ours for all three:** there is no fog here: fog becomes a morning. Snow is snow ("Snow" below "Set-up").
 
 **Films in the careers** (switch "Films in the career"; a missing file is skipped). N.I.C.E. 1's program names its films by number in `nr2.txt` and takes one by lot from a range of the pilot's 55: after a league race by place (1: 1-7, 2: 8-12, 3: 13-16, 4-7: 17-20, 8: 21-27), 43-48 after a wreck, 53-55 after giving up; when a season ends 28-30, 31-33, 34-36 for the first three (49-52 for the Hellcat champion), 37-39 for staying, 38-39 for declining the qualification, 40-42 for trying it. `impala.avi` and `hellcat.avi` play on leaving that league, `extro.avi` and `drunken.avi` at the end of the career, `a/*.fli` for what the shop sells, `repair.fli` at the repair. Ours: the shop's film plays once when a part is bought (there it turns beside the chosen part). N.I.C.E. 2: by group (`EddiDB`), question (`Requester`), driver (`FahrerDB`), sponsor and part. Ours: a rival's film from the standings, `gameover.avi` for a lost arcade game. No film before each race for its transport costs, none while the menu idles.
 

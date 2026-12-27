@@ -126,10 +126,26 @@ float2 wheel_rings(float2 q)
     }
     return s * .5;
 }
+/* where puddles would stand there is ice under snow, as weather_ice() */
+float ice(float3 p, float3 n) { return snow.y * smoothstep(.975, .995, n.y) * smoothstep(.67, .77, vnoise(p.xz / 85) * .66 + vnoise(p.xz / 27 + float2(7, 3)) * .34); }
+float leafy(float3 c) { return smoothstep(-.03, .04, c.g - max(c.r * .92, c.b)); }        /* a flat picture of something that grows, not a mast or a fence */
+static const float3 SNOW = float3(.80, .84, .90);
+/* how much snow lies on something that faces there. worn: a road, where wheels have thinned it out */
+float snow_on(float3 p, float3 n, bool worn)
+{
+    float k, a, b;
+    if (!ON(RAIN) || snow.y <= 0) return 0;
+    k = snow.y * smoothstep(.38, .72, n.y);
+    if (k <= 0) return 0;
+    a = vnoise(p.xz / 43) * .5 + vnoise(p.xz / 11 + 5) * .3 + vnoise(p.xz / 2.7 + 9) * .2;
+    b = worn && n.y > .96 ? lerp(.18, .92, smoothstep(.30, .62, a)) : smoothstep(0, .25, a + k * 1.6 - 1);
+    return k * b * in_rain(p);
+}
 /* x = how wet the ground is, y = how much of a puddle. A slope carries none */
 float2 wet_at(float3 p, float3 n)
 {
     float w, soft = M.mode == 0 ? .35 : 1;               /* meadow and sand swallow it */
+    if (ON(RAIN) && snow.y > 0 && M.mode != 112 && M.mode != 0) { w = ice(p, n) * in_rain(p); if (rain.y <= 0) return float2(.2, .62) * w; } else w = 0;
     if (!ON(RAIN) || rain.y <= 0 || M.mode == 112) return 0;
     w = rain.y * in_rain(p) * saturate(n.y * 2 - .6);
     return float2(w * soft, saturate(w * 2 - .6) * smoothstep(.975, .995, n.y) * saturate(puddle(p.xz) * 1.6 - (1 - soft) * 1.1));
@@ -157,7 +173,7 @@ float3 sky_mix(float3 d, float4 cloud)
 }
 float2 cloud_at(float3 d) { return d.xz / (saturate(d.y) + .12) * .16 + .5; }
 float3 sky_seen(float3 d, float lod) { d.y = max(d.y, .01); return min(sky_mix(d, pictures[sky_picture].SampleLevel(smp, cloud_at(d), lod)), 6); }     /* in a mirror */
-float3 sky_light(float3 n) { return lerp(AIR * .5 * (.4 + .6 * luma(SUN) / 3), lerp(AIR, float3(.16, .27, .50) * DAY, .45) * .95, n.y * .5 + .5); }           /* on something without baked light */
+float3 sky_light(float3 n) { return lerp(AIR * .5 * (.4 + .6 * luma(SUN) / 3) * (1 + snow.y), lerp(AIR, float3(.16, .27, .50) * DAY, .45) * .95, n.y * .5 + .5); }           /* on something without baked light */
 
 /* ---- shadows */
 float shadow_tap(float2 uv, int c, float z) { return shadow_map.SampleCmpLevelZero(shadow_smp, float3(uv, c), z); }
@@ -436,10 +452,11 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
         }
         if (m.t2 && k.x > 0) { bool flat_ = m.mode == 0 || m.mode == 80 || m.mode == 160; float4 v = flat_ ? w : float4(c.uv, 0, 1), y = layer(m.t2, float2(dot(v, m.u2), dot(v, m.v2)), flat_ ? across * length(m.u2.xyz) : scale); if (sea_ & 8) y = float4(col, 1); col = lerp(col, y.rgb, k.x * (m.mode == 48 || m.mode == 64 || m.mode == 144 ? 1 : y.a)); }
         if (m.t3 && k.y > 0 && (m.mode == 0 || m.mode == 16)) { float4 y = layer(m.t3, float2(dot(w, m.u3), dot(w, m.v3)), across * length(m.u3.xyz)); col = lerp(col, y.rgb, k.y * y.a); }
-        col = lin(col) * (1 - .35 * rain.y), open = lin(2 * c.light.rgb) * 1.15 * DAY;
+        col = lerp(lin(col) * (1 - .35 * rain.y), SNOW, snow_on(at, n, m.mode != 0)), open = lin(2 * c.light.rgb) * 1.15 * DAY;
     } else if (part.kind == 1) {
         col = lin(layer(m.t1, c.uv, scale).rgb * m.diffuse.rgb * 2 * min(m.gain, 1.25)), open = sky_light(n) * .8;
         if (m.leaves) col = living(col * pow(c.light.rgb, 2.6) * .92, .9), n = normalize(n + S * .7);
+        if (snow.y > 0) col = lerp(col, SNOW, snow_on(at, n, false) * (m.leaves ? .5 : 1));
     } else col = lin(layer(m.t1, c.uv, scale).rgb * m.diffuse.rgb), open = sky_light(n) * .7;
     nl = saturate(dot(n, S));
     if (nl > 0 && t < 5000) sun = blocked(at + g * (.1 + t * .001), S, 6000, 2) < 0; else sun = nl > 0;
@@ -524,6 +541,9 @@ float4 ground2_ps(gout i) : SV_Target
     if (M.mode == 16 || M.mode == 32) rough = lerp(.85, .68, h), f0 = .035;
     if (M.mode == 128 || M.mode == 192 || M.mode == 144) rough = lerp(.85, .35, r.a);
     { float2 q = wet_at(i.p, g); float w = max(q.x, q.y); c *= lerp(1, lerp(.62, .88, luma(c)), w), c = lerp(c, c * float3(.75, .72, .66), q.y), n = normalize(lerp(n, g, max(q.x * .5, q.y))), rough = lerp(rough, lerp(.42, .08, q.y), w), wetness = w; }        /* water in the pores: darker and smoother */
+    float lies = M.mode == 224 || M.mode == 240 ? 0 : snow_on(i.p, g, M.mode != 0) * (1 - .8 * wetness);
+    if (M.mode == 208) lies = (ON(RAIN) ? snow.y : 0) * smoothstep(.15, .75, vnoise(i.p.xz * .35 + i.p.y * .5)) * .8 * leafy(r.rgb) * in_rain(i.p);          /* woods and hedges that are pictures */
+    if (lies > 0) r.rgb = lerp(r.rgb, .92, lies), c = lerp(c, SNOW * (.90 + .20 * vnoise(i.p.xz * .9) * vnoise(i.p.xz * .13)), lies), n = normalize(lerp(n, g, lies * .75)), rough = lerp(rough, .8, lies), wetness *= 1 - lies;
     float foam = 0, film = 0;
     if (ON(SURF) && M.mode == 0 && M.diffuse.y > 0 && i.p.y > M.diffuse.x - 1.5 && i.p.y < M.diffuse.x + 7) {      /* waves run up here, and leave the sand wet */
         float up = i.p.y - M.diffuse.x, steep = sqrt(saturate(1 - g.y * g.y)), broad = .06 + 1.6 * steep, wet; float3 s = swash(i.p.xz); float back = saturate((s.x - .3) / .7) * saturate((1 - s.x) * 8), net = lace(i.p.xz, right.w);
@@ -557,7 +577,7 @@ float4 ground2_ps(gout i) : SV_Target
 }
 
 /* ---- objects */
-struct oout { float4 pos : SV_Position; float3 p : P; float3 n : N; float2 uv : UV; float4 col : COLOR; float size : SIZE; };
+struct oout { float4 pos : SV_Position; float3 p : P; float3 n : N; float2 uv : UV; float4 col : COLOR; float size : SIZE; float3 own : OWN; /* before it was placed */ };
 oout object_placed(oin i, float3 from, bool sun)       /* seen from there, or from the sun */
 {
     oout o; float3 at = float3(i.m0.w, i.m1.w, i.m2.w), p, n; o.size = 0;
@@ -573,7 +593,7 @@ oout object_placed(oin i, float3 from, bool sun)       /* seen from there, or fr
         if (ON(WIND) && M.damp == 1) p = bent(p, at);         /* trunks and palms */
         n = float3(dot(i.n, i.m0.xyz), dot(i.n, i.m1.xyz), dot(i.n, i.m2.xyz));
     }
-    o.p = p, o.pos = 0, o.n = n, o.uv = i.uv, o.col = float4(i.col.rgb, i.shade);
+    o.p = p, o.own = i.p, o.pos = 0, o.n = n, o.uv = i.uv, o.col = float4(i.col.rgb, i.shade);
     return o;
 }
 oout object2_vs(oin i) { oout o = object_placed(i, eye.xyz, draw.pass != 0); o.pos = draw.pass == 6 && M.leaves ? float4(0, 0, -1, 1) : seen(o.p); return o; }
@@ -589,12 +609,16 @@ float4 object2_ps(oout i) : SV_Target
     if (M.leaves) n = normalize(i.n);
     sun = M.leaves ? sunlit(i.p + S * (i.size * 1.2 + 3), 0, 1 - i.col.w)          /* a bunch must not shade itself */ * .92 + .08 * (1 - i.col.w) : M.damp == 2 ? sunlit(i.p + S * 25, 0, 1 - i.col.w)           /* nor a flat plant */ : sun_at(i.pos, dot(i.p - eye.xyz, fwd.xyz), i.p, n, 1 - i.col.w), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)), l = sky_light(n) * (ON(OCCLUSION) ? e.x : 1);
     if (ON(RAY_LIGHT) && !M.leaves) l = light_at(i.pos, dot(i.p - eye.xyz, fwd.xyz)) * lerp(1, e.x, .4);
+    float lies = snow_on(i.p, M.leaves ? float3(0, saturate(n.y * .6 + .52), 0) : n, false) * (M.leaves ? .30 + .55 * vnoise(i.p.xz * .45 + i.p.y * .3) : 1);
+    if (M.cut && !M.leaves) lies = snow.y * (ON(RAIN) ? 1 : 0) * smoothstep(.12, .7, vnoise(i.p.xz * .35 + i.p.y * .5)) * .85 * leafy(x.rgb) * in_rain(i.p);
     if (M.leaves) {
         c = living(c * (ON(NATURAL) ? lerp(1, luma(i.col.rgb) * 1.02, .8) * pow(i.col.rgb, 1.4) : pow(i.col.rgb, 2.6)) * .92, .9);                  /* the tree's own light and dark bunches */
+        c = lerp(c, SNOW, lies);
         float through = pow(saturate(dot(v, S)), 3) * .75 + .06;                                    /* sun shining through the leaves */
         c = c * (SUN * (saturate(dot(n, S) * .5 + .5) * .75) * sun + l * 1.1) + c * float3(1.05, 1.05, .5) * SUN * through * sun * .8;
     } else {
         if (M.cut) c = living(c, .9);                    /* cypresses, palms: flat pictures */
+        c = lerp(c, SNOW, lies);
         d = saturate(dot(n, S)), c = c * (SUN * d * sun + l);
         if (ON(SURFACE) && M.gain == 1 && !M.cut) c += SUN * sun * ggx(n, v, .5, .04);
         if (ON(REFLECTIONS) && M.gain == 1 && !M.cut) c = c * (1 - .3 * rain.y * saturate(n.y + .4)) + sky_seen(reflect(v, n), 4) * (.02 + .04 * rain.y + .3 * pow(1 - saturate(-dot(v, n)), 5)) * e.x * in_rain(i.p);
@@ -625,7 +649,7 @@ float4 around_ground_ps(gout i) : SV_Target
     float4 r = land_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
     if (M.mode == 208) clip(r.a - .5);
     if (M.mode == 224) { clip(edge(i.blend.z) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
-    else c = lin(r.rgb) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15) * (1 - .35 * rain.y);
+    else c = lerp(lin(r.rgb), SNOW * .95, snow_on(i.p, n, M.mode != 0)) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15) * (1 - .35 * rain.y);
     return float4(far_haze(c, i.p), 1);
 }
 oout around_object_vs(oin i, uint k : SV_ViewID) { oout o = object_placed(i, around_at.xyz, false); o.pos = on_side(o.p, k); return o; }
@@ -633,6 +657,7 @@ float4 around_object_ps(oout i) : SV_Target
 {
     float4 x = pictures[M.t1].Sample(smp, i.uv); float3 n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)); float sun = 1 - i.col.w;
     if (M.cut) clip(x.a - .5);
+    if (snow.y > 0) c = lerp(c, SNOW, snow_on(i.p, n, false) * (M.leaves ? .5 : 1));
     if (M.leaves) c = living(c * pow(i.col.rgb, 2.6), .9) * (SUN * .5 * sun + sky_light(n)); else c *= SUN * saturate(abs(dot(n, S))) * sun + sky_light(n);
     return float4(far_haze(c, i.p), 1);
 }
@@ -650,9 +675,24 @@ float4 around_sky_ps(aout i) : SV_Target { float3 d = normalize(i.d); float4 clo
 #define GLASS 3
 #define LAMP 4
 #define TYRE 5
+/* a tyre's tread: 1 slick, 2 grooves that let water out, 3 blocks for snow. own: around the wheel's middle, x = its axle. x how deep, y 1 = on the tread, z = snow in it */
+float3 tread(float3 own, int kind)
+{
+    float3 g = normalize(cross(ddx(own), ddy(own))); float r = length(own.yz), on = smoothstep(.75, .5, abs(g.x)), arc = atan2(own.y, own.z) * 8, x = own.x, w = max(length(fwidth(own)), 1e-3), d = 0, a, b; float2 q;
+    if (r < 1 || kind < 2) return float3(0, on, 0);
+    if (kind == 2) {                                     /* three grooves around it, and a V that sweeps outwards */
+        a = abs(frac(x / .62 + .5) - .5) * .62, d = 1 - smoothstep(.07, .07 + w, a);
+        b = abs(frac(arc / .9 + abs(x) * .9) - .5) * .9, d = max(d, 1 - smoothstep(.055, .055 + w, .45 - b));
+    } else {                                             /* rows of blocks, each row shifted, with fine cuts across */
+        q = float2(x / .46 + .5, arc / .62), q.y += fmod(abs(floor(q.x)), 2) * .5;
+        a = (.5 - abs(frac(q.x) - .5)) * .46, b = (.5 - abs(frac(q.y) - .5)) * .62, d = 1 - smoothstep(.075, .075 + w, min(a, b));
+        d = max(d, .45 * (1 - smoothstep(.012, .012 + w, abs(frac(q.y * 4 + .12 * sin(x * 40)) - .5) * .155)));
+    }
+    return float3(d * saturate(1.4 - w * 3.2), 1, 0) * on;
+}
 float4 car_ps(oout i) : SV_Target
 {
-    if (draw.b) {                                        /* the ghost: only its outline is dense, and close to the eye it is gone */
+    if (draw.b & 1) {                                        /* the ghost: only its outline is dense, and close to the eye it is gone */
         float3 w = i.p - eye.xyz; float r = length(w), k = pow(1 - abs(dot(normalize(i.n), w / r)), 2);
         return float4((ambient.rgb * .6 + sun_col.rgb * .12 + .01) * lerp(float3(.5, .8, 1), 1.6, k), (.10 + .55 * k) * saturate((r - 25) / 50));
     }
@@ -670,6 +710,12 @@ float4 car_ps(oout i) : SV_Target
     if (grime > 0 && s != LAMP) {                        /* dirt: the game's own picture of it, laid out like the car's; where that is thick it shows first. Wheels have none */
         float4 q = M.t3 ? pictures[M.t3].Sample(smp, i.uv) : float4(.60, .50, .38, .45 + .5 * vnoise(i.uv * 9) * vnoise(i.uv * 31 + 7) + .2 * vnoise(i.uv * 70)); float w = saturate((q.a + grime * 1.05 - 1) * (M.t3 ? 3 : 1.6)) * (M.t3 ? .92 : .8);
         c = lerp(c, lin(q.rgb) * .8, w), bare = max(bare, w), grime = w;
+    } else grime = 0;
+    if (draw.b >> 3 && !(draw.b >> 1 & 3) && s != LAMP) {      /* snow that the wheels have thrown up: low on the sides, high on the back, in lumps */
+        float3 g = normalize(cross(ddx(i.own), ddy(i.own))); float much = (draw.b >> 3) / 255., back = i.own.z < 0 ? smoothstep(.35, .85, abs(g.z)) : 0, low = smoothstep(6.5, 1.5, i.own.y), q = i.own.y + i.own.x, k;
+        k = vnoise(float2(i.own.z + i.own.x, q) * 1.1 + 40) * .5 + vnoise(float2(i.own.z - i.own.x, q) * 3.7 + 90) * .3 + vnoise(float2(i.own.z + i.own.x * 2, q) * 11 + 70) * .2;
+        k = smoothstep(0, .22, k - 1 + much * (.25 + max(back * .70, low * .75)) * .95) * .94;
+        c = lerp(c, SNOW * .9, k), bare = max(bare, k), grime = max(grime, k);
     }
     { float back = dot(n, v); if (back > .25) n = -n; else if (back > 0) n = normalize(n - v * back * 1.02); }          /* seen from behind; or only just turned away by the smooth normals */
     float far_ = dot(i.p - eye.xyz, fwd.xyz), sun = s == GLASS ? sunlit(i.p, n, 0) : sun_at(i.pos, far_, i.p, n, 0), nl = saturate(dot(n, S)), bend = pow(1 - saturate(-dot(n, v)), 5), low = saturate(n.y * .5 + .75), open = min(e.x, low), f, lod;
@@ -681,6 +727,11 @@ float4 car_ps(oout i) : SV_Target
     if (s == GLASS) c = lerp(float3(.004, .007, .008), c, grime), a = max(saturate(M.diffuse.a + bend), grime * .85);
     if (s == LAMP) c *= 1.3;
     if (s == TYRE) c *= .8;
+    if (s == TYRE && draw.b >> 1 & 3) {
+        const int kind = draw.b >> 1 & 3; float3 q = tread(i.own, kind); float white = ON(RAIN) ? snow.y : 0;
+        c = lerp(c, kind == 1 ? .045 : .075, q.y), c = lerp(c, lerp(.006, SNOW * .7, white * (kind == 3 ? .32 : .2)), q.x);
+        if (kind == 1) c += sky_seen(reflect(v, n), 5) * .05 * q.y * open * (.4 + bend);                          /* smooth and a little shiny */
+    }
     float3 lit = lamplight(i.pos, i.p, n, n, v, s == GLASS ? c * grime : c, s == PAINT || s == GLASS ? lerp(.16, .6, bare) : .45, .045);
     if (s != PAINT && s != TYRE) {                       /* the lens before a lamp that is alight, with what its picture shows */
         uint4 m = lamps_near(i.pos.xy * screen.zw); int k;
@@ -719,7 +770,7 @@ bout grass_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
     float3 g = float3((t.w >> 18 & 127) / 63. - 1, 0, (t.w >> 25 & 127) / 63. - 1); g.y = sqrt(saturate(1 - dot(g, g))) + .05;
     float d = distance(t.p, eye.xyz), many = clamp(40 * 160 / max(d, 160), 3, 40), alive = saturate(many - blade) * saturate((1150 - d) / 250);
     float up = ((k / 6) + (q >> 1)) / (float)draw.b, side = (q & 1) * 2. - 1, a = r0 * 6.2832, a2 = r3 * 6.2832;
-    float tall = (kind == 0 ? 4.2 : kind == 1 ? 3.2 : kind == 2 ? 3.4 : 2.4) * (.45 + .75 * r1) * alive, wide = .085 * sqrt(40 / many) * (1 + r4 * .6);
+    float tall = (kind == 0 ? 4.2 : kind == 1 ? 3.2 : kind == 2 ? 3.4 : 2.4) * (.45 + .75 * r1) * alive * (1 - .55 * snow.y), wide = .085 * sqrt(40 / many) * (1 + r4 * .6);
     float2 off = float2(cos(a), sin(a)) * sqrt(r2) * 7.5, lean = float2(cos(a2), sin(a2)) * (.25 + .5 * r4);
     float3 root = t.p + float3(off.x, -dot(off, g.xz) / g.y, off.y), dir = normalize(float3(lean.x, 1.6, lean.y)), p, n, across;
     float2 blow = float2(.35, .2) * (sin(right.w * 1.9 + root.x * .012 + root.z * .02) * .5 + sin(right.w * 4.3 + r0 * 9 + root.x * .1) * .16); bool flower = kind == 2 && blade % 9 == 4;
@@ -733,6 +784,7 @@ bout grass_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
     float3 c = float3(t.w >> 14 & 15, t.w >> 10 & 15, t.w >> 6 & 15) / 15.; c = lin(c * 1.45 + .05);
     c = living(c, .55), o.ground = c, c *= .7 + .7 * r4, c = lerp(c, c * float3(1.5, 1.25, .6), r3 * r3 * .8);
     if (flower && up > .8) c = float3(.75, .16, .02);
+    if (snow.y > 0) { float s = snow.y * in_rain(root); c = lerp(c, SNOW, s * (.35 + .55 * r4)), o.ground = lerp(o.ground, SNOW, s * .9); }
     o.p = p, o.pos = seen(p), o.n = n, o.col = c, o.up = up;
     return o;
 }
@@ -1153,6 +1205,7 @@ float4 final_ps(sout i) : SV_Target
             x = x * (1.02 - .55 * pow(l / 1.1, 3)) + AIR * .30 * smoothstep(.45, 1, -g.y) * m;
             c = lerp(c, x, m * .95);
         }
+        c = lerp(c, sky_light(float3(0, 1, 0)) * .9 + AIR * .35, saturate(d.z));
     }
     if (ON(BLOOM)) c = lerp(c, b, .06);
     c *= eyes.z * (ON(EYES) ? eyes_now[0].y : 1);
@@ -1232,10 +1285,19 @@ struct rout { float4 pos : SV_Position; float2 uv : UV; float2 much : MUCH; floa
 rout rain_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
 {
     static const uint corner_[6] = {0, 1, 2, 2, 1, 3};
-    static const float3 BOX[3] = {float3(240, 170, 240), float3(900, 420, 900), float3(420, 1, 420)};
+    static const float3 BOX[5] = {float3(240, 170, 240), float3(900, 420, 900), float3(420, 1, 420), float3(170, 130, 170), float3(620, 340, 620)};
     uint q = corner_[vid], h = mixed(id * 3 + draw.a * 77777 + 1), h2 = mixed(h), h3 = mixed(h2); float3 r = float3(h & 65535, h2 & 65535, h3 & 65535) / 65535., box = BOX[draw.a], p, l, side, v; float t = right.w, pixel = length(up.xyz) * 2 * screen.w, z, w, y; rout o = (rout)0;
     o.pos = float4(0, 0, -1, 1), o.uv = float2(q & 1 ? 1 : -1, q >> 1);
-    if (draw.a < 2) {
+    if (draw.a > 2) {                                    /* flakes: they sink slowly and tumble; what counts is how they pass the eye */
+        const float s = .034 + .046 * r.z * r.z;
+        v = float3(wind.x, 0, wind.y) * wind.z * (38 + 22 * r.y), v.y = -(9 + 6 * r.x);
+        p = r + v * fmod(t, 3600) / box, p += float3(sin(t * (1.1 + r.x) + r.z * 40), .3 * sin(t * 1.7 + r.y * 40), cos(t * (1.3 + r.y) + r.x * 40)) * 3.5 / box;
+        p = eye.xyz + (frac(p - (eye.xyz + fwd.xyz * box.x * .3) / box) - .5) * box + fwd.xyz * box.x * .3;
+        z = dot(p - eye.xyz, fwd.xyz);
+        if (z < 5 || (roof_over(p.xz, y) && y > p.y)) return o;
+        l = (v - moves.xyz) * .0045; { float len = length(l); l = len > 1e-4 ? l / len : float3(0, 1, 0), w = max(s, z * pixel * .75), side = normalize(cross(l, p - eye.xyz) + 1e-5), y = w + len * .5; }
+        o.uv = float2(o.uv.x, o.uv.y * 2 - 1), o.much = float2(min(1, s * s / (w * w)) * pow(w / y, .3) * saturate((z - 5) / 12) * saturate((box.x * .8 - z) / (box.x * .3)), 0), p += side * o.uv.x * w + l * o.uv.y * y;
+    } else if (draw.a < 2) {
         v = float3(wind.x, 0, wind.y) * wind.z * (90 + 40 * r.y), v.y = -(72 + 26 * r.x);
         p = eye.xyz + (frac(r + v * fmod(t, 3600) / box - (eye.xyz + fwd.xyz * box.x * .3) / box) - .5) * box + fwd.xyz * box.x * .3;
         z = dot(p - eye.xyz, fwd.xyz);
@@ -1256,12 +1318,20 @@ rout rain_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
 float4 rain_ps(rout i) : SV_Target
 {
     float a = i.much.x; float3 c = AIR * .85 + sky_light(float3(0, 1, 0)) * .5 + i.lit * 1.6;
-    if (draw.a < 2) a *= (1 - i.uv.x * i.uv.x) * smoothstep(0, .25, i.uv.y) * smoothstep(1, .5, i.uv.y);
+    if (draw.a > 2) a *= saturate(1.25 * (1 - dot(i.uv, i.uv))), c = sky_light(float3(0, 1, 0)) * 1.25 + AIR * .35 + SUN * .3 + i.lit * 1.4;
+    else if (draw.a < 2) a *= (1 - i.uv.x * i.uv.x) * smoothstep(0, .25, i.uv.y) * smoothstep(1, .5, i.uv.y);
     else { float r = length(float2(i.uv.x, i.uv.y * (1 + i.much.y))), w = .25 + .7 * i.much.y; a *= saturate(1 - abs(r - w) * 5) * (.4 + .6 * step(.45, frac(atan2(i.uv.y, i.uv.x) * 2.3 + i.much.y))); }
     return float4(c * a, a);
 }
 
 /* ---- drops on the glass before the eye. First their shape, added up so that neighbours flow together; final_ps looks through them */
-struct dout { float4 pos : SV_Position; float2 uv : UV; float r : R; };
-dout drops_vs(xin i) { dout o; o.pos = float4(i.p.xy, .5, 1), o.uv = i.uv * 2 - 1, o.r = i.p.z; return o; }
-float4 drops_ps(dout i) : SV_Target { float f = saturate(1 - dot(i.uv, i.uv)); f *= f; return float4(f, f * i.r, 0, 0); }
+struct dout { float4 pos : SV_Position; float2 uv : UV; float r : R; float white : WHITE; };
+dout drops_vs(xin i) { dout o; o.pos = float4(i.p.xy, .5, 1), o.uv = i.uv * 2 - 1, o.r = i.p.z, o.white = i.col.a; return o; }
+float4 drops_ps(dout i) : SV_Target
+{
+    if (i.white > 0) {                                   /* a flake: six blunt arms, soft at the edge, that shrinks as it melts */
+        float l = length(i.uv), a = atan2(i.uv.y, i.uv.x) + i.r * 900, k = saturate((lerp(.35, .95, i.white) * (.88 + .12 * cos(a * 6)) - l) * 2.6);
+        return float4(0, 0, k * (.45 + .4 * i.white), 0);
+    }
+    float f = saturate(1 - dot(i.uv, i.uv)); f *= f; return float4(f, f * i.r, 0, 0);
+}

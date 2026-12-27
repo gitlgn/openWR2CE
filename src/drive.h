@@ -30,7 +30,8 @@ void drive_who(int car);                                                 /* all 
 void drive_leave(void);                                                  /* it is no longer there */
 int  drive_start(const ground *g, const char *game, const char *code, char *why, int nwhy);     /* game: the folder the car comes from; code: with a @ before it = of World Racing 2. 0 = failed */
 void drive_tune(const setup *s);                                         /* right after drive_start, once: how the car is set up. Without it as built */
-int  drive_tyres(int car);                                               /* 1 = it stands on rain tyres */
+int  drive_tyres(int car);                                               /* TYRES_ it stands on, as far as they count; 0 = they do not */
+int  drive_wants(int car);                                               /* TYRES_ of its set-up */
 void drive_place(const float at[3], const float forward[3]);             /* onto the ground there, standing */
 void drive_back(void);                                                   /* to where it last stood well on its wheels */
 void drive_step(const drive_input *in, drive_pose *p);                   /* 1 / DRIVE_RATE s; p: afterwards */
@@ -91,7 +92,8 @@ void drive_go(int go);                                                   /* 0 = 
 typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */
 /* ours: a wet road holds less. wet: < 0 = as in the original, always as dry, whatever the tyres; 0 dry .. 1; pool: how much of a puddle stands there, 0 .. 1 (weather_puddle_in). Before each step */
-void drive_wet(float wet, float (*pool)(float x, float z, float wet));
+/* snow: 0 .. 1, that share of the wet is snow; what were puddles is ice then */
+void drive_wet(float wet, float snow, float (*pool)(float x, float z, float wet));
 float drive_holds(const float at[3], int hard, int level, float pace /* m/s */);      /* for the physics: so many times the grip here, 1 = dry. at NULL = what a driver reckons with */
 void drive_breaks(int on);                                               /* from the next drive_start or drive_repair on; only cars of World Racing 2 can break */
 void drive_lively(int on);                                               /* our own: blows throw a car back and lift it, for the fun of it. The original's cars stop dead at a wall */
