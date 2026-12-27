@@ -811,7 +811,7 @@ From its program (the English `nice1.exe`); addresses are those. 256 units are a
 ### The repair set
 * Item 11. A driver may use it from 20 % damage on or with a flat tyre (0x406710): one load goes, a timer of 20 starts.
 * Each step (0x41e13a) timer and damage both sink by 4 a second: 5 s and 20 % at most. It ends when either is used up, and only then the flat tyres are whole. One drives on meanwhile; `repair.wav` loops.
-* Computer drivers (0x412516): above 50 % or with a flat tyre, 20 s between two.
+* Computer drivers (0x412516): above 50 % or with a flat tyre, 20 s between two. One that has sets left takes them and not the pit lane (0x41246f).
 * No repair by hand in a race: "Manuelle Reparatur" (0x43de18) is a page of the garage.
 * **Ours:** for cars of N.I.C.E. 1 anywhere and for all cars on its tracks (elsewhere N.I.C.E. 2's rule: flat tyres only). Each part of our damage sinks by the 4 %.
 

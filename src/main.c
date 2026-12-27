@@ -621,7 +621,7 @@ static void weapons(const drive_input *in)               /* after all have moved
         if (h[i].body < DRIVE_CARS) { if (h[i].body <= g_rivals) drive_who(h[i].body), h[i].what == ARM_DEFLECTOR ? drive_spare(1) : (void)0, h[i].heal > 0 ? drive_heal(h[i].heal) : drive_struck(h[i].at, h[i].dv, h[i].keeps, h[i].spin, h[i].hurt * (g_camp.of && g_camp.fierce ? 2.5f : 1), h[i].flat, h[i].mends); }
         else traffic_struck(h[i].body - DRIVE_CARS, h[i].at, h[i].dv, h[i].keeps, h[i].what == ARM_GATLING ? 3 : h[i].what == ARM_NAILGUN ? 1 : h[i].hurt * (h[i].what == ARM_GRENADE ? 10 : 5), h[i].what == ARM_MISSILE || h[i].what == ARM_MINE || h[i].flat);
     }
-    for (i = 0; i <= g_rivals; i++) drive_who(i), drive_spare(0);
+    for (i = 0; i <= g_rivals; i++) { int left[ARMS_ALL]; arms_left(i, left), drive_who(i), drive_spare(0), drive_n1kit(left[ARM_REPAIR] > 0); }
     { static int mends[DRIVE_CARS]; for (i = 0; i <= g_rivals; i++) if (mends[i] != arms_mending(i)) { const wr2_damage *d = drive_damage(i); mends[i] = arms_mending(i), printf("repair set: car %d %s at %.1f %% damage\n", i, mends[i] ? "starts" : "is done", d ? d->total : 0); } }
     drive_who(0);
     for (n = arms_told(&q), i = 0; i < n; i++) {

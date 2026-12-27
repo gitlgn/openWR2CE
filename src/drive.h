@@ -55,6 +55,7 @@ int drive_n1pits(int side, int back);
 void drive_n1laps(int laps);
 /* where computer drivers of a Hellcat of N.I.C.E. 1 switch its turbine on, for the points of the track (n without its last; copied; after drive_track) */
 void drive_n1turbo(const unsigned char *mask, int n);
+void drive_n1kit(int has);                                /* the car (drive_who) has repair sets left: a computer driver of N.I.C.E. 1 takes those, not the pit lane (0x41246f) */
 void drive_heal(float percent);                          /* off every part of the damage of the car (drive_who): N.I.C.E. 1's repair set */
 extern int drive_n1old;                                  /* a replay from before N.I.C.E. 1's rules: without pit lane and turbine */
 int  drive_help(const signed char *zone, const int *land, int n);        /* for the points of the track given before, n without its last; copied. After drive_track, which takes them away */

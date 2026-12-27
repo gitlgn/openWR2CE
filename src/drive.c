@@ -64,6 +64,8 @@ static void n1_mend(float speed)                         /* standing in it */
     }
     wr2_damage_sum(h);
 }
+static unsigned g_kit;                                   /* cars with repair sets left */
+void drive_n1kit(int has) { g_kit = has ? g_kit | 1u << g_car : g_kit & ~(1u << g_car); }
 static void n1_stop(void)                                /* a computer driver: from 50 % damage or a flat tyre on */
 {
     wr2_rival *r = &g_me->rival; const wr2_damage *h = g_me->drive->damage ? g_me->drive->damage(-1) : NULL; const float n = g_track.n / 5.f; float d, side; int past;
@@ -71,7 +73,7 @@ static void n1_stop(void)                                /* a computer driver: f
     if (!g_pit.side || g_me->spot.at < 0 || !h || !h->on || h->dead) { g_me->pit = 0; return; }
     d = n1_ahead(), side = g_me->spot.offset * g_pit.side, past = d < 1 || d > n - 20;
     if (!g_me->pit) {
-        if (!(h->total > 50 || h->burst) || (g_pit.laps && g_me->spot.laps >= g_pit.laps - 1) || d >= 15 || past) return;
+        if (g_kit >> g_car & 1 || !(h->total > 50 || h->burst) || (g_pit.laps && g_me->spot.laps >= g_pit.laps - 1) || d >= 15 || past) return;
         r->pit = 1, r->pit_speed = 50 / 3.6f;
         if (d < 8) g_me->pit = 1, printf("pit lane: car %d turns in, damage %.0f %%, burst %d\n", g_car, h->total, h->burst);
     }
@@ -323,7 +325,7 @@ void drive_line(wr2_node *node, int n) { int i; if (g_track.n && n == g_track.n 
 int drive_track(const wr2_node *node, int n)
 {
     int i, was = g_car;
-    wr2_track_free(&g_track), g_new_track = 1, drive_help(NULL, NULL, 0), memset(&g_pit, 0, sizeof g_pit), free(g_turbo.at), memset(&g_turbo, 0, sizeof g_turbo);
+    wr2_track_free(&g_track), g_new_track = 1, drive_help(NULL, NULL, 0), memset(&g_pit, 0, sizeof g_pit), g_kit = 0, free(g_turbo.at), memset(&g_turbo, 0, sizeof g_turbo);
     for (i = 0; i < DRIVE_CARS; i++) g_all[i].spot.at = -1, g_all[i].spot.laps = 0;
     if (!node) return 1;
     if (!wr2_track_make(&g_track, node, n)) return 0;
