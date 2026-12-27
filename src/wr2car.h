@@ -14,7 +14,7 @@ typedef struct {                                         /* front, rear where th
     float grip, grip_rear, slip[2], slip_less[2], back_force;
     int drive /* 1 rear, 2 front, 3 all */, lock /* % */, torque_percent;
     float ratio, gear[7], reverse; int gears;
-    int dial /* its rev counter: tachorpm1 .. 7 */; float max_revs, torque[21], torque_step;             /* Nm at 0, 500 .. 10000 a minute */
+    int dial /* its rev counter: tachorpm1 .. 7 */, kmh_dial /* its speedometer: tachokmh01 .. 09 */, mph_dial /* tachomph01 .. 07 */; float max_revs, torque[21], torque_step;             /* Nm at 0, 500 .. 10000 a minute */
     float top_speed, to_100;                             /* what the game's list says: km/h, s */
     float lo[3], hi[3];                                  /* box round the simple body for collisions (.cob), then this itself */
     int nhull, nfaces; float hull[128][3]; uint16_t face[128][3]; float side[128][3] /* outwards, length 1 */;

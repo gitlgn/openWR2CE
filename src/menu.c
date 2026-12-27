@@ -43,15 +43,18 @@ static float g_mouse[2]; static int g_stick;
 static char g_nice[300], g_shown[32]; static int g_shown_paint = -1, g_paints, g_there /* a car stands on the stage */; static Uint64 g_since /* the choice last changed */, g_turning;
 
 /* ---- pictures and letters */
+static void small_letters(const wr2_picture *p);
+static void whiten(wr2_picture *p) { int l, i; for (l = 0; p->kind == 4 && l < p->levels; l++) for (i = 0; i + 3 < p->size[l]; i += 4) memset(p->data[l] + i, 255, 3); }
 static int picture(const char *path)                     /* below FrontEnd/Daten; 0 = not there */
 {
     char full[420]; int i; wr2_picture p;
     if (!path[0]) return 0;
     for (i = 0; i < g_npics; i++) if (!strcmp(g_pic[i].path, path)) return g_pic[i].number;
     if (g_npics == (int)SDL_arraysize(g_pic)) return 0;
-    const int dial = !strncmp(path, "tacho", 5), sign = !strcmp(path, "d_symbol") || !strcmp(path, "Pfeile") || !strcmp(path, "Font1_big");
-    snprintf(g_pic[g_npics].path, sizeof g_pic->path, "%s", path), snprintf(full, sizeof full, dial ? "%s/stdstuff/tachos/%s.ptx" : sign ? "%s/stdstuff/%s.ptx" : "%s/FrontEnd/Daten/%s", g_game, path), i = 0;
-    if (dial || sign ? wr2_load_picture(full, &p) : wr2_load_tga(full, &p)) i = draw_menu_picture(&p), wr2_free_picture(&p); else fprintf(stderr, "%s is missing or damaged\n", full);
+    const int dial = !strncmp(path, "tacho", 5), sign_ = !strcmp(path, "d_symbol") || !strcmp(path, "Pfeile") || !strcmp(path, "Font1_big") || !strcmp(path, "filmstreifen") || !strcmp(path, "InstRepLogo");
+    const int shape = !strcmp(path, "white letters"), sign = shape || sign_;       /* those of Font1_big, only their shape */
+    snprintf(g_pic[g_npics].path, sizeof g_pic->path, "%s", path), snprintf(full, sizeof full, dial ? "%s/stdstuff/tachos/%s.ptx" : sign ? "%s/stdstuff/%s.ptx" : "%s/FrontEnd/Daten/%s", g_game, shape ? "Font1_big" : path), i = 0;
+    if (dial || sign ? wr2_load_picture(full, &p) : wr2_load_tga(full, &p)) !strcmp(path, "Font1_big") ? small_letters(&p) : shape ? whiten(&p) : (void)0, i = draw_menu_picture(&p), wr2_free_picture(&p); else fprintf(stderr, "%s is missing or damaged\n", full);
     return g_pic[g_npics++].number = i;
 }
 static int letters(void)                                 /* 224 of 32 x 28, one below the other, from the space on; how wide each is shows in the picture */
@@ -635,7 +638,7 @@ static void page_display(int scene)
 {
     static const char *const view[VIEW_COUNT] = {"Far", "Near", "Driver", "Bonnet", "Bumper"};
     frame("Display", "Logos/GameControl.tga", T(2), scene, NULL);
-    option("View", view[SDL_clamp(g_c->view, 0, VIEW_COUNT - 1)], D_VIEW), option("Camera", g_c->extra[EXTRA_CAMERA] ? "Calm" : "Original", D_CAMERA), option("Dials", g_c->dials ? "On" : "Off", D_DIALS), option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), D_ARROWS);
+    option("View", view[SDL_clamp(g_c->view, 0, VIEW_COUNT - 1)], D_VIEW), option("Camera", g_c->extra[EXTRA_CAMERA] ? "Calm" : "Original", D_CAMERA), option("Dials", g_c->dials > 1 ? "Large" : g_c->dials ? "Original" : "Off", D_DIALS), option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), D_ARROWS);
     option(T(379), g_c->map ? "On" : "Off", D_MAP), option(T(469), g_c->ideal ? "On" : "Off", D_IDEAL), option("Ghost car", g_c->ghost > 1 ? "Always" : g_c->ghost ? "When alone" : "Off", D_GHOST), option("Gap to best lap", g_c->delta ? "On" : "Off", D_GAP), option("Driving mirror", g_c->mirror ? "On" : "Off", D_MIRROR), option("Speed in", g_c->miles ? "mph" : "km/h", D_MILES), option("Tricks", g_c->tricks > 1 ? "Original" : g_c->tricks ? "Forgiving" : "Off", D_TRICKS), option("Start", g_c->retro ? "Lights" : "Numbers", D_LIGHT);
 }
 static void page_films(int scene)
@@ -975,16 +978,19 @@ static void page_verdict(int scene)
 }
 static void view(int w, int h) { g_w = w, g_h = h, g_scale = h / 480.f, g_left = (w - 848 * g_scale) / 2, g_nq = g_nspots = 0; }
 
-/* the nitro in the tank: a blue arc in the dial's picture, in front of its grey one, from 26 degrees below its left end over the top; drawn in rows, as it is cut off where the tank ends */
-static void arc(int n, float x, float y, float k, float full, const float *c)
+/* a piece of a ring out of a picture, for what fills up: angles from the left, clockwise, low = how far below it starts. Drawn in rows, as it is cut off where it ends */
+static void bow(int n, float tall, float x, float y, float k, float u, float v, float in, float out, float low, float sweep, const float *c)
 {
-    const float in = 53, out = 72, low = .459f, end = 2.39f * SDL_clamp(full, 0, 1) - low, step = .5f; float up;        /* angles from the left, clockwise */
-    if (full <= 0) return;
-    for (up = -out * sinf(low); up < out; up += step) {
-        const float h = up + step / 2, wide = sqrtf(SDL_max(out * out - h * h, 0)); float a = -wide, b = fabsf(h) < in ? -sqrtf(in * in - h * h) : wide;
-        if (h > 0) { if (end <= 0) break; b = SDL_min(b, -h / tanf(end)); }
-        else { b = SDL_min(b, h / tanf(low)); if (end < 0) a = SDL_max(a, h / tanf(-end)); }
-        if (b > a) quad(n, x + (73 + a) * k, y + (72 - up - step) * k, (b - a) * k, step * k, (67.5f + a) / 256, (68.5f - up - step) / 128, (67.5f + b) / 256, (68.5f - up) / 128, c, c);
+    const float from = -low, end = sweep - low, step = .5f; float up;
+    if (sweep <= 0) return;
+    for (up = -out; up < out; up += step) {
+        const float h = up + step / 2, wide = sqrtf(SDL_max(out * out - h * h, 0)), hole = fabsf(h) < in ? sqrtf(in * in - h * h) : 0; float a = -wide, b = wide; int side;
+        if (h > 0) { if (end <= 0) break; b = SDL_min(b, -h / tanf(end)); if (from > 0) a = SDL_max(a, -h / tanf(from)); }
+        else { if (from >= 0) continue; b = SDL_min(b, h / tanf(low)); if (end < 0) a = SDL_max(a, h / tanf(-end)); }
+        for (side = 0; side < 2; side++) {
+            const float l = side ? SDL_max(a, hole) : a, r = side ? b : SDL_min(b, -hole);
+            if (r > l) quad(n, x + l * k, y - (up + step) * k, (r - l) * k, step * k, (u + l) / 256, (v - up - step) / tall, (u + r) / 256, (v - up) / tall, c, c);
+        }
     }
 }
 /* one sign of what is broken: grey = not felt yet, then yellow to red, blinking from 90 % on, black = gone; 6 = the engine's heat, 7 = traction control */
@@ -995,30 +1001,157 @@ static void sign(const menu_show *s, int i, float x, float y, float size)
     const float c[4] = {off && !black ? 48 / 255.f : black ? 0 : 1, off && !black ? 48 / 255.f : black || i == 6 ? 0 : i == 7 ? 1 : 1 - s->felt[i], off && !black ? 48 / 255.f : 0, off && !black ? 192 / 255.f : 1};
     if (n) quad(n, x, y, size, size, cell[i] * 24 / 256.f, 0, (cell[i] + 1) * 24 / 256.f, .75f, c, c);
 }
+static const int g_upto[7] = {6, 7, 8, 10, 12, 13, 9};  /* thousands of revs each picture goes to */
+static int dial_of(const menu_show *s)                   /* never by the revs of the moment: one car, one dial */
+{
+    int i, best = s->dial - 1; const float need = s->max_revs / 1000;
+    if (best < 0 || best > 6) for (best = -1, i = 0; i < 7; i++) if (g_upto[i] >= need - .05f && (best < 0 || g_upto[i] < g_upto[best])) best = i;
+    return best < 0 ? 5 : best;
+}
+static void dial(const menu_show *s, float x, float y, float k);
+/* ---- the display as in the original: plates with small letters and figures, all cut from Font1_big. P = how big one of its pixels is here */
+#define P .9f
+static const float g_white[4] = {1, 1, 1, 1}, g_blue[4] = {117 / 255.f, 185 / 255.f, 247 / 255.f, 1}, g_met[4] = {34 / 255.f, 176 / 255.f, 34 / 255.f, 1}, g_missed[4] = {176 / 255.f, 34 / 255.f, 34 / 255.f, 1};
+static unsigned char g_small[62][3];                     /* '!' to '^': row, from, how wide; found in the picture */
+static void small_letters(const wr2_picture *p)          /* three rows of 14 from line 91 on, a gap between any two letters */
+{
+    static const int from[4] = {0, 29, 54, 62}; int r, x, y, n, was;
+    memset(g_small, 0, sizeof g_small);
+    if (p->kind != 4 || p->w != 256 || p->h != 256) return;
+    for (r = 0; r < 3; r++) for (n = from[r], was = 0, x = 0; x < 256 && n < from[r + 1]; x++) {
+        int full = 0;
+        for (y = 91 + 14 * r; y < 105 + 14 * r; y++) full |= p->data[0][(y * 256 + x) * 4 + 3] > 40;
+        if (full && !was) g_small[n][0] = (unsigned char)r, g_small[n][1] = (unsigned char)x, g_small[n][2] = 1; else if (full) g_small[n][2]++; else if (was) n++;
+        was = full;
+    }
+}
+/* it has capitals only and none of the foreign ones: those come apart */
+static const char *plain(const char *s, char *t, int size)
+{
+    int n = 0;
+    while (*s && n < size - 2) {
+        const int c = letter(&s); static const char *const apart[] = {"\xc4\xe4" "AE", "\xd6\xf6" "OE", "\xdc\xfc" "UE", "\xc0\xc1\xc2\xe0\xe1\xe2" "A", "\xc8\xc9\xca\xe8\xe9\xea" "E", "\xcc\xcd\xce\xec\xed\xee" "I", "\xd2\xd3\xd4\xf2\xf3\xf4" "O", "\xd9\xda\xdb\xf9\xfa\xfb" "U", "\xc7\xe7" "C", "\xd1\xf1" "N"}; int i;
+        if (c < 128) { t[n++] = (char)(c >= 'a' && c <= 'z' ? c - 32 : c); continue; }
+        if (c == 0xdf) { t[n++] = 'S', t[n++] = 'S'; continue; }
+        for (i = 0; i < (int)SDL_arraysize(apart); i++) if (strchr(apart[i], c)) { const char *a = apart[i]; while ((unsigned char)*a >= 128) a++; while (*a && n < size - 1) t[n++] = *a++; break; }
+    }
+    return t[n] = 0, t;
+}
+static float small_wide(const char *s) { char t[100]; float w = 0; for (plain(s, t, sizeof t), s = t; *s; s++) w += *s >= '!' && *s <= '^' ? g_small[*s - '!'][2] + 2.f : 6; return w; }
+static void tiny(const char *s, float x, float y, float k, const float *colour)          /* with a black shadow */
+{
+    const int n = picture("Font1_big"); const float dark[4] = {0, 0, 0, colour[3]}; char t[100]; int pass; float at; const char *p;
+    if (!n) return;
+    for (plain(s, t, sizeof t), pass = 0; pass < 2; pass++) for (at = x + (pass ? 0 : 2 * k), p = t; *p; p++) {
+        if (*p < '!' || *p > '^') { at += 6 * k; continue; }
+        { const unsigned char *g = g_small[*p - '!']; const float *c = pass ? colour : dark, v = 91.f + 14 * g[0]; quad(n, at, y + (pass ? 0 : k), g[2] * k, 14 * k, g[1] / 256.f, v / 256, (g[1] + g[2]) / 256.f, (v + 14) / 256, c, c), at += (g[2] + 2) * k; }
+    }
+}
+/* the bigger figures: 0 to 9 and : / N R . , 13 to the next one, 7 after a dot or colon */
+static float figure_wide(const char *s) { float w = 0; for (; *s; s++) w += *s == ':' || *s == '.' ? 7.f : 13; return w; }
+static void figures(const char *s, float x, float y, float k, const float *colour, int shadow)
+{
+    static const char all[] = "0123456789:/NR."; const int n = picture("Font1_big"); const float dark[4] = {0, 0, 0, colour[3]}; int pass; float at; const char *p;
+    for (pass = !shadow; n && pass < 2; pass++) for (at = x + (pass ? 0 : 2 * k), p = s; *p; p++) {
+        const char *is = strchr(all, *p); const float *c = pass ? colour : dark, u = is ? 13.f * (float)(is - all) + .5f : 0;
+        if (is) quad(n, at, y + (pass ? 0 : k), 13 * k, 16 * k, u / 256, 70.5f / 256, (u + 13) / 256, 86.5f / 256, c, c);
+        at += (*p == ':' || *p == '.' ? 7 : 13) * k;
+    }
+}
+static void plate(float x, float y, float w, float h, const float *c, int turned_)       /* it fades away to the right, turned round to the left */
+{
+    const int n = picture("Font1_big"); const float a = 2.5f / 256, b = 142.5f / 256;
+    if (n) quad(n, x, y, w, h, turned_ ? b : a, 138.5f / 256, turned_ ? a : b, 149.5f / 256, c, c);
+}
+static const float g_named[4] = {52 / 255.f, 101 / 255.f, 129 / 255.f, 1}, g_valued[4] = {2 / 255.f, 38 / 255.f, 65 / 255.f, 1};
+/* a name with its value under it; on the left x is the edge, on the right likewise. Returns where the next one goes */
+static float fact_plate(int right, float x, float y, const char *name, const char *value, const float *named, const float *valued, float solid)
+{
+    const float a[4] = {g_named[0], g_named[1], g_named[2], solid}, b[4] = {g_valued[0], g_valued[1], g_valued[2], solid}, c[4] = {named[0], named[1], named[2], named[3] * solid}, d[4] = {valued[0], valued[1], valued[2], valued[3] * solid};
+    plate(right ? x - 160 * P : x, y, 160 * P, 14 * P, a, right), tiny(name, right ? x - (small_wide(name) + 6) * P : x + 6 * P, y, P, c), y += 15 * P;
+    plate(right ? x - 77 * P : x + 7 * P, y, 70 * P, 22 * P, b, right), figures(value, right ? x - (figure_wide(value) + 12) * P : x + 10 * P, y + 3 * P, P, d, 1);
+    return y + 24 * P;
+}
+static const char *speed_said(const menu_show *s, float kmh, char *t, int size) { snprintf(t, size, "%.0f", kmh * (s->miles ? .621371f : 1)); return t; }
+/* ---- two dials for the views without a car in the picture, a small bow for the one from its seat */
+static void needle(float x, float y, float k, float turn)
+{
+    const int n = picture("tachorpm1"), i = g_nq;
+    if (n) quad(n, x - 8 * k, y - 58 * k, 16 * k, 77 * k, 20 / 256.f, 50 / 128.f, 36 / 256.f, 127 / 128.f, g_white, g_white);
+    if (g_nq > i) g_q[i].turn = turn, g_q[i].about[0] = g_left + x * g_scale, g_q[i].about[1] = y * g_scale;
+}
+static float quiver(float to) { return SDL_min(to, 2.55f); }
+static void signs(const menu_show *s, float x, float y, float k)                /* round the middle of a dial: heat and traction control inside, the parts on its right */
+{
+    static const float at[8][2] = {{126, 89}, {115, 103}, {133, 54}, {120, 20}, {128, 36}, {131, 73}, {81, 66}, {40, 67}}; int i;
+    for (i = 0; i < 8; i++) sign(s, i, x + (at[i][0] - 71.5f) * k, y + (at[i][1] - 72.5f) * k, 24 * k);
+}
+static void broken(const menu_show *s, float x, float y, float k)               /* how much altogether, x = its middle; green or red where a race asks for a limit */
+{
+    char t[16]; const float *c = s->most < 0 ? g_blue : s->damage <= s->most ? g_met : g_missed;
+    if (s->hurts) snprintf(t, sizeof t, "%d%%", s->damage), tiny(t, x - small_wide(t) / 2 * k, y, k, c);
+}
+static const char *gear_said(const menu_show *s, char *t, int size) { if (s->gear > 0) snprintf(t, size, "%d", SDL_min(s->gear, 9)); else snprintf(t, size, "%s", s->gear < 0 ? "R" : "N"); return t; }
+static void two_dials(const menu_show *s, float x, float y, float k)            /* x = the middle between them */
+{
+    static const int kmh_to[9] = {140, 160, 180, 220, 240, 280, 320, 360, 440}, mph_to[7] = {140, 160, 180, 220, 240, 280, 100}; char p[64], t[16]; int n, m; const float left = x - 128 * k;
+    const int *to = s->miles ? mph_to : kmh_to, all = s->miles ? 7 : 9; int is = SDL_clamp(s->miles ? s->mph_dial : s->kmh_dial, 1, all); const int revs = dial_of(s);
+    snprintf(p, sizeof p, s->miles ? "tachomph%02d" : "tachokmh%02d", is), n = picture(p), snprintf(p, sizeof p, "tachol%d", revs + 1), m = picture(p);
+    if (!n || !m) { dial(s, x - 78 * k, y, k); return; }
+    quad(n, x, y, 145 * k, 128 * k, 111 / 256.f, 0, 1, 1, g_white, g_white), quad(m, left, y, 128 * k, 128 * k, 0, 0, 1, 1, g_white, g_white);
+    figures(gear_said(s, t, sizeof t), left + 61 * k, y + 109 * k, k, g_blue, 0), snprintf(t, sizeof t, "%03.0f", fabsf(s->kmh) * (s->miles ? .621371f : 1)), figures(t, x + 40 * k, y + 109 * k, k, g_blue, 0);
+    if (s->nitro > 0) { static const float hot[4] = {1, .25f, .2f, 1}; bow(n, 128, left + 67 * k, y + 71 * k, k, 69.5f, 63.5f, 55, 70, .8814f, 2.0822f * s->nitro, s->hot ? hot : g_white); }
+    if (s->up) quad(n, left + 104 * k, y + 17 * k, 12 * k, 12 * k, 5 / 256.f, 5 / 128.f, 17 / 256.f, 17 / 128.f, g_white, g_white);
+    signs(s, x + 60 * k, y + 71 * k, k), broken(s, x + 106 * k, y + 12 * k, k);
+    needle(left + 67 * k, y + 71 * k, k, quiver(s->revs / 1000 / g_upto[revs] * 5.1711f - 2.6f)), needle(x + 60 * k, y + 71 * k, k, quiver(fabsf(s->kmh) / 3.6f * (s->miles ? .621371f : 1) * 18.55f / to[is - 1] - 2.55f));
+}
+static void seat_dial(const menu_show *s, float x, float y, float k)            /* 128 x 64: a bow that fills with the revs, gear and speed under it */
+{
+    const int n = picture(s->miles ? "tachomph0" : "tachokmh0"), f = picture("white letters") /* the original takes only the shape and paints it white */; char t[16];
+    if (!n) { dial(s, x, y - 64 * k, k); return; }
+    quad(n, x, y, 128 * k, 64 * k, 0, 0, 1, 1, g_white, g_white);
+    if (f) bow(f, 256, x + 71 * k, y + 76 * k, k, 56.5f, 234.5f, 36, 60, -.29496f, 2.0612f * SDL_clamp(s->revs / SDL_max(s->max_revs, 1), 0, 1), g_white);
+    snprintf(t, sizeof t, "%03.0f", fabsf(s->kmh) * (s->miles ? .621371f : 1)), figures(t, x + 48 * k, y + 47 * k, k, g_white, 0), figures(gear_said(s, t, sizeof t), x + 109 * k, y + 42 * k, k, g_white, 0);
+}
+/* the list of the drivers slides in for ten seconds; the player and who is beside them stay */
+static void drivers(const menu_show *s, float right, float y)
+{
+    static const float yours[4] = {1, 1, .55f, 168 / 255.f}, theirs[4] = {1, 1, 1, 168 / 255.f}; const float wide = small_wide("6. WWW.-0:00:00"), name = small_wide("WWW.-0:00:00"); int i;
+    for (i = 0; i < s->nrows; i++, y += 15 * P) {
+        const int near = abs(i - s->own) <= 1; const float in = near ? 1 : SDL_clamp(SDL_min(10 - s->list, s->list), 0, 1), words = near ? 1 : SDL_clamp(SDL_min(10 - s->list, s->list) - .5f, 0, 1), *c = i == s->own ? yours : theirs; char t[32];
+        const float back[4] = {g_named[0], g_named[1], g_named[2], 168 / 255.f * in}, ink[4] = {c[0], c[1], c[2], c[3] * words}; float a;
+        if (in <= 0) continue;
+        plate(right - wide * P, y, wide * P, 14 * P, back, 1);
+        if (words <= 0) continue;
+        snprintf(t, sizeof t, "%d.", i + 1), tiny(t, right - (wide + 2) * P, y, P, ink), tiny(s->row[i].name, right - (name + 2) * P, y, P, ink), t[0] = 0, a = fabsf(s->row[i].gap);
+        if (s->row[i].there) snprintf(t, sizeof t, "%.20s", T(s->row[i].there > 1 ? 534 : 535)); else if (i == s->own) ; else if (s->row[i].laps) snprintf(t, sizeof t, "%+d %s", s->row[i].laps, T(81));
+        else if (s->row[i].timed && a < 600) snprintf(t, sizeof t, "%c%d:%05.2f", s->row[i].gap < 0 ? '-' : '+', (int)a / 60, fmodf(a, 60)); else snprintf(t, sizeof t, "-:--.--");
+        tiny(t, right - (small_wide(t) + 2) * P, y, P, ink);
+    }
+}
 /* ---- while driving. Dial: 256 x 128, on the left the needle, on the right the dial with a small box for the gear and a wide one */
 static void dial(const menu_show *s, float x, float y, float k)
 {
-    static const int upto[7] = {6, 7, 8, 10, 12, 13, 9}; static const float c[4] = {1, 1, 1, 1}; char p[64], t[24]; int i, best = s->dial - 1, n; const float need = s->max_revs / 1000;       /* never by the revs of the moment: one car, one dial */
-    if (best < 0 || best > 6) for (best = -1, i = 0; i < 7; i++) if (upto[i] >= need - .05f && (best < 0 || upto[i] < upto[best])) best = i;
-    if (best < 0) best = 5;
+    static const float c[4] = {1, 1, 1, 1}; char p[64], t[24]; int i, n; const int best = dial_of(s);
     snprintf(p, sizeof p, "tachorpm%d", best + 1);
     if (!(n = picture(p))) return;
     quad(n, x, y, 156 * k, 128 * k, 100 / 256.f, 0, 1, 1, c, c);
     snprintf(t, sizeof t, "%.0f", fabsf(s->kmh) * (s->miles ? .621371f : 1)), text(t, x + 50 * k, y + 106 * k, 42 * k, 21 * k, MIDDLE, .72f * k, 128);
     if (s->gear > 0) snprintf(t, sizeof t, "%d", s->gear); else snprintf(t, sizeof t, "%s", s->gear < 0 ? "R" : "N");
     text(t, x + 14 * k, y + 108 * k, 11 * k, 17 * k, MIDDLE, .55f * k, 128);
-    { const float hot[4] = {1, .25f, .2f, 1}; if (s->nitro > 0) arc(n, x, y, k, s->nitro, s->hot ? hot : c); }
+    { const float hot[4] = {1, .25f, .2f, 1}; if (s->nitro > 0) bow(n, 128, x + 73 * k, y + 72 * k, k, 67.5f, 68.5f, 53, 72, .459f, 2.39f * SDL_min(s->nitro, 1), s->hot ? hot : c); }
+    if (s->dials != 2) broken(s, x + 113 * k, y + 10 * k, k);
     if (s->up) quad(n, x + 4 * k, y + 105 * k, 12 * k, 12 * k, 5 / 256.f, 5 / 128.f, 17 / 256.f, 17 / 128.f, c, c);
     for (i = 0; i < 8; i++) { static const float at[8][2] = {{126, 89}, {115, 103}, {133, 54}, {120, 20}, {128, 36}, {131, 73}, {81, 66}, {40, 67}}; sign(s, i, x + at[i][0] * k, y + at[i][1] * k, 24 * k); }        /* as in the original: on the right of the dial, heat and traction control inside it */
     i = g_nq, quad(n, x + (71.5f - 6.5f) * k, y + (72.5f - 58.5f) * k, 13 * k, 79 * k, 22 / 256.f, 49 / 128.f, 35 / 256.f, 1, c, c);
-    if (g_nq > i) g_q[i].turn = (SDL_clamp(s->revs / 1000 / upto[best], 0, 1) * 2 - 1) * 2.541f, g_q[i].about[0] = g_left + (x + 71.5f * k) * g_scale, g_q[i].about[1] = (y + 72.5f * k) * g_scale;
+    if (g_nq > i) g_q[i].turn = (SDL_clamp(s->revs / 1000 / g_upto[best], 0, 1) * 2 - 1) * 2.541f, g_q[i].about[0] = g_left + (x + 71.5f * k) * g_scale, g_q[i].about[1] = (y + 72.5f * k) * g_scale;
 }
 /* without the dial the signs stand down the left side; there is also how much a race of the career allows */
 static void hurts(const menu_show *s, float x, float y)
 {
     int i; char t[32];
     if (!s->dials) for (i = 0; i < 7; i++, y += 35) sign(s, i, x, y, 24);
-    if (s->most < 0) return;
+    if (s->most < 0 || s->dials == 1) return;
     { const float good[4] = {.4f, 1, .4f, 1}, bad[4] = {1, .3f, .2f, 1}, *c = s->damage <= s->most ? good : bad; snprintf(t, sizeof t, "%d %%", s->damage), text2(t, x, y, 60, 22, LEFT, .8f, c, c), snprintf(t, sizeof t, "/ %d %%", s->most), text(t, x + 50, y, 60, 22, LEFT, .8f, 100); }
 }
 static void turned(int number, float x, float y, float w, float h, float turn, float u0, float v0, float u1, float v1, const uint8_t *colour)        /* around its middle */
@@ -1062,22 +1195,58 @@ static void arrow(const guide_arrow *a, float y)         /* a row of the picture
 #define MIRROR_W 250.f
 #define MIRROR_H 58.f
 int menu_mirror(int w, int h, int *mw, int *mh) { view(w, h), *mw = (int)(MIRROR_W * g_scale), *mh = (int)(MIRROR_H * g_scale); return *mw >= 8 && *mh >= 8; }
+/* the plates: the lap at the top right, all others down the left side */
+static float plates(const menu_show *s, float l, float r)
+{
+    char t[64]; float y = 10; int i;
+#define FACT_PLATE(name, colour) y = fact_plate(0, l, y, name, t, g_white, colour, 1)
+    if (s->gates) snprintf(t, sizeof t, "%d/%d", s->gate, s->gates), fact_plate(1, r, 10, T(544), t, g_white, g_white, 1); else if (s->kind < RACE_DEATH) snprintf(t, sizeof t, "%d/%d", SDL_min(s->lap, s->laps), s->laps), fact_plate(1, r, 10, T(542), t, g_white, g_white, 1);
+    if (s->cars > 1) snprintf(t, sizeof t, "%d/%d", s->place, s->still ? s->still : s->cars), FACT_PLATE(T(545), g_white);
+    if (s->left > 0) snprintf(t, sizeof t, "%.1f", s->left), FACT_PLATE(T(124), s->left < 5 ? g_missed : g_white);
+    clock_of(s->gates ? s->time : s->lap_time, t, sizeof t); if (s->time > 0) FACT_PLATE(T(s->gates ? 549 : 546), g_white);
+    if (s->best > 0 && !s->gates) clock_of(s->best, t, sizeof t), FACT_PLATE(T(547), g_white);
+    if (s->last > 0 && !s->gates) clock_of(s->last, t, sizeof t), FACT_PLATE(T(548), g_white);
+    if (s->gold > 0) clock_of(s->gold, t, sizeof t), FACT_PLATE(T(34), s->time > s->gold ? g_missed : g_white);
+    if (s->limit > 0) clock_of(s->limit, t, sizeof t), FACT_PLATE(T(181), s->time > s->limit ? g_missed : g_white);
+    if (s->target > 0) clock_of(s->target, t, sizeof t), FACT_PLATE("To beat", s->best > 0 && s->best <= s->target ? g_met : g_white);
+    if (s->average_asked > 0) { char v[16]; speed_said(s, s->average, t, sizeof t), snprintf(v, sizeof v, "/%s", speed_said(s, (float)s->average_asked, v + 8, 8)), SDL_strlcat(t, v, sizeof t), FACT_PLATE(T(528), s->average >= s->average_asked ? g_met : g_white); }
+    if (s->fast_asked > 0) snprintf(t, sizeof t, "%d/%d", s->fast_done, s->fast_asked), FACT_PLATE(T(527), s->fast_done >= s->fast_asked ? g_met : g_white);
+    if (s->drifts_asked > 0) snprintf(t, sizeof t, "%d/%d", s->drifts, s->drifts_asked), FACT_PLATE(T(126), s->drifts >= s->drifts_asked ? g_met : g_white);
+    if (s->drift > 4 || s->drifted > 0) { const int n = s->drift > 4 ? s->drift : s->drifted; snprintf(t, sizeof t, "%d", n), FACT_PLATE(T(127), n >= 10 ? g_met : g_white); }
+    if (s->combo) snprintf(t, sizeof t, "%d", abs(s->combo)), FACT_PLATE(T(TRICK_TEXT_COMBO), s->combo < 0 ? g_missed : g_met);
+    for (i = 0; i < s->ntricks && !(s->count > 0 || s->there); i++) {
+        const float v = fabsf(s->trick[i].value), *c = s->trick[i].value < 0 ? g_missed : g_met; const int k = s->trick[i].kind;
+        snprintf(t, sizeof t, k == TRICK_TWO ? "%.1f" : "%.0f", k != TRICK_OVERTAKE && k != TRICK_TWO && s->miles ? v * 3.28084f : v), y = fact_plate(0, l, y, T(k == TRICK_OVERTAKE ? TRICK_TEXT_OVERTAKE : k == TRICK_TWO ? TRICK_TEXT_TWO : TRICK_TEXT_JUMP), t, g_white, c, s->trick[i].solid);
+    }
+    return y;
+}
+/* a replay looks like a film: a strip runs along the top and the bottom, a camera at the top right */
+static void strips(const menu_show *s, float edge)
+{
+    const int film = picture("filmstreifen"), sign_ = picture("InstRepLogo"); const float wide = 848 - 2 * edge, run = s->clock * 10 - floorf(s->clock * 10), each = wide / 10; int i;
+    if (film) for (i = 0; i < 11; i++) { const float a = i ? (float)i - run : 0, b = SDL_min((float)i + 1 - run, 10); if (b > a) quad(film, edge + a * each, 0, (b - a) * each, 60, a - i + run, 0, b - i + run, 1, g_white, g_white), quad(film, edge + a * each, 420, (b - a) * each, 60, a - i + run, 0, b - i + run, 1, g_white, g_white); }
+    if (sign_) quad(sign_, 848 - edge - 88, 66, 72, 72, 0, 0, 1, 1, g_white, g_white);
+}
 void menu_drive(int w, int h, const menu_show *s)
 {
-    char t[64]; float edge; const float white[4] = {1, 1, 1, 1}, gold[4] = {1, .8f, .25f, 1}, low[4] = {1, .3f, .2f, 1};
+    char t[64]; float edge, column = 110; const int original = s->dials != 2; const float white[4] = {1, 1, 1, 1}, gold[4] = {1, .8f, .25f, 1}, low[4] = {1, .3f, .2f, 1};
     if (!g_c) { draw_over(g_q, g_nq = 0); return; }
     view(w, h), edge = -g_left / g_scale;
     if (s->film) {
-        if (s->done >= 0) box(edge + 60, 462, 728 - 2 * edge, 3, 0, 0, 0, 150), box(edge + 60, 462, (728 - 2 * edge) * SDL_clamp(s->done, 0, 1), 3, 200, 40, 30, 230);
-        text(s->film, 24, 436, 800, 22, MIDDLE, .85f, 192);
-        if (s->help) text(s->help, 24, 414, 800, 22, MIDDLE, .75f, 144);
+        if (original) strips(s, edge);
+        if (s->done >= 0) box(edge + 60, original ? 412.f : 462.f, 728 - 2 * edge, 3, 0, 0, 0, 150), box(edge + 60, original ? 412.f : 462.f, (728 - 2 * edge) * SDL_clamp(s->done, 0, 1), 3, 200, 40, 30, 230);
+        text(s->film, 24, original ? 386.f : 436.f, 800, 22, MIDDLE, .85f, 192);
+        if (s->help) text(s->help, 24, original ? 364.f : 414.f, 800, 22, MIDDLE, .75f, 144);
         draw_over(g_q, g_nq);
         return;
     }
-    if (s->dials) dial(s, 848 - edge - 156 * 1.15f - 12, 480 - 128 * 1.15f - 10, 1.15f);
-    if (s->deflector) snprintf(t, sizeof t, "Deflector  %d", s->deflector), text2(t, 324, s->arm ? 396.f : 420.f, 200, 20, MIDDLE, .75f, gold, gold);
+    if (s->dials && original && (s->view == VIEW_BONNET || s->view == VIEW_BUMPER)) two_dials(s, 424, 480 - 128 * 1.15f - 4, 1.15f);
+    else if (s->dials && original && s->view == VIEW_INSIDE) seat_dial(s, 848 - edge - 154 * 1.15f, 480 - 64 * 1.15f - 4, 1.15f);
+    else if (s->dials) dial(s, 848 - edge - 156 * 1.15f - 12, 480 - 128 * 1.15f - 10, 1.15f);
+    if (original) { if (s->cars) column = plates(s, edge + 8, 848 - edge - 8) + 6; if (s->nrows && !s->there) drivers(s, 848 - edge - 8, 184); }
+    if (s->deflector) snprintf(t, sizeof t, "Deflector  %d", s->deflector), text2(t, 324, s->dials == 1 && (s->view == VIEW_BONNET || s->view == VIEW_BUMPER) ? 256.f : s->arm ? 396.f : 420.f, 200, 20, MIDDLE, .75f, gold, gold);
     if (s->arm) {                                        /* the weapon in hand, how much is left of it, and the sight */
-        const float x = 330, y = 440, part = s->arm_full > 0 ? (float)s->arm_count / s->arm_full : 0; const float *k = s->arm_busy ? gold : s->arm_count ? white : low;
+        const float x = 330, y = s->dials == 1 && (s->view == VIEW_BONNET || s->view == VIEW_BUMPER) ? 300.f : 440.f, part = s->arm_full > 0 ? (float)s->arm_count / s->arm_full : 0; const float *k = s->arm_busy ? gold : s->arm_count ? white : low;
         if (s->arm_wait) snprintf(t, sizeof t, "Weapons in %d s", s->arm_wait); else snprintf(t, sizeof t, "%s  %d", s->arm_name, s->arm_count);
         text2(t, x - 60, y - 24, 308, 24, MIDDLE, .95f, k, k), box(x - 2, y + 2, 192, 8, 0, 0, 0, 130), box(x, y + 4, 188 * part, 4, 230, 200, 90, 230);
         if (s->chased && fmodf(s->clock, .4f) < .25f) text2("Missile behind you", 224, 392, 400, 24, MIDDLE, 1, low, low);
@@ -1088,11 +1257,11 @@ void menu_drive(int w, int h, const menu_show *s)
     }
     if (s->nitro >= 0 && !s->dials) { const float x = 848 - edge - 156, y = 452; box(x - 2, y - 2, 144, 12, 0, 0, 0, 130), box(x, y, 140 * SDL_min(s->nitro, 1), 8, s->hot ? 230.f : s->boost ? 255.f : 60.f, s->hot ? 40.f : s->boost ? 170.f : 140.f, s->boost || s->hot ? 40.f : 255.f, 230); }
     if (s->mirror > 0) { const float x = 424 - MIRROR_W / 2, c[4] = {s->mirror, s->mirror, s->mirror, 1}; box(x - 3, 5, MIRROR_W + 6, MIRROR_H + 6, 12, 12, 13, 235), quad(DRAW_MIRROR, x, 8, MIRROR_W, MIRROR_H, 1, 0, 0, 1, c, c); }
-    if (s->turn.kind) arrow(&s->turn, (s->left > 0 ? 66.f : 15.f) + (s->mirror > 0 ? MIRROR_H + 4 : 0));
-    if (s->map) map(s->map, 848 - edge - 16 - GUIDE_MAP, (s->cars ? 108.f : 14.f) + GUIDE_MAP);
-    if (s->hurts) hurts(s, edge + 16, 110);
+    if (s->turn.kind) arrow(&s->turn, (s->left > 0 && !original ? 66.f : 15.f) + (s->mirror > 0 ? MIRROR_H + 4 : 0));
+    if (s->map) map(s->map, 848 - edge - 16 - GUIDE_MAP, (!s->cars ? 14.f : original ? 50.f : 108.f) + GUIDE_MAP);
+    if (s->hurts) hurts(s, edge + 16, column);
     if (s->wreck && !s->cars) text2(T(537), 224, 110, 400, 50, MIDDLE, 1.6f, white, gold);
-    {                                                    /* overtaking, two wheels, jumps; drifts have their own place above */
+    if (!original || !s->cars) {                         /* overtaking, two wheels, jumps; drifts have their own place above */
         const float good[4] = {.4f, 1, .4f, 1}; float y = 138 + (s->mirror > 0 ? MIRROR_H + 4 : 0); int i;
         if (s->combo) { const float *c = s->combo < 0 ? low : good; snprintf(t, sizeof t, "%dx %s", abs(s->combo), T(TRICK_TEXT_COMBO)), text2(t, 224, y, 400, 28, MIDDLE, 1.1f, c, c), y += 28; }
         for (i = 0; i < s->ntricks && !(s->cars && (s->count > 0 || s->there)); i++) {
@@ -1103,11 +1272,11 @@ void menu_drive(int w, int h, const menu_show *s)
             text2(t, 224, y, 400, 24, MIDDLE, .95f, c, c), y += 24;
         }
     }
-    if (s->drift > 4 || s->drifted > 0) {                /* points of the one under way, for a moment those of the one done */
+    if ((!original || !s->cars) && (s->drift > 4 || s->drifted > 0)) {                /* points of the one under way, for a moment those of the one done */
         const int over = s->drift <= 4, n = over ? s->drifted : s->drift; const float good[4] = {.4f, 1, .4f, 1}, poor[4] = {1, .8f, .25f, 1}, *c = n >= 10 ? good : poor;
         snprintf(t, sizeof t, over ? "+%d" : "%d", n), text(T(127), 324, 80 + (s->mirror > 0 ? MIRROR_H + 4 : 0), 200, 22, MIDDLE, .8f, 128), text2(t, 324, 96 + (s->mirror > 0 ? MIRROR_H + 4 : 0), 200, 40, MIDDLE, 1.4f, c, c);
     }
-    if (s->drifts_asked > 0) { const float *c = s->drifts >= s->drifts_asked ? gold : white; const float x = edge + 16; snprintf(t, sizeof t, "%d / %d", s->drifts, s->drifts_asked), text(T(126), x, 382, 160, 22, LEFT, .7f, 128), text2(t, x, 400, 160, 30, LEFT, 1, c, c); }
+    if (s->drifts_asked > 0 && !original) { const float *c = s->drifts >= s->drifts_asked ? gold : white; const float x = edge + 16; snprintf(t, sizeof t, "%d / %d", s->drifts, s->drifts_asked), text(T(126), x, 382, 160, 22, LEFT, .7f, 128), text2(t, x, 400, 160, 30, LEFT, 1, c, c); }
     if (s->cars) {
         const float r = 848 - edge - 16, l = edge + 16;
         if (s->gap) { const float good[4] = {.4f, 1, .4f, 1}, *k = s->behind > 0 ? low : good; snprintf(t, sizeof t, "%+.2f", s->behind), text2(t, r - 310, 10, 110, 32, RIGHT, 1.1f, k, k); }
@@ -1120,6 +1289,7 @@ void menu_drive(int w, int h, const menu_show *s)
             snprintf(t, sizeof t, "Stopped: %d", s->score), text2(t, 224, 40, 400, 30, MIDDLE, 1.2f, gold, gold);
             if (!s->there) { const float *k = s->limit_left < 10 ? low : white; snprintf(t, sizeof t, "%d:%02d", (int)ceilf(fmaxf(0, s->limit_left)) / 60, (int)ceilf(fmaxf(0, s->limit_left)) % 60), text2(t, 324, 4, 200, 36, MIDDLE, 1.4f, k, k); }
         }
+        if (!original) {
         if (s->cars > 1) snprintf(t, sizeof t, "%d/%d", s->place, s->still ? s->still : s->cars), text2(t, l, 10, 120, 44, LEFT, 1.7f, white, white);
         if (s->gates) snprintf(t, sizeof t, "%s %d/%d", T(544), s->gate, s->gates), text(t, l, s->cars > 1 ? 74.f : 14.f, 200, 22, LEFT, .8f, 128);
         if ((!s->gates || s->cars > 1) && s->kind < RACE_DEATH) snprintf(t, sizeof t, "%s %d/%d", T(81), SDL_min(s->lap, s->laps), s->laps), text(t, l, 52, 160, 22, LEFT, .8f, 128);
@@ -1129,9 +1299,11 @@ void menu_drive(int w, int h, const menu_show *s)
         text(clock_of(s->time, t, sizeof t), r - 160, 10, 160, 32, RIGHT, 1.2f, 128);
         if (s->gates && s->cars == 1) { if (s->gold > 0) text(T(34), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->gold, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, s->time > s->gold ? 80.f : 128.f); }
         else text(T(176), r - 190, 42, 100, 22, RIGHT, .7f, 100), text(clock_of(s->best, t, sizeof t), r - 80, 42, 80, 22, RIGHT, .8f, 128);
+        if (s->last > 0) text(T(103), r - 190, 62, 100, 22, RIGHT, .7f, 100), text(clock_of(s->last, t, sizeof t), r - 80, 62, 80, 22, RIGHT, .8f, 128);
+        }
+        if (s->burst) text2(T(536), 174, 344, 500, 26, MIDDLE, 1, gold, gold);
         if (s->said) text2(s->said, 174, 370, 500, 26, MIDDLE, 1, gold, gold);
         if (s->news && !s->there) snprintf(t, sizeof t, "%.40s %s", s->news, T(540)), text2(t, 174, 396, 500, 26, MIDDLE, 1, gold, gold);
-        if (s->last > 0) text(T(103), r - 190, 62, 100, 22, RIGHT, .7f, 100), text(clock_of(s->last, t, sizeof t), r - 80, 62, 80, 22, RIGHT, .8f, 128);
         if (s->light) start_light(s->light == 2);
         else if (s->count > 0) snprintf(t, sizeof t, "%d", s->count), text2(t, 324, 120, 200, 110, MIDDLE, 3.6f, white, gold);
         if (s->kind == RACE_FLEE || s->kind == RACE_CHASE) {
@@ -1319,7 +1491,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_GRAPHICS && row == G_LOOK) { g_c->modern = !g_c->modern; return MENU_CHANGED; }
     else if (g_page == MENU_DISPLAY) {
         static const int how[] = {GUIDE_OFF, GUIDE_ARCADE, GUIDE_CLASSIC};
-        if (row == D_VIEW) g_c->view = (g_c->view + by + VIEW_COUNT) % VIEW_COUNT; else if (row == D_CAMERA) g_c->extra[EXTRA_CAMERA] = !g_c->extra[EXTRA_CAMERA]; else if (row == D_DIALS) g_c->dials = !g_c->dials; else if (row == D_ARROWS) g_c->arrows = step(g_c->arrows, how, 3, by); else if (row == D_MAP) g_c->map = !g_c->map; else if (row == D_GHOST) g_c->ghost = (g_c->ghost + by + 3) % 3; else if (row == D_GAP) g_c->delta = !g_c->delta; else if (row == D_LIGHT) g_c->retro = !g_c->retro; else if (row == D_MIRROR) g_c->mirror = !g_c->mirror; else if (row == D_MILES) g_c->miles = !g_c->miles; else if (row == D_TRICKS) g_c->tricks = (g_c->tricks + by + 3) % 3; else g_c->ideal = !g_c->ideal;
+        if (row == D_VIEW) g_c->view = (g_c->view + by + VIEW_COUNT) % VIEW_COUNT; else if (row == D_CAMERA) g_c->extra[EXTRA_CAMERA] = !g_c->extra[EXTRA_CAMERA]; else if (row == D_DIALS) g_c->dials = (g_c->dials + by + 3) % 3; else if (row == D_ARROWS) g_c->arrows = step(g_c->arrows, how, 3, by); else if (row == D_MAP) g_c->map = !g_c->map; else if (row == D_GHOST) g_c->ghost = (g_c->ghost + by + 3) % 3; else if (row == D_GAP) g_c->delta = !g_c->delta; else if (row == D_LIGHT) g_c->retro = !g_c->retro; else if (row == D_MIRROR) g_c->mirror = !g_c->mirror; else if (row == D_MILES) g_c->miles = !g_c->miles; else if (row == D_TRICKS) g_c->tricks = (g_c->tricks + by + 3) % 3; else g_c->ideal = !g_c->ideal;
         return MENU_CHANGED;
     }
     else if (g_page == MENU_PLAYER) {

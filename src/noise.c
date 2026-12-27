@@ -18,7 +18,7 @@
 enum { ENGINE, EXHAUST = 3, INTAKE = 6, LOAD, SKID, ROLL = 11, FLAP = 14, WIND, EACH, STREET = EACH * DRIVE_CARS, SHOWER = STREET + 3 * TRAFFIC_MOST, HISS, HORN, AMBIENT };
 static struct { float ground, load, tyres, own, other, things, bounces, walls, cars, load_from, load_curve, exhaust, intake_from, intake_curve, intake; } g_loud = {.4f, .5f, 1, .3f, .25f, 1, 1, 1, 1, .3f, .3f, 1.5f, .5f, 2, 1};
 static struct { int id[4], n[8], gear, stage, boost; float wait; char its[80]; int own, horn; } g_car[DRIVE_CARS];
-static int g_skid[3], g_roll[3], g_flap, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready, g_shower = -1, g_hiss = -1, g_splash = -1, g_glass = -1, g_horn = -1, g_horning;
+static int g_skid[3], g_roll[3], g_flap, g_pop = -1, g_bang = -1, g_wind, g_shift[3], g_out, g_wall[3][2], g_wood, g_hit[2][2], g_cone, g_burn, g_ready, g_shower = -1, g_hiss = -1, g_splash = -1, g_glass = -1, g_horn = -1, g_horning;
 static int g_engines = 1, g_overrun = -1; static int g_dry; static const wr2_scenery *g_s; static struct { int sample, on; float wait; } *g_around;
 static float chance(void) { static unsigned x = 2463534242u; x ^= x << 13, x ^= x >> 17, x ^= x << 5; return (x >> 8) / 16777216.f; }
 static float limit(float x, float lo, float hi) { return x < lo ? lo : x > hi ? hi : x; }
@@ -60,7 +60,7 @@ void noise_ready(const char *game, const wr2_scenery *s)
     if (g_ready) return;
     g_ready = 1, g_s = s, volumes(game), make_water();
     g_skid[0] = sound_load("Sounds/rb_asph"), g_skid[1] = sound_load("Sounds/rb_gras"), g_skid[2] = sound_load("Sounds/rb_schot"), g_roll[0] = sound_load("Sounds/ru_asph"), g_roll[1] = sound_load("Sounds/ru_gras"), g_roll[2] = sound_load("Sounds/ru_scho");
-    g_flap = sound_load("Sounds/rd_eier"), g_wind = sound_load("Sounds/fa_wind"), g_out = sound_load("Motoren2/ge_ausf"), g_wood = sound_load("Sounds/ko_holz"), g_cone = sound_load("Sounds/ko_pylon"), g_burn = sound_load("Sounds/nb_einse");
+    g_flap = sound_load("Sounds/rd_eier"), g_pop = sound_load("Sounds/rd_platz"), g_bang = sound_load("Sounds/fg_motor"), g_wind = sound_load("Sounds/fa_wind"), g_out = sound_load("Motoren2/ge_ausf"), g_wood = sound_load("Sounds/ko_holz"), g_cone = sound_load("Sounds/ko_pylon"), g_burn = sound_load("Sounds/nb_einse");
     for (i = 0; i < 3; i++) g_shift[i] = sound_load(shift[i]), g_wall[i][0] = sound_load(wall[i][0]), g_wall[i][1] = sound_load(wall[i][1]);
     g_glass = sound_load("Sounds/ko_glas"), g_horn = sound_load("Sounds/fz_hup2");
     for (i = 0; i < 4; i++) snprintf(name, sizeof name, "Sounds/ko_carcar_%d_%c", 1 + i / 2, i & 1 ? 'h' : 'l'), g_hit[i & 1][i / 2] = sound_load(name);
@@ -110,6 +110,20 @@ static void engine(int i, const drive_noise *q, float dt, const float *at)
     sound_keep(first + INTAKE, g_car[i].n[6], x > .01f && q->runs ? x * g_loud.own : 0, (of + 1) * .5f, at, q->vel, NEAR);
     x = limit((of - g_loud.load_from) / (1 - g_loud.load_from), 0, 1) * limit(q->load, 0, 1), x = x > 0 ? powf(x, g_loud.load_curve) : 0;
     sound_keep(first + LOAD, g_car[i].n[7], q->runs ? x * g_loud.load * g_loud.own : 0, (of + 1) * .6f, at, q->vel, NEAR);
+}
+/* a tyre bursts, the engine dies: once each, for every car */
+static void breaking(int cars)
+{
+    static int burst[DRIVE_CARS], dead[DRIVE_CARS]; int i, k; float at[3]; drive_noise q;
+    for (i = 0; i < DRIVE_CARS; i++) {
+        const wr2_damage *h = i < cars ? drive_damage(i) : NULL; const int now = h && h->on ? h->burst : 0, gone = h && h->on && h->motor >= 100;
+        if ((now & ~burst[i] || gone > dead[i]) && drive_sounds(i, &q)) {
+            for (k = 0; k < 3; k++) at[k] = q.pos[k] * .1f;
+            if (now & ~burst[i]) sound_once(g_pop, 1, 1, at, NEAR);
+            if (gone > dead[i]) sound_once(g_bang, 1, 1, at, NEAR);
+        }
+        burst[i] = now, dead[i] = gone;
+    }
 }
 static void tyres(const drive_noise *q)                  /* only of the car one sits in */
 {
@@ -251,5 +265,5 @@ void noise_follow(float dt, int cars, const float eye[3], const float right[3])
         }
     }
     if (cars < 1) sound_keep(HORN, 0, 0, 1, NULL, NULL, 0);
-    street(), blows(), around(dt, ear), far_away(dt, eye, right), wet(cars, eye, dt);
+    breaking(cars), street(), blows(), around(dt, ear), far_away(dt, eye, right), wet(cars, eye, dt);
 }
