@@ -5,7 +5,7 @@
 #define EFFECTS_H
 #include "drive.h"
 typedef struct { float pos[3], uv[2]; uint8_t colour[4] /* r g b, how much it covers */; } effect_corner;
-enum { EFFECT_MARK, EFFECT_BIT /* no picture */, EFFECT_STONE, EFFECT_SMOKE, EFFECT_SPARK /* adds light */, EFFECT_FLAME /* adds light */, EFFECT_GLOW /* a lamp, adds light */, EFFECT_BOARD /* a light arrow, no picture, adds light */, EFFECT_WATER /* no picture, only in the modern look: mist, or with the second uv below 0 a drop */, EFFECT_BILLOW /* the same: dense smoke, dust, steam, fire. uv: + 2 for each step of its shape and of its heat, 31 = white hot */, EFFECT_KINDS };        /* in the order to draw them */
+enum { EFFECT_MARK, EFFECT_BIT /* no picture */, EFFECT_STONE, EFFECT_SMOKE, EFFECT_SPARK /* adds light */, EFFECT_FLAME /* adds light */, EFFECT_GLOW /* a lamp, adds light */, EFFECT_BOARD /* a light arrow, no picture, adds light */, EFFECT_WATER /* no picture, only in the modern look: mist, or with the second uv below 0 a drop */, EFFECT_BILLOW /* the same: dense smoke, dust, steam, fire. uv: + 2 for each step of its shape and of its heat, 31 = white hot */, EFFECT_SHOT /* a gun's shot as the original has it, adds light, in both looks */, EFFECT_KINDS };        /* in the order to draw them */
 #define EFFECT_CORNERS 98000
 void effects_clear(void);
 void effects_wheels(int car, const drive_wheel w[4], float dt);          /* after each step: what its tyres do */
@@ -39,5 +39,6 @@ void effects_step(float dt);                                             /* once
 const effect_corner *effects_show(const float eye[3], const float right[3], const float up[3], float rest, int first[EFFECT_KINDS + 1]);
 void effects_flame(int car, const wr2_mesh *m, const float size[2] /* the most wide, long */, const float at[3][4], const float eye[3]);           /* only for the next effects_show; place -> world */
 void effects_board(const wr2_mesh *m, const float at[3][4], const uint8_t colour[4]);          /* likewise */
+void effects_shot(const wr2_mesh_vertex *v, int n, const float at[3][4], float level /* 0 .. 1 */);          /* likewise: n corners, three a triangle, their picture that of EFFECT_SHOT */
 void effects_lamp(const float at[3], const float ahead[3] /* where it shines */, float size, const uint8_t colour[4], float level /* 0 .. 1 */, const float eye[3], const float right[3], const float up[3], float tan_y);          /* likewise */
 #endif

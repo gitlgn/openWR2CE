@@ -12,6 +12,7 @@
 #define FLAMES 6000
 #define GLOWS 9000                                       /* 6 a lamp */
 #define BOARDS 8190
+#define SHOTS 2400                                       /* 24 a shot */
 #define SPRAYS 2000
 #define COUNT(a) ((int)(sizeof(a) / sizeof *(a)))
 
@@ -412,6 +413,16 @@ void effects_board(const wr2_mesh *m, const float at[3][4], const uint8_t colour
         if (i == m->part[part].count - 1) { g_nboard += i + 1; break; }
     }
 }
+static effect_corner g_shot[SHOTS]; static int g_nshot;
+void effects_shot(const wr2_mesh_vertex *v, int n, const float at[3][4], float level)
+{
+    int i, k, r;
+    for (i = 0; g_nshot + n <= SHOTS && i < n; i++) {
+        effect_corner *o = &g_shot[g_nshot + i];
+        for (memset(o, 0, sizeof *o), memset(o->colour, 255, 3), o->colour[3] = byte(level), memcpy(o->uv, v[i].uv, 8), r = 0; r < 3; r++) for (o->pos[r] = at[r][3], k = 0; k < 3; k++) o->pos[r] += at[r][k] * v[i].pos[k];
+    }
+    if (i == n) g_nshot += n;
+}
 static float toward(float x, float to, float up, float down) { return x < to ? fminf(to, x + up) : fmaxf(to, x - down); }
 void effects_exhaust(int car, int nitro, float revs, int shift, float dt)
 {
@@ -536,8 +547,9 @@ const effect_corner *effects_show(const float eye[3], const float right[3], cons
         n += quad(g_out + n, (const float (*)[3])p, (const uint8_t (*)[4])c);
         for (i = 1; i <= 6; i++) g_out[n - i].uv[0] += 2.f * b->shape, g_out[n - i].uv[1] += 2.f * heat;
     }
-    first[EFFECT_KINDS] = n, g_nflame = g_nglow = g_nboard = 0;
+    for (first[EFFECT_SHOT] = n, i = 0; i < g_nshot && n < EFFECT_CORNERS; i++) g_out[n++] = g_shot[i];
+    first[EFFECT_KINDS] = n, g_nflame = g_nglow = g_nboard = g_nshot = 0;
     return g_out;
 }
 /* the most there can be: */
-typedef char enough[(MARKS + 32 + SPARKS + PUFFS + SPRAYS + BILLOWS) * 6 + BITS * 3 + FLAMES + GLOWS + BOARDS <= EFFECT_CORNERS ? 1 : -1];
+typedef char enough[(MARKS + 32 + SPARKS + PUFFS + SPRAYS + BILLOWS) * 6 + BITS * 3 + FLAMES + GLOWS + BOARDS + SHOTS <= EFFECT_CORNERS ? 1 : -1];
