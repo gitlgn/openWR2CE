@@ -1374,7 +1374,7 @@ static void step_all(const drive_input *in)              /* one step: this car f
     g_shown = in ? (in->horn != 0) | (in->flash != 0) << 1 | (in->signs & 3) << 2 : 0, noise_horn(g_shown & 1);
     if (g_race.on && (g_race.wait > 0 || (g_race.car[0].there && (g_task.r.open || g_race.car[0].dropped)))) in = &held;
     if (!g_race.on && !g_go && in && (in->pedal > .3f || in->pedal < -.3f)) for (g_go = 1, i = 1; i <= g_rivals; i++) drive_who(i), drive_go(1);      /* they start as soon as the player does */
-    for (i = 0; i <= g_rivals; i++) { drive_pose *p = i ? g_poses[i - 1] : g_pose; p[0] = p[1], drive_who(i), drive_hexed = arms_spell(i), drive_step(i ? NULL : in, &p[1]); }
+    for (i = 0; i <= g_rivals; i++) { drive_pose *p = i ? g_poses[i - 1] : g_pose; p[0] = p[1], drive_who(i), drive_hexed = arms_spell(i), drive_hold(!film_loose() && (g_race.on ? g_race.wait > 0 && !race_goes(&g_race, i) : i && !g_go)), drive_step(i ? NULL : in, &p[1]); }
     drive_hexed = NULL, street_step(0), weapons(in), bodywork(), drive_who(0), g_race.on && g_race.car[0].there ? (void)(g_drift.state = 0, g_drift.points = 0) : drifts(), does_tricks(), judging(), g_seconds = fmodf(g_seconds + 1.f / DRIVE_RATE, 3600);
     if (g_race.on && !g_race.car[0].there && drive_damage(0) && drive_damage(0)->dead && !(drive_who(0), drive_spared())) race_lost(&g_race), sound_play(SOUND_SELECT);
     traces(), guide(), movers_step(1.f / DRIVE_RATE);
@@ -1583,8 +1583,9 @@ static void again_watch(void)                            /* after each step of a
     for (i = 0; i < 3; i++) for (k = 0; k < 3; k++) t += a->axis[i][k] * b->axis[i][k];
     q.touching = b->touching, q.spin = a->resets == b->resets ? acosf(SDL_clamp((t - 1) / 2, -1.f, 1.f)) * DRIVE_RATE : 0;
     if (h) { if (h->blows < blows) blows = 0; for (i = SDL_max(blows, h->blows - WR2_BLOWS); i < h->blows; i++) q.hit = fmaxf(q.hit, h->blow[i % WR2_BLOWS].hard); blows = h->blows; }
+    for (i = 0; i < g_tricks.ev.nbanked; i++) if (g_tricks.ev.banked[i].kind == (g_tricks.ev.praise == TRICK_PRAISE_TWO ? TRICK_TWO : TRICK_JUMP)) q.much = g_tricks.ev.banked[i].value;
     if (g_last.tricks) switch (g_tricks.ev.praise) {
-        case TRICK_PRAISE_DRIFT: if (moment_drift(g_drift.last, g_drift.total, g_drift.count)) q.great = MOMENT_DRIFT; break;
+        case TRICK_PRAISE_DRIFT: if (moment_drift(g_drift.last, g_drift.total, g_drift.count)) q.great = MOMENT_DRIFT, q.much = (float)g_drift.last; break;
         case TRICK_PRAISE_TWO: q.great = MOMENT_TWO; break;
         case TRICK_PRAISE_JUMP: q.great = MOMENT_JUMP;
     }

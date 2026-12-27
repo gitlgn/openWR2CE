@@ -215,6 +215,8 @@ the hull for collisions, `textures_PC/*.ptx`. `.mox` as for the objects of a sce
 first chunk (i16) at +136, number of chunks at +138. A part's hinge: vector from the hinge to its middle at +140, radius +152, kind (u16) +162: 0 fixed, 1 a lid that turns about x only, 3 free, 4 exhaust, 5 suspension; lowest and highest angle of each axis from +164 (z counts the other way); flags +188: 1 = is never dented, 2 = never comes off. Parts `nplate_us_*` lie on top of `nplate_eu_*`: only one of the two is to be shown.
 
 * `.mtl`: the line `ColSetInf` names the paints, "Fensterglass" at the end is the windows and no paint. Each colour line of a material has a value for every paint, or one for all.
+  `TexScale`, `TexAngle`, `TexOffset` (0x42e2a0): u' = (u cos + v sin) x scale u + offset u, v' = (v cos - u sin) x scale v + offset v, about the picture's corner; a scale of 0 counts as 1.
+  `TexFlags`, first number (0x535333): low four bits across, high four down: 0 = border, 1 = repeated, 2 = every other copy mirrored. Only the yellow small car of the traffic has a 2; ours turns the triangles in such a copy.
   `MatClass` = four numbers: the second >= 3 means the picture's alpha 0 lets the paint through, the third not 0 = see-through (`Transparency` = how much).
 * Paint colour as drawn here: 2 x `Diffuse` + 0.7 x `Specular2` (own approximation). `Reflect` above about a quarter = chrome.
 * Wheels come in a few standard sizes and are stretched to the radius, width and rim of the table. `ReifenYPOS` = middle of the wheel above the body's origin.
@@ -682,6 +684,7 @@ looked up).
 `src/race.c`, after the original where it was looked up:
 
 * Countdown: the seconds left before the player may go, rounded up, are shown from 3 on (with a head start for others from 8 on); `Sounds/cd_three`, `cd_two`, `cd_one`, `cd_go`. Whoever has a head start leaves so much earlier.
+* Until then the original's computer drivers brake; N.I.C.E. 2 takes the engine from the wheels (flag 0x40000, 0x431a80) and brakes by half. **Ours:** every car is kept in its place (`drive_hold`): the player's one of N.I.C.E. rolled up to 5.5 m down a slope. Replays from before it (version 5 and older) are reckoned without.
 * Its numbers and the "GO!" (0x4e8884): letters of `stdstuff/BigFont.vef`, white with 192/255, black behind them a tenth of the size to the right and down; in one second they shrink from 262 to 37 lines of 600 and fade; the middle of the screen, the line at 100 above it plus half the size. Lines of messages (0x4e7bc0) use the same letters at 24; ours are still those of the menu.
 * `.vef` = "FCEV", letters (224, from the space on), corners, triangles (u32); each letter: first corner, first triangle, corners, triangles (u16), space before, width, space behind (float, 1 = the size); corners x, y (float, y down, 0 = the line); triangles three u16, counted through the file. `src/bigfont.c` makes a picture of them when the race is loaded. `SmFont.vef` is empty (23 bytes).
 * `stdstuff/tachos/tachorpm1..7.ptx`, 256 x 128: left 100 the needle (hub at 28.5, 107.5), then the dial (middle at 171.5, 72.5; from 145.6 degrees left of the top to 145.6 right), up to 6, 7, 8, 10, 12, 13 and 9 thousand;
@@ -707,6 +710,8 @@ One second after the event, at least 5 s after the last one, the original shows 
 
 * a drift of 20 points or more and not worse than the average, two wheels for more than 2 s or a jump of more than 25 m, both of at least .9 of the average;
 * a crash: from a blow of more than 20 m/s on, for 3.15 s: time with wheels in the air (a quarter for each, two at least, times 2), blows above 8 m/s in 20 m/s, angle turned in rad. Each gives a star at 2 and another at 4; three are needed. A further trigger there has a counter that nothing fills, and the clock of a mission that has run out: we leave both out.
+
+**Ours, stricter** (the owner: too often for nothing special): 30 s between two; a drift of 40 points; drift, two wheels and jump only when better than all before in this drive; a crash needs four stars and must beat the one before. By the original's bars one car in two or three minutes was shown spinning after a bump, and a tail-happy car for nearly every slide.
 
 Ours: poses are kept, the drive only waits, so replays and physics know nothing of it. Dents, smoke and what was knocked over look as they do now. Any key goes on. Not in the LAN and not in the race to watch.
 
@@ -850,7 +855,7 @@ Heard when the player's car is of N.I.C.E. 1 and "N.I.C.E. engines: Own" is on. 
 | `Quietsch`, `Schleif` | the wheels slide; scraping along |
 | `Aufsetz1`, `Aufsetz2` | comes down faster than 1000 units a second: on a slope / on the flat, louder the harder |
 | `Saug1` | a gear change |
-| `Erstaunt` | two wheels leave the ground after at least 0.05 s on it |
+| `Erstaunt` | two wheels are down again after more than 0.05 s with at most one on the ground (0x410dd1, timer +0x18e from 0.5 down, bar 0.45). **Ours: 0.5 s**, as World Racing 2's roads are bumpy: 9 to 15 times in three minutes by the original's bar, 1 to 5 by ours |
 | `Kaputt2`, `Kaputt` | damage over 85 %, over 92 %, once each |
 | `Anlass`, `Orgel` | 2 s into the start; finishing first to third |
 | `Motor2t` | added in a tunnel |

@@ -13,7 +13,7 @@ static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS], g_clear[DRIVE_CARS][2];
-static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; float stood /* s, in the pits */; int pit, pit_aim /* a computer driver's stop in N.I.C.E. 1's pit lane: how far, 1 across the lane, 2 back to the middle */; struct { int on, news, dead; float age /* s since the last word */; drive_state s; } far; } g_all[DRIVE_CARS], *g_me = g_all;
+static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go, held /* 1 from now on, 2 there */; float held_at[2]; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; float stood /* s, in the pits */; int pit, pit_aim /* a computer driver's stop in N.I.C.E. 1's pit lane: how far, 1 across the lane, 2 back to the middle */; struct { int on, news, dead; float age /* s since the last word */; drive_state s; } far; } g_all[DRIVE_CARS], *g_me = g_all;
 
 static float g_wet, (*g_pool)(float, float, float); static struct { int count, roof; } g_dry[DRIVE_CARS];
 static struct { int want /* TYRES_ */, rain, on; } g_tyres[DRIVE_CARS];
@@ -149,6 +149,7 @@ static void find(void);
 void drive_place(const float at[3], const float forward[3])
 {
     float from[3], to[3], m[3][3], l; ground_hit h; int k, i;
+    g_me->held = g_me->held != 0;
     for (k = 0; k < 3; k++) from[k] = to[k] = at[k];
     if (g_track.n && g_me->spot.at >= 0 && g_me->spot.at < g_track.n) {      /* put down far from where it was: its place on the track is looked for anew */
         const float *p = g_track.node[g_me->spot.at].pos, d[3] = {at[0] - p[0], at[1] - p[1], at[2] - p[2]};
@@ -391,6 +392,17 @@ static void zones(void)
     g_me->drive->spell(&s), g_me->spell = s;
 }
 void drive_go(int go) { g_me->go = go; }
+void drive_hold(int on) { if (on != (g_me->held != 0)) g_me->held = on; }
+/* held: it may sink into its springs, no more */
+static void hold(void)
+{
+    static const float none[3]; loose_car b = {0}; float move[3] = {0}, vel[3] = {0}, spin[3] = {0};
+    if (!g_me->held) return;
+    g_me->drive->body(&b);
+    if (g_me->held == 1) g_me->held = 2, g_me->held_at[0] = b.pos[0], g_me->held_at[1] = b.pos[2];
+    move[0] = g_me->held_at[0] - b.pos[0], move[2] = g_me->held_at[1] - b.pos[2], vel[0] = -b.vel[0], vel[2] = -b.vel[2], spin[1] = -b.spin[1];
+    g_me->drive->push(move, vel, spin, b.pos, none);
+}
 int drive_where(int car, drive_spot *s)
 {
     if (!g_track.n || car < 0 || car >= DRIVE_CARS || !g_all[car].drive) return 0;
@@ -770,7 +782,7 @@ void drive_step(const drive_input *in, drive_pose *p)
         if (drive_where(g_car, &q) && now.axis[2][0] * q.ahead[0] + now.axis[2][2] * q.ahead[2] > .3f && g_me->spot.offset > g_me->spot.left - 50 && g_me->spot.offset < g_me->spot.right + 50) g_me->drive->aid(&g_me->rival, &g_track, &g_me->spot, in->aid > 1);
     }
     if (!g_me->drive->step(self ? NULL : in ? in : &none)) { drive_back(), drive_look(p); return; }
-    hexed(), ride(self ? NULL : in), meet_strangers(), meet_cars(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
+    hold(), hexed(), ride(self ? NULL : in), meet_strangers(), meet_cars(), meet_things(); if (blows >= 0) lively(blows, &was); zones(), drive_look(p), swim(p->touching), drive_look(p), find(), up = p->axis[1][1];
     if (g_lively && g_me->drowned > 2.5f) { if (self) g_me->rival.reset = 1; else { drive_back(), drive_look(p); return; } }       /* fetched out */
     if (self) { g_me->below = p->touching && !g_help.n && ((fell_short() && gap_near(g_me->spot.at)) || (p->pace < 3 && g_me->go && g_track.n && gap_at(g_me->spot.at))) ? g_me->below + 1.f / DRIVE_RATE : 0; if (g_me->below > 1) g_me->below = 0, g_me->rival.reset = 1; }
     if (self && (g_me->rival.reset || p->pos[1] < -4000)) {  /* back to the ideal line where it is */

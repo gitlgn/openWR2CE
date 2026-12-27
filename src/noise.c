@@ -127,7 +127,7 @@ static void n1_load(const char *of)
 void noise_hit(int what, int by_me, int at_me) { if (what == ARM_GATLING) { if (at_me) n1_once(N1_GTREFFIN, .6f * g_loud.cars, NULL, 1); else if (by_me) n1_once(N1_GUNTREFF, .6f * g_loud.cars, NULL, 1); } }
 void noise_n1(const noise_race *r, float dt)
 {
-    static int arm = -1, gear, airs, told, place; static float since, grounded, fell; drive_noise q; int i, air = 0; float at[3];
+    static int arm = -1, gear, airs, told, place; static float since, flown, fell; drive_noise q; int i, air = 0; float at[3];
     if (!g_ready || !g_nice.of1 || !drive_sounds(0, &q)) { for (i = 0; i < 8; i++) n1_keep(i, 0, 0); arm = -1, gear = 0, told = 0, place = 0, since = 0, airs = 0; return; }
     g_n1time += dt;
     const wr2_damage *h = drive_damage(0); const float hurt = h && h->on ? h->total : 0, v = q.pace * 256;     /* v in that game's units */
@@ -137,8 +137,8 @@ void noise_n1(const noise_race *r, float dt)
     arm = r->arm;
     if (q.gear != gear && q.gear > 0 && gear > 0) n1_once(N1_SAUG, g_loud.own, at, NEAR);
     gear = q.gear;
-    /* two wheels leave the ground after all of them were on it */
-    if (air >= 2) { if (grounded > .05f) n1_once(N1_ERSTAUNT, .7f, NULL, 1); grounded = 0; } else grounded += dt;
+    /* down again with two wheels, after a real flight (the game: .05 s, on its smooth roads; here that is every other bump) */
+    if (air >= 3) flown += dt; else { if (flown > .5f) n1_once(N1_ERSTAUNT, .7f, NULL, 1); flown = 0; }
     /* it comes down faster than 1000 units a second: on a slope one sound, on the flat one as loud as the fall */
     if (airs >= 3 && air < 3 && fell * 256 < -1000) {
         drive_wheel w[4]; drive_scrape s[4]; float slope = 0;

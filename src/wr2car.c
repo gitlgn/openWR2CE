@@ -108,7 +108,7 @@ out:
 }
 
 /* ---- colours: every material has one value for each paint */
-typedef struct { int textured, holes, shine, columns; float diffuse[3], second[3], ambient[3], specular[3], reflect[3], mirror, through, scale[2], offset[2], angle; char tex[64]; } matter;
+typedef struct { int textured, holes, shine, columns, folds /* bit 0: the picture is mirrored from one copy to the next across, 1: down */; float diffuse[3], second[3], ambient[3], specular[3], reflect[3], mirror, through, scale[2], offset[2], angle; char tex[64]; } matter;
 static int column(const char *l, const char *e, int which, float c[3])          /* the colour of a paint; the last one there is if there are fewer */
 {
     int n = 0; unsigned v = 0;
@@ -134,6 +134,7 @@ static int matter_of(const char *t, int id, int paint, matter *m)
         else if (!strncmp(a, "Transparency", 12)) sscanf(a + 12, "%f", &m->through);
         else if (!strncmp(a, "Tex1Name \"", 10) && a[10] != '"') sscanf(a + 10, "%63[^\"]", m->tex);
         else if (!strncmp(a, "TexOffset", 9)) sscanf(a + 9, "%f %f", m->offset, m->offset + 1);
+        else if (!strncmp(a, "TexFlags", 8)) { unsigned f = 0; sscanf(a + 8, "%x", &f), m->folds = ((f & 15) == 2) | ((f >> 4 & 15) == 2) << 1; }
         else if (!strncmp(a, "TexScale", 8)) sscanf(a + 8, "%f %f", m->scale, m->scale + 1);
         else if (!strncmp(a, "TexAngle", 8)) sscanf(a + 8, "%f", &m->angle);
     }
@@ -282,8 +283,8 @@ static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float 
         for (j = 0; j < p->count; j++) {
             wr2_mesh_vertex *v = &o->vert[o->nverts++]; float x, y, l;
             *v = m->vert[m->index[p->first + j]], x = v->uv[0], y = v->uv[1];
-            if (t->scale[0] != 0 && t->scale[1] != 0) x = (x - .5f) * t->scale[0] + .5f + t->offset[0], y = (y - .5f) * t->scale[1] + .5f + t->offset[1];
-            v->uv[0] = (x - .5f) * ca - (y - .5f) * sa + .5f, v->uv[1] = (x - .5f) * sa + (y - .5f) * ca + .5f;
+            v->uv[0] = (x * ca + y * sa) * (t->scale[0] != 0 ? t->scale[0] : 1) + t->offset[0], v->uv[1] = (y * ca - x * sa) * (t->scale[1] != 0 ? t->scale[1] : 1) + t->offset[1];      /* 0x42e2a0: about the picture's corner */
+            for (q = 0; j % 3 == 2 && q < 2; q++) if (t->folds >> q & 1 && (int)floorf((v->uv[q] + v[-1].uv[q] + v[-2].uv[q]) / 3) & 1) v->uv[q] *= -1, v[-1].uv[q] *= -1, v[-2].uv[q] *= -1;
             if ((l = sqrtf(v->normal[0] * v->normal[0] + v->normal[1] * v->normal[1] + v->normal[2] * v->normal[2])) > 1e-6f) for (q = 0; q < 3; q++) v->normal[q] /= l; else v->normal[1] = 1;
         }
         d->count = o->nverts - d->first, o->nparts++;

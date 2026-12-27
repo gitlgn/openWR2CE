@@ -86,6 +86,7 @@ typedef struct {
 void drive_foreign(int on);                              /* the car of drive_who is such a one from now on; after drive_start */
 void drive_tell(drive_state *s);                         /* how the car of drive_who is */
 void drive_told(const drive_state *s, float age /* s ago */);
+void drive_hold(int on);                                                 /* the car of drive_who stays in its place, whatever the slope */
 void drive_go(int go);                                                   /* 0 = this one waits for the start */
 typedef struct { int laps; float ahead[3] /* which way it goes there */, along /* m of this lap */, offset /* m, to the right of the middle */, lap /* its length, m */, strength; } drive_spot;
 int  drive_where(int car, drive_spot *s);                                /* 0 = no track */

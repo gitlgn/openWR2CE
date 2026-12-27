@@ -6,9 +6,10 @@
 #include "drive.h"
 #define MOMENT_CARS (DRIVE_CARS + 16 /* of the traffic */)
 #define MOMENT_KEPT 5                                    /* s */
+#define MOMENT_REST 30                                   /* s from one to the next */
 enum { MOMENT_NONE, MOMENT_DRIFT, MOMENT_TWO, MOMENT_JUMP, MOMENT_CRASH };
-typedef struct { int great /* MOMENT_: a trick that was better than usual was counted in this step */, touching /* a bit for each wheel */; float hit /* dm/s, the hardest blow in this step */, spin /* rad/s, about any axis */; } moment_in;
-typedef struct { int kind; float wait /* s until it is shown */, last /* s since the last one */, crash /* s since its first blow, < 0 = none */, air, blows, turned; } moment;
+typedef struct { int great /* MOMENT_: a trick that was better than usual was counted in this step */; float much /* its points, seconds or metres */; int touching /* a bit for each wheel */; float hit /* dm/s, the hardest blow in this step */, spin /* rad/s, about any axis */; } moment_in;
+typedef struct { int kind; float wait /* s until it is shown */, last /* s since the last one */, crash /* s since its first blow, < 0 = none */, air, blows, turned, best[MOMENT_CRASH + 1] /* of this drive so far */; } moment;
 void moment_clear(moment *m);                            /* a new drive */
 int  moment_step(moment *m, const moment_in *q, float dt);     /* MOMENT_: show the last MOMENT_KEPT seconds now */
 int  moment_drift(int points, int all, int count);       /* is this one worth it? all, count: with this one */
