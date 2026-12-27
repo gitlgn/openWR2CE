@@ -749,7 +749,10 @@ void draw_resize(int w, int h)
 
 /* ---- scenery */
 static const wr2_part *g_parts; static const wr2_material *g_smat;
-static int class_of(int mat) { int m = g_smat[mat].mode & 0xf0; return m == 224 || m == 240 ? 2 : m == 208; }                 /* solid, with holes, seen through */
+static uint8_t g_lake[65536 / 32];                       /* bit per material: water of N.I.C.E. 2, a picture on the ground there; as the original's its cars drive on the bottom */
+static int lake(int mat) { return mat >= 0 && mat < (int)sizeof g_lake * 8 && g_lake[mat >> 3] >> (mat & 7) & 1; }
+static int class_as_is(int mat) { int m = g_smat[mat].mode & 0xf0; return m == 224 || m == 240 ? 2 : m == 208; }           /* the original look: painted water is ground there */
+static int class_of(int mat) { int m = g_smat[mat].mode & 0xf0; return m == 224 || lake(mat) || m == 240 ? 2 : m == 208; }                 /* solid, with holes, seen through */
 static int by_material(const void *a, const void *b)
 {
     const wr2_part *p = &g_parts[*(const int *)a], *q = &g_parts[*(const int *)b]; int w = class_of(p->mat) - class_of(q->mat);
@@ -952,7 +955,8 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     g_s = *s, g_run = calloc(s->nmats + 1, sizeof *g_run), g_mesh = calloc(s->nkinds + 1, sizeof *g_mesh), g_slot = malloc((size_t)s->nobjs * sizeof *g_slot + 1), g_first = calloc((size_t)(s->nkinds * 4 + 4) * VIEWS, sizeof *g_first);
     if (!g_run || !g_mesh || !g_slot || !g_first) return 0;
     /* all triangles of a material together: a few hundred calls for the whole scenery */
-    g_parts = s->part, g_smat = s->mat;
+    g_parts = s->part, g_smat = s->mat, memset(g_lake, 0, sizeof g_lake);
+    for (i = 0; i < s->nmats && s->game == 2; i++) if (i < (int)sizeof g_lake * 8 && s->mat[i].tex[0] < s->ntex && SDL_strcasestr(s->tex[s->mat[i].tex[0]], "caustic")) g_lake[i >> 3] |= (uint8_t)(1 << (i & 7));
     for (i = 0; i < s->nparts; i++) order[i] = i;
     qsort(order, s->nparts, sizeof *order, by_material);
     for (i = 0; i < s->nparts; i++) {
@@ -968,6 +972,11 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     for (i = 0; i < s->ntex; i++) { wr2_picture p; if (!world_picture(s, i, &p) || !(tex[i] = take_picture(p, 1))) ++*missing, fprintf(stderr, "missing texture %s\n", s->tex[i]); }
     mat = grow(mat, &rmat, nmat + s->nskies + 256, sizeof *mat), memset(mat, 0, rmat * sizeof *mat);
     for (i = 0; i < s->nmats; i++) { memcpy(mat[i].layer, s->mat[i].m, sizeof mat[i].layer), mat[i].mode = s->mat[i].mode & 0xf0; for (k = 0; k < 3; k++) mat[i].tex[k] = s->mat[i].tex[k] < s->ntex ? tex[s->mat[i].tex[k]] : 0; k = s->mat[i].tex[0], mat[i].damp = !mat[i].mode && k < s->ntex && !SDL_strcasecmp(s->tex[k], "Sand4"); }
+    for (k = 0, i = 0; i < s->nmats; i++) if (lake(i)) {     /* the waves of World Racing 2's water, as large as there */
+        if (!k) snprintf(path, sizeof path, "%s/Scenarios/Italien/All/Textures/wasserbump.ptx", game), k = picture(path, 0);
+        if (!k) { g_lake[i >> 3] &= (uint8_t)~(1 << (i & 7)); continue; }
+        mat[i].damp = 64, mat[i].tex[1] = k, mat[i].layer[0][0] = mat[i].layer[1][2] = 1 / 128.f;
+    }
     shores(s, mat);
     for (i = 0; i < s->nmats; i++) if (mat[i].mode == 112 && s->mat[i].tex[0] < s->ntex) {      /* houses: which window each spot of the picture belongs to */
         wr2_picture p, q; int done = 0;
@@ -1321,7 +1330,7 @@ static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, dr
     for (j = 0; j < 2; j++) {                            /* ground and buildings, then the sky, then water */
         use(c, j ? 3 : 0, g_vert.b, g_index.b);
         ground_sided(c, !j);
-        for (i = 0; i < g_nrun; i++) if ((class_of(g_run[i].mat) == 2) == j) name(c, g_run[i].mat), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
+        for (i = 0; i < g_nrun; i++) if ((class_as_is(g_run[i].mat) == 2) == j) name(c, g_run[i].mat), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
         ground_sided(c, 0);
         if (!j && g_plain) draw_under(c, n), draw_plants(c, n);
         if (!j) use(c, 2, VK_NULL_HANDLE, VK_NULL_HANDLE), name(c, g_skymat + sky), vkCmdDraw(c, 3, 1, 0, 0);

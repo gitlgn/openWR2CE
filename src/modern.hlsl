@@ -444,9 +444,9 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
     float area = length(g), scale = sqrt(abs((c.t[1].x - c.t[0].x) * (c.t[2].y - c.t[0].y) - (c.t[1].y - c.t[0].y) * (c.t[2].x - c.t[0].x)) / max(area, 1e-6)) * across; g = g / max(area, 1e-9); if (dot(g, d) > 0) g = -g;
     n = mul((float3x3)to, c.n), n = dot(n, n) > 1e-6 ? normalize(n) : g; if (dot(n, g) < 0) n = -n;
     if (part.kind == 0) {
-        const int sea_ = ON(SURF) && m.damp >= 4 ? m.damp : 0;
+        const int sea_ = ON(SURF) && m.damp >= 4 && m.damp < 64 ? m.damp : 0;
         float4 w = float4(at, 1), x = layer(m.t1, m.mode == 0 || m.mode == 224 ? float2(dot(w, m.u1), dot(w, m.v1)) : c.uv, m.mode == 0 ? across * length(m.u1.xyz) : scale); float2 k = float2(edge(c.blend.z), edge(c.blend.x)); col = sea_ & 4 ? float3(.50, .43, .33) : x.rgb;
-        if (m.mode == 224) {                             /* water */
+        if (m.mode == 224 || (m.damp == 64 && abs(n.y) > .8)) {                             /* water */
             col = float3(.012, .045, .05) * (SUN * .5 + .5), nl = .02 + .98 * pow(1 - saturate(-d.y), 5);
             return far_haze(lerp(col, sky_seen(reflect(d, float3(0, 1, 0)), 3), nl), at);
         }
@@ -503,7 +503,7 @@ float4 shore_mix(float3 p, float4 blend)
     k = blend.x + rough * saturate(blend.x * 4) * saturate(4 - blend.x * 4);
     return float4(lerp(x, z, smoothstep(.05, .85, k)), 1);
 }
-float4 land_mix(float3 p, float2 uv, float4 blend) { return ON(SURF) && M.damp >= 4 ? shore_mix(p, blend) : ON(BEACH) && M.damp != 3 && M.damp & 1 ? beach_mix(p, blend) : ground_mix(p, uv, blend); }
+float4 land_mix(float3 p, float2 uv, float4 blend) { return ON(SURF) && M.damp >= 4 && M.damp < 64 ? shore_mix(p, blend) : ON(BEACH) && M.damp != 3 && M.damp & 1 ? beach_mix(p, blend) : ground_mix(p, uv, blend); }
 /* A wave comes in every 7 s, everywhere at another time. x: how far it is, 0 .. 1 (0 = it breaks on the shore), y: how high above the sea it runs up now, z: how high at most, dm */
 float3 swash(float2 q)
 {
@@ -523,7 +523,7 @@ float4 ground2_ps(gout i) : SV_Target
             at_ = lerp(at_, i.p + s, k ? .6 : 1), uv_ = lerp(uv_, i.uv + (det > 1e-12 ? ((a * yy - b * xy) * ux + (b * xx - a * xy) * uy) / det : 0), k ? .6 : 1);
         }
     }
-    r = land_mix(M.damp != 3 && ((ON(SURF) && M.damp >= 4) || (ON(BEACH) && M.damp & 1)) ? i.p : at_, uv_, i.blend);
+    r = land_mix(M.damp != 3 && ((ON(SURF) && M.damp >= 4 && M.damp < 64) || (ON(BEACH) && M.damp & 1)) ? i.p : at_, uv_, i.blend);
     if (M.mode == 208) { alpha = saturate((r.a - .5) / max(fwidth(r.a), .001) + .5); if (alpha <= 0) discard; }
     if (M.mode == 240) alpha = r.a;
     if (dot(g, v) > .2) g = -g;                          /* seen from behind */
@@ -541,7 +541,7 @@ float4 ground2_ps(gout i) : SV_Target
     if (M.mode == 16 || M.mode == 32) rough = lerp(.85, .68, h), f0 = .035;
     if (M.mode == 128 || M.mode == 192 || M.mode == 144) rough = lerp(.85, .35, r.a);
     { float2 q = wet_at(i.p, g); float w = max(q.x, q.y); c *= lerp(1, lerp(.62, .88, luma(c)), w), c = lerp(c, c * float3(.75, .72, .66), q.y), n = normalize(lerp(n, g, max(q.x * .5, q.y))), rough = lerp(rough, lerp(.42, .08, q.y), w), wetness = w; }        /* water in the pores: darker and smoother */
-    float lies = M.mode == 224 || M.mode == 240 ? 0 : snow_on(i.p, g, M.mode != 0) * (1 - .8 * wetness);
+    float lies = M.mode == 224 || M.mode == 240 || M.damp == 64 ? 0 : snow_on(i.p, g, M.mode != 0) * (1 - .8 * wetness);
     if (M.mode == 208) lies = (ON(RAIN) ? snow.y : 0) * smoothstep(.15, .75, vnoise(i.p.xz * .35 + i.p.y * .5)) * .8 * leafy(r.rgb) * in_rain(i.p);          /* woods and hedges that are pictures */
     if (lies > 0) r.rgb = lerp(r.rgb, .92, lies), c = lerp(c, SNOW * (.90 + .20 * vnoise(i.p.xz * .9) * vnoise(i.p.xz * .13)), lies), n = normalize(lerp(n, g, lies * .75)), rough = lerp(rough, .8, lies), wetness *= 1 - lies;
     float foam = 0, film = 0;
@@ -609,8 +609,8 @@ float4 object2_ps(oout i) : SV_Target
     if (M.leaves) n = normalize(i.n);
     sun = M.leaves ? sunlit(i.p + S * (i.size * 1.2 + 3), 0, 1 - i.col.w)          /* a bunch must not shade itself */ * .92 + .08 * (1 - i.col.w) : M.damp == 2 ? sunlit(i.p + S * 25, 0, 1 - i.col.w)           /* nor a flat plant */ : sun_at(i.pos, dot(i.p - eye.xyz, fwd.xyz), i.p, n, 1 - i.col.w), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)), l = sky_light(n) * (ON(OCCLUSION) ? e.x : 1);
     if (ON(RAY_LIGHT) && !M.leaves) l = light_at(i.pos, dot(i.p - eye.xyz, fwd.xyz)) * lerp(1, e.x, .4);
-    float lies = snow_on(i.p, M.leaves ? float3(0, saturate(n.y * .6 + .52), 0) : n, false) * (M.leaves ? .30 + .55 * vnoise(i.p.xz * .45 + i.p.y * .3) : 1);
-    if (M.cut && !M.leaves) lies = snow.y * (ON(RAIN) ? 1 : 0) * smoothstep(.12, .7, vnoise(i.p.xz * .35 + i.p.y * .5)) * .85 * leafy(x.rgb) * in_rain(i.p);
+    float lies = snow_on(i.p, M.leaves ? float3(0, saturate(n.y * .6 + .52), 0) : n, false) * (M.leaves ? .30 + .55 * vnoise(i.own.xy * .45 + i.col.r * 40) : 1);      /* by its own place on the bunch: that turns to the eye, and the snow with it */
+    if (M.cut && !M.leaves) lies = snow.y * (ON(RAIN) ? 1 : 0) * smoothstep(.28, .95, vnoise(float2(i.own.x + i.own.z, i.own.y) * .3 + 20) * .55 + luma(x.rgb) * 1.3) * .85 * leafy(x.rgb) * in_rain(i.p);
     if (M.leaves) {
         c = living(c * (ON(NATURAL) ? lerp(1, luma(i.col.rgb) * 1.02, .8) * pow(i.col.rgb, 1.4) : pow(i.col.rgb, 2.6)) * .92, .9);                  /* the tree's own light and dark bunches */
         c = lerp(c, SNOW, lies);
@@ -648,7 +648,7 @@ float4 around_ground_ps(gout i) : SV_Target
 {
     float4 r = land_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
     if (M.mode == 208) clip(r.a - .5);
-    if (M.mode == 224) { clip(edge(i.blend.z) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
+    if (M.mode == 224 || (M.damp == 64 && abs(n.y) > .8)) { if (M.damp != 64) clip(edge(i.blend.z) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
     else c = lerp(lin(r.rgb), SNOW * .95, snow_on(i.p, n, M.mode != 0)) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15) * (1 - .35 * rain.y);
     return float4(far_haze(c, i.p), 1);
 }
@@ -861,8 +861,10 @@ float follow(float3 p, float3 m, float d, float blur, out float3 c)
     return 0;
 }
 /* water: long waves that run with the wind and short ones out of the game's own relief, stronger where a gust passes. What is too far to be seen as a wave makes the surface rougher */
+#define LAKE (M.damp == 64)                              /* painted water of N.I.C.E. 2: its material has the waves as second picture */
 float4 waves_ps(gout i)
 {
+    const uint relief_ = LAKE ? M.t2 : M.t1;
     static const float LONG[5] = {190, 110, 64, 37, 21}, ANGLE[5] = {.1, .55, -.45, 1, -.95};
     float4 w = float4(i.p, 1); float2 a = float2(dot(w, M.u1), dot(w, M.v1)), uv = i.pos.xy * screen.zw, slope = 0, q = i.p.xz, e; float3 blow = float3(wind.x, 0, wind.y), v = i.p - eye.xyz, n, m, c, sky, below, x, there;
     float d = length(v), t = right.w, f, z, sun, thick, deep, force = ON(WIND) ? wind.z : .3, g = ON(WIND) ? gust(q) : .5, foot, rest = 0, rough, white, hit, crest; int k;
@@ -875,8 +877,8 @@ float4 waves_ps(gout i)
         slope += to * cos(s) * much * seen, rest += much * much * (1 - seen * seen) * .5;
     }
     crest = dot(slope, wind.xy);
-    x = pictures[M.t1].Sample(smp, a - run * 3).xyz + pictures[M.t1].Sample(smp, a * 1.7 - run * 5.5 + .3).xyz + (pictures[M.t1].Sample(smp, float2(a.y, -a.x) * .31 - run * 1.2).xyz - .5) * .5 - 1;
-    x.xy += (pictures[M.t1].Sample(smp, a * 3.7 - run * 9).xy + pictures[M.t1].Sample(smp, float2(-a.y, a.x) * 5.9 + run * 7).xy - 1) * 1.1;
+    x = pictures[relief_].Sample(smp, a - run * 3).xyz + pictures[relief_].Sample(smp, a * 1.7 - run * 5.5 + .3).xyz + (pictures[relief_].Sample(smp, float2(a.y, -a.x) * .31 - run * 1.2).xyz - .5) * .5 - 1;
+    x.xy += (pictures[relief_].Sample(smp, a * 3.7 - run * 9).xy + pictures[relief_].Sample(smp, float2(-a.y, a.x) * 5.9 + run * 7).xy - 1) * 1.1;
     slope += x.xy * (.35 + 1.1 * force) * (.55 + .9 * g) * .15 * (.45 + .55 * saturate(deep / 25)), rest += .004 * saturate(foot * .5) * (.4 + force);
     if (ON(RAIN)) slope += drop_rings(q, d) + (d < 1200 ? wheel_rings(q) : 0);
     n = normalize(float3(slope.x, 1, slope.y)), rough = clamp(sqrt(.007 + rest * 2.5), .085, .45);
@@ -891,7 +893,7 @@ float4 waves_ps(gout i)
     }
     { float2 b = uv + n.xz * .03 * saturate(200 / d) * saturate(thick / 20); if (reach_of(b) < z) b = uv; else thick = max(reach_of(b) - z, 0) * d / z; below = behind.SampleLevel(clamp_smp, b, 0).rgb; }
     if (sun > 0 && thick < 120 && d < 1500) {            /* the sun's net of light on a shallow bottom */
-        float3 o = i.p + v * thick; float4 h = float4(o.x + S.x * 6, o.y, o.z + S.z * 6, 1); float2 u = float2(dot(h, M.u1), dot(h, M.v1)) * 1.3; float r = pictures[M.t1].Sample(smp, u - run * 4).x + pictures[M.t1].Sample(smp, float2(-u.y, u.x) * .8 + run * 3).y;
+        float3 o = i.p + v * thick; float4 h = float4(o.x + S.x * 6, o.y, o.z + S.z * 6, 1); float2 u = float2(dot(h, M.u1), dot(h, M.v1)) * 1.3; float r = pictures[relief_].Sample(smp, u - run * 4).x + pictures[relief_].Sample(smp, float2(-u.y, u.x) * .8 + run * 3).y;
         below *= 1 + 1.6 * pow(saturate(1 - abs(r - 1) * 2.2), 5) * sun * saturate(luma(SUN) * .4) * saturate(deep / 3) * exp(-thick * .04);
     }
     { float3 left = exp(-thick * float3(.30, .115, .085)); c = below * left + float3(.012, .045, .05) * (SUN * .5 * sun + sky_light(float3(0, 1, 0))) * (1 - left); }      /* water swallows red first */
@@ -906,7 +908,7 @@ float4 waves_ps(gout i)
     }
     white = max(white, smoothstep(.62, .85, force * .34 + g * .24 + (hit - .5) * .9 - .12 + crest * 1.2) * saturate(force * 2 - .7) * saturate(deep / 30) * saturate(1.6 - d / 5000));
     c = lerp(c, .75 * (SUN * .8 * sun * saturate(S.y) + sky_light(float3(0, 1, 0)) * lerp(1.3, .8, rain.z)), white * .8);
-    return float4(haze(c, i.p, e.y), edge(i.blend.z) * saturate(ON(SURF) && M.diffuse.y > 0 ? deep * .8 + thick * .05 + white : thick * .4 + .35 + white));
+    return float4(haze(c, i.p, e.y), (LAKE ? 1 : edge(i.blend.z)) * saturate(ON(SURF) && M.diffuse.y > 0 ? deep * .8 + thick * .05 + white : thick * .4 + .35 + white));
 }
 /* what the wet ground mirrors, over the finished picture: a film of water shows it drawn out, a puddle like a mirror */
 float4 wet_ps(gout i) : SV_Target
@@ -917,7 +919,8 @@ float4 wet_ps(gout i) : SV_Target
     if (max(q.x, q.y) < .02) discard;
     if (M.mode == 208 && pictures[M.t1].Sample(smp, i.uv).a < .5) discard;
     n = g, rough = lerp(.55, .02, q.y);
-    if (q.y > 0) { float2 s = (drop_rings(i.p.xz, d) + (d < 900 ? wheel_rings(i.p.xz) : 0) + (float2(vnoise(i.p.xz * .35 + right.w * 1.3), vnoise(i.p.zx * .35 - right.w * 1.1)) - .5) * .03 * (ON(WIND) ? wind.z * 2 : 1) * saturate(1 - d / 1500)) * q.y; n = normalize(g + float3(s.x, 0, s.y)); }
+    if (q.y > 0 && rain.y <= 0) n = normalize(g + float3(vnoise(i.p.xz * .23) - .5, 0, vnoise(i.p.zx * .23 + 31) - .5) * .02 * saturate(1 - d / 1500)), rough = lerp(.55, .10, q.y);      /* ice: uneven, but it stands still */
+    else if (q.y > 0) { float2 s = (drop_rings(i.p.xz, d) + (d < 900 ? wheel_rings(i.p.xz) : 0) + (float2(vnoise(i.p.xz * .35 + right.w * 1.3), vnoise(i.p.zx * .35 - right.w * 1.1)) - .5) * .03 * (ON(WIND) ? wind.z * 2 : 1) * saturate(1 - d / 1500)) * q.y; n = normalize(g + float3(s.x, 0, s.y)); }
     f = .02 + .98 * pow(1 - saturate(-dot(v, n)), 5), f *= lerp(q.x * .55, 1, q.y), e = effect(i.pos, dot(i.p - eye.xyz, fwd.xyz));
     m = reflect(v, n), m.y = max(m.y, .02), m = normalize(m), sky = sky_seen(m, rough * 6) * lerp(e.x, 1, q.y * .5);
     if (f > .004) {
@@ -933,11 +936,12 @@ float4 wet_ps(gout i) : SV_Target
 
 float4 water_ps(gout i) : SV_Target
 {
+    const uint relief_ = LAKE ? M.t2 : M.t1;
     float4 w = float4(i.p, 1); float2 a = float2(dot(w, M.u1), dot(w, M.v1)), uv = i.pos.xy * screen.zw; float3 v = i.p - eye.xyz, n, m, c, sky, below; float d = length(v), t = right.w, f, z, sun, thick; int k; float2 e;
-    if (M.mode == 240) return ground2_ps(i);
+    if (M.mode == 240 || (LAKE && abs(i.n.y) < .8)) return ground2_ps(i);      /* a fall of water stays painted */
     if (ON(WAVES)) return waves_ps(i);
     v /= d, z = dot(i.p - eye.xyz, fwd.xyz), e = effect(i.pos, z);
-    m = pictures[M.t1].Sample(smp, a + t * .02).xyz + pictures[M.t1].Sample(smp, a * 1.7 - t * .015).xyz + (pictures[M.t1].Sample(smp, a * .31 + t * .006).xyz - .5) * .5 - 1;
+    m = pictures[relief_].Sample(smp, a + t * .02).xyz + pictures[relief_].Sample(smp, a * 1.7 - t * .015).xyz + (pictures[relief_].Sample(smp, a * .31 + t * .006).xyz - .5) * .5 - 1;
     n = normalize(float3(m.x * .13, 1, m.y * .13));
     sun = sunlit(i.p, float3(0, 1, 0), 1 - edge(i.blend.w)), f = .02 + .98 * pow(1 - saturate(-dot(v, n)), 5);
     m = reflect(v, n), m.y = abs(m.y), sky = sky_seen(m, 0);
@@ -959,7 +963,7 @@ float4 water_ps(gout i) : SV_Target
     { float2 b = uv + n.xz * .02 * saturate(200 / d); if (reach_of(b) < z) b = uv; thick = max(reach_of(b) - z, 0) * d / z, below = behind.SampleLevel(clamp_smp, b, 0).rgb; }
     { float3 left = exp(-thick * float3(.30, .115, .085)); c = below * left + float3(.012, .045, .05) * (SUN * .5 * sun + sky_light(float3(0, 1, 0))) * (1 - left); }      /* water swallows red first */
     c = lerp(c, sky, f) + SUN * sun * min(ggx(n, v, .12, .02), 12);
-    return float4(haze(c, i.p, e.y), edge(i.blend.z) * saturate(thick * .4 + .35));
+    return float4(haze(c, i.p, e.y), (LAKE ? 1 : edge(i.blend.z)) * saturate(thick * .4 + .35));
 }
 
 /* ---- effects at half size */
