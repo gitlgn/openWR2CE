@@ -33,7 +33,7 @@ static wr2_front g_front; static menu_choice *g_c; static char g_game[300];
 static entry *g_car; static int g_ncars;
 static int g_page = MENU_CLOSED, g_from /* where the options lead back to */, g_row[MENU_VERDICT + 1]; static menu_show g_end;
 static menu_sheet g_sheet; static career_verdict g_said; static career_task g_task /* the race under way in the career */; static int g_told /* the mission the verdict is about */, g_mission /* chosen in the list */, g_list[FRONT_MISSIONS], g_nlist; static menu_choice g_own /* what was chosen before the career took the page */;
-static struct { char path[48]; int number; } g_pic[200]; static int g_npics;
+static struct { char path[48]; int number; } g_pic[240]; static int g_npics;
 static int g_font, g_wide[256]; static int g_pick /* the track and car pages choose for the championship: 1 the car, 2 + a race of it, 0 = not */;
 static draw_quad g_q[QUADS]; static int g_nq; static float g_scale, g_left; static int g_w, g_h;
 static struct { float x, y, w, h; int act; } g_spot[60]; static int g_nspots;                /* where the mouse finds something */
@@ -421,7 +421,8 @@ static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lam
 enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_AROUND, O_ENGINES, O_MUSIC, O_TUNES, O_MENU, OPTION_ROWS };
 enum { D_VIEW, D_CAMERA, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, DISPLAY_ROWS };
 enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_HELPED, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
-enum { Y_NAME, Y_TEXT, Y_PLATE, Y_NAMES, Y_LOCK, Y_STATS, PLAYER_ROWS };
+enum { Y_NAME, Y_TEXT, Y_PLATE, Y_BODY /* one of the menu's drivers */, Y_NAMES, Y_LOCK, Y_STATS, PLAYER_ROWS };
+#define BODIES 10
 #define CONTROL_ROWS (DO_COUNT + 1)                      /* the device, then what it does */
 static int g_device; static const char *const g_devices[BY_COUNT] = {"Keyboard", "Keyboard 2", "Gamepad", "Wheel"}, *const g_does[DO_COUNT] = {"Left", "Right", "Accelerate", "Brake", "Handbrake", "Nitro", "Gear up", "Gear down", "Next view", "Look back", "Back on road", "Pause", "Horn", "Flash lights", "Indicate left", "Indicate right", "Warning lights", "Fire", "Next weapon", "Weapon before"};
 static const int g_main[] = {-1, -2, 9 /* career */, 8 /* championship */, 57 /* single race */, 128 /* joyride */, 466 /* multiplayer */, -3, 803 /* replay */, 0 /* records: ours */, -4, 5 /* options */, 845 /* exit */}, g_pause[] = {28 /* continue */, 803, 20 /* restart */, 0 /* photo mode: ours */, 5, -1 /* set-up: ours */, 21 /* retire */};
@@ -569,7 +570,7 @@ static void page_track(int scene)
 static void page_car(int scene)
 {
     const int now = car_now(); char t[64]; const char *kmh = T(203); float y = 266;
-    frame(T(13), "Logos/Rims.tga", g_ncars ? offer(PROFILE_CAR, now) : T(2), scene, NULL);
+    frame(T(13), "Logos/Car.tga", g_ncars ? offer(PROFILE_CAR, now) : T(2), scene, NULL);
     if (!g_ncars) return;
     long_list(PROFILE_CAR, g_car[now].group);
     text(g_car[now].group, 316, 84, 120, 24, RIGHT, 1, 192), text(g_car[now].title, 316, 110, 120, 24, RIGHT, 1, 255);
@@ -586,10 +587,16 @@ static void page_car(int scene)
     }
 }
 static const char *set_up_as(void) { setup s; if (!g_c->book) return "-"; s = setup_of(g_c->book, g_c->car); return setup_plain(&s) ? "As built" : "Own"; }
+/* the picture of a kind of race, numbered as the rows of the original's RaceModeDB */
+static const char *race_icon(int mode)
+{
+    static const char *const icon[13] = {NULL, "RaceModes/SingleRace.tga", "RaceModes/Training.tga", "RaceModes/Waypoint.tga", "RaceModes/Waypoint.tga", "RaceModes/Waypoint.tga", NULL, "RaceModes/MissionRace.tga", NULL, "RaceModes/Waypoint.tga", NULL, "RaceModes/MissionTime.tga", "RaceModes/MissionMetre.tga"};
+    return mode >= 0 && mode < 13 && icon[mode] ? icon[mode] : "Logos/Drive.tga";
+}
 static void page_race(int scene)
 {
     char t[64]; const int k = track_now();
-    frame(T(g_c->way ? 544 : g_c->laps ? 57 : 128), "Logos/Drive.tga", T(2), scene, NULL);
+    frame(T(g_c->way ? 544 : g_c->laps ? 57 : 128), race_icon(g_c->way ? 3 : !g_c->laps ? 0 : !g_c->rivals ? 2 : g_c->knock == RACE_KNOCK ? 7 : 1), T(2), scene, NULL);
     text(track_name(k, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
     {
         const int race = g_c->laps && !g_c->way, others = !g_c->way ? g_c->rivals : 0, knock = race && g_c->knock == RACE_KNOCK && others, free_ = race && others && g_c->knock >= RACE_DEATH; static const char *const kinds[RACE_KINDS] = {"Laps", "Knock-out", "Fox: escape", "Fox: hunt", "Death match", "Rush hour"}; int r = 0; char how[32];
@@ -632,17 +639,27 @@ static void page_options(int scene)
     option("Player", "...", O_PLAYER), option("Controls", "...", O_CONTROLS), option("Aids, steering", "...", O_STEERING), option("Display", "...", O_DISPLAY), option("Graphics", "...", O_GRAPHICS);
     snprintf(t, sizeof t, "%d %%", g_c->sound), option(T(372), t, O_SOUND), snprintf(t, sizeof t, "%d %%", 100 - SDL_clamp(g_c->extra[EXTRA_QUIET], 0, 100)), option("Surroundings", t, O_AROUND), option("N.I.C.E. engines", g_c->engines ? "Own" : "World Racing 2", O_ENGINES), snprintf(t, sizeof t, "%d %%", g_c->music), option(T(373), g_c->music ? t : "Off", O_MUSIC), option(T(779), tunes(), O_TUNES), option("Extras", "...", O_MENU);
 }
+static void plate_of(const profile *p, float x, float y)   /* the number plate as a picture, with its text */
+{
+    static const float black[4] = {0, 0, 0, 1}; char t[32]; const int n = SDL_clamp(p->plate, 1, 12);
+    snprintf(t, sizeof t, n < 6 ? "Plates/Plate%02d.tga" : "Plates/plate%02d.tga", n);
+    if (!picture(t)) return;
+    image(t, x, y, 150, 38, 255, 255, 255, 255), text2(p->plate_text, x + 14, y + 7, 122, 24, MIDDLE, 1, black, black);
+}
 /* who drives: name and plate are typed, the car beside them wears it at once */
 static void page_player(int scene)
 {
     static const char *const land[13] = {"", "Germany", "New York", "California", "Florida", "Yellow", "Blue", "Mexico", "White", "Green", "Plain", "Utah", "Lighthouse"};
-    char t[48]; const profile *p = g_c->who; const int blink = SDL_GetTicks() / 400 & 1, row = g_row[g_page];
-    frame("Player", "Logos/GameControl.tga", T(2), scene, NULL);
+    char t[48]; const profile *p = g_c->who; const int blink = SDL_GetTicks() / 400 & 1, row = g_row[g_page], body = p ? SDL_clamp(p->body, 1, BODIES) : 1;
+    frame("Player", "Logos/Profile.tga", T(2), scene, NULL);
     if (!p) return;
     snprintf(t, sizeof t, "%s%s", p->name, row == Y_NAME && blink ? "_" : ""), option("Name", t, Y_NAME), snprintf(t, sizeof t, "%s%s", p->plate_text, row == Y_TEXT && blink ? "_" : ""), option("Plate text", t, Y_TEXT);
-    option("Plate", land[SDL_clamp(p->plate, 0, 12)], Y_PLATE), option("Opponents by", g_c->names ? "Name" : "Car", Y_NAMES), option("Cars, tracks", p->unlocked ? "All free" : "To be bought", Y_LOCK), option("Statistics", "...", Y_STATS);
-    if (row == Y_NAME || row == Y_TEXT) text("Type it with the keys", 470, 270, 190, 20, MIDDLE, .75f, 128);
-    stage(170, 300, 280, 116);
+    option("Plate", land[SDL_clamp(p->plate, 0, 12)], Y_PLATE), option("Driver", T(body & 1 ? 381 : 382), Y_BODY), option("Opponents by", g_c->names ? "Name" : "Car", Y_NAMES), option("Cars, tracks", p->unlocked ? "All free" : "To be bought", Y_LOCK), option("Statistics", "...", Y_STATS);
+    if (row == Y_NAME || row == Y_TEXT) text("Type it with the keys", 316, 96, 140, 20, MIDDLE, .75f, 128);
+    plate_of(p, 310, 132);
+    /* the original's portraits: they are not in the order of their numbers */
+    snprintf(t, sizeof t, body < 3 ? "drivers/Driver%02d.tga" : "drivers/driver%02d.tga", body == 4 ? 5 : body == 5 ? 4 : body), image(t, 506, 284, 117, 130, 255, 255, 255, 255);
+    stage(170, 326, 280, 92);
 }
 static void page_stats(int scene)
 {
@@ -671,7 +688,7 @@ static void page_stats(int scene)
 static void page_display(int scene)
 {
     static const char *const view[VIEW_COUNT] = {"Far", "Near", "Driver", "Bonnet", "Bumper"};
-    frame("Display", "Logos/GameControl.tga", T(2), scene, NULL);
+    frame("Display", "Logos/HUD.tga", T(2), scene, NULL);
     option("View", view[SDL_clamp(g_c->view, 0, VIEW_COUNT - 1)], D_VIEW), option("Camera", g_c->extra[EXTRA_CAMERA] ? "Calm" : "Original", D_CAMERA), option("Dials", g_c->dials > 1 ? "Large" : g_c->dials ? "Original" : "Off", D_DIALS), option(T(226), T(g_c->arrows == GUIDE_ARCADE ? 767 : g_c->arrows ? 766 : 134), D_ARROWS);
     option(T(379), g_c->map ? "On" : "Off", D_MAP), option(T(469), g_c->ideal ? "On" : "Off", D_IDEAL), option("Ghost car", g_c->ghost > 1 ? "Always" : g_c->ghost ? "When alone" : "Off", D_GHOST), option("Gap to best lap", g_c->delta ? "On" : "Off", D_GAP), option("Driving mirror", g_c->mirror ? "On" : "Off", D_MIRROR), option("Speed in", g_c->miles ? "mph" : "km/h", D_MILES), option("Tricks", g_c->tricks > 1 ? "Original" : g_c->tricks ? "Forgiving" : "Off", D_TRICKS), option("Start", g_c->retro ? "Lights" : "Numbers", D_LIGHT);
 }
@@ -951,7 +968,8 @@ static float gold_of(void) { race_gate g[GATES]; float s = 0; const front_race *
 static void page_career(int scene)
 {
     char t[96]; const int now = place_in_list(g_mission), top = window(g_nlist, now), points = career_points(g_c->career); int i, done = 0; const front_mission *m = &g_front.mission[g_mission]; const career_mission *q = &g_c->career->mission[g_mission]; float y = 206;
-    frame(T(9), "Logos/Drive.tga", T(2), scene, NULL);
+    static const char *const pays[] = {"Logos/Drive.tga", "Logos/M_GSB.tga", "Logos/M_STest.tga", "Logos/M_SBucks.tga"};
+    frame(T(9), pays[m->result >= 0 && m->result < 4 ? m->result : 0], T(2), scene, NULL);
     if (!g_nlist) return;
     for (i = 0; i < g_nlist; i++) done += g_c->career->mission[g_list[i]].medal > 0;
     snprintf(t, sizeof t, "%s %d/%d", T(74), done, g_nlist), text(t, 480, 94, 170, 24, MIDDLE, 1, 255), box(490, 120, 160, 1.5f, 168, 130, 0, 255);
@@ -973,7 +991,8 @@ static void page_career(int scene)
 static void page_mission(int scene)
 {
     char t[96], own[32]; const front_race *r = &g_task.r; int i, want[GOALS]; float y = 262, h; const char *name = r->car;
-    frame(T(g_front.mission[g_mission].name), "Logos/Drive.tga", T(14), scene, NULL);
+    const int event = g_front.mission[g_mission].event;          /* 11, 12: a lead in seconds or metres has its own pictures */
+    frame(T(g_front.mission[g_mission].name), race_icon(event == 11 || event == 12 ? event : r->mode), T(14), scene, NULL);
     for (i = 0; i < g_front.ncars; i++) if (!SDL_strcasecmp(g_front.car[i].code, r->car)) name = g_front.car[i].title;
     text(name, 316, 84, 120, 24, RIGHT, 1, 255);
     if (g_task.of != 1) { if (g_task.of) snprintf(t, sizeof t, "%s %d/%d", T(56), g_task.order + 1, g_task.of); else snprintf(t, sizeof t, "%d", g_task.order + 1); text(t, 316, 108, 120, 22, RIGHT, .8f, 160); }
@@ -993,7 +1012,12 @@ void menu_verdict(const career_verdict *v, const career_task *t, int mission) { 
 static void page_verdict(int scene)
 {
     char t[64]; int i; float y = 128; const float gold[4] = {1, .8f, .25f, 1}, red[4] = {.9f, .25f, .2f, 1}, *c = g_said.passed || g_said.medal ? gold : red; const int m = g_told;
-    frame(T(g_front.mission[m].name), "Logos/Drive.tga", T(2), scene, NULL);
+    const int cup = g_said.over && !special(m) && g_said.medal >= 1 && g_said.medal <= 3 ? g_said.medal : 0;
+    frame(T(g_front.mission[m].name), cup ? "" : "Logos/Drive.tga", T(2), scene, NULL);
+    if (cup) {                                           /* gold, silver, bronze, as large as on the original's page of the career */
+        static const char *const which[4] = {"", "Logos/Cup_Gold.tga", "Logos/Cup_Silver.tga", "Logos/Cup_Bronze.tga"}; static const float size[4] = {0, 140, 130, 120};
+        image(which[cup], 238 - size[cup] / 2, 120 - size[cup] / 2, size[cup], size[cup], 255, 255, 255, 255);
+    }
     text2(T(g_said.over ? g_said.medal ? special(m) ? 129 : g_medal_text[g_said.medal] : 130 : g_said.passed ? 129 : 130), 300, 88, 140, 32, RIGHT, 1.1f, c, c);
     for (i = 0; i < GOALS; i++) if (g_said.goal[i].set) {
         const float grey = g_said.goal[i].met ? 208.f : 128.f;
@@ -1548,7 +1572,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_PLAYER) {
         profile *p = g_c->who;
         if (!p || row < Y_PLATE || row == Y_STATS) return MENU_STAY;
-        if (row == Y_PLATE) p->plate = (p->plate - 1 + by + PLATES) % PLATES + 1; else if (row == Y_NAMES) g_c->names = !g_c->names; else p->unlocked = !p->unlocked;
+        if (row == Y_PLATE) p->plate = (p->plate - 1 + by + PLATES) % PLATES + 1; else if (row == Y_BODY) p->body = (SDL_clamp(p->body, 1, BODIES) - 1 + by + BODIES) % BODIES + 1; else if (row == Y_NAMES) g_c->names = !g_c->names; else p->unlocked = !p->unlocked;
         return MENU_CHANGED;
     }
     else if (g_page == MENU_SETUP) {

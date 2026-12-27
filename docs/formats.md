@@ -607,6 +607,13 @@ and places; "available" = not owned and payable at our prices; our lists stay gr
 turns it, a click too, and its word (`Texte` 29, 31, 30) stands between the two buttons. Kept in the settings (`EXTRA_CARS`, `EXTRA_TRACKS`). The original's altitude profile and road surface on the track page
 are never shown by its script and are left out.
 
+**Pictures of the pages.** The head of a page has a picture of 140 x 140 at 168, 50 (`Daten/Logos`, `Daten/RaceModes`). Ours follow the original where it has the page: `Profile.tga` (player), `HUD.tga`
+(display), `Car.tga` (cars), on the career page what the chosen mission pays (`MissionsDB.ResultType`: 1 `M_GSB`, 2 `M_STest`, 3 `M_SBucks`), on the race and mission page the kind of race (the rows of
+`RaceModeDB`: 1 single, 2 alone, 3 to 5 gates, 7 knock-out; a mission race names its row in `RaceMode`; missions of `EventCode` 11 and 12 get `MissionTime`, `MissionMetre`, read off the names and numbers, the script's own
+rule was not traced). The player's page: the driver's portrait (`drivers/Driver01..10.tga`, chosen there as in the original; the order is `InitGameplayDB.DriverImages`, 4 and 5 are swapped; kept in the profile's
+`body`) and the plate (`Plates`) with its text. Ours: their places and sizes (the original's portrait fills the middle of its sheet, where our values stand). The cups (`Cup_Gold`, `_Silver`, `_Bronze`) stand on the
+original's overview of the career with how many of each were won; we have no such page and show the cup just won on the page after the race.
+
 ## A race
 
 `src/race.c`, after the original where it was looked up:
