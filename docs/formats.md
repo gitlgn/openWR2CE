@@ -792,6 +792,15 @@ Loops and gaps cannot be driven by the laws of either physics; the original bend
 * **Night:** many pages of houses have a second picture for the night, `<page>N.TGA`, with lit windows and lamps. In the modern look what it shows shines by itself at night (`damp` 3 in `draw_scenery`, `ground_ps`, also in mirrors); posters and road signs without one keep their picture of the day, as there.
 * On its tracks two weapons of N.I.C.E. 1, ball bearings and a deflector that works by itself, come on top of N.I.C.E. 2's (`arms_n1`, after opennice's n1arms.c).
 
+## N.I.C.E. 1's races (src/n1race.h, src/drive.c; check: tools/n1race.c)
+From its program (the English `nice1.exe`); addresses are those. 256 units are a metre for speeds, our tracks have 12 units to a decimetre.
+
+### Pit lane
+* Every road file has road faces far to the right at its last five points (+3648 units, the TRACK PACK's +3952, against about 1270 elsewhere). It is paved in another picture than the road.
+* Car step (0x41131a): between 5.5 and 0.5 road points before the line, more than 1700 units right of the middle and slower than 100 units/s (0.4 m/s), a car that is not wrecked: flat tyres whole at once, damage 10 % a second less. Nothing is filled up, there is no time limit and no speed limit; the display shows a panel with the damage.
+* Computer drivers (0x4123c5), from 50 % damage or a flat tyre on and not in the last lap: 50 km/h in the last 15 points, from 8 points on 2880 units to the right; stopped there until nothing is left to mend; 30 km/h elsewhere in the lane, then 50 and back to the middle. Who is not far enough to the side at the window gives up.
+* **Ours:** the other way round the lane lies left of the road behind the line, mirrored on the other side. Each part of our damage (engine, gearbox, springs, body, brakes, tyres) sinks by 10 % a second. World Racing 2's cars are mended there by their own rule. Their drivers go in like N.I.C.E.'s. No panel: our display shows the damage anyway.
+
 ## Tracks of N.I.C.E. 2 (src/n2track.c, src/world.c)
 Formats: opennice's documentation. A scenery whose name begins with `n2_` is one of these (`--scenery n2_Austria1`); track 1 as it is, 2 reversed, 3 mirrored, 4 both. Check: `tools/n2track.c`.
 * 1 unit = 1 dm in both games. The road points become the nodes of a `.trk`, so opponents, laps, arrows and map work as on WR2's tracks.

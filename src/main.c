@@ -1406,6 +1406,10 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
         drive_who(0), drive_grid(start - 1, r && start == 1 ? (float)r->lead_metres : 0), late[0] = r ? late_at(start) : g_rivals ? race_late(g_last.knock, start) : 0;
     } else { if (s->game == 2 && !way && (way = world_track(s, weather, track, &n)) && drive_track(way, n)) help(s, n); else drive_track(NULL, 0); g_rivals = 0, drive_place(g_at, g_ahead); }
     if (r && way && r->mode >= 4) { int nodes; free(way), way = world_track(s, weather, track, &nodes), g_ngates = way ? gates_track(g_folder, s->name, r->number, way, nodes, g_gate, &g_gold) : 0; }
+    if (s->game == 2 && old_track(s->name)) {            /* N.I.C.E. 1's own pit lane: right of the road before the line; the other way round it is left behind it */
+        const int back = (track - 1) & 1, side = (back ? -1 : 1) * (track > 2 ? -1 : 1); const int got = drive_n1pits(side, back);
+        if (got) printf("pit lane of N.I.C.E. 1: %s of the road %s the line, ground 24 m out at %d of 25 points\n", side > 0 ? "right" : "left", back ? "behind" : "before", got);
+    }
     for (i = 1; i <= g_rivals; i++) drive_who(i), drive_go(0);
     guide_clear();
     if (!r || !r->open) {                                /* also when just driving about; the track itself may be missing then */
@@ -1434,6 +1438,7 @@ static int sit(wr2_scenery *s, const char *code, int weather, int track, char *w
         const int kind = r ? r->mode == 7 ? RACE_KNOCK : RACE_LAPS : g_rivals ? g_last.knock : RACE_LAPS, knock = kind == RACE_KNOCK;
         race_start(&g_race, g_rivals + 1, knock && !r ? g_rivals : g_laps, late), race_kind(&g_race, kind);
     }
+    drive_n1laps(g_race.on ? g_race.laps : 0);
     arms_begin();
     if (g_race.on && g_ngates) race_gates(&g_race, g_gate, g_ngates, r->open, r->mode >= 4 ? r->total / 10.f : -1);
     g_sat.s = s, g_sat.code = code, g_sat.weather = weather, g_sat.track = track;

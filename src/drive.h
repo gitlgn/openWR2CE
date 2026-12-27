@@ -49,6 +49,10 @@ int  drive_track(const wr2_node *node, int n);                           /* as f
 enum { HELP_JUMP = 1, HELP_LOOP, HELP_BANK };            /* a gap, a loop, a road that leans so much that a car at rest slides off */
 extern int drive_rides; extern float drive_road_up[3];    /* set for the car whose step comes: it is held on the road of a loop, whose flat pieces its body is not to meet; which way is up there */
 void drive_line(wr2_node *node, int n);                                  /* the ideal line as the computer drives it, around what is heavy: into the same points, after drive_track */
+/* the pit lane of a track of N.I.C.E. 1 (docs/formats.md, "N.I.C.E. 1's races"), after drive_track, which takes it away: side +1 right of the road, -1 left, 0 none;
+ * back = it lies behind the line, not before it. Gives at how many of its 25 points there is ground 24 m out (0 = no track). laps of the race, 0 = no race: nobody stops in the last one */
+int drive_n1pits(int side, int back);
+void drive_n1laps(int laps);
 int  drive_help(const signed char *zone, const int *land, int n);        /* for the points of the track given before, n without its last; copied. After drive_track, which takes them away */
 void drive_nice2_breaks(int on);                         /* N.I.C.E. 2's cars can break, too (if drive_breaks says so); 1 at the start. Counts from the next drive_repair on */
 int  drive_spared(void);                                  /* this car just fell out of a loop or into a gap: a wreck there loses no race, it is mended and put back */
