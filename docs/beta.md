@@ -9,9 +9,13 @@ One line for each gap that was found by going through the games' files and rules
 | Gates: a model each for the start, the middle and the end | done | as many posts and where as there |
 | Shadow under the cars in the original look | done | original look only; the modern look has real shadows |
 | Small plants in the original look | done | original look only; the modern look has its own grass |
-| Reflections in the paint in the original look | open | original look only |
-| Sky by the fog table, thickness of the haze, dust in the light of the sky file, shade map for cars | open | original look only |
-| Rotor of the helicopter turns, sun picture | open | the sun: original look only |
+| Reflections in paint, glass and chrome in the original look | done | original look only |
+| Sky by the fog table, haze, shade map for cars in the original look | done | original look only, sceneries of World Racing 2 |
+| Smoke and dust in the light of the sky file | open | original look only; being built |
+| Three special paints (the colours 16 to 18 of a car) | open | both looks; being built |
+| Thick fog | dead | belongs to the weather "foggy", which a single race cannot have (see below) |
+| Reflections of the living surroundings in the paint (its option) | no | the modern look has true ones |
+| Rotor of the helicopter turns, sun picture | done | the rotor in both looks; the sun: original look only |
 | Penalties: driving errors, short cuts, unfair driving | done | numbers of the original |
 | Praise for drifts and tricks | done | line at the foot, "Messages while racing" in the extras |
 | Rows Misfortune, Fairness, Cheating of the driver's page | done | |
