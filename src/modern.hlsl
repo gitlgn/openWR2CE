@@ -881,6 +881,13 @@ float follow(float3 p, float3 m, float d, float blur, out float3 c)
     return 0;
 }
 /* water: long waves that run with the wind and short ones out of the game's own relief, stronger where a gust passes. What is too far to be seen as a wave makes the surface rougher */
+float bank(float2 uv)                                    /* the bay of N.I.C.E. 1's Malta: where its picture shows the bank there is no water */
+{
+    float3 x;
+    if (M.damp != 64 || M.diffuse.w < .5 || uv.y < .975) return 1;
+    x = PICTURE(M.t1).SampleLevel(smp, uv, 0).rgb;
+    return smoothstep(0, .08, x.b - x.r);
+}
 #define LAKE (M.damp == 64)                              /* painted water of N.I.C.E. 2: its material has the waves as second picture */
 float4 waves_ps(gout i)
 {
@@ -928,7 +935,7 @@ float4 waves_ps(gout i)
     }
     white = max(white, smoothstep(.62, .85, force * .34 + g * .24 + (hit - .5) * .9 - .12 + crest * 1.2) * saturate(force * 2 - .7) * saturate(deep / 30) * saturate(1.6 - d / 5000));
     c = lerp(c, .75 * (SUN * .8 * sun * saturate(S.y) + sky_light(float3(0, 1, 0)) * lerp(1.3, .8, rain.z)), white * .8);
-    return float4(haze(c, i.p, e.y), (LAKE ? 1 : edge(i.blend.z)) * saturate(ON(SURF) && M.diffuse.y > 0 ? deep * .8 + thick * .05 + white : thick * .4 + .35 + white));
+    return float4(haze(c, i.p, e.y), bank(i.uv) * (LAKE ? 1 : edge(i.blend.z)) * saturate(ON(SURF) && M.diffuse.y > 0 ? deep * .8 + thick * .05 + white : thick * .4 + .35 + white));
 }
 /* what the wet ground mirrors, over the finished picture: a film of water shows it drawn out, a puddle like a mirror */
 float4 wet_ps(gout i) : SV_Target
@@ -983,7 +990,7 @@ float4 water_ps(gout i) : SV_Target
     { float2 b = uv + n.xz * .02 * saturate(200 / d); if (reach_of(b) < z) b = uv; thick = max(reach_of(b) - z, 0) * d / z, below = behind.SampleLevel(clamp_smp, b, 0).rgb; }
     { float3 left = exp(-thick * float3(.30, .115, .085)); c = below * left + float3(.012, .045, .05) * (SUN * .5 * sun + sky_light(float3(0, 1, 0))) * (1 - left); }      /* water swallows red first */
     c = lerp(c, sky, f) + SUN * sun * min(ggx(n, v, .12, .02), 12);
-    return float4(haze(c, i.p, e.y), (LAKE ? 1 : edge(i.blend.z)) * saturate(thick * .4 + .35));
+    return float4(haze(c, i.p, e.y), bank(i.uv) * (LAKE ? 1 : edge(i.blend.z)) * saturate(thick * .4 + .35));
 }
 
 /* ---- effects at half size */

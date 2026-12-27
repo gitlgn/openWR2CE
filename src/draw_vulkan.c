@@ -1019,7 +1019,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     for (k = 0, i = 0; i < s->nmats; i++) if (lake(i)) {     /* the waves of World Racing 2's water, as large as there */
         if (!k) snprintf(path, sizeof path, "%s/Scenarios/Italien/All/Textures/wasserbump.ptx", game), k = picture(path, 0);
         if (!k) { g_lake[i >> 3] &= (uint8_t)~(1 << (i & 7)); continue; }
-        mat[i].damp = 64, mat[i].tex[1] = k, mat[i].layer[0][0] = mat[i].layer[1][2] = 1 / 128.f;
+        mat[i].damp = 64, mat[i].tex[1] = k, mat[i].layer[0][0] = mat[i].layer[1][2] = 1 / 128.f, mat[i].diffuse[3] = !strncmp(s->tex[s->mat[i].tex[0]], "CAUSTIC~", 8);
     }
     shores(s, mat);
     for (i = 0; i < s->nmats; i++) if (mat[i].mode == 112 && s->mat[i].tex[0] < s->ntex) {      /* houses: which window each spot of the picture belongs to */
@@ -1031,7 +1031,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     }
     if (s->game == 2 && (!SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "N1", 2) || !SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "R1", 2))) for (i = 0; i < s->nmats; i++) {      /* its houses have a second picture for the night; posters and road signs without one stay as by day there */
         const int t = s->mat[i].tex[0]; char name[40]; wr2_mesh_part part = {0}; wr2_picture p;
-        if (t >= s->ntex || s->tex[t][0] == '#' || !SDL_strncasecmp(s->tex[t], "N1ROAD", 6)) continue;
+        if (t >= s->ntex || lake(i) || s->tex[t][0] == '#' || !SDL_strncasecmp(s->tex[t], "N1ROAD", 6)) continue;
         for (k = 0; k < i && !(mat[k].damp == 3 && s->mat[k].tex[0] == t); k++) ;
         if (k < i) { mat[i].tex[2] = mat[k].tex[2], mat[i].damp = 3, mat[i].diffuse[3] = mat[k].diffuse[3]; continue; }
         snprintf(name, sizeof name, "%.31sN", s->tex[t]), snprintf(part.tex, sizeof part.tex, "%s", name);

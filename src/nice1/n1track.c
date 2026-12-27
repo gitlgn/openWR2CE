@@ -279,7 +279,7 @@ static int steep(const source *t, int a);
  *   flat    the village, the roads through it and the empty cells that its floor reaches into;
  *   trees   at the height of a road close by get a flat cell, and so do the cells between them (gorges: rock down to 0);
  *   slope   empty cells around it fall to the land below, or a wall where something else stands there. */
-enum { VILLAGE = 6, SAME = 96 };
+enum { VILLAGE = 6, SAME = 96, STOREY = 512 + SAME };
 
 static int seed(const cell *c, float *low, int *paved)
 {
@@ -400,6 +400,46 @@ static void put_quad(source *t, const float p[4][3])     /* its normal from its 
         q->n[k] = n[k] / l;
 }
 
+/* openWR2CE: a wall of a house: upright, 300 or higher, its foot level, no road. a, b = its foot, in the track */
+static int house(const cell *c, const uint8_t *f, float *a, float *b, float *top)
+{
+    const uint8_t *v = c->mesh + 24;
+    float lo = 1e9f, hi = -1e9f, best = -1, p[12][3];
+    int n = (int)rd16(f), i, j;
+    if (n < 3 || n > 12 || rd32(f + 4) & 0x8000 || fabsf(rdf(f + 12)) > 0.05f)
+        return 0;
+    for (i = 0; i < n; i++) {
+        const uint8_t *q = v + 12 * (size_t)rd16(f + 20 + 8 * (size_t)i);
+        p[i][0] = rdf(q) + (float)c->cx * CELL, p[i][1] = rdf(q + 4), p[i][2] = rdf(q + 8) + (float)c->cz * CELL;
+        lo = fminf(lo, p[i][1]), hi = fmaxf(hi, p[i][1]);
+    }
+    for (i = 0; i < n; i++)
+        for (j = 0; j < n; j++) {
+            float d = hypotf(p[i][0] - p[j][0], p[i][2] - p[j][2]);
+            if (i != j && p[i][1] < lo + 4 && p[j][1] < lo + 4 && d > best)
+                best = d, memcpy(a, p[i], 12), memcpy(b, p[j], 12);
+        }
+    *top = hi;
+    return hi - lo >= 300 && best >= (rd32(f + 4) & 0x2000 ? 1500 : 300) && best <= 4 * CELL;       /* with holes: a gate or a wood, no tree */
+}
+
+typedef struct { float a[3], b[3], top; } wall;
+static int carried(const wall *all, int n, const wall *q)        /* 1 = another wall stands below its middle and reaches up to it */
+{
+    float x = (q->a[0] + q->b[0]) / 2, z = (q->a[2] + q->b[2]) / 2;
+    int i;
+    for (i = 0; i < n; i++) {
+        const wall *o = &all[i];
+        float dx = o->b[0] - o->a[0], dz = o->b[2] - o->a[2], u;
+        if (o->a[1] > q->a[1] - 24 || o->top < q->a[1] - 24)
+            continue;
+        u = ((x - o->a[0]) * dx + (z - o->a[2]) * dz) / (dx * dx + dz * dz), u = fminf(fmaxf(u, 0), 1);
+        if (hypotf(o->a[0] + u * dx - x, o->a[2] + u * dz - z) < 400)
+            return 1;
+    }
+    return 0;
+}
+
 static int highland(source *t)                           /* 0 = no memory */
 {
     enum { EMPTY = 1, SEED = 2, PAVED = 4, FLAT = 8, TREE = 16, MORE = 32 };
@@ -409,8 +449,11 @@ static int highland(source *t)                           /* 0 = no memory */
     char *is = malloc((size_t)n);
     int *group = calloc((size_t)n, sizeof *group), *todo = malloc((size_t)n * sizeof *todo);
     float *low = malloc((size_t)n * sizeof *low), *top = malloc((size_t)(w + 1) * (size_t)(h + 1) * sizeof *top), p[4][3];
-    float *rlo = malloc((size_t)n * sizeof *rlo), *rhi = malloc((size_t)n * sizeof *rhi);
-    if (!rlo || !rhi || !is || !group || !todo || !low || !top)
+    float *rlo = malloc((size_t)n * sizeof *rlo), *rhi = malloc((size_t)n * sizeof *rhi), *foot = malloc((size_t)n * sizeof *foot);
+    int nwall = 0;
+    size_t faces = 0;
+    wall *walls = NULL;
+    if (!foot || !rlo || !rhi || !is || !group || !todo || !low || !top)
         goto done;
     for (i = 0; i < n; i++)
         is[i] = EMPTY, low[i] = GROUND_Y, rlo[i] = 1e9f, rhi[i] = -1e9f;
@@ -508,6 +551,56 @@ static int highland(source *t)                           /* 0 = no memory */
             if (is[o] & PAVED && !(is[o] & FLAT) && rlo[o] >= 200 && rhi[o] - rlo[o] < 700 && low[i] > rlo[o] - SAME && low[i] < rhi[o] + SAME)
                 low[o] = rlo[o], is[o] |= FLAT;
         }
+    for (i = 0; i < n; i++)
+        foot[i] = 1e9f;
+    for (i = 0; i < t->ncell; i++)
+        faces += rd16(t->c[i].mesh + 2);
+    if ((walls = malloc((faces + 1) * sizeof *walls)) == NULL)
+        goto done;
+    for (i = 0; i < t->ncell; i++) {                     /* openWR2CE: houses that are no village: the lowest foot in each cell */
+        const cell *c = &t->c[i];
+        const uint8_t *f = c->mesh + 24 + 12 * (size_t)rd16(c->mesh);
+        for (k = 0; k < (int)rd16(c->mesh + 2); k++, f += 20 + 8 * (size_t)rd16(f)) {
+            float *a = walls[nwall].a, *b = walls[nwall].b;
+            if (!house(c, f, a, b, &walls[nwall].top))
+                continue;
+            nwall++;
+            for (j = 0; j <= 8; j++) {
+                int cx = (int)floorf((a[0] + (b[0] - a[0]) * (float)(1 + 6 * j) / 50 + CELL / 2) / CELL) - t->gx0, cz = (int)floorf((a[2] + (b[2] - a[2]) * (float)(1 + 6 * j) / 50 + CELL / 2) / CELL) - t->gz0;
+                if (cx > 1 && cz > 1 && cx < w - 2 && cz < h - 2)
+                    foot[cz * w + cx] = fminf(foot[cz * w + cx], a[1]);
+            }
+        }
+    }
+    for (i = 0; i < n; i++) {                            /* at the height of a road close by, or a storey below it, they lift the land */
+        float y = foot[i];
+        int near_road = 0;
+        if (y < 200 || y > 1e8f || is[i] & FLAT)
+            continue;
+        for (z = -2; z <= 2; z++)
+            for (x = -2; x <= 2; x++)
+                near_road |= rhi[i + z * w + x] - rlo[i + z * w + x] < 1400 && y > rlo[i + z * w + x] - STOREY && y < rhi[i + z * w + x] + SAME;     /* a loop is no height */
+        y = is[i] & PAVED ? fminf(y, rlo[i]) : y;
+        if (near_road && y >= 200)
+            low[i] = y, is[i] |= FLAT | TREE;
+    }
+    for (j = 0; j < 3; j++)                              /* openWR2CE: no pits: what has raised land on three sides, or on two that face each other */
+        for (z = 2; z < h - 2; z++)
+            for (x = 2; x < w - 2; x++) {
+                int g = z * w + x, with = 0, all = 0, road = 0;
+                float y = fminf(foot[g], is[g] & EMPTY ? 1e9f : is[g] & PAVED ? rlo[g] : low[g]);        /* under what is there */
+                if (is[g] & FLAT || y < 200)
+                    continue;
+                for (k = 0; k < 4; k++) {
+                    int o = g + side4[k][1] * w + side4[k][0];
+                    if (is[o] & FLAT && low[o] >= 200)
+                        with |= 1 << k, all++, y = fminf(y, low[o]);
+                    else if (is[o] & PAVED && rlo[o] >= 200 && rlo[o] < 1e8f)
+                        with |= 1 << k, all++, y = fminf(y, rlo[o]), road++;
+                }
+                if (road < all && (all >= 3 || (with & 5) == 5 || (with & 10) == 10))
+                    low[g] = y, is[g] |= FLAT;
+            }
     for (z = 0; z <= h; z++)                             /* corners of the slopes: up where they touch the flat only */
         for (x = 0; x <= w; x++) {
             float y = 1e9f;
@@ -522,7 +615,7 @@ static int highland(source *t)                           /* 0 = no memory */
             }
             top[z * (w + 1) + x] = y > 1e8f ? GROUND_Y : y;
         }
-    if ((t->up = malloc(sizeof *t->up * 5 * (size_t)n)) == NULL)
+    if ((t->up = malloc(sizeof *t->up * (5 * (size_t)n + (size_t)nwall))) == NULL)
         goto done;
     for (z = 0; z < h; z++)
         for (x = 0; x < w; x++) {
@@ -549,9 +642,40 @@ static int highland(source *t)                           /* 0 = no memory */
                 put_quad(t, (const float (*)[3])q);
             }
         }
+    for (i = 0; i < t->ncell; i++) {                     /* openWR2CE: what still hangs beside a road stands on a wall */
+        const cell *c = &t->c[i];
+        const uint8_t *f = c->mesh + 24 + 12 * (size_t)rd16(c->mesh);
+        for (k = 0; k < (int)rd16(c->mesh + 2); k++, f += 20 + 8 * (size_t)rd16(f)) {
+            float a[3], b[3], down = 1e9f;
+            int near_road = 0, under = 0;
+            wall me;
+            if (!house(c, f, a, b, &me.top) || a[1] < 200)
+                continue;
+            memcpy(me.a, a, 12), memcpy(me.b, b, 12);
+            for (j = 0; j <= 8; j++) {
+                float px = a[0] + (b[0] - a[0]) * (float)(1 + 6 * j) / 50, pz = a[2] + (b[2] - a[2]) * (float)(1 + 6 * j) / 50, y;
+                int cx = (int)floorf((px + CELL / 2) / CELL) - t->gx0, cz = (int)floorf((pz + CELL / 2) / CELL) - t->gz0, g = cz * w + cx;
+                if (cx < 2 || cz < 2 || cx >= w - 2 || cz >= h - 2)
+                    break;
+                y = is[g] & FLAT ? low[g] - 12 : GROUND_Y;
+                down = fminf(down, y), under |= rlo[g] < a[1] - STOREY;       /* a road that would be shut */
+                for (z = -2; z <= 2; z++)
+                    for (x = -2; x <= 2; x++)
+                        near_road |= rhi[g + z * w + x] - rlo[g + z * w + x] < 1400 && a[1] > rlo[g + z * w + x] - STOREY && a[1] < rhi[g + z * w + x] + SAME;
+            }
+            if (j > 8 && near_road && !under && down < a[1] - 24 && !carried(walls, nwall, &me)) {
+                float q[4][3];
+                memcpy(q[0], a, 12), memcpy(q[1], a, 12), memcpy(q[2], b, 12), memcpy(q[3], b, 12);
+                q[1][1] = q[2][1] = down;
+                if ((b[2] - a[2]) * rdf(f + 8) - (b[0] - a[0]) * rdf(f + 16) < 0)      /* seen from where the house is */
+                    memcpy(q[0], b, 12), memcpy(q[3], a, 12), memcpy(q[1], b, 12), memcpy(q[2], a, 12), q[1][1] = q[2][1] = down;
+                put_quad(t, (const float (*)[3])q);
+            }
+        }
+    }
     ok = 1;
 done:
-    free(is), free(group), free(todo), free(low), free(top), free(rlo), free(rhi), free(l);
+    free(walls), free(foot), free(is), free(group), free(todo), free(low), free(top), free(rlo), free(rhi), free(l);
     return ok;
 }
 

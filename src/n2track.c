@@ -203,9 +203,10 @@ static int tga(const uint8_t *b, size_t n, int keyed, wr2_picture *p)
     return 1;
 }
 /* <folder>/Textures, then Div/Textures; the original only knows the last 8 letters of a name */
+#define BAY "CAUSTIC~"                                   /* before a picture's name: the water in it, see bay */
 static int picture(const char *game, const char *folder, const char *name, int keyed, wr2_picture *p)
 {
-    const char *s = name; int i;
+    const char *s = !strncmp(name, BAY, sizeof BAY - 1) ? name + sizeof BAY - 1 : name; int i;
     memset(p, 0, sizeof *p);
     for (;;) {
         for (i = 0; i < 2; i++) {
@@ -615,6 +616,51 @@ out:
     return ok;
 }
 
+/* ours: the bay of N.I.C.E. 1's Malta is part of the picture of its houses, a strip of water with a bank on each side. Those faces become water like
+ * N.I.C.E. 2's CAUSTIC, over a bed 4 m deep; where a face shows a bank too, that stays below the water */
+static int below(const wr2_vertex *v, const uint32_t *x, float px, float pz)
+{
+    const float *a = v[x[0]].pos, *b = v[x[1]].pos, *c = v[x[2]].pos, d = (b[0] - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (b[2] - a[2]), u = ((px - a[0]) * (c[2] - a[2]) - (c[0] - a[0]) * (pz - a[2])) / d, w = ((b[0] - a[0]) * (pz - a[2]) - (px - a[0]) * (b[2] - a[2])) / d;
+    return u >= 0 && w >= 0 && u + w <= 1;
+}
+static int bay(wr2_scenery *s)
+{
+    int i, k, t, n = 0, from = s->npolys, open = 0, m, hit; char name[32]; wr2_vertex *v; uint32_t *x; wr2_part *p;
+    for (i = 0; i < s->nparts; i++) if (s->mat[s->part[i].mat].mode == 32 && (!_stricmp(s->tex[s->mat[s->part[i].mat].tex[0]], "Malta") || !_stricmp(s->tex[s->mat[s->part[i].mat].tex[0]], "Bonus"))) break;
+    if (i == s->nparts) return 1;
+    if (!(v = realloc(s->vert, ((size_t)s->nverts + 3 * (size_t)s->part[i].npoly + 1) * sizeof *v))) return 0;
+    s->vert = v;
+    if (!(x = realloc(s->index, (3 * ((size_t)s->npolys + s->part[i].npoly) + 1) * sizeof *x))) return 0;
+    s->index = x;
+    if (!(p = realloc(s->part, ((size_t)s->nparts + 2) * sizeof *p))) return 0;
+    s->part = p, p += i;
+    for (t = 0; t < p->npoly; ) {
+        uint32_t *q = x + 3 * (size_t)(p->poly + t); float lo = 1e9f, hi = -1e9f, top = -1e9f, least = 1e9f, area;
+        for (k = 0; k < 3; k++) { const wr2_vertex *c = &v[q[k]]; lo = fminf(lo, c->pos[1]), hi = fmaxf(hi, c->pos[1]), least = fminf(least, c->uv[1]), top = fmaxf(top, c->uv[1]); }
+        area = (v[q[1]].pos[0] - v[q[0]].pos[0]) * (v[q[2]].pos[2] - v[q[0]].pos[2]) - (v[q[2]].pos[0] - v[q[0]].pos[0]) * (v[q[1]].pos[2] - v[q[0]].pos[2]);
+        if (hi - lo > 3 || least < .9f || !(fabsf(area) > 1)) { t++; continue; }
+        for (k = 0; k < 3; k++) v[s->nverts] = v[q[k]], x[3 * (size_t)s->npolys + k] = (uint32_t)s->nverts++;
+        s->npolys++, n++;
+        if (top < .976f) {                               /* water alone: the last one of the part comes here */
+            uint32_t *z = x + 3 * (size_t)(p->poly + --p->npoly);
+            memcpy(q, z, 12), z[1] = z[2] = z[0], open++;
+        } else t++;
+    }
+    if (!n) return 1;
+    snprintf(name, sizeof name, BAY "%.20s", s->tex[s->mat[p->mat].tex[0]]), k = add_texture(s, name), m = add_material(s, k, 32);
+    p = &s->part[s->nparts++], p->mat = m, p->poly = from, p->npoly = n;
+    for (i = 0; i < s->nparts - 1 && open; i++) {
+        if (_strnicmp(s->tex[s->mat[s->part[i].mat].tex[0]], "ground", 6)) continue;
+        for (t = 3 * s->part[i].poly; t < 3 * (s->part[i].poly + s->part[i].npoly); t++) {
+            float *a = v[x[t]].pos;
+            if (a[1] < -3 || a[1] > 3) continue;
+            for (hit = 0, k = 0; k < n && hit < 2; k++) { const uint32_t *q = x + 3 * (size_t)(from + k); if (below(v, q, a[0], a[2])) hit = fmaxf(v[q[0]].uv[1], fmaxf(v[q[1]].uv[1], v[q[2]].uv[1])) < .976f ? 1 : 2; }
+            if (hit == 1) a[1] -= 40;
+        }
+    }
+    return 1;
+}
+
 /* along: summed here. The file has the same sum in its own field, but not everywhere: zeros every few dozen points on some tracks, and reversed ones start above 0 */
 static wr2_node *road(const uint8_t *b, unsigned nr, int mirrored, int swapped, n2track_info *info)
 {
@@ -806,6 +852,7 @@ int n2track_load(const char *game, const char *level, int reversed, int mirrored
     memcpy(s->sun, SUN, sizeof SUN);
     if (mirrored) s->sun[0] = -s->sun[0];
     if (!faces(s, b, nv, nf, mirrored, info)) { snprintf(why, nwhy, "%s.LVL has no faces", name); goto bad; }
+    if (!strncmp(level, "N1", 2) && !bay(s)) { snprintf(why, nwhy, "out of memory"); goto bad; }
     p = b + 12 + 16u * (size_t)nv + 48u * (size_t)nf;
     if (!(*node = road(p, nr, mirrored, swapped, info))) { snprintf(why, nwhy, "out of memory"); goto bad; }
     *nnodes = (int)nr + 1;

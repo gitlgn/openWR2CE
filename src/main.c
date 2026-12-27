@@ -986,6 +986,7 @@ static void does_tricks(void)
 static void say(int number, const char *before, const char *after)
 {
     char t[200];
+    if (!menu_front()->text[number]) return;             /* started past the menu: the game's words are not read yet */
     snprintf(t, sizeof t, "%s%s%s", before, menu_front()->text[number], after), judge_say(&g_line_said, menu_small(t));
 }
 static judge_car judged(int car, const drive_spot *at)
