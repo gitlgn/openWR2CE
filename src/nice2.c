@@ -325,6 +325,59 @@ int nice2_make_car(const char *game, const char *pictures, const n2_mesh *body, 
     if (!ok) car_free(c);
     return ok;
 }
+/* ---- ours: the cars of N.I.C.E. 1 have their windows and lamps painted on. Where: measured on their paints (all of a car are laid out alike) and on the
+ * body seen straight from the front and from behind; pixels of the paint, dm from the car's middle and from the ground */
+typedef struct { int n; float at[7][2]; } pane;
+typedef struct { const char *code; int high; pane pane[10]; struct { int kind; float x, y, size[2]; } lamp[7]; } n1_look;
+static const n1_look g_n1look[3] = {
+    {"N1Impala", 482, {{4, {{206, 18}, {220.5f, 18}, {220.5f, 42.3f}, {213, 42.3f}}}, {4, {{224.3f, 14.7f}, {315, 15.5f}, {294.6f, 42.3f}, {224.3f, 42.3f}}}, {4, {{155, 42}, {188.5f, 9}, {195, 13}, {202.6f, 42.8f}}}, {3, {{337, 19}, {362, 41}, {319, 42.3f}}}, {3, {{150, 170.5f}, {176.7f, 146.5f}, {191, 170.5f}}}, {4, {{202, 143.9f}, {288, 143}, {288, 171.3f}, {218.8f, 171.3f}}}, {4, {{291, 146.5f}, {307, 146.5f}, {299, 171.3f}, {291, 171.3f}}}, {4, {{318, 139.9f}, {324.7f, 137}, {357.5f, 170.5f}, {310, 171.3f}}}, {6, {{138.6f, 260}, {176, 260}, {178, 318.6f}, {182.5f, 327}, {168.6f, 332}, {150.5f, 324}}}, {6, {{326, 260}, {357.5f, 260}, {356, 307.5f}, {347.8f, 329}, {322.8f, 322.8f}, {326, 296}}}},
+        {{2, 8.3f, 7.8f, {3.6f, 6}}, {2, 6.7f, 7.8f, {3.6f, 6}}, {3, 6.1f, 5.95f, {2.4f, 4}}, {4, 7.75f, 5.95f, {2.6f, 0}}, {5, 9.35f, 5.95f, {2.4f, 3}}, {5, 9.2f, 6.8f, {2.2f, 3}}}},
+    {"N1Mustang", 529, {{5, {{250.5f, 10.5f}, {318, 10.5f}, {327.5f, 35}, {320, 36.8f}, {223, 35.5f}}}, {4, {{322, 11.7f}, {346, 11.7f}, {359.7f, 24.5f}, {329.3f, 33.8f}}}, {4, {{186, 142}, {250, 142}, {282, 167.7f}, {178, 167.7f}}}, {4, {{156, 144}, {182.5f, 143.2f}, {175.5f, 165.4f}, {146.3f, 158}}}, {4, {{55.5f, 306.5f}, {127, 306}, {127, 370}, {55.5f, 370}}}, {7, {{267, 304.4f}, {297.8f, 293.8f}, {305, 301.8f}, {310.7f, 334}, {312.6f, 370}, {276.5f, 370}, {275, 334}}}},
+        {{2, 7, 6.05f, {4.6f, 7.5f}}, {3, 4.35f, 8.35f, {2.8f, 4.6f}}, {3, 6.6f, 8.35f, {2.4f, 4}}, {4, 5.7f, 8.35f, {2.6f, 0}}, {5, 7.05f, 8.35f, {2.4f, 3}}, {5, 6.9f, 2.5f, {2.2f, 3}}}},
+    {"N1Hellcat", 425, {{4, {{264.5f, 206}, {312.5f, 206}, {312.5f, 227}, {264.5f, 225.5f}}}, {4, {{315.5f, 206}, {355.5f, 206}, {355.5f, 229}, {315.5f, 228}}}, {5, {{265, 228.5f}, {291.5f, 229}, {291.5f, 261}, {271, 258}, {265, 252}}}, {4, {{294.5f, 229}, {333.5f, 230}, {333.5f, 266.5f}, {294.5f, 261.5f}}}, {5, {{336.5f, 230.5f}, {355.5f, 231}, {355.5f, 267}, {351, 269}, {336.5f, 267}}}},
+        {{2, 7.65f, 2.8f, {3.6f, 6}}, {2, 6.3f, 2.8f, {3.6f, 6}}, {3, 6.55f, 6.6f, {2.8f, 4.6f}}, {5, 7.95f, 6.6f, {2.4f, 3}}, {5, 8.6f, 2.8f, {2.2f, 3}}}}};
+static const n1_look *n1_looks(const char *code) { int i; for (i = 0; i < 3; i++) if (!_stricmp(code, g_n1look[i].code)) return &g_n1look[i]; return NULL; }
+static int in_pane(const pane *p, float x, float y)
+{
+    int i, j, in = 0;
+    for (i = 0, j = p->n - 1; i < p->n; j = i++) if ((p->at[i][1] > y) != (p->at[j][1] > y) && x < p->at[i][0] + (p->at[j][0] - p->at[i][0]) * (y - p->at[i][1]) / (p->at[j][1] - p->at[i][1])) in ^= 1;
+    return in;
+}
+/* the glass goes into the picture's alpha: 0 = a window */
+static int n1_glaze(const n1_look *l, wr2_picture *t)
+{
+    int i, k, x, y, any = 0;
+    if (t->kind != 4 || t->w != 512 || t->h != l->high || t->size[0] < t->w * t->h * 4) return 0;
+    for (y = 0; y < t->h; y++) for (x = 0; x < t->w; x++) {
+        int n = 0;
+        for (k = 0; k < 16; k++) for (i = 0; i < 10; i++) if (l->pane[i].n && in_pane(&l->pane[i], (float)x + (k & 3) * .25f + .125f, (float)y + (k >> 2) * .25f + .125f)) { n++; break; }
+        if (n) t->data[0][4 * ((size_t)y * t->w + x) + 3] = (uint8_t)(255 - n * 255 / 16), any = 1;
+    }
+    return any;
+}
+static float n1_end(const car_mesh *m, float x, float y, float way)      /* how far the body reaches there, forwards or back */
+{
+    float far_ = 0; int i;
+    for (i = 0; i + 2 < m->nverts; i += 3) {
+        const float *a = m->vert[i].pos, *b = m->vert[i + 1].pos, *c = m->vert[i + 2].pos, d = (b[0] - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (b[1] - a[1]); float u, v;
+        if (fabsf(d) < 1e-6f) continue;
+        u = ((x - a[0]) * (c[1] - a[1]) - (c[0] - a[0]) * (y - a[1])) / d, v = ((b[0] - a[0]) * (y - a[1]) - (x - a[0]) * (b[1] - a[1])) / d;
+        if (u >= 0 && v >= 0 && u + v <= 1) far_ = fmaxf(far_, way * (a[2] + u * (b[2] - a[2]) + v * (c[2] - a[2])));
+    }
+    return far_ * way;
+}
+static void n1_lamps(const n1_look *l, car *c)
+{
+    static const uint8_t colour[4][4] = {{255, 255, 255, 255}, {255, 64, 64, 255}, {255, 255, 255, 255}, {255, 150, 40, 255}}; int i, k, blinks = 0;
+    for (i = 0; i < 7 && l->lamp[i].kind; i++) {
+        const int kind = l->lamp[i].kind, front = kind == 2 || (kind == 5 && blinks++);
+        for (k = -1; k < 2 && c->nspots < CAR_SPOTS; k += 2) {
+            wr2_point *s = &c->spot[c->nspots++]; const float z = n1_end(&c->mesh[0], k * l->lamp[i].x, l->lamp[i].y, front ? 1.f : -1.f);
+            memset(s, 0, sizeof *s), s->kind = kind == 5 && k > 0 ? 6 : kind, memcpy(s->size, l->lamp[i].size, 8), memcpy(s->colour, colour[kind - 2], 4), s->part = -1;
+            s->at[0] = k * l->lamp[i].x, s->at[1] = l->lamp[i].y, s->at[2] = z + (front ? .1f : -.1f), s->m[0][0] = s->m[2][2] = front ? 1.f : -1.f, s->m[1][1] = 1;
+        }
+    }
+}
 int nice2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
     static const char *const level[] = {"hidt", "norm"}; facts f; int i, k, pic, ok = nice2_guests ? nice2_guests->load(game, code, c, why, nwhy) : -1;
@@ -345,6 +398,11 @@ int nice2_load_car(const char *game, const char *code, int paint, car *c, char *
         n2_mesh_free(fine), n2_mesh_free(m);
     }
     for (i = 0; i < 4; i++) c->wheel[i].mesh = 1, c->wheel[i].radius = f.radius, c->wheel[i].mirrored = !(i & 1), c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.y + f.radius, c->wheel[i].at[2] = f.z[i / 2];
+    if (ok && n1_looks(code)) {
+        const n1_look *l = n1_looks(code);
+        if (pic >= 0 && n1_glaze(l, &c->picture[pic])) for (i = 0; i < c->mesh[0].nparts; i++) if (c->mesh[0].part[i].picture == pic && c->mesh[0].part[i].surface == SURFACE_PAINT) c->mesh[0].part[i].glazed = 1;
+        n1_lamps(l, c);
+    }
     if (!ok) car_free(c); else nice2_lamps(c, f.lamp, f.radius);
     return ok;
 }

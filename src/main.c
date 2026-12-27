@@ -980,7 +980,7 @@ static void does_tricks(void)
     if (g_film.on) return;
     for (i = 0; i < g_tricks.ev.nbanked; i++) if (g_tricks.ev.banked[i].kind != TRICK_DRIFT) printf("trick: %s %.1f at %.1f s\n", name[g_tricks.ev.banked[i].kind], g_tricks.ev.banked[i].value, g_race.time);
     for (i = 0; i < g_tricks.ev.nbanked; i++) if (g_race.on && g_tricks.ev.banked[i].kind == TRICK_OVERTAKE) g_taken += (int)g_tricks.ev.banked[i].value;
-    if (g_tricks.ev.closed) printf("trick: %d at once\n", g_tricks.ev.closed), sound_play(SOUND_GATE);
+    if (g_tricks.ev.closed) printf("trick: %d at once\n", g_tricks.ev.closed);      /* no sound: the beep of a waypoint seconds later was taken for something else */
 }
 static void say(int number, const char *before, const char *after)
 {

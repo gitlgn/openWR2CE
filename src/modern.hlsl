@@ -721,7 +721,7 @@ float4 car_ps(oout i) : SV_Target
     float3 v = normalize(i.p - eye.xyz), n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb), m, l; float2 e = effect(i.pos, dot(i.p - eye.xyz, fwd.xyz)); int s = M.mode;
     if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
     if (!M.t2 && s == PAINT && i.col.r > 0) bare = saturate(vnoise(i.uv * 60) * .6 + vnoise(i.uv * 190) * .6 + i.col.r * 1.3 - 1.05), c = lerp(c, float3(.16, .155, .15), bare);          /* the traffic's cars have no picture of their scratches */
-    float grime = draw.a / 65535.;
+    float pane = M.damp == 1 && s == PAINT ? 1 - x.a : 0, grime = draw.a / 65535.;      /* N.I.C.E. 1: a window that is painted on */
     if (grime > 0 && s != LAMP) {                        /* dirt: the game's own picture of it, laid out like the car's; where that is thick it shows first. Wheels have none */
         float4 q = M.t3 ? pictures[M.t3].Sample(smp, i.uv) : float4(.60, .50, .38, .45 + .5 * vnoise(i.uv * 9) * vnoise(i.uv * 31 + 7) + .2 * vnoise(i.uv * 70)); float w = saturate((q.a + grime * 1.05 - 1) * (M.t3 ? 3 : 1.6)) * (M.t3 ? .92 : .8) * lerp(.3, 1, saturate(grime * 1.15));       /* a film at first, a crust later */
         c = lerp(c, lin(q.rgb) * .8, w), bare = max(bare, w), grime = w;
@@ -747,8 +747,9 @@ float4 car_ps(oout i) : SV_Target
         c = lerp(c, kind == 1 ? .045 : .075, q.y), c = lerp(c, lerp(.006, SNOW * .7, white * (kind == 3 ? .32 : .2)), q.x);
         if (kind == 1) c += sky_seen(reflect(v, n), 5) * .05 * q.y * open * (.4 + bend);                          /* smooth and a little shiny */
     }
+    if (pane > 0) c = lerp(c, lerp(c * .10 + float3(.003, .005, .006), c, grime), pane);      /* the painted sheen nearly goes, the real one comes below */
     float3 lit = lamplight(i.pos, i.p, n, n, v, s == GLASS ? c * grime : c, s == PAINT || s == GLASS ? lerp(.16, .6, bare) : .45, .045);
-    if (s != PAINT && s != TYRE) {                       /* the lens before a lamp that is alight, with what its picture shows */
+    if ((s != PAINT || M.damp == 1) && s != TYRE) {                       /* the lens before a lamp that is alight, with what its picture shows */
         uint4 m = lamps_near(i.pos.xy * screen.zw); int k;
         while ((k = next_lamp(m)) >= 0) {
             float3 q = i.p - lamps[k].at.xyz; q -= lamps[k].side.xyz * (dot(q, lamps[k].side.xyz) > 0 ? 1 : -1) * lamps[k].dir.w; float r = length(q) / lamps[k].col.w, to = saturate(-dot(v, lamps[k].dir.xyz)); bool head = lamps[k].dir.w > 0; float3 hue = lamps[k].col.rgb / (lamps[k].dir.w > 0 ? 14 : 1);
@@ -758,7 +759,7 @@ float4 car_ps(oout i) : SV_Target
         }
     }
     c = c * (SUN * nl * sun + l * open);
-    if (s == PAINT) c += (SUN * sun * min(ggx(n, v, .42, .05), 1) * .35 * (1 - bare)) * (.4 + .6 * lin(x.rgb));                       /* flakes under the coat */
+    if (s == PAINT) c += (SUN * sun * min(ggx(n, v, .42, .05), 1) * .35 * (1 - bare) * (1 - pane)) * (.4 + .6 * lin(x.rgb));                       /* flakes under the coat */
     if (s == LAMP && !M.t1) c = c * .3 + around.SampleLevel(clamp_smp, normalize(n * .7 - v), 3).rgb * .35 + around.SampleLevel(clamp_smp, normalize(m + n * .6), 1).rgb * .15;      /* a headlight: clear glass before a bright bowl */
     if (s >= PAINT && s <= LAMP) {
         float3 seen_ = around.SampleLevel(clamp_smp, m, lod).rgb * saturate(open * 1.4 - .1);
@@ -766,7 +767,7 @@ float4 car_ps(oout i) : SV_Target
         float wide = length(fwidth(m)) * .7;             /* a bent sheet mirrors a wide view in one pixel */
         if (ON(RAY_MIRROR) && lod < 4 && far_ < 1200) seen_ = lerp(seen_along(i.p + n * (.25 + far_ * .001), m, 6000, SOLID | SEEN_THROUGH, max(.0012 * exp2(lod), wide), true), seen_, saturate(max(lod - 3, far_ / 400 - 2)));
 #endif
-        f = (s == GLASS ? .07 + .93 * bend : .045 + .75 * bend) * (1 - .9 * bare);
+        f = lerp(.045 + .75 * bend, .07 + .93 * bend, s == GLASS ? 1 : pane) * (1 - .9 * bare);
         c = c * (1 - f) + seen_ * f + SUN * sun * min(ggx(n, v, .13, .045), 25) * (1 - .9 * bare);
     } else {
         f = s == 1 ? .04 + .3 * bend : .01 + .08 * bend;

@@ -5,7 +5,7 @@
 #define CAR_H
 #include "wr2.h"
 enum { SURFACE_DULL, SURFACE_GLOSS, SURFACE_PAINT, SURFACE_GLASS, SURFACE_LAMP, SURFACE_TYRE };
-typedef struct { int first, count, picture /* -1 = none */, surface, cut, scratch /* the picture of its scratches + 1, laid out like its own; 0 = none */, dirt /* the same of its dirt */; float colour[3], clear /* glass: how much of what is behind it shows */; int joint /* the one it hangs on + 1, 0 = fixed */;
+typedef struct { int first, count, picture /* -1 = none */, surface, cut, scratch /* the picture of its scratches + 1, laid out like its own; 0 = none */, dirt /* the same of its dirt */, glazed /* where the paint's alpha is 0 a window is painted on (N.I.C.E. 1) */; float colour[3], clear /* glass: how much of what is behind it shows */; int joint /* the one it hangs on + 1, 0 = fixed */;
     /* World Racing 2's materials as they are, for the original look; shader: its class + 1 (notx, bdy, bdy2, ovl, ovl1, ovl2), 0 = none (other games) */
     int shader, skin /* its picture + 1, 0 = none */; float premix[3] /* the paint already in that picture where it is clear; -1 = none */, diffuse[3], ambient[3], specular[3], specular2[3], fresnel /* < 0 = by the angle */; int special /* the colours of a special paint by angle, its picture + 1; 0 = none */; } car_part;        /* corners in vert, three a triangle */
 typedef struct { int nverts, nparts; wr2_mesh_vertex *vert; car_part *part; } car_mesh;

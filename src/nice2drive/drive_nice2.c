@@ -29,7 +29,7 @@
 uint8_t *n2_base;                                        /* address a is n2_base + a */
 static const ground *g_ground;
 /* each car has a world of its own, of which it is the only car */
-static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], was[4], lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot, foreign /* another computer drives it */, gear, hand; struct { float steer /* rad */, gas, brake; int boost; } self; wr2_damage hurt; float told[6] /* its parts as the physics had them last */; char folder[400], engine[80], horn[80]; float tuned; int turbine /* a Hellcat of N.I.C.E. 1: ours, not that game's */; n1_turbo turbo; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
+static struct { uint8_t *memory; int point, poly, kind[4]; ground_hit touch; float turn[4], rolls[4] /* rad/s, in the last step: whoever asks, and however often */, lo[3], hi[3]; int by /* gears by hand in the step before */; float favour, tank /* nitro, 0 .. 1 */; int burns, hot, foreign /* another computer drives it */, gear, hand; struct { float steer /* rad */, gas, brake; int boost; } self; wr2_damage hurt; float told[6] /* its parts as the physics had them last */; char folder[400], engine[80], horn[80]; float tuned; int turbine /* a Hellcat of N.I.C.E. 1: ours, not that game's */; n1_turbo turbo; } g_all[DRIVE_CARS + 1 /* for trying out */], *g_me = g_all;
 #define g_memory g_me->memory
 #define g_point  g_me->point
 #define g_poly   g_me->poly
@@ -437,7 +437,7 @@ static int step(const drive_input *in)
         double turn = 0, d = D(0x64 + i) - before[i]; int slot = I4(0xc2 + 4 * i);
         for (k = 0; k < 3; k++) turn += D(VEL + k) * D(ROT + 2 + 3 * k);
         turn = i > 1 && U(FLAGS) & 0x400 ? D(0x69) : turn, turn *= 10.0 / DRIVE_RATE / D(WHEEL_RADIUS);
-        g_turn[i] += (float)(d + 6.28318530717958647692 * floor((turn - d) / 6.28318530717958647692 + .5));          /* the physics keeps it below one turn */
+        g_me->rolls[i] = (float)(d + 6.28318530717958647692 * floor((turn - d) / 6.28318530717958647692 + .5)) * DRIVE_RATE, g_turn[i] += g_me->rolls[i] / DRIVE_RATE;          /* the physics keeps it below one turn */
         g_kind[i] = U(FLAGS) & 1u << i ? n2_i16(POLYS + 76u * (uint32_t)(slot & 15) + 2) : -1;
     }
     for (i = 0; i < 4; i++) if (fabsf(g_turn[i]) > 6e3f) g_turn[i] = fmodf(g_turn[i], 6.2831853f);
@@ -466,12 +466,11 @@ static void noise(drive_noise *q)
 /* its own marks and dust are not in use: the same rules as for the cars of World Racing 2, from what is known of the wheels */
 static int wheels(drive_wheel w[4], drive_scrape s[4])
 {
-    float *was = g_me->was; const uint32_t car = CAR; float a[3][3], pos[3], vel[3]; int i, k; drive_noise q;
+    const uint32_t car = CAR; float a[3][3], pos[3], vel[3]; int i, k; drive_noise q;
     (void)s, noise(&q), axes(car, a[0], a[1], a[2]);
     for (k = 0; k < 3; k++) pos[k] = (float)D(POS + k), vel[k] = (float)D(VEL + k);
     for (i = 0; i < 4; i++) {
-        drive_wheel *o = &w[i]; const float steer = i < 2 ? (float)D(0x5f) : 0, r = (float)D(WHEEL_RADIUS), x = i & 1 ? g_hi[0] - 1 : g_lo[0] + 1, z = i < 2 ? g_hi[2] - 8 : g_lo[2] + 8; float from[3], to[3], l, turned = remainderf(g_turn[i] - was[i], 6.2831853f) * DRIVE_RATE; ground_hit h;
-        was[i] = g_turn[i];
+        drive_wheel *o = &w[i]; const float steer = i < 2 ? (float)D(0x5f) : 0, r = (float)D(WHEEL_RADIUS), x = i & 1 ? g_hi[0] - 1 : g_lo[0] + 1, z = i < 2 ? g_hi[2] - 8 : g_lo[2] + 8; float from[3], to[3], l, turned = g_me->rolls[i]; ground_hit h;
         if (g_kind[i] < 0) continue;
         for (k = 0; k < 3; k++) from[k] = pos[k] + a[0][k] * x + a[2][k] * z + a[1][k] * r * 2, to[k] = from[k] - a[1][k] * r * 4;
         if (!ground_ray(g_ground, from, to, &h) || h.object >= 0) continue;

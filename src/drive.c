@@ -175,6 +175,7 @@ void drive_place(const float at[3], const float forward[3])
 /* ---- N.I.C.E. 1's gaps and loops (docs/formats.md, "Tracks of N.I.C.E. 1"), from opennice (game/race.c), for any physics */
 static struct { signed char *zone; int *land, n; } g_help;
 #define ZONE(i) g_help.zone[((i) % g_help.n + g_help.n) % g_help.n]
+#define EDGE 6                                           /* ours: not on the very edge of the landing, where cars slid off backwards */
 #define RUN 60                                           /* points, 3.6 m each: so long a run-up before a jump */
 int drive_help(const signed char *zone, const int *land, int n)
 {
@@ -189,7 +190,7 @@ static int stands(int at)                                /* the last point up to
     int k, to = (at % g_help.n + g_help.n) % g_help.n;
     for (k = 0; k < g_help.n && ZONE(to); k++) to--;
     for (k = 1; k < RUN && !ZONE(to + k); k++) ;
-    if (k < RUN && ZONE(to + k) == HELP_JUMP) for (k = RUN - k; k > 0 && !ZONE(to - 1); k--) to--;
+    if (k < RUN && ZONE(to + k) == HELP_JUMP) for (k = RUN - k; k > 0 && !ZONE(to - EDGE); k--) to--;
     return (to % g_help.n + g_help.n) % g_help.n;
 }
 static int past(int at)                                  /* the first from this one on from where a car gets away */
@@ -690,7 +691,12 @@ static void ride(const drive_input *in)
         for (k = 1; k <= 60 && ZONE(at + k) != HELP_JUMP && !before; k++) before = ZONE(at + k) == HELP_LOOP;
         if (!on && before && b.vel[1] > -3 && d[1] > -10) dv[1] = -3 * air / DRIVE_RATE;       /* a crest before a loop does not throw it */
     }
-    if (dot(dv, dv) > 0) g_me->drive->push(none, dv, turn, b.pos, none);
+    if (g_me->self && !on && zone != HELP_LOOP) {        /* ours: a computer driver that still turned a little when it took off came down sideways. It turns back along the road while it flies */
+        const float *R = g_me->spot.m[0], *U = g_me->spot.m[1]; int near_ = zone == HELP_JUMP;
+        for (k = 1; k <= 40 && !near_; k++) near_ = ZONE(at - k) == HELP_JUMP;
+        if (near_) for (away = 6 * dot(b.axis[2], R) + 5 * dot(b.spin, U), k = 0; k < 3; k++) turn[k] -= U[k] * away / DRIVE_RATE;
+    }
+    if (dot(dv, dv) > 0 || dot(turn, turn) > 0) g_me->drive->push(none, dv, turn, b.pos, none);
 }
 #define NICE2_FALLS 1.8f
 static void swim(int touching)

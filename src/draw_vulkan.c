@@ -1094,7 +1094,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         d->mat = nmat, mat = grow(mat, &rmat, nmat + d->nparts, sizeof *mat);
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat++]; const car_part *p = &d->part[k];
-            memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture, q->tex[1] = p->scratch, q->tex[2] = p->dirt;
+            memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture, q->tex[1] = p->scratch, q->tex[2] = p->dirt, q->damp = (uint32_t)p->glazed;
             q->layer[4][1] = (float)p->special;
             if (p->shader) {      /* the original look's own: ambient, specular, the second specular, diffuse; then picture, paint in it */
                 const float *from[4] = {p->ambient, p->specular, p->specular2, p->diffuse}; int j_;

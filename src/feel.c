@@ -33,7 +33,7 @@ void feel_step(const drive_pose *p)
 }
 void feel_hands(float dt)
 {
-    const float fade = expf(-dt * 9), shiver = g.rough * (.6f + .4f * some());
+    const float fade = expf(-dt * 6), shiver = g.rough * (.6f + .4f * some());
     controls_shake(at_most(g.blow + shiver * .8f, 1), at_most(g.blow * .6f + g.slide * .45f + shiver * .5f + g.limit * .25f, 1), at_most(g.slide * .6f, 1) * (controls_value(DO_BRAKE) > .1f), at_most(g.spin * .5f + g.limit * .3f, 1) * (controls_value(DO_GAS) > .1f));
     controls_pull(g.pull * .75f + g.kick * g.blow + shiver * .25f * some());
     g.blow *= fade; if (g.blow < .02f) g.blow = 0;
