@@ -84,8 +84,14 @@ float4 coat(oout i)
     float3 mirrored = f * env.rgb, own = x.rgb;
     if (kind >= 3 && M.v3.x >= 0) own = max(x.rgb - M.v3.xyz * (1 - x.a), 0);       /* the paint was mixed into the picture already: take it out again */
     else if (kind >= 3) own = x.rgb * x.a;
+    uint special = (uint)M.u3.y; float3 lp = 0;      /* a special paint (Metallic_*_EL): the sun and shade times the table, in place of diffuse and the second specular */
+    if (special) lp = L * pictures[special].SampleLevel(smp, clamp(float2(.5 + .5 * dot(r, sun_dir.xyz), 1 - max(dot(n, v), 0)), .5 / 64, 1 - .5 / 64), 0).rgb;
     float3 q = skin && M.t2 ? pictures[M.t2].Sample(smp, i.uv).rgb : 0; float scratch = M.t2 ? pictures[M.t2].Sample(smp, i.uv).a * saturate(i.col.r) : 0;
-    if (kind == 1) c = 2 * (base * x.rgb + spec) + mirrored;
+    if (special && kind == 4) c = lerp(lp + 2 * spec + mirrored, L * x.rgb, x.a);
+    else if (special && kind == 5) { float3 b = lp + M.u1.rgb; c = (1 - x.a) * b + b * own + 2 * spec + mirrored; }
+    else if (special && kind == 3) c = (1 - x.a) * (lp + M.u1.rgb) + L * own / 2 + 2 * spec + mirrored;
+    else if (special) c = lp + 2 * spec + mirrored;
+    else if (kind == 1) c = 2 * (base * x.rgb + spec) + mirrored;
     else if (kind == 2) { float3 b = base * x.rgb; c = lerp(b, 2 * (b + spec) + mirrored, x.a); }
     else if (kind == 3) c = 2 * ((1 - x.a) * base + L * own / 2 + spec) + mirrored;
     else if (kind == 4) c = (1 - x.a) * (2 * (base + spec) + mirrored) + L * own;

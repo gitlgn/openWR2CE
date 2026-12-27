@@ -186,6 +186,7 @@ static int painted(wr2_picture *p, const float c[3])     /* p becomes a plain pi
     return 1;
 }
 typedef struct { char name[72]; int at; } known;
+static int g_special;                                    /* the table of the special paint of the car being loaded, picture + 1 */
 static char g_rims[64], g_vinyl[64]; static int g_driver;                /* wr2_dress */
 static int picture(const char *dir, const char *tex, const float *coat, car *c, known *k, int *nk)
 {
@@ -274,6 +275,7 @@ static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float 
         d->fresnel = t->reflect[0] + t->reflect[1] + t->reflect[2] == 0 ? 0 : t->shine & 8 ? t->reflect[0] : -1;
         memcpy(d->diffuse, t->diffuse, 12), memcpy(d->ambient, t->ambient, 12), memcpy(d->specular, t->specular, 12), memcpy(d->specular2, t->second, 12);
         for (j = 0; j < 3; j++) d->premix[j] = paint ? coat[j] : -1;
+        d->special = body && t->textured != 1 && t->textured != 2 && t->shine & 1 && t->reflect[2] >= 8 / 255.f ? g_special : 0;      /* the original's choice of materials */
         d->skin = d->picture + 1;
         if (!d->skin && t->tex[0]) d->skin = picture(dir, t->tex, paint ? coat : NULL, c, k, nk) + 1;       /* glass and chrome: the simple look does without */
         d->first = o->nverts;
@@ -376,7 +378,7 @@ static void people(const char *game, const wr2_car_data *f, float lift, car *c)
 }
 int wr2_load_car(const char *game, const char *code, int paint, car *c, char *why, int nwhy)
 {
-    static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1; float coat[3] = {.5f, .5f, .5f}, lift; int *of = NULL; char folder[32];
+    static const char *const side[] = {"", "_r_vl", "_r_vr", "_r_hl", "_r_hr"}; wr2_car_data f; char dir[400], path[600]; known k[32]; int nk = 0, i, j, n, ok = 1, special = 0; uint8_t shade[3] = {0}; float coat[3] = {.5f, .5f, .5f}, lift; int *of = NULL; char folder[32];
     memset(c, 0, sizeof *c), g_plate_game = game;
     if (!code[0] || strlen(code) >= sizeof c->code || strpbrk(code, "/\\:.")) { snprintf(why, nwhy, "no car %s", code); return 0; }
     if (!wr2_car_facts(game, code, &f, why, nwhy)) return 0;
@@ -394,7 +396,14 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
         }
         if (!there) snprintf(wheel, sizeof wheel, "%s", dir), snprintf(path, sizeof path, "%s/%s%s.mtl", dir, folder, side[i]), t = (char *)wr2_load_file(path, &n), snprintf(path, sizeof path, "%s/%s%s.mox", dir, folder, side[i]), there = t && wr2_load_model(path, &m);
         if (!there) { snprintf(why, nwhy, "%s or its .mtl is missing or damaged", path), free(t), ok = 0; break; }
-        if (!i) c->npaints = paints(t), paint = (paint % c->npaints + c->npaints) % c->npaints;
+        if (!i) {      /* the menu's strip has 18: the 15 columns of the .mtl, then three special paints, which take column 6 */
+            static const char *const table[3] = {"LiquidSilver", "DaytonaP", "AvusGalaxy"};
+            c->npaints = paints(t) > 1 ? 18 : 1, paint = (paint % c->npaints + c->npaints) % c->npaints, g_special = 0;
+            if (paint >= 15) {
+                char at[600]; uint8_t mean[3] = {128, 128, 128}; snprintf(at, sizeof at, "%s/stdstuff/%s.ptx", game, table[paint - 15]), paint = 6;
+                if (wr2_load_picture(at, &c->picture[c->npictures])) wr2_mean_colour(&c->picture[c->npictures], mean), g_special = ++c->npictures, memcpy(shade, mean, 3), special = 1;
+            }
+        }
         if (!(a = calloc(m.nparts + 1, sizeof *a))) ok = 0;
         for (j = 0; ok && j < m.nparts; j++) {
             matter_of(t, m.part[j].mat, i ? 0 : paint, &a[j]);
@@ -406,9 +415,10 @@ int wr2_load_car(const char *game, const char *code, int paint, car *c, char *wh
         if (!ok) snprintf(why, nwhy, "no memory for the car");
         for (j = 0; ok && !i && j < c->mesh[0].nverts; j++) c->mesh[0].vert[j].pos[1] += lift;
         if (ok && !i) boxes(c, lift);
-        if (ok && !i) for (memcpy(c->paint, coat, 12), c->max_revs = f.max_revs, c->nspots = wr2_load_spots(path, c->spot, CAR_SPOTS), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift, c->spot[j].part = of && c->spot[j].part >= 0 && c->spot[j].part < m.njoints ? of[c->spot[j].part] - 1 : -1;
+        if (ok && !i) for (memcpy(c->paint, coat, 12), special ? c->paint[0] = shade[0] / 255.f, c->paint[1] = shade[1] / 255.f, c->paint[2] = shade[2] / 255.f : 0, c->max_revs = f.max_revs, c->nspots = wr2_load_spots(path, c->spot, CAR_SPOTS), j = 0; j < c->nspots; j++) c->spot[j].at[1] += lift, c->spot[j].part = of && c->spot[j].part >= 0 && c->spot[j].part < m.njoints ? of[c->spot[j].part] - 1 : -1;
         free(a), free(t), free(of), of = NULL, wr2_free_mesh(&m);
     }
+    g_special = 0;      /* for this car alone: what is built next is no paint of its own */
     if (ok && g_driver) people(game, &f, lift, c);
     c->eye[1] += lift, c->eye[3] += lift, c->eye[5] += lift, c->eye[7] += lift;
     for (i = 0; i < 4; i++) c->wheel[i].mesh = i + 1, c->wheel[i].radius = f.radius[i / 2], c->wheel[i].at[0] = (i & 1 ? 1 : -1) * f.half[i / 2], c->wheel[i].at[1] = f.radius[i / 2] - f.out, c->wheel[i].at[2] = f.z[i / 2];

@@ -110,7 +110,7 @@ static VkPipelineLayout g_flayout; static VkDescriptorSet g_fset[2]; static VkPi
 /* a car alone in the menu. In g_fpic: 0 white, 1 the finished view, 2 .. its own pictures */
 #define KEPT 35                                          /* the last: the driving mirror */
 static target g_mview, g_mcolor, g_mdepth; static draw_view g_back; static int g_backs /* it is wanted */, g_mw, g_mh;
-typedef struct { float view[4], lens[4], colour[4]; uint32_t picture, surface, cut; } turned;
+typedef struct { float view[4], lens[4], colour[4]; uint32_t picture, surface, cut, special; float premix[3]; } turned;
 static target g_sview, g_scolor, g_sdepth, g_spic[KEPT]; static int g_sw, g_sh, g_nspart, g_scorners; static struct { int first, count; turned look; } g_spart[256]; static buffer g_svert; static int g_sroom; static float g_sfrom[2] = {35, 10}, g_slong, g_shigh; static VkPipeline g_spipe[2];
 static target g_shadow, g_light, g_behind, g_picture, g_depth1, g_raw, g_effects, g_bloom, g_drops, g_moves, g_wasmoves, g_now, g_steady, g_past, g_tiles, g_blurred; static VkImageView g_layer[5 + LAMP_VIEWS], g_step[STEPS]; static int g_bigw, g_bigh, g_bigrw;
 static buffer g_eyes; static int g_awake /* g_eyes holds something */, g_lensed /* frames of this very view in g_blurred */;
@@ -1004,6 +1004,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat++]; const car_part *p = &d->part[k];
             memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture, q->tex[1] = p->scratch, q->tex[2] = p->dirt;
+            q->layer[4][1] = (float)p->special;
             if (p->shader) {      /* the original look's own: ambient, specular, the second specular, diffuse; then picture, paint in it */
                 const float *from[4] = {p->ambient, p->specular, p->specular2, p->diffuse}; int j_;
                 for (j_ = 0; j_ < 4; j_++) memcpy(q->layer[j_], from[j_], 12);
@@ -1042,7 +1043,7 @@ int draw_model(const car_mesh *m, const int *pictures)
     g_corner = v;
     if (!(d->part = malloc((size_t)m->nparts * sizeof *d->part + 1))) return -1;
     memcpy(v + g_ncorners, m->vert, (size_t)m->nverts * sizeof *v), memcpy(d->part, m->part, (size_t)m->nparts * sizeof *d->part);
-    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].skin = m->part[i].skin ? pictures[m->part[i].skin - 1] : 0, d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0, d->part[i].dirt = m->part[i].dirt ? pictures[m->part[i].dirt - 1] : 0;
+    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].skin = m->part[i].skin ? pictures[m->part[i].skin - 1] : 0, d->part[i].special = m->part[i].special ? pictures[m->part[i].special - 1] : 0, d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0, d->part[i].dirt = m->part[i].dirt ? pictures[m->part[i].dirt - 1] : 0;
     for (i = 0; i < m->nverts * 3; i++) { const float x = m->vert[i / 3].pos[i % 3]; if (i < 3 || x < d->lo[i % 3]) d->lo[i % 3] = x; if (i < 3 || x > d->hi[i % 3]) d->hi[i % 3] = x; }
     d->next = NULL, d->first = g_ncorners, d->count = m->nverts, d->nparts = m->nparts, g_ncorners += m->nverts;
     return g_nmodels++;
@@ -1696,6 +1697,7 @@ int draw_stage(const car *c)
             const car_part *p = &q->part[k]; turned *l = &g_spart[g_nspart].look;
             g_spart[g_nspart].first = n + p->first, g_spart[g_nspart++].count = p->count, memset(l, 0, sizeof *l);
             memcpy(l->colour, p->colour, 12), l->colour[3] = 1 - p->clear, l->picture = p->picture >= 0 && p->picture < KEPT - 3 ? p->picture + 2 : 0, l->surface = p->surface, l->cut = p->cut;
+            l->special = p->special > 0 && p->special <= KEPT - 3 && p->surface == SURFACE_PAINT ? (uint32_t)p->special + 1 : 0, memcpy(l->premix, p->premix, 12);
         }
         for (k = 0; k < q->nverts; k++) {
             wr2_mesh_vertex o = q->vert[s < 0 ? k / 3 * 3 + 2 - k % 3 : k];                         /* a mirrored wheel is turned inside out */

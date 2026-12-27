@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
  * openWR2CE - a car on its own in the menu: a dark room with lamps, the car turns. Results are multiplied with their alpha. */
-struct turn { float4 view /* sine and cosine of its turn, height looked at, distance */, lens /* tan x, tan y, sine and cosine of the look down */, colour /* a = how solid */; uint picture, surface, cut; };
+struct turn { float4 view /* sine and cosine of its turn, height looked at, distance */, lens /* tan x, tan y, sine and cosine of the look down */, colour /* a = how solid */; uint picture, surface, cut, special; float3 premix /* the paint already in the picture where it is clear; -1 = none */; };
 [[vk::push_constant]] turn Q;
 [[vk::binding(0, 0)]] SamplerState smp;
 [[vk::binding(1, 0)]] Texture2D<float4> pictures[];
@@ -26,6 +26,11 @@ float4 stage_ps(vout i, bool front : SV_IsFrontFace) : SV_Target
 {
     if (Q.surface == SHADOW) { float a = .75 * smoothstep(1, .35, length(i.uv * 2 - 1)); return float4(0, 0, 0, a); }
     float4 x = pictures[Q.picture].SampleGrad(smp, frac(i.uv), ddx(i.uv), ddy(i.uv));      /* repeated beyond the edge, as on the road (the sampler of the menu does not): the bus of N.I.C.E. 2 */
+    if (Q.special) {      /* a special paint: its colour by the angle to the key lamp and to the eye */
+        float3 e = normalize(float3(0, Q.view.z + Q.view.w * Q.lens.z, -Q.view.w * Q.lens.w) - i.p), s = normalize(i.n); if (dot(s, e) < 0) s = -s;
+        float3 P = pictures[Q.special].SampleLevel(smp, clamp(float2(.5 + .5 * dot(reflect(-e, s), normalize(float3(-.45, .75, -.6))), 1 - max(dot(s, e), 0)), .5 / 64, 1 - .5 / 64), 0).rgb;
+        x.rgb = Q.premix.x >= 0 ? saturate(x.rgb + (1 - x.a) * (P - Q.premix)) : P;
+    }
     float a = 1, f, soft = 0; float3 eye = float3(0, Q.view.z + Q.view.w * Q.lens.z, -Q.view.w * Q.lens.w), v = normalize(i.p - eye), n = normalize(i.n), c = pow(saturate(x.rgb * Q.colour.rgb), 2.2), l, m;
     if (Q.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
     { float back = dot(n, v); if (back > .25) n = -n; else if (back > 0) n = normalize(n - v * back * 1.02); }

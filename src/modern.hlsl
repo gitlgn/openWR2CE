@@ -623,6 +623,11 @@ float4 car_ps(oout i) : SV_Target
     }
     float4 x = pictures[M.t1].Sample(smp, i.uv); float a = 1, bare = 0;
     if (M.t2) { float4 q = pictures[M.t2].Sample(smp, i.uv); bare = q.a * saturate(i.col.r), x.rgb = lerp(x.rgb, q.rgb, bare); }       /* scratches: there is less coat to mirror anything */
+    if (M.u3.y > 0 && M.mode == PAINT) {      /* a special paint of World Racing 2: its colour out of the original's table, by the angle to the sun and to the eye */
+        float3 e = normalize(eye.xyz - i.p), s = normalize(i.n); if (dot(s, e) < 0) s = -s;
+        float3 P = pictures[(uint)M.u3.y].SampleLevel(clamp_smp, clamp(float2(.5 + .5 * dot(reflect(-e, s), S), 1 - max(dot(s, e), 0)), .5 / 64, 1 - .5 / 64), 0).rgb;
+        x.rgb = M.v3.x >= 0 ? saturate(x.rgb + (1 - x.a) * (P - M.v3.xyz)) : P;
+    }
     float3 v = normalize(i.p - eye.xyz), n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb), m, l; float2 e = effect(i.pos, dot(i.p - eye.xyz, fwd.xyz)); int s = M.mode;
     if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
     if (!M.t2 && s == PAINT && i.col.r > 0) bare = saturate(vnoise(i.uv * 60) * .6 + vnoise(i.uv * 190) * .6 + i.col.r * 1.3 - 1.05), c = lerp(c, float3(.16, .155, .15), bare);          /* the traffic's cars have no picture of their scratches */

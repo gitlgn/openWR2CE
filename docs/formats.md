@@ -194,6 +194,12 @@ As in the original: the picture `rotor` of the flying things' models is turned a
 
 Guesses: the direction of turning. Ours: the disc is drawn after all solid things and hides nothing; shadows, rays and mirrorings on cars take it as before (a solid picture with holes, not turning).
 
+## The 18 paints of a World Racing 2 car
+
+The original's paint page is a strip of 18 (`BGround/CarColors.tga`, slider of 18 steps, no names); the choice 0 .. 17 is `ColorID` (read from the strip: its first 15 swatches are the 15 columns of the cars' `.mtl`, the last three are the odd ones; `ColorsDB` is the list of the profile's favourite colour, not this). `ColorID` 0 .. 14 takes that column of the `.mtl`. 15, 16, 17 take column 6 (white) and, for materials of the body whose class is not 1 or 2, with flags bit 0 and a blue of `Reflect` >= 8, the shaders `Metallic_*_EL`: a 64 x 64 table `stdstuff/LiquidSilver.ptx`, `DaytonaP.ptx`, `AvusGalaxy.ptx` at (0.5 + 0.5 mirrored sight . sun, 1 - normal . sight). With L = sun and shade on the paint and P = the table: class 0 is L P, classes 3 and 5 are L P + Ambient under the car's picture, class 4 puts the picture over everything else; specular and surroundings as for other paints. Nothing that locks the three was found (their rows in the texts are just "custom paint job 1 .. 3"), so all 18 are free here. Some cars' files have named columns at 15 and beyond ("Michel-gruen" and others): the original's strip cannot reach them, and nor can this one.
+
+Ours: in the modern look and in the menu the three take their colour from the same tables by the same two angles, lit like any paint there; the dust, sparks and map take the table's mean colour. The menu counts 1 to 18 as before.
+
 ## Cars
 
 `Autos/<name>/`: `<name>.mox` and `.mtl` = the body, `<name>_r_vl`, `_r_vr`, `_r_hl`, `_r_hr` = the wheels (front/rear, left/right), `<name>_colli.cob` =
