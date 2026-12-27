@@ -64,8 +64,40 @@ oout object_vs(oin i)
     o.p = p, o.pos = mul(float4(p, 1), view_proj), o.n = n, o.uv = i.uv, o.col = float4(i.col.rgb, i.shade);
     return o;
 }
+/* World Racing 2's paint, glass and chrome (the original's formulas, docs/formats.md). Env_Cube: a standing cross, 3 x 4 squares of 64 */
+float4 around(float3 r)
+{
+    float3 a = abs(r); float2 at, st;
+    if (a.x >= a.y && a.x >= a.z) at = float2(r.x > 0 ? 2 : 0, 1), st = float2(r.x > 0 ? -r.z : r.z, -r.y) / a.x;
+    else if (a.y >= a.z) at = float2(1, r.y > 0 ? 0 : 2), st = float2(r.x, r.y > 0 ? r.z : -r.z) / a.y;
+    else at = float2(1, r.z > 0 ? 1 : 3), st = float2(r.x, r.z > 0 ? -r.y : r.y) / a.z;
+    return pictures[cast_info.z].SampleLevel(smp, (at + clamp(st * .5 + .5, .5 / 64, 1 - .5 / 64)) / float2(3, 4), 0);
+}
+float4 coat(oout i)
+{
+    int kind = (int)M.u1.w - 1; float3 n = normalize(i.n), v = normalize(eye.xyz - i.p), r = reflect(-v, n); float g = 1 - (cast_info.w ? .4 : .7) * (draw.pass / 65535.);
+    float3 D = .9 * sun_col.rgb * saturate(dot(n, sun_dir.xyz)), G = .9 * sun_col.rgb * pow(saturate(dot(r, sun_dir.xyz)), 3); if (cast_info.w) D *= .33, G *= .1089;
+    float3 L = D * g + ambient.rgb, E = G * g + ambient.rgb, base = M.v2.rgb * L + M.u1.rgb + M.u2.rgb * E, c; float4 env = around(r), x = 1;
+    float3 spec = env.a * M.v1.rgb * pow(g, 6); float f = M.v2.w < 0 ? .08 + .6 * pow(1 - saturate(dot(n, v)), 3) : M.v2.w, a = M.diffuse.a; uint skin = (uint)M.u3.x;
+    if (kind && skin) x = pictures[skin].Sample(smp, i.uv);
+    if (M.cut) { float cover = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (cover <= 0) discard; a *= cover; }
+    float3 mirrored = f * env.rgb, own = x.rgb;
+    if (kind >= 3 && M.v3.x >= 0) own = max(x.rgb - M.v3.xyz * (1 - x.a), 0);       /* the paint was mixed into the picture already: take it out again */
+    else if (kind >= 3) own = x.rgb * x.a;
+    float3 q = skin && M.t2 ? pictures[M.t2].Sample(smp, i.uv).rgb : 0; float scratch = M.t2 ? pictures[M.t2].Sample(smp, i.uv).a * saturate(i.col.r) : 0;
+    if (kind == 1) c = 2 * (base * x.rgb + spec) + mirrored;
+    else if (kind == 2) { float3 b = base * x.rgb; c = lerp(b, 2 * (b + spec) + mirrored, x.a); }
+    else if (kind == 3) c = 2 * ((1 - x.a) * base + L * own / 2 + spec) + mirrored;
+    else if (kind == 4) c = (1 - x.a) * (2 * (base + spec) + mirrored) + L * own;
+    else if (kind == 5) c = 2 * ((1 - x.a) * base + own * base + spec) + mirrored;
+    else c = 2 * (base + spec) + mirrored;
+    if (kind == 1 && !M.cut) a *= x.a;
+    c = lerp(c, 2 * L * q, scratch);
+    return float4(haze(c, i.p), a);
+}
 float4 object_ps(oout i, bool front : SV_IsFrontFace) : SV_Target
 {
+    if (M.u1.w > 0 && cast_info.z) return coat(i);
     float4 x = pictures[M.t1].Sample(smp, i.uv); float a = 1; float3 n = normalize(i.n);
     if (M.cut) { a = saturate((x.a - .5) / max(fwidth(x.a), .001) + .5); if (a <= 0) discard; }
     if (M.t2) { float4 q = pictures[M.t2].Sample(smp, i.uv); x.rgb = lerp(x.rgb, q.rgb, q.a * saturate(i.col.r)); }          /* a car's scratches */
@@ -74,6 +106,14 @@ float4 object_ps(oout i, bool front : SV_IsFrontFace) : SV_Target
     return float4(haze(x.rgb * M.diffuse.rgb * 2 * M.gain * l, i.p), a);
 }
 float4 glass_ps(oout i, bool front : SV_IsFrontFace) : SV_Target { return float4(object_ps(i, front).rgb, M.diffuse.a); }     /* windows of cars */
+
+/* a rotor (the original's rule): its picture turns about its middle, 10 rad/s, and is blended */
+float2 spun(float2 uv) { float a = right.w * 10, s = sin(a), k = cos(a); float2 q = uv - .5; return clamp(float2(q.x * k - q.y * s, q.x * s + q.y * k) + .5, .5 / 128, 1 - .5 / 128); }
+float4 rotor_ps(oout i) : SV_Target
+{
+    float4 x = pictures[M.t1].Sample(smp, spun(i.uv)); float3 n = normalize(i.n), l = sun_col.rgb * saturate(dot(n, sun_dir.xyz)) * (1 - i.col.w) + ambient.rgb * (1 + .4 * n.y);
+    return float4(haze(x.rgb * M.diffuse.rgb * 2 * M.gain * l, i.p), x.a);
+}
 
 /* the shadow a car throws (the original's rule): first its shape as the sun sees it, how near to the sun it is; then the ground once more */
 float4 cast_vs(oin i) : SV_Position
@@ -127,8 +167,22 @@ sout sky_vs(uint id : SV_VertexID)
     o.pos = float4(c, 0, 1), o.d = fwd.xyz + right.xyz * c.x + up.xyz * c.y;      /* depth 0 = far away */
     return o;
 }
+/* World Racing 2's sky: a flat roof at height 2048, the clouds fixed to the ground, the colour of its FogTab fixed to the eye, fog colour where there is neither;
+ * the sun's picture, a square across the sight, added where the weather has a sun */
+float3 roofed(float3 d)
+{
+    float t = (2048 - eye.y) / max(d.y, 1e-6); float2 off = d.xz * t, at = (eye.xz + off) * .0001; float3 c = fog_col.rgb;
+    float4 cloud = pictures[M.t1].SampleGrad(smp, at, ddx(at), ddy(at)), tab = pictures[M.t2].SampleLevel(smp, clamp(off / 100000 + .5, .5 / 256, 1 - .5 / 256), 0);
+    if (d.y > 0 && t < 200000) c = lerp(c, lerp(cloud.rgb, tab.rgb, tab.a), cloud.a);
+    if (M.t3 && dot(fwd.xyz, sun_dir.xyz) > .1 && dot(fwd.xyz, d) > 0) {
+        float3 s = sun_dir.xyz * 30000, p = d * (dot(s, fwd.xyz) / dot(d, fwd.xyz)) - s; float2 q = float2(dot(p, normalize(right.xyz)), -dot(p, normalize(up.xyz))) / 14000 + .5;
+        float3 glow = pictures[M.t3].SampleLevel(smp, clamp(q, .5 / 128, 1 - .5 / 128), 0).rgb; if (all(q > 0) && all(q < 1)) c += glow;
+    }
+    return c;
+}
 float4 sky_ps(sout i) : SV_Target
 {
+    if (M.t2) return float4(roofed(normalize(i.d)), 1);
     float3 d = normalize(i.d); float h = saturate(d.y); float3 c = lerp(fog_col.rgb, float3(.30, .45, .68), saturate(h * 1.8));
     float2 at = d.xz / (h + .12) * .16;
     float4 cloud = pictures[M.t1].SampleGrad(smp, at + .5, ddx(at), ddy(at));

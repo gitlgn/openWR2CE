@@ -18,7 +18,7 @@ void draw_resize(int w, int h);
 int  draw_model(const car_mesh *m, const int *pictures);                  /* takes it over; its number, -1 = failed. All models before the scenery */
 void draw_shape(int model, const wr2_mesh_vertex *v);                     /* its corners have moved: as many as before, in the same order; v must stay until it is drawn */
 int  draw_texture(const wr2_picture *p);                                  /* 0 = white, also if it fails */
-typedef struct { int model; float at[3][4]; int only /* this joint of a car + 1, 0 = all */; uint64_t without /* a bit for each joint */; int id /* the same thing has the same one in every frame, 1 .. DRAW_IDS - 1; 0 = stands still */, sign /* 1 = not of this world: no shadow, no mirror image, for rays; 2 = also see-through, a ghost, in the modern look only */; float dirt /* 0 .. 1 */; } draw_thing;                 /* place -> world, one row each for x, y, z */
+typedef struct { int model; float at[3][4]; int only /* this joint of a car + 1, 0 = all */; uint64_t without /* a bit for each joint */; float shade /* 0 in the sun .. 1 in the scenery's shade: dims World Racing 2's paint in the original look */; int id /* the same thing has the same one in every frame, 1 .. DRAW_IDS - 1; 0 = stands still */, sign /* 1 = not of this world: no shadow, no mirror image, for rays; 2 = also see-through, a ghost, in the modern look only */; float dirt /* 0 .. 1 */; } draw_thing;                 /* place -> world, one row each for x, y, z */
 typedef struct { float x0, y0, x1, y1 /* pixels of the window, from the top left */, u0, v0, u1, v1, top[4], bottom[4] /* colours; 1 = as the picture */; int picture; float turn, about[2]; /* rad, clockwise, around this pixel */ } draw_quad;
 int  draw_menu_picture(const wr2_picture *p);                             /* at any time, for quads only; 0 = white, also if it fails */
 int  draw_menu_film(const void *bgra, int w, int h);                        /* the next picture of a film, for quads until the next call; 0 = failed. NULL = no more films, gives its memory back */
@@ -31,6 +31,8 @@ void draw_plain(void);                                                    /* a b
 void draw_effects(const effect_corner *v, const int first[EFFECT_KINDS + 1], const int picture[EFFECT_KINDS]);        /* over the next frame, from effects_show; pictures from draw_texture */
 void draw_lamps(const lamp *l, int n, const lamp_view *v, int nviews);     /* for the next frame; must stay until then */
 void draw_things(const draw_thing *t, int n);                             /* stay until the next call; the first is what the mirrored surroundings are taken around */
+/* World Racing 2's paint, glass and chrome in the original look: what they mirror (Env_Cube, a cross of six sides, from draw_texture; 0 = the simple look), and whether the weather is without sun */
+void draw_coats(int picture, int no_sun);
 /* shadows under cars, the original look only. A blob is a picture laid under a car: corners front left, front right, rear right, rear left.
  * A cast is the car's own shape thrown onto the ground along the sun's rays: its five things (body, wheels) from this one on. Both until the next draw_things */
 typedef struct { float at[4][3], alpha; } draw_blob;

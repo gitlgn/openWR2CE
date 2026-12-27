@@ -83,13 +83,13 @@ static mesh *g_mesh;
 static int *g_first, *g_slot, g_skymat;                    /* g_first: one table for each of the five views */
 static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static struct { uint32_t picture; float haze[3]; } g_heaven[2]; static float g_low;
 static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
-static VkPipeline g_plantpipe; static int g_plantpic; static float g_plant_uv[4][4], g_plant_size[4][2]; static float g_plant_eye[3]; static plane g_plant_see[5]; static int g_plant_far;      /* small plants of the original look */
+static int g_envpic, g_nosunpic; static VkPipeline g_spinpipe; static VkPipeline g_plantpipe; static int g_plantpic; static float g_plant_uv[4][4], g_plant_size[4][2]; static float g_plant_eye[3]; static plane g_plant_see[5]; static int g_plant_far;      /* small plants of the original look */
 
 /* the modern look */
 #define HDR VK_FORMAT_R16G16B16A16_SFLOAT
 #define SHADOW 2048
 #define STEPS 6                                          /* of the bloom */
-enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_GLASS, P_FX, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_WET, P_FX_BEHIND, P_RAIN, P_DROPS, P_BEAMS, P_MOVES, P_MOVED, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_MERGE, P_STEADY, P_TILES, P_BLUR, P_LENS, P_EYES,
+enum { P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, P_DEPTH_GROUND, P_DEPTH_HOLES, P_DEPTH_OBJECTS, P_DEPTH_GRASS, P_GROUND, P_OBJECTS, P_GRASS, P_SKY, P_WATER, P_FINAL, P_CAR, P_GLASS, P_FX, P_AROUND_GROUND, P_AROUND_OBJECTS, P_AROUND_SKY, P_WET, P_FX_BEHIND, P_RAIN, P_DROPS, P_BEAMS, P_MOVES, P_MOVED, P_ROTOR, P_EFFECTS, P_SMOOTH, P_DOWN, P_UP, P_MERGE, P_STEADY, P_TILES, P_BLUR, P_LENS, P_EYES,
     P_RAY_GROUND, P_RAY_CAR, P_RAY_GLASS, P_RAY_WATER, P_RAY_WET, P_SUN_TRACE, P_SUN_CALM, P_SUN_SMOOTH, P_LIGHT_TRACE, P_LIGHT_CALM, P_LIGHT_SMOOTH /* from P_RAY_GROUND on only with g_rays */, P_COUNT };
 static VkPipeline g_mod[P_COUNT]; static VkPipelineLayout g_mlayout; static VkDescriptorSetLayout g_mset; static VkDescriptorSet g_big; static VkSampler g_cmp, g_clamp;
 #define VIEWS (8 + LAMP_VIEWS)                                          /* the eye, four shadow maps, the surroundings of the car, from above for the rain, from headlights, the driving mirror */
@@ -438,6 +438,7 @@ static int swapchain(void)
 }
 
 typedef struct { const uint32_t *vs; size_t nvs; const uint32_t *ps; size_t nps; const VkPipelineVertexInputStateCreateInfo *input; int see_through /* 2 = colours multiplied with alpha */, depth_write, one_sample, no_depth; float push; VkFormat color; VkPipelineLayout layout; uint32_t views /* a bit for each layer drawn at once */; } pipe_kind;
+#define ROTOR 2                                          /* a mesh part's cut: it is a rotor */
 #define SHADERS(v, p) v, sizeof v, p, sizeof p
 static VkPipeline pipeline(pipe_kind k)
 {
@@ -568,6 +569,7 @@ static int pipelines(void)
             [P_WATER] = {SHADERS(ground2_vs, water_ps), &g, 1, 0, 0, 0, 0, HDR, g_mlayout}, [P_FINAL] = {SHADERS(sky2_vs, final_ps), &none, 0, 0, 1, 1, 0, FORMAT, g_mlayout},
             [P_FX] = {SHADERS(fx2_vs, fx2_ps), &x, 2, 0, 0, 0, 0, HDR, g_mlayout},
             [P_GLASS] = {SHADERS(object2_vs, car_ps), &o, 1, 0, 0, 0, 0, HDR, g_mlayout},
+            [P_ROTOR] = {SHADERS(object2_vs, rotor2_ps), &o, 1, 0, 0, 0, 0, HDR, g_mlayout},
             [P_CAR] = {SHADERS(object2_vs, car_ps), &o, 0, 1, 0, 0, 0, HDR, g_mlayout}, [P_AROUND_GROUND] = {SHADERS(around_ground_vs, around_ground_ps), &g, 0, 1, 1, 0, 0, HDR, g_mlayout, 63},
             [P_AROUND_OBJECTS] = {SHADERS(around_object_vs, around_object_ps), &o, 0, 1, 1, 0, 0, HDR, g_mlayout, 63}, [P_AROUND_SKY] = {SHADERS(around_sky_vs, around_sky_ps), &none, 0, 0, 1, 0, 0, HDR, g_mlayout, 63},
             [P_WET] = {SHADERS(ground2_vs, wet_ps), &g, 2, 0, 0, 0, 0, HDR, g_mlayout}, [P_FX_BEHIND] = {SHADERS(fx2_vs, fx_behind_ps), &x, 2, 0, 1, 1, 0, HDR, g_mlayout},
@@ -589,6 +591,10 @@ static int pipelines(void)
             VkPipelineVertexInputStateCreateInfo t = x; t.pVertexBindingDescriptions = &tb, t.vertexAttributeDescriptionCount = COUNT(ta), t.pVertexAttributeDescriptions = ta;
             const pipe_kind plant = {SHADERS(plant_vs, plant_ps), &t, 0, 1, 0, 0, 0, FORMAT, g_layout};
             ok &= (g_plantpipe = pipeline(plant)) != VK_NULL_HANDLE;
+        }
+        {
+            const pipe_kind spin = {SHADERS(object_vs, rotor_ps), &o, 1, 0, 0, 0, 0, FORMAT, g_layout};
+            ok &= (g_spinpipe = pipeline(spin)) != VK_NULL_HANDLE;
         }
         g_mod[P_EFFECTS] = compute(effects_cs, sizeof effects_cs), g_mod[P_SMOOTH] = compute(smooth_cs, sizeof smooth_cs), g_mod[P_DOWN] = compute(down_cs, sizeof down_cs), g_mod[P_UP] = compute(up_cs, sizeof up_cs);
         g_mod[P_MERGE] = compute(merge_cs, sizeof merge_cs), g_mod[P_STEADY] = compute(steady_cs, sizeof steady_cs), g_mod[P_TILES] = compute(tiles_cs, sizeof tiles_cs), g_mod[P_BLUR] = compute(blur_cs, sizeof blur_cs), g_mod[P_LENS] = compute(lens_cs, sizeof lens_cs), g_mod[P_EYES] = compute(eyes_cs, sizeof eyes_cs);
@@ -952,6 +958,13 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     }
     g_skymat = nmat, nmat += s->nskies;
     for (i = 0; i < s->nskies; i++) snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].sky), mat[g_skymat + i].tex[0] = g_skypic[i] = picture(path, 0);
+    if (!s->game) for (i = 0; i < s->nskies; i++) {      /* the original look's sky and sun */
+        wr2_picture p;
+        snprintf(path, sizeof path, "%s/Clouds/%s.ptx", game, s->sky[i].fogtab);
+        if (!s->sky[i].fogtab[0] || !wr2_load_picture(path, &p)) { snprintf(path, sizeof path, "%s/stdstuff/rangefogtable.ptx", game); if (!wr2_load_picture(path, &p)) continue; }
+        mat[g_skymat + i].tex[1] = take_picture(p, 0);
+        snprintf(path, sizeof path, "%s/All/extra/sun1.ptx", s->folder), mat[g_skymat + i].tex[2] = g_nosunpic ? 0 : picture(path, 0);
+    }
     for (i = 0; i < s->nkinds; i++) {
         wr2_mesh m; mesh *d = &g_mesh[i]; int used = 0;
         for (k = 0; k < s->nobjs; k++) used |= s->obj[k].kind == i;
@@ -969,6 +982,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
             if (j < k) q->tex[0] = mat[nmat + j].tex[0];
             else if (!world_object_picture(s, p, &pic_) || !(q->tex[0] = take_picture(pic_, 1))) ++*missing, fprintf(stderr, "missing texture %s of %s\n", p->tex, s->kind[i]);
         }
+        for (k = 0; k < d->nparts; k++) if (!SDL_strncasecmp(m.part[k].tex, "rotor", 5) && (!m.part[k].tex[5] || m.part[k].tex[5] == '.')) m.part[k].cut = ROTOR;      /* a disc that turns and is seen through; rays and shadows take it as before */
         d->bends = s->prop[i][0] == 6 || s->prop[i][0] == 16;
         for (d->leafy = g_rays ? calloc(d->nparts + 1, sizeof *d->leafy) : NULL, k = 0; k < d->nparts; k++) if (m.part[k].leaves) {      /* they turn to whoever looks, a ray finds them standing: each twice, across each other */
             const wr2_mesh_part *p = &m.part[k]; int turn_;
@@ -990,6 +1004,11 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         for (k = 0; k < d->nparts; k++) {
             material *q = &mat[nmat++]; const car_part *p = &d->part[k];
             memset(q, 0, sizeof *q), q->mode = p->surface, q->cut = p->cut, q->gain = 1, memcpy(q->diffuse, p->colour, 12), q->diffuse[3] = 1 - p->clear, q->tex[0] = p->picture, q->tex[1] = p->scratch, q->tex[2] = p->dirt;
+            if (p->shader) {      /* the original look's own: ambient, specular, the second specular, diffuse; then picture, paint in it */
+                const float *from[4] = {p->ambient, p->specular, p->specular2, p->diffuse}; int j_;
+                for (j_ = 0; j_ < 4; j_++) memcpy(q->layer[j_], from[j_], 12);
+                q->layer[0][3] = (float)p->shader, q->layer[3][3] = p->fresnel, q->layer[4][0] = (float)p->skin, memcpy(q->layer[5], p->premix, 12);
+            }
         }
     }
     for (i = 0; i < g_ncorners; i++) memset(g_corner[i].colour, 0, sizeof g_corner->colour);        /* here: how scratched */
@@ -1023,7 +1042,7 @@ int draw_model(const car_mesh *m, const int *pictures)
     g_corner = v;
     if (!(d->part = malloc((size_t)m->nparts * sizeof *d->part + 1))) return -1;
     memcpy(v + g_ncorners, m->vert, (size_t)m->nverts * sizeof *v), memcpy(d->part, m->part, (size_t)m->nparts * sizeof *d->part);
-    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0, d->part[i].dirt = m->part[i].dirt ? pictures[m->part[i].dirt - 1] : 0;
+    for (i = 0; i < m->nparts; i++) d->part[i].picture = m->part[i].picture < 0 ? 0 : pictures[m->part[i].picture], d->part[i].skin = m->part[i].skin ? pictures[m->part[i].skin - 1] : 0, d->part[i].scratch = m->part[i].scratch ? pictures[m->part[i].scratch - 1] : 0, d->part[i].dirt = m->part[i].dirt ? pictures[m->part[i].dirt - 1] : 0;
     for (i = 0; i < m->nverts * 3; i++) { const float x = m->vert[i / 3].pos[i % 3]; if (i < 3 || x < d->lo[i % 3]) d->lo[i % 3] = x; if (i < 3 || x > d->hi[i % 3]) d->hi[i % 3] = x; }
     d->next = NULL, d->first = g_ncorners, d->count = m->nverts, d->nparts = m->nparts, g_ncorners += m->nverts;
     return g_nmodels++;
@@ -1046,6 +1065,7 @@ static void new_shapes(VkCommandBuffer c)
 }
 static const lamp *g_lamp; static const lamp_view *g_lamp_view; static int g_nlamps, g_nlamp_views;
 void draw_lamps(const lamp *l, int n, const lamp_view *v, int nviews) { g_lamp = l, g_nlamps = SDL_clamp(n, 0, LAMPS), g_lamp_view = v, g_nlamp_views = SDL_clamp(nviews, 0, LAMP_VIEWS); }
+void draw_coats(int picture, int no_sun) { g_envpic = picture, g_nosunpic = no_sun; }
 void draw_things(const draw_thing *t, int n) { g_nthings = SDL_clamp(n, 0, THINGS), memcpy(g_thing, t, (size_t)g_nthings * sizeof *t), g_nblobs = g_ncasts = 0; }
 void draw_shadows(const draw_blob *b, int n, int picture, const draw_cast *c, int ncasts)
 {
@@ -1119,7 +1139,8 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_c
         for (m = &g_model[g_thing[i].model], k = 0; k < m->nparts; k++) {
             uint32_t p[4] = {0}; p[0] = m->mat + k, p[1] = pass, p[2] = (uint32_t)(SDL_clamp(g_thing[i].dirt, 0, 1) * 65535), p[3] = g_thing[i].sign == 2;
             if (((m->part[k].clear > 0) != clear && !p[3]) || (g_thing[i].only && m->part[k].joint != g_thing[i].only) || (m->part[k].joint && g_thing[i].without >> (m->part[k].joint - 1) & 1)) continue;
-            vkCmdPushConstants(c, modern ? g_mlayout : g_layout, STAGES, 0, modern ? 16 : 4, p), vkCmdDraw(c, m->part[k].count, 1, m->first + m->part[k].first, g_s.nobjs * VIEWS + i), n->calls++, n->triangles += m->part[k].count / 3;
+            if (!modern) p[1] = (uint32_t)(SDL_clamp(g_thing[i].shade, 0, 1) * 65535);
+            vkCmdPushConstants(c, modern ? g_mlayout : g_layout, STAGES, 0, modern ? 16 : 8, p), vkCmdDraw(c, m->part[k].count, 1, m->first + m->part[k].first, g_s.nobjs * VIEWS + i), n->calls++, n->triangles += m->part[k].count / 3;
         }
     }
     vkCmdSetCullMode(c, VK_CULL_MODE_NONE);
@@ -1227,6 +1248,19 @@ static void under_cars(frame_data *f, int sky)
         memset(o, 0, sizeof *o), memcpy(o->pos, g_blob[i].at[q], 12), o->uv[0] = q == 1 || q == 2 ? 1.f : 0.f, o->uv[1] = q > 1 ? 1.f : 0.f, o->colour[3] = alpha;       /* black */
     }
 }
+static void tell(VkCommandBuffer c, uint32_t material, uint32_t pass, uint32_t a, uint32_t b);
+/* rotors, blended over all that is solid */
+static void draw_rotors(VkCommandBuffer c, int modern, const int *first, draw_count *n)
+{
+    int i, j, l, bound = 0;
+    for (i = 0; i < g_s.nkinds; i++) for (j = 0; j < g_mesh[i].nparts; j++) if (g_mesh[i].part[j].cut == ROTOR) for (l = 0; l < 4; l++) {
+        const mesh *m = &g_mesh[i]; int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
+        if (b <= 0 || (m->part[j].lod >= 0 && m->part[j].lod != l)) continue;
+        if (!bound) use(c, 1, g_mvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, modern ? g_mod[P_ROTOR] : g_spinpipe), vkCmdSetCullMode(c, VK_CULL_MODE_NONE), bound = 1;
+        if (modern) tell(c, m->mat + j, 0, 0, 0); else name(c, m->mat + j);
+        vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
+    }
+}
 /* the scenery and the cars the simple way, into whatever is open */
 static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, draw_count *n)
 {
@@ -1236,7 +1270,7 @@ static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, dr
         use(c, 1, g_mvert.b, g_mindex.b);
         for (i = 0; i < g_s.nkinds; i++) for (l = 0; l < 4; l++) {
             const mesh *m = &g_mesh[i]; int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
-            if (b > 0) for (one_sided(c, g_s.prop[i][0] != 3), j = 0; j < m->nparts; j++) if (m->part[j].lod < 0 || m->part[j].lod == l)
+            if (b > 0) for (one_sided(c, g_s.prop[i][0] != 3), j = 0; j < m->nparts; j++) if ((m->part[j].lod < 0 || m->part[j].lod == l) && m->part[j].cut != ROTOR)
                 name(c, m->mat + j), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
         }
         one_sided(c, 0);
@@ -1248,6 +1282,7 @@ static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, dr
         if (!j && g_plain) draw_under(c, n), draw_plants(c, n);
         if (!j) use(c, 2, VK_NULL_HANDLE, VK_NULL_HANDLE), name(c, g_skymat + sky), vkCmdDraw(c, 3, 1, 0, 0);
     }
+    if (count) draw_rotors(c, 0, first, n);
     draw_fx(c, g_layout, g_fxpipe, 0, EFFECT_SMOKE, n);
     if (g_nthings) use(c, 4, g_cvert.b, g_mindex.b), draw_cars(c, 0, 0, 1, n);
     draw_fx(c, g_layout, g_fxpipe, EFFECT_SMOKE, EFFECT_WATER, n);
@@ -1364,7 +1399,7 @@ static void draw_objects(VkCommandBuffer c, int pipe, int pass, draw_count *n)
     use(c, 1, g_mvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[pipe]);
     for (i = 0; i < g_s.nkinds; i++) for (l = 0; l < 4; l++) {
         const mesh *m = &g_mesh[i]; int a = first[4 * i + l], b = first[4 * i + l + 1] - a;
-        if (b > 0) for (one_sided(c, !pass && g_s.prop[i][0] != 3), j = 0; j < m->nparts; j++) if (m->part[j].lod < 0 || m->part[j].lod == l) tell(c, m->mat + j, pass, 0, 0), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
+        if (b > 0) for (one_sided(c, !pass && g_s.prop[i][0] != 3), j = 0; j < m->nparts; j++) if ((m->part[j].lod < 0 || m->part[j].lod == l) && !(m->part[j].cut == ROTOR && (pipe == P_OBJECTS || pipe == P_DEPTH_OBJECTS))) tell(c, m->mat + j, pass, 0, 0), vkCmdDrawIndexed(c, m->part[j].count, b, m->first + m->part[j].first, m->base, a), n->calls++, n->triangles += m->part[j].count / 3 * b;
     }
     one_sided(c, 0);
 }
@@ -1566,6 +1601,7 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     }
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[mirror ? P_RAY_WATER : P_WATER]);
     for (i = 0; i < g_nrun; i++) if (class_of(g_run[i].mat) == 2) tell(c, g_run[i].mat, 0, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
+    draw_rotors(c, 1, g_first, n);
     draw_fx(c, g_mlayout, g_mod[P_FX], 0, EFFECT_SMOKE, n);
     if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[mirror ? P_RAY_GLASS : P_GLASS]), draw_cars(c, 0, 1, 1, n);
     draw_fx(c, g_mlayout, g_mod[P_FX], EFFECT_SMOKE, EFFECT_KINDS, n);
@@ -1768,7 +1804,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         static const float sun_[3] = {.552f, .53f, .50f}; const float up = .76f / SDL_max(f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f, .2f);
         for (i = 0; i < 3; i++) f.sun_col[i] *= sun_[i], f.fog_col[i] = SDL_min(f.fog_col[i] * up, .95f);
     }
-    f.eye[3] = 1 / v->reach, f.right[3] = v->time, f.wind[0] = 1, f.wind[2] = .3f;
+    f.eye[3] = 1 / (!v->look && !g_s.game ? v->reach * (7143 / 14000.f) : v->reach) /* the original's haze is twice as near */, f.right[3] = v->time, f.wind[0] = 1, f.wind[2] = .3f;
     if (v->look && v->air) {                             /* what the sky takes away: the sun goes, haze comes and has no colour */
         const float falls = v->look & LOOK_RAIN ? v->air->rain : 0, wet = v->look & LOOK_RAIN ? v->air->wet : 0, grey = (f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f) * .86f; const float over = SDL_max(SDL_min(falls * 1.6f, 1), v->look & LOOK_RAIN ? v->air->cover : 0);
         f.wind[0] = v->air->wind[0], f.wind[1] = v->air->wind[1], f.wind[2] = v->air->force, f.wind[3] = v->air->blown, f.rain[0] = falls, f.rain[1] = wet, f.rain[2] = over, f.rain[3] = v->look & LOOK_DROPS && v->ndrops > 0 ? 1.f : 0;
@@ -1804,6 +1840,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
     } else g_history = g_awake = g_lensed = 0;
     g_plain = !v->look;
     if (g_plain) under_cars(&f, sky), memcpy(g_plant_eye, v->eye, 12), memcpy(g_plant_see, see, sizeof g_plant_see), g_plant_far = 1280;
+    f.cast_info[2] = (uint32_t)g_envpic, f.cast_info[3] = (uint32_t)g_nosunpic;
     memcpy(f.plant_uv, g_plant_uv, sizeof f.plant_uv);
     for (i = 0; i < 4; i++) f.plant_size[i][0] = g_plant_size[i][0], f.plant_size[i][1] = g_plant_size[i][1];
     memcpy(g_f->data.map, &f, sizeof f);

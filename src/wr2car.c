@@ -108,7 +108,7 @@ out:
 }
 
 /* ---- colours: every material has one value for each paint */
-typedef struct { int textured, holes, shine, columns; float diffuse[3], second[3], mirror, through, scale[2], offset[2], angle; char tex[64]; } matter;
+typedef struct { int textured, holes, shine, columns; float diffuse[3], second[3], ambient[3], specular[3], reflect[3], mirror, through, scale[2], offset[2], angle; char tex[64]; } matter;
 static int column(const char *l, const char *e, int which, float c[3])          /* the colour of a paint; the last one there is if there are fewer */
 {
     int n = 0; unsigned v = 0;
@@ -127,8 +127,10 @@ static int matter_of(const char *t, int id, int paint, matter *m)
         const char *end = strchr(a, '\n'); if (!end) end = e;
         if (!strncmp(a, "MatClass", 8)) { if (sscanf(a + 8, "%x %x %x %x", k, k + 1, k + 2, k + 3) == 4) m->textured = (int)k[1], m->holes = (int)k[2], m->shine = (int)k[3]; }
         else if (!strncmp(a, "Diffuse ", 8)) m->columns = column(a, end, paint, m->diffuse);
-        else if (!strncmp(a, "Reflect ", 8)) { float c[3]; column(a, end, paint, c), m->mirror = (c[0] + c[1] + c[2]) / 3; }
+        else if (!strncmp(a, "Reflect ", 8)) { float c[3]; column(a, end, paint, c), m->mirror = (c[0] + c[1] + c[2]) / 3, memcpy(m->reflect, c, 12); }
         else if (!strncmp(a, "Specular2 ", 10)) column(a, end, paint, m->second);
+        else if (!strncmp(a, "Specular ", 9)) column(a, end, paint, m->specular);
+        else if (!strncmp(a, "Ambient ", 8)) column(a, end, paint, m->ambient);
         else if (!strncmp(a, "Transparency", 12)) sscanf(a + 12, "%f", &m->through);
         else if (!strncmp(a, "Tex1Name \"", 10) && a[10] != '"') sscanf(a + 10, "%63[^\"]", m->tex);
         else if (!strncmp(a, "TexOffset", 9)) sscanf(a + 9, "%f %f", m->offset, m->offset + 1);
@@ -169,7 +171,7 @@ static int painted(wr2_picture *p, const float c[3])     /* p becomes a plain pi
         block(p->data[0] + (size_t)(y / 4 * ((w + 3) / 4) + x / 4) * (p->kind == 3 ? 16 : 8), p->kind, px);
         for (i = 0; i < 16; i++) if (x + i % 4 < w && y + i / 4 < h) memcpy(d + 4 * ((size_t)(y + i / 4) * w + x + i % 4), px[i], 4);
     }
-    for (i = 0; i < w * h; i++) { uint8_t *q = d + 4 * (size_t)i; for (k = 0; k < 3; k++) q[k] = (uint8_t)((q[k] * q[3] + c[2 - k] * 255 * (255 - q[3])) / 255 + .5f); q[3] = 255; }
+    for (i = 0; i < w * h; i++) { uint8_t *q = d + 4 * (size_t)i; for (k = 0; k < 3; k++) q[k] = (uint8_t)((q[k] * q[3] + c[2 - k] * 255 * (255 - q[3])) / 255 + .5f); }          /* q[3] stays: how much is the picture's own, for the original look */
     for (o.w = w, o.h = h, o.kind = 4; ; ) {
         uint8_t *s = d; int nw = w > 1 ? w / 2 : 1, nh = h > 1 ? h / 2 : 1;
         o.data[o.levels] = d, o.size[o.levels++] = w * h * 4;
@@ -268,6 +270,12 @@ static int build(const char *dir, wr2_mesh *m, matter *a, int body, const float 
         if (paint && d->surface == SURFACE_PAINT) d->scratch = picture(dir, "scratch", NULL, c, k, nk) + 1;
         if (body && t->textured >= 3) d->dirt = picture(dir, "dirt", NULL, c, k, nk) + 1;
         if (body && g_plate && t->textured && !_strnicmp(t->tex, "noplate", 7) && (q = plate(c, k, nk)) >= 0) d->picture = q, d->surface = SURFACE_GLOSS, d->colour[0] = d->colour[1] = d->colour[2] = 1;
+        d->shader = t->textured >= 0 && t->textured <= 5 ? t->textured + 1 : 0;
+        d->fresnel = t->reflect[0] + t->reflect[1] + t->reflect[2] == 0 ? 0 : t->shine & 8 ? t->reflect[0] : -1;
+        memcpy(d->diffuse, t->diffuse, 12), memcpy(d->ambient, t->ambient, 12), memcpy(d->specular, t->specular, 12), memcpy(d->specular2, t->second, 12);
+        for (j = 0; j < 3; j++) d->premix[j] = paint ? coat[j] : -1;
+        d->skin = d->picture + 1;
+        if (!d->skin && t->tex[0]) d->skin = picture(dir, t->tex, paint ? coat : NULL, c, k, nk) + 1;       /* glass and chrome: the simple look does without */
         d->first = o->nverts;
         for (j = 0; j < p->count; j++) {
             wr2_mesh_vertex *v = &o->vert[o->nverts++]; float x, y, l;
@@ -292,6 +300,7 @@ int wr2_load_thing(const char *game, const char *name, car *c)
     if ((a = calloc(m.nparts + 1, sizeof *a))) {
         for (j = 0; j < m.nparts; j++) matter_of(t, m.part[j].mat, 0, &a[j]);
         ok = build(dir, &m, a, 0, none, c, k, &nk, NULL, &c->mesh[0]), c->nmeshes = 1;
+            for (j = 0; ok && j < c->mesh[0].nparts; j++) c->mesh[0].part[j].shader = 0;       /* signs and such keep the simple look */
     }
     free(a), free(t), wr2_free_mesh(&m);
     if (!ok) car_free(c);
