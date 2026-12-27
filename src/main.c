@@ -1963,10 +1963,10 @@ int main(int argc, char **argv)
     if (quiet && !shot) return stop(1, "quiet: --shot is missing");
     if (!quiet) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC)) return stop(1, SDL_GetError());
-        if (!(win = SDL_CreateWindow("openWR2CE", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY))) return stop(0, SDL_GetError());
+        if (!(win = SDL_CreateWindow("openWR2CE", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (g_last.full ? SDL_WINDOW_FULLSCREEN : 0) /* from the start: else its empty frame is seen first */))) return stop(0, SDL_GetError());
         SDL_SetWindowMinimumSize(win, 640, 480), SDL_SetWindowAspectRatio(win, 1.25f, 0);      /* narrower, the menu would lose its sides */
-        SDL_GetWindowSize(win, &g_small[0], &g_small[1]);
-        if (g_last.full) whole(win, 1), SDL_SyncWindow(win);
+        g_small[0] = w, g_small[1] = h;
+        if (g_last.full) SDL_SyncWindow(win); else SDL_GetWindowSize(win, &g_small[0], &g_small[1]);
         SDL_GetWindowSizeInPixels(win, &w, &h);
     }
     if (!wr2_is_game(g_folder)) { if (quiet || !ask(win, 0)) return stop(1, "folder of World Racing 2 not found"); remember(1); }
@@ -2054,6 +2054,7 @@ int main(int argc, char **argv)
         g_film.file = 1, scen = f->scenery, snprintf(code, sizeof code, "%s", f->car), paint = f->paint, track = f->track, weather = f->weather & 15, g_last.rain = (f->weather >> 4 & 7) | (f->weather >> 24 & 1) << 3 ? ((f->weather >> 4 & 7) | (f->weather >> 24 & 1) << 3) - 1 : g_last.rain, g_laps = f->laps, rivals = f->rivals, g_last.knock = f->knock & 7, g_last.others = f->things >> 1 & 3, g_last.arms = f->things >> 4 & 1, g_last.alike = f->things >> 5 & 1, g_last.nitro = f->nitro, g_last.traffic = f->traffic, g_last.damage = f->damage, g_ease = f->ease, g_strength = f->strength, g_on = g_free = f->on == 1 || f->on == 2, memset(&g_task, 0, sizeof g_task), g_task.r = f->race, g_task.soft = f->on == 2, driving = there = 1, node = 0;
         memcpy(g_at, f->at, 12), memcpy(g_ahead, f->ahead, 12);
     }
+    if (!quiet && page < 0 && !mission && menu_load(g_folder, g_nice2, &m)) menu_loading(w, h, more_tip()), draw_plain(), draw_show();       /* straight into a drive: something to see meanwhile */
     g_looks = v.look, sky_begin(240), sky_now((v.look & LOOK_RAIN) != 0, 0), drive_ease(g_ease / 100.f), t0 = SDL_GetTicksNS();
     g_night = weather == 4, weather = g_night ? 2 : weather;          /* the game has no night: its day, without the sun */
     if (!world_load(g_folder, g_nice2, scen, weather, track, &s, why, sizeof why)) return stop(quiet, why);

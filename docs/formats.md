@@ -411,6 +411,7 @@ As in the original:
 
 * A triangle of the ground with material mode 224 that touches the car's box tells it the level. The highest one counts, until all eight corners of the box are above it. So a tunnel below a lake stays dry.
 * While the car's middle is h below the level (dm; the level swells by 2.5 sin(t / 2)), it is pulled with -9.81 (1 - h / 2) m/s² up to 2 dm, with (h - 2) / 4 up to 10 dm, with 2 below that.
+* The seas of Miami and Hawaii end where the map ends, yet Miami's freighters sail up to 120 m beyond (paths in `miami.sni`): the original's nearer haze hides it. Ours, modern look: the sea goes on for 6 km (`sea_beyond` in src/draw_vulkan.c); only drawn, nothing can float there.
 * It has 30 s of reserve; under water they run down, outside they come back at a quarter of the speed. Below 10 s the lift fades to -2 m/s²: the car floats for about 20 s and then goes down. Nothing fetches it out, the engine goes on.
 * Each of the six sides whose middle is under water brakes with 0.25 of its speed (full from 1 m of depth on).
 * Drops spring from the line where the surface cuts the hull: one per 16 / (speed along / 8 + 2 x speed up or down) dm and second. The camera stays 3 dm above the water. Dirt comes off from 2 dm of depth on.

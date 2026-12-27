@@ -79,7 +79,7 @@ static VkDescriptorImageInfo *g_pic; static int g_npic;
 
 static wr2_scenery g_s;                                  /* objects, materials, light; not the vertices */
 static buffer g_vert, g_index, g_mvert, g_mindex, g_mats;
-static run *g_run; static int g_nrun;
+static run *g_run; static int g_nrun; static run g_beyond[8]; static int g_nbeyond;      /* the sea outside of the map */
 static mesh *g_mesh;                                     /* of each kind of object; behind them the fuller trees that stand in for flat ones, nparts 0 = none */
 static int g_full;                                        /* those are drawn: LOOK_TREES */
 static int full(int kind) { return g_full && g_mesh[g_s.nkinds + kind].nparts > 0; }
@@ -927,6 +927,29 @@ static void ray_scene(VkCommandBuffer c, const frame_data *f)
     }
 }
 
+/* the sea ends where the map ends, but ships sail beyond that and one sees the end from the shore: it goes on for 6 km. Triangles, with the number of the material in uv; to be freed */
+#define BEYOND 60000.f
+static wr2_vertex *sea_beyond(const wr2_scenery *s, int *count)
+{
+    float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f}; wr2_vertex *v = NULL; int i, j, k, e, n = 0, room = 0, rim;
+    for (*count = 0, i = 0; i < s->nverts; i++) for (k = 0; k < 2; k++) { const float p = s->vert[i].pos[2 * k]; if (p < lo[k]) lo[k] = p; if (p > hi[k]) hi[k] = p; }
+    for (i = 0; i < s->nparts; i++) if ((s->mat[s->part[i].mat].mode & 0xf0) == 224) for (j = s->part[i].poly; j < s->part[i].poly + s->part[i].npoly && j < s->npolys; j++) for (e = 0; e < 3; e++) {
+        const wr2_vertex *a = &s->vert[s->index[3 * j + e]], *b = &s->vert[s->index[3 * j + (e + 1) % 3]];
+        for (rim = 0; rim < 4; rim++) {                  /* an edge that lies on this side of the map */
+            const int axis = 2 * (rim & 1), other = 2 - axis; const float at = rim & 2 ? hi[rim & 1] : lo[rim & 1], to = at + (rim & 2 ? BEYOND : -BEYOND); wr2_vertex q[4]; static const int as[6] = {0, 1, 2, 0, 2, 3};
+            if (fabsf(a->pos[axis] - at) > 1 || fabsf(b->pos[axis] - at) > 1 || fabsf(a->pos[other] - b->pos[other]) < 1 || fabsf(a->pos[1] - b->pos[1]) > 1) continue;
+            q[0] = *a, q[1] = *b, q[2] = *b, q[3] = *a, q[2].pos[axis] = q[3].pos[axis] = to;
+            for (k = 0; k < 2; k++) {                    /* at a corner of the map it opens, so that both sides meet */
+                const float c = q[k].pos[other], m = fabsf(c - lo[1 - (rim & 1)]) < 1 ? -BEYOND : fabsf(c - hi[1 - (rim & 1)]) < 1 ? BEYOND : 0;
+                q[3 - k].pos[other] += m;
+            }
+            if (n + 6 > room) { wr2_vertex *w = realloc(v, (size_t)(room = 2 * room + 384) * sizeof *v); if (!w) { free(v); return NULL; } v = w; }
+            for (k = 0; k < 6; k++) v[n] = q[as[k]], v[n].uv[0] = (float)s->part[i].mat, v[n++].uv[1] = 0;
+        }
+    }
+    *count = n;
+    return v;
+}
 /* World Racing 2 paints surf and turquoise water onto the bottom of its seas (pictures wellen, wasser1 ..): says which layers those are, and how high the sea stands */
 static int painted_sea(const wr2_scenery *s, int t) { return t < s->ntex && (!SDL_strcasecmp(s->tex[t], "wellen") || !SDL_strcasecmp(s->tex[t], "See") || (!SDL_strncasecmp(s->tex[t], "wasser", 6) && SDL_strlen(s->tex[t]) == 7 && SDL_isdigit((unsigned char)s->tex[t][6]))); }
 static void shores(const wr2_scenery *s, material *mat)
@@ -974,7 +997,21 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         if (class_of(p->mat) == 0) g_nopaque = n; else if (class_of(p->mat) == 1) g_nholes = n - g_nopaque;
     }
     for (g_low = 1e9f, i = 0; i < s->nverts; i++) g_low = SDL_min(g_low, s->vert[i].pos[1]);
-    g_vert = upload(s->vert, s->nverts * sizeof(wr2_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), g_index = upload(x, (size_t)n * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | traced);
+    {
+        wr2_vertex *more = NULL; int extra = 0, last = n; uint32_t *y = NULL;
+        if (!s->game && (more = sea_beyond(s, &extra)) && (y = realloc(x, ((size_t)n + extra) * 4))) {
+            for (x = y, i = 0; i < extra; i += 3) {       /* its material came along in uv */
+                const int mat = (int)more[i].uv[0];
+                if (!g_nbeyond || g_beyond[g_nbeyond - 1].mat != mat) { if (g_nbeyond == COUNT(g_beyond)) break; g_beyond[g_nbeyond].mat = mat, g_beyond[g_nbeyond].first = n, g_beyond[g_nbeyond++].count = 0; }
+                for (k = 0; k < 3; k++) x[n++] = (uint32_t)(s->nverts + i + k);
+                g_beyond[g_nbeyond - 1].count += 3;
+            }
+            if ((y = malloc(((size_t)s->nverts + extra) * sizeof *more))) memcpy(y, s->vert, (size_t)s->nverts * sizeof *more), memcpy((wr2_vertex *)y + s->nverts, more, (size_t)extra * sizeof *more), g_vert = upload(y, ((size_t)s->nverts + extra) * sizeof *more, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), free(y);
+        }
+        if (!g_vert.b) n = last, g_nbeyond = 0, g_vert = upload(s->vert, s->nverts * sizeof(wr2_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced);
+        free(more);
+    }
+    g_index = upload(x, (size_t)n * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | traced);
     free(order), free(x);
     for (i = 0; i < s->ntex; i++) { wr2_picture p; if (!world_picture(s, i, &p) || !(tex[i] = take_picture(p, 1))) ++*missing, fprintf(stderr, "missing texture %s\n", s->tex[i]); }
     mat = grow(mat, &rmat, nmat + s->nskies + 256, sizeof *mat), memset(mat, 0, rmat * sizeof *mat);
@@ -1666,6 +1703,7 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     }
     vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[mirror ? P_RAY_WATER : P_WATER]);
     for (i = 0; i < g_nrun; i++) if (class_of(g_run[i].mat) == 2) tell(c, g_run[i].mat, 0, 0, 0), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
+    for (i = 0; i < g_nbeyond && v->look & LOOK_WAVES; i++) tell(c, g_beyond[i].mat, 0, 0, 0), vkCmdDrawIndexed(c, g_beyond[i].count, 1, g_beyond[i].first, 0, 0), n->calls++, n->triangles += g_beyond[i].count / 3;
     draw_rotors(c, 1, g_first, n);
     draw_fx(c, g_mlayout, g_mod[P_FX], 0, EFFECT_SMOKE, n);
     if (g_nthings) use(c, 1, g_cvert.b, g_mindex.b), vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_mod[mirror ? P_RAY_GLASS : P_GLASS]), draw_cars(c, 0, 1, 1, n);
