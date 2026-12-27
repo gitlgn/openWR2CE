@@ -601,6 +601,7 @@ static int face_point(const source *t, const cell *c, const uint8_t *f)  /* its 
 
 static void forget(source *t) { free(t->raw), free(t->c), free(t->tile), free(t->order), free(t->up), free(t->tunnel), free(t->paved), free(t->banked), free(t->idl), memset(t, 0, sizeof *t); }
 
+static int g_light;                                      /* openWR2CE: the road alone is wanted, for a map */
 static int read_track(int s, int second, source *t)      /* 0 = not there or broken */
 {
     const scenario *c = &g_scen[s];
@@ -664,6 +665,8 @@ static int read_track(int s, int second, source *t)      /* 0 = not there or bro
         t->gx0 -= MARGIN, t->gz0 -= MARGIN, t->gw = gx1 + MARGIN - t->gx0 + 1, t->gh = gz1 + MARGIN - t->gz0 + 1;
     }
     t->nv += (t->gw + 1) * (t->gh + 1), t->nf += t->gw * t->gh;
+    if (g_light)
+        return 1;
     if (g_plateau) {
         if (!highland(t))
             goto bad;
@@ -1248,6 +1251,28 @@ int n1_zones(const char *track, const char *level, int n, signed char *zone, int
 
 /* openWR2CE: per road point of ours, where computer drivers of a Hellcat use its turbine: where they are flat out (road flag 7, ended by the speeds 1 .. 6)
  * in a turbine stretch (10 on, 11 off), both held on along the road */
+int n1_line(const char *track, const char *level, float (**xyz)[3])
+{
+    char name[32];
+    const char *rest;
+    int s, second, back, i, n = 0;
+    source t;
+    point *r;
+    *xyz = NULL;
+    snprintf(name, sizeof name, "%s\\", track);
+    if ((s = scenario_of(name, &rest)) < 0)
+        return -1;
+    if (strlen(level) != strlen(g_scen[s].dir) + 1 || !level_of(s, level, &second, &back))
+        return 0;
+    g_light = 1, i = read_track(s, second, &t), g_light = 0;
+    if (!i)
+        return 0;
+    if ((r = road(&t, back, &n)) != NULL && n > 0 && (*xyz = malloc((size_t)n * sizeof **xyz)) != NULL)
+        for (i = 0; i < n; i++)
+            memcpy((*xyz)[i], r[i].pos, sizeof **xyz);
+    free(r), forget(&t);
+    return *xyz ? n : 0;
+}
 int n1_turbo_road(const char *track, const char *level, int n, unsigned char *mask)
 {
     char name[32], *m;

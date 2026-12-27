@@ -94,6 +94,7 @@ uint8_t *n2track_read_game(const char *game, const char *path, size_t *size)
 uint8_t *(*n2track_read)(const char *game, const char *path, size_t *size) = n2track_read_game;
 int (*n2track_zones)(const char *folder, const char *level, int n, signed char *zone, int *land);
 int (*n2track_turbo)(const char *, const char *, int, unsigned char *);
+int (*n2track_way)(const char *, const char *, float (**)[3]);
 
 /* a name out of a file that becomes part of a path */
 static int plain(const char *s) { return *s && !strpbrk(s, "/\\:") && !strstr(s, ".."); }
@@ -761,6 +762,24 @@ static void open_road(wr2_scenery *s, const wr2_node *node, int n)
     }
 }
 
+int n2track_line(const char *game, const char *level, int reversed, int mirrored, float (**xyz)[3])
+{
+    n2track_entry list[64]; char folder[24] = "", name[32] = ""; uint8_t *b; size_t n = 0, from; int i, k, nr = -1; const int count = n2track_list(game, list, 64);
+    *xyz = NULL;
+    for (i = 0; i < count; i++) if (!_stricmp(list[i].level, level)) strcpy(folder, list[i].folder), snprintf(name, sizeof name, "%s", list[i].level);
+    if (!*folder) return 0;
+    if (reversed) name[0] = 'R';
+    if (n2track_way) nr = n2track_way(folder, name, xyz);
+    if (nr < 0) {
+        if (!(b = read_in(game, &n, folder, "", name, ".LVL"))) return 0;
+        nr = n >= 12 ? (int)le16(b + 4) : 0, from = n >= 12 ? 12 + 16u * (size_t)le16(b) + 48u * (size_t)le16(b + 2) : 0;
+        if (nr < 8 || from + 76u * (size_t)nr > n || !(*xyz = malloc((size_t)nr * sizeof **xyz))) { free(b); return 0; }
+        for (i = 0; i < nr; i++) for (k = 0; k < 3; k++) (*xyz)[i][k] = finite0(lef(b + from + 76 * (size_t)i + 4 * k));
+        free(b);
+    }
+    for (i = 0; mirrored && i < nr; i++) (*xyz)[i][0] = -(*xyz)[i][0];
+    return nr;
+}
 int n2track_load(const char *game, const char *level, int reversed, int mirrored, wr2_scenery *s, wr2_node **node, int *nnodes, n2track_info *info, char *why, int nwhy)
 {
     n2track_entry list[64]; n2track_info own; char folder[24] = "", name[32], shown[40]; uint8_t *b = NULL, *t = NULL, *o = NULL; size_t n = 0, nt = 0, no = 0, need;

@@ -438,21 +438,22 @@ void effects_jet(int style) { g_jet = style, g_njetlights = 0; }
 static void jet(const float size[2], const float at[3][4], const float eye[3], float power, int pop, int seed)
 {
     static const float LONG[4] = {0, 14, 4.2f, 8}, WIDE[4] = {0, 1.5f, 1.05f, .9f}, LIGHT[4][3] = {{0}, {7, 2.2f, .4f}, {3.6f, 1.7f, .6f}, {1.4f, 2.2f, 6}}; static const int as[6] = {0, 1, 2, 2, 1, 3};
-    const float big = .6f + .2f * size[0], l = (pop ? g_jet == 2 ? 2.3f : 3.2f : LONG[g_jet]) * big * (.45f + .55f * power), w = (pop ? g_jet == 2 ? 1 : 1.3f : WIDE[g_jet]) * big; float d[3], v[3], side[3], a[3], b[3], n; int i, k, disc;
-    if (power < .02f || g_nflame + 12 > FLAMES) return;
+    const int turbine = size[1] > 10, look = turbine && g_jet == 2 ? 1 : g_jet;      /* a turbine's fills its nozzle and is as in N.I.C.E. 1's film, unless blue was chosen; size: the nozzle's radius and the flame's length */
+    const float big = .6f + .2f * size[0], l = turbine ? size[1] * (.6f + .4f * power) : (pop ? g_jet == 2 ? 2.3f : 3.2f : LONG[g_jet]) * big * (.45f + .55f * power), w = turbine ? size[0] * 1.7f : (pop ? g_jet == 2 ? 1 : 1.3f : WIDE[g_jet]) * big; float d[3], v[3], side[3], a[3], b[3], n; int i, k, disc;
+    if (power < .02f || (turbine && pop) || g_nflame + 18 > FLAMES) return;
     for (k = 0; k < 3; k++) d[k] = at[k][2], v[k] = eye[k] - at[k][3];
     for (n = 1 / sqrtf(dot(v, v) + 1e-6f), k = 0; k < 3; k++) v[k] *= n;
     cross(d, v, side), n = sqrtf(dot(side, side)); if (n < 1e-3f) side[0] = 1, n = 1;
     for (k = 0; k < 3; k++) side[k] /= n;
     { const float up[3] = {0, 1, 0}; cross(up, v, a), n = sqrtf(dot(a, a)) + 1e-6f; for (k = 0; k < 3; k++) a[k] /= n; } cross(v, a, b);
-    for (disc = 0; disc < 2; disc++) for (i = 0; i < 6; i++) {
+    for (disc = 0; disc < 2 + turbine; disc++) for (i = 0; i < 6; i++) {      /* the third: the nozzle's mouth itself glows */
         effect_corner *o = &g_flame[g_nflame++]; const float u = (float)(as[i] >> 1), s = as[i] & 1 ? 1.f : -1.f;
-        for (k = 0; k < 3; k++) o->pos[k] = at[k][3] + (disc ? (a[k] * s + b[k] * (u * 2 - 1)) * w * 1.7f + v[k] * .6f + d[k] * .4f : d[k] * u * l + side[k] * s * w);
-        o->uv[0] = 4.f * (g_jet + 3 * disc) + .001f + u * .998f, o->uv[1] = s, o->colour[0] = (uint8_t)(255 * fminf(power, 1)), o->colour[1] = (uint8_t)(seed * 37), o->colour[2] = pop ? 255 : 0, o->colour[3] = 255;
+        for (k = 0; k < 3; k++) o->pos[k] = at[k][3] + (disc == 2 ? (at[k][0] * s + at[k][1] * (u * 2 - 1)) * size[0] * 1.9f + d[k] * .15f : disc ? (a[k] * s + b[k] * (u * 2 - 1)) * w * 1.7f + v[k] * .6f + d[k] * .4f : d[k] * u * l + side[k] * s * w);
+        o->uv[0] = 4.f * (look + 3 * (disc > 0)) + .001f + u * .998f, o->uv[1] = s, o->colour[0] = (uint8_t)(255 * fminf(power, 1)), o->colour[1] = (uint8_t)(seed * 37), o->colour[2] = pop ? 255 : 0, o->colour[3] = 255;
     }
     if (g_njetlights < 16 && dot(v, v) > 0) {
         for (i = 0; i < g_njetlights; i++) { const float e[3] = {g_jetlight[i].at[0] - at[0][3], g_jetlight[i].at[1] - at[1][3], g_jetlight[i].at[2] - at[2][3]}; if (dot(e, e) < 400) return; }      /* one for all pipes of a car */
-        for (i = g_njetlights++, k = 0; k < 3; k++) g_jetlight[i].at[k] = at[k][3] + d[k] * fminf(l * .4f, 5), g_jetlight[i].colour[k] = (pop ? LIGHT[1][k] * (g_jet == 2 ? .08f : .5f) : LIGHT[g_jet][k]) * power;
+        for (i = g_njetlights++, k = 0; k < 3; k++) g_jetlight[i].at[k] = at[k][3] + d[k] * fminf(l * .4f, 5), g_jetlight[i].colour[k] = (pop ? LIGHT[1][k] * (g_jet == 2 ? .08f : .5f) : LIGHT[look][k] * (turbine ? 2 : 1)) * power;
     }
 }
 void effects_flame(int car, const wr2_mesh *m, const float size[2], const float at[3][4], const float eye[3])
@@ -460,7 +461,7 @@ void effects_flame(int car, const wr2_mesh *m, const float size[2], const float 
     const float how[2] = {g_exhaust[car].size, g_exhaust[car].pop}; int part, i, k, r;
     if (g_jet) { if (size[1] > 0) { const int seed = (int)(fabsf(size[0]) * 3) + g_nflame / 12; jet(size, at, eye, how[0], 0, seed); if (how[1] > how[0]) jet(size, at, eye, how[1], 1, seed); } return; }
     for (part = 0; part < 2 && part < m->nparts; part++) {
-        const float longs = how[part] * size[1], wide = fminf(longs, size[0]); const wr2_mesh_part *q = &m->part[part];
+        const float longs = how[part] * size[1], wide = fminf(longs, size[1] > 10 ? size[0] * 2.4f : size[0]); const wr2_mesh_part *q = &m->part[part];
         if (longs <= 0 || wide <= 0 || g_nflame + q->count > FLAMES) continue;
         for (i = 0; i < q->count; i++) {
             effect_corner *o = &g_flame[g_nflame++]; const wr2_mesh_vertex *v = &m->vert[m->index[q->first + i]]; const float p[3] = {v->pos[0] * wide, v->pos[1] * wide, v->pos[2] * longs}, l[3] = {v->normal[0] / wide, v->normal[1] / wide, v->normal[2] / longs}; float n[3], d[3];

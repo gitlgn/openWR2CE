@@ -83,6 +83,7 @@ bool roof_over(float2 q, out float y)
 {
     float4 a = mul(float4(q.x, 0, q.y, 1), roof); float2 t = float2(.5 + .5 * a.x, .5 - .5 * a.y); float d;
     y = -1e6;
+    if (roof_y.x <= 0) return false;                     /* not drawn */
     if (any(t <= 0) || any(t >= 1)) return false;
     d = shadow_map.Load(int4(int2(t * 2048), 4, 0));
     if (d <= 0) return false;
@@ -511,7 +512,7 @@ float4 ground2_ps(gout i) : SV_Target
         else
 #endif
         if (M.mode == 112) c = lerp(c, sky_seen(normalize(m), 2) * (.35 + .65 * saturate(luma(l) * 2)), r.a * (.12 + .75 * f));
-        else c += sky_seen(normalize(m), 6) * f * (1 - rough) * .35 * e.x * (1 - wetness);          /* the wet one mirrors more than the sky, wet_ps */
+        else c += sky_seen(normalize(m), 6) * f * (1 - rough) * .35 * e.x * (1 - wetness) * in_rain(i.p);          /* the wet one mirrors more than the sky, wet_ps */
     }
     if (M.damp == 3 && night.x > 0) c += lin(PICTURE(M.t3).Sample(smp, i.uv).rgb) * night.x * .5;    /* N.I.C.E. 1: its own picture of the place by night, lit windows and all */
     if (M.mode == 112 && night.x > 0) {                  /* somebody is at home */
@@ -562,7 +563,7 @@ float4 object2_ps(oout i) : SV_Target
         if (M.cut) c = living(c, .9);                    /* cypresses, palms: flat pictures */
         d = saturate(dot(n, S)), c = c * (SUN * d * sun + l);
         if (ON(SURFACE) && M.gain == 1 && !M.cut) c += SUN * sun * ggx(n, v, .5, .04);
-        if (ON(REFLECTIONS) && M.gain == 1 && !M.cut) c = c * (1 - .3 * rain.y * saturate(n.y + .4)) + sky_seen(reflect(v, n), 4) * (.02 + .04 * rain.y + .3 * pow(1 - saturate(-dot(v, n)), 5)) * e.x;
+        if (ON(REFLECTIONS) && M.gain == 1 && !M.cut) c = c * (1 - .3 * rain.y * saturate(n.y + .4)) + sky_seen(reflect(v, n), 4) * (.02 + .04 * rain.y + .3 * pow(1 - saturate(-dot(v, n)), 5)) * e.x * in_rain(i.p);
     }
     return float4(haze(c + lit, i.p, e.y), a);
 }
@@ -1123,15 +1124,15 @@ float4 final_ps(sout i) : SV_Target
 
 /* ---- smoke, dust, sparks, tyre marks: as in shader.hlsl, but lit, in the shadow or not, and without an edge where smoke meets the ground */
 struct xin { [[vk::location(0)]] float3 p : POSITION; [[vk::location(1)]] float2 uv : TEXCOORD; [[vk::location(2)]] float4 col : COLOR; };
-struct xout { float4 pos : SV_Position; float3 p : P; float2 uv : UV; float4 col : COLOR; };
-xout fx2_vs(xin i) { xout o; o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj), o.uv = i.uv, o.col = i.col; return o; }
+struct xout { float4 pos : SV_Position; float3 p : P; float2 uv : UV; float4 col : COLOR; float open : OPEN; /* .15 = in a tunnel, where no sky lights it .. 1 */ };
+xout fx2_vs(xin i) { xout o; o.open = lerp(.15, 1, in_rain(i.p)), o.p = i.p, o.pos = mul(float4(i.p, 1), view_proj), o.uv = i.uv, o.col = i.col; return o; }
 float4 fx2_ps(xout i) : SV_Target
 {
     if (draw.a == 8) {                                   /* water in the air: mist, and with v below 0 .. -1 drops drawn out along their way */
         float3 w = i.p - eye.xyz; float far_ = dot(w, fwd.xyz), k, r = length(frac(abs(i.uv)) * 2 - 1); float2 h = effect(i.pos, far_); bool mist = i.uv.y >= 0;
         k = mist ? pow(saturate(1 - r), 1.5) * (.55 + .45 * vnoise(i.uv * 5 + i.col.r * 60)) : saturate(1.6 - r * 1.6);
         k *= i.col.a * saturate((reach_of(i.pos.xy * screen.zw) - far_) / (mist ? 5 : 1)) * saturate((far_ - 6) / (mist ? 12 : 60));
-        w = (SUN * sunlit(i.p, float3(0, 1, 0), 1) * (.3 + .9 * pow(saturate(dot(normalize(w), S)), 6)) + sky_light(float3(0, 1, 0)) * 1.25 + AIR * .25) * (mist ? .8 : 1.1) + min(lamplit_air(i.pos.xy * screen.zw, i.p, normalize(w), .6), 3) * (mist ? .45 : .8);
+        w = (SUN * sunlit(i.p, float3(0, 1, 0), 1) * (.3 + .9 * pow(saturate(dot(normalize(w), S)), 6)) + (sky_light(float3(0, 1, 0)) * 1.25 + AIR * .25) * i.open) * (mist ? .8 : 1.1) + min(lamplit_air(i.pos.xy * screen.zw, i.p, normalize(w), .6), 3) * (mist ? .45 : .8);
         return float4(haze(w, i.p, h.y) * k, k);
     }
     if (draw.a == 9) {                                   /* billows: a ball of noise, lit from the side the sun stands on; the hot ones glow, from white to a dark red */
@@ -1140,7 +1141,7 @@ float4 fx2_ps(xout i) : SV_Target
         k = smoothstep(.05, .75, (1 - r) * (.45 + 1.75 * f)) * i.col.a * saturate((reach_of(i.pos.xy * screen.zw) - far_) / 9) * saturate((far_ - 5) / 18);
         if (k <= .002) discard;
         n = normalize(normalize(right.xyz) * (ddx(f) * 0 + q.x) + normalize(up.xyz) * -q.y - d * (.35 + sqrt(saturate(1 - r * r))) + (f - .5) * 1.4);
-        c = lin(i.col.rgb) * (SUN * sunlit(i.p, float3(0, 1, 0), 1) * (.22 + .6 * saturate(dot(n, S)) + .35 * pow(saturate(dot(d, S)), 5)) + sky_light(n) + min(lamplit_air(i.pos.xy * screen.zw, i.p, d, .5), 4) * .8) * (.55 + .75 * f);
+        c = lin(i.col.rgb) * (SUN * sunlit(i.p, float3(0, 1, 0), 1) * (.22 + .6 * saturate(dot(n, S)) + .35 * pow(saturate(dot(d, S)), 5)) + sky_light(n) * i.open + min(lamplit_air(i.pos.xy * screen.zw, i.p, d, .5), 4) * .8) * (.55 + .75 * f);
         heat = saturate(heat * 1.5 * (.35 + 1.1 * f) * (1.25 - r * .7) - .12);
         c = c * (1 - heat) + lerp(float3(1, .13, .015), float3(1, .55, .20), smoothstep(.15, .85, heat)) * heat * heat * 26;
         return float4(haze(c, i.p, h.y) * k, k * (1 - .75 * heat));
@@ -1182,7 +1183,7 @@ float4 fx2_ps(xout i) : SV_Target
     if (draw.a >= 4) return float4(c * x.a * (draw.a == 4 ? 14 : 5) * exp(-length(v) * eye.w), 0);
     if (draw.a == 3) x.a *= saturate((reach_of(i.pos.xy * screen.zw) - z) / 6);
     e = effect(i.pos, z), sun = sunlit(i.p, up, 1);
-    c *= SUN * sun * (draw.a == 3 ? .5 + .5 * pow(saturate(dot(normalize(v), S)), 4) : saturate(S.y)) + sky_light(up) * (draw.a ? 1 : e.x) + (draw.a == 3 ? min(lamplit_air(i.pos.xy * screen.zw, i.p, normalize(v), .3), 3) * .5 : 0);
+    c *= SUN * sun * (draw.a == 3 ? .5 + .5 * pow(saturate(dot(normalize(v), S)), 4) : saturate(S.y)) + sky_light(up) * i.open * (draw.a ? 1 : e.x) + (draw.a == 3 ? min(lamplit_air(i.pos.xy * screen.zw, i.p, normalize(v), .3), 3) * .5 : 0);
     return float4(haze(c, i.p, e.y) * x.a, x.a);
 }
 /* the same into the picture that water and wet ground mirror, which has no depth of its own: lamps, flames, sparks */

@@ -3,6 +3,7 @@
 #define _CRT_SECURE_NO_WARNINGS
 #include "world.h"
 #include "n2track.h"
+#include <math.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -50,11 +51,12 @@ int world_turbo(const wr2_scenery *s, int n, unsigned char *mask)
 }
 int world_line(const char *nice2, const char *scenery, int track, float (*xz)[2], int most, int *metres)
 {
-    wr2_scenery s; wr2_node *w; char why[300]; int n, i, got = 0, by;
-    if (!world_nice2(scenery) || !n2track_load(nice2, scenery + 3, (track - 1) & 1, track > 2, &s, &w, &n, NULL, why, sizeof why)) return 0;
-    for (by = n / most + 1, i = 0; i < n && got < most; i += by) xz[got][0] = w[i].pos[0], xz[got++][1] = w[i].pos[2];
-    if (metres) *metres = n ? (int)(w[n - 1].along / 10) : 0;
-    n2track_free(&s, w);
+    float (*p)[3], way = 0; int n, i, got = 0, by;
+    if (!world_nice2(scenery) || (n = n2track_line(nice2, scenery + 3, (track - 1) & 1, track > 2, &p)) < 2) return 0;
+    for (by = (n + 1) / most + 1, i = 0; i < n && got < most; i += by) xz[got][0] = p[i][0], xz[got++][1] = p[i][2];
+    for (i = 0; i < n; i++) { const float *a = p[i], *b = p[(i + 1) % n]; way += sqrtf((b[0] - a[0]) * (b[0] - a[0]) + (b[1] - a[1]) * (b[1] - a[1]) + (b[2] - a[2]) * (b[2] - a[2])); }
+    if (metres) *metres = (int)(way / 10);
+    free(p);
     return got;
 }
 int world_picture(const wr2_scenery *s, int tex, wr2_picture *p)

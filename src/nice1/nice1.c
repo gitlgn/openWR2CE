@@ -111,7 +111,7 @@ void nice1_use(const char *nice1, const char *nice2)
 {
     snprintf(g_nice2, sizeof g_nice2, "%s", nice2);
     if (strcmp(nice1, n1_dir()) || !nice1[0]) n1_set_dir(nice1);
-    n1_set_plateau(2), n2track_read = track, nice2_read = car_file, n2track_zones = n1_zones, n2track_turbo = n1_turbo_road;
+    n1_set_plateau(2), n2track_read = track, nice2_read = car_file, n2track_zones = n1_zones, n2track_turbo = n1_turbo_road, n2track_way = n1_line;
 }
 const char *nice1_folder(void) { return n1_dir(); }
 int nice1_is_game(const char *folder) { return n1_is_folder(folder); }

@@ -262,10 +262,17 @@ static void exhausts(const n2_mesh *m, float radius, car *c)
         }
         free(u); return;
     }
-    if (!_stricmp(c->code, "N1Hellcat")) {             /* ours: its turbine's nozzle, the hindmost thing in the middle */
-        float lo = 1e9f, hi = -1e9f;
-        for (i = 0; i < m->nverts; i++) if (fabsf(m->pos[i][0]) < 2.5f && m->pos[i][2] < back + 1) lo = fminf(lo, m->pos[i][1]), hi = fmaxf(hi, m->pos[i][1]);
-        if (hi >= lo) { pipe_at(c, 0, (lo + hi) / 2 + radius, back, 0); if (c->nspots) c->spot[c->nspots - 1].size[0] = 4, c->spot[c->nspots - 1].size[1] = 5; }
+    if (!_stricmp(c->code, "truck")) {                 /* the bent ends of the two stacks beside its cab, blowing back and a little up */
+        for (j = -1; j < 2; j += 2) {
+            wr2_point *o = &c->spot[c->nspots]; const int had = c->nspots;
+            pipe_at(c, j * 8.76f, 28.9f, 3.2f, 0);
+            if (c->nspots > had) o->m[2][1] = .45f, o->m[2][2] = -.893f, o->m[1][1] = .893f, o->m[1][2] = .45f;
+        }
+        free(u); return;
+    }
+    if (!_stricmp(c->code, "N1Hellcat")) {             /* ours: the mouth of its turbine's nozzle, measured on the model; the wing reaches further back */
+        pipe_at(c, 0, 7.27f, -29.7f, 0);
+        if (c->nspots) c->spot[c->nspots - 1].size[0] = 2.6f, c->spot[c->nspots - 1].size[1] = 26;
         free(u); return;
     }
     for (i = 0; i < m->nverts; i++) for (j = 0; j < i; j++) if (fabsf(m->pos[i][0] - m->pos[j][0]) + fabsf(m->pos[i][1] - m->pos[j][1]) + fabsf(m->pos[i][2] - m->pos[j][2]) < .002f) { u[i] = u[j]; break; }

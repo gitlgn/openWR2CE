@@ -1326,6 +1326,7 @@ static void draw_original(VkCommandBuffer c, const frame_data *f, int sky, int c
 }
 /* ---- the modern look */
 static int rains(const draw_view *v) { return v->look & LOOK_RAIN && v->air && (v->air->rain > 0 || v->air->wet > 0); }
+static int roofed(const draw_view *v) { return rains(v) || (g_s.game == 2 && v->look & LOOK_REFLECTIONS); }          /* the picture from above is needed: their tunnels must not mirror the sky */
 static float len3(const float *a) { return sqrtf(dot(a, a)); }
 /* the lamps, where in the picture each may be seen, and what their headlights see */
 static int light_up(const draw_view *v, float tan_x, frame_data *f, int n)
@@ -1389,7 +1390,8 @@ static int cascades(const draw_view *v, float tan_x, frame_data *f, int sky, int
         for (k = 0; k < 6; k++) { memset(&p[k], 0, sizeof p[k]), p[k].n[k / 2] = k & 1 ? -1.f : 1.f, p[k].d = 1500 - p[k].n[k / 2] * f->around_at[k / 2]; }
         n = gather(f->around_at, p, 6, g_first + 5 * (g_s.nkinds * 4 + 4), (instance *)g_f->inst.map, n);
     }
-    if (rains(v)) {                                      /* 120 m around, more of it ahead; whole texels */
+    f->roof_y[0] = 0;
+    if (roofed(v)) {                                      /* 120 m around, more of it ahead; whole texels */
         const float r = 1200, deep = 4000, texel = 2 * r / SHADOW, x = floorf((v->eye[0] + v->fwd[0] * 700) / texel) * texel, y = v->eye[1], w = floorf((v->eye[2] + v->fwd[2] * 700) / texel) * texel; plane p[4];
         memset(p, 0, sizeof p), p[0].n[0] = p[2].n[2] = 1, p[1].n[0] = p[3].n[2] = -1, p[0].d = r - x, p[1].d = r + x, p[2].d = r - w, p[3].d = r + w;
         f->roof[0] = 1 / r, f->roof[9] = 1 / r, f->roof[6] = 1 / (2 * deep), f->roof[12] = -x / r, f->roof[13] = -w / r, f->roof[14] = .5f - y / (2 * deep), f->roof[15] = 1, f->roof_y[0] = 2 * deep, f->roof_y[1] = y;
@@ -1580,7 +1582,7 @@ static void draw_modern(VkCommandBuffer c, const draw_view *v, const frame_data 
     /* 1. shadow maps */
     turn(c, g_shadow.i, da, none, de), z.imageLayout = de, z.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, z.storeOp = VK_ATTACHMENT_STORE_OP_STORE;
     for (i = 0; i < 4 && f->look & LOOK_SHADOWS; i++) z.imageView = g_layer[i], draw_into(c, SHADOW, SHADOW, NULL, &z), draw_solid(c, P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, i + 1, n), vkCmdEndRendering(c);
-    if (rains(v)) z.imageView = g_layer[4], draw_into(c, SHADOW, SHADOW, NULL, &z), draw_solid(c, P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, 6, n), vkCmdEndRendering(c);
+    if (roofed(v)) z.imageView = g_layer[4], draw_into(c, SHADOW, SHADOW, NULL, &z), draw_solid(c, P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, 6, n), vkCmdEndRendering(c);
     for (i = 0; f->look & LOOK_LAMPS && i < g_nlamp_views; i++) z.imageView = g_layer[5 + i], draw_into(c, SHADOW, SHADOW, NULL, &z), draw_solid(c, i > 1 ? P_COUNT : P_SHADOW_GROUND, P_SHADOW_HOLES, P_SHADOW_OBJECTS, 7 + i, n), vkCmdEndRendering(c);
     turn(c, g_shadow.i, da, de, ro);
     /* 2. depth with one sample, for the effects and the water */

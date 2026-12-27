@@ -468,6 +468,7 @@ Ours, in the modern look only; the original look stays as it was, without rain:
 * **Water**: five waves that run with the wind, small ones from the game's own picture; lower where it is shallow, so that a pond stays calm. It mirrors the surroundings, swallows red first, foams at the shore and, in a strong wind, on the crests; drops make rings on it. It cannot be driven in.
 * **Wet ground**: darker, mirrors sky, surroundings and lamps. Puddles stand where a pattern over the land says so (`weather_puddle`, the same sums as `puddle` in modern.hlsl: change both) and only on flat ground. What has a roof stays dry: a view from above, 240 m wide, says what lies under the sky.
 * **Driving through a puddle** throws a sheet of water to both sides, the harder the faster, makes rings in the puddle and a splash to be heard. Behind each car hangs a plume of spray.
+* **Under a roof** (tunnels, bridges) the ground's faint sheen of the sky at flat angles goes away, and spray, smoke and dust get only .15 of the sky's light. On N.I.C.E. tracks the picture from above that tells it is drawn in dry weather as well.
 * **Drops on the glass** (switch "Lens drops", key B): they stick until the pull is stronger than what holds them, then run, swallow others and leave small ones behind. Weight pulls down, the air stream up and outwards, braking, throttle and bends to where they would push. Spray that reaches the eye lands there too; under a roof none come.
 * The sounds of rain, wet tyres and splashes are made by the program (`make_water` in noise.c).
 
@@ -766,7 +767,7 @@ All of this is ours; in the original the two games know nothing of each other.
 * Which cars: those that reach 100 km/h about as soon as the player's. N.I.C.E. 2's files have no such number, so each car is tried out on a level plain while loading.
 * Two cars of which at least one is of N.I.C.E. 2 meet as boxes (`src/wr2drive/box.h`), by the rule of World Racing 2's crash. Two of World Racing 2 meet as before.
 * **Nitro**: N.I.C.E. 2 has its own ("launch control"): three times the engine's and the clutch's force, just as much as World Racing 2's. There it lasts as long as the engine stands the heat; above 0.8 it breaks. Here both limits hold: the tank of the race (World Racing 2's, 13 s a filling), and at a heat of 0.8 it goes out and waits until 0.5, where that game's drivers begin again. The bar is red meanwhile. Computer drivers follow World Racing 2's rule.
-* They drag no air along. Their files do not say where the exhausts are; ours (`exhausts` in `src/nice2.c`): most pipes are loose pieces of the body with 7 faces in the picture of the tyres, six cars with painted pipes or pipes at the side are in a small table, cars without any to be seen get two under the rear edge, the karts none.
+* They drag no air along. Their files do not say where the exhausts are; ours (`exhausts` in `src/nice2.c`): most pipes are loose pieces of the body with 7 faces in the picture of the tyres, the truck's are the bent ends of its two stacks, six cars with painted pipes or pipes at the side are in a small table, cars without any to be seen get two under the rear edge, the karts none.
 
 ## Opponents of the same class (`class_of`, `find_rivals` in src/main.c)
 
@@ -835,7 +836,7 @@ From its program (the English `nice1.exe`); addresses are those. 256 units are a
 * While it drives (0x40f757): no gear, 7000 units/s2 (27 m/s2) up to 28444 units/s (400 km/h), above that 7000 / ((v - 28444) * 0.002), on the ground only; the steering keeps a tenth of 1.1 (0x413a05). No tank, no heat, no damage, no limit of time. Afterwards the gearbox is in fifth.
 * Computer drivers (0x40ed57) use it where they are flat out (road flag 7, ended by the speeds 1 .. 6) in a turbine stretch (flag 10 on, 11 off), and wait the whole second of rest before it takes hold. The player needs no stretch.
 * Sound `turbine.wav`, looping, instead of the engine (0x40e413). No flame was found in the program.
-* **Ours:** on every track, on the nitro key (the display is the nitro gauge); its flame at the nozzle of the model (the nitro flame of our other cars); the engine's own rpm runs down in our physics instead of falling 32 % a second. Replays from before it (version 4 and older) are reckoned without it and without the pit lane. In a LAN race the nitro bit says that it drives.
+* **Ours:** on every track, on the nitro key (the display is the nitro gauge); its flame fills the mouth of the model's nozzle (radius 2.6, 7.3 above the road) and is long, broad and orange, the mouth aglow, as in the game's film HELLCAT.AVI; with the blue style chosen it is blue; the engine's own rpm runs down in our physics instead of falling 32 % a second. Replays from before it (version 4 and older) are reckoned without it and without the pit lane. In a LAN race the nitro bit says that it drives.
 
 ### The repair set
 * Item 11. A driver may use it from 20 % damage on or with a flat tyre (0x406710): one load goes, a timer of 20 starts.
