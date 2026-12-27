@@ -22,12 +22,17 @@ enum { N1C_ENGINE, N1C_BRAKES, N1C_TYRES, N1C_BODY /* stronger, heavier */, N1C_
        N1C_NITRO, N1C_OIL, N1C_BALLS, N1C_NAILS, N1C_MINES, N1C_GUN, N1C_EMP, N1C_ROCKETS, N1C_BARRIER, N1C_SUCTION, N1C_SLASHER, N1C_REPAIR, N1C_GOODS };
 #define N1C_FITTED (N1C_GOODS - N1C_NITRO)               /* 12; an index into load is good - N1C_NITRO */
 enum { N1C_NO_ARM = -1 };                               /* n1career_arm: tuning parts and nitro are the car's own */
-enum { N1C_PRICES = 1, N1C_PRIZES = 2, N1C_TIMES = 4, N1C_NAMES = 8 };
+enum { N1C_PRICES = 1, N1C_PRIZES = 2, N1C_TIMES = 4, N1C_NAMES = 8, N1C_RECORDS = 16 };
+/* lap records, one place each: per league and track one of the test drives and one of the league's races (0, 1 of the last index).
+ * Duels and the qualification set none. ms 0 = none */
+typedef struct { int ms; char name[64]; } n1record;
+typedef struct { n1record r[N1C_LEAGUES][N1C_TRACKS][2]; } n1records;
 typedef struct {
     int from;                                            /* N1C_PRICES ..: that much comes from the game */
     struct { int price[N1C_LEAGUES], clip /* rounds, 0 = always ready, five uses */, round /* price of one */; } good[N1C_GOODS];
     int prize[N1C_LEAGUES][3], limit[2][3][N1C_TRACKS] /* ms, the lap to move up from league 0, 1 by strength; 0 = unknown */;
     char name[N1C_PEOPLE][64];                           /* UTF-8, First "Nick" Last */
+    n1records record;                                    /* those the game comes with, the 12 tracks of its own */
 } n1book;
 
 enum { N1C_PLAN, N1C_SEASON, N1C_OVER /* the season: n1career_offers, _choose */, N1C_QUALIFY /* that race is next */, N1C_DONE /* the career */ };
@@ -93,6 +98,12 @@ int  n1career_overhaul_cost(const n1career *c, const n1book *b), n1career_overha
 /* the film wanted next, relative to the N.I.C.E. 1 folder (the names in any upper or lower case); 0 = none. Settling a race, a choice after
  * the season, buying and repairing add to them; they are in the save. After a call that returns 1: save */
 int  n1career_clip_next(n1career *c, char *path, int size);
+
+/* the records: own = what has been driven here (all 0 at first), kept beside the careers: a new career keeps them */
+const n1record *n1record_of(const n1book *b, const n1records *own, int league, int track, int test);  /* the one that stands */
+int  n1record_beat(const n1book *b, n1records *own, int league, int track, int test, float seconds, const char *name);      /* 1 = a new one */
+int  n1records_save(const n1records *own, char *to, int size);    /* its length, 0 = no room */
+int  n1records_load(n1records *own, const char *text);            /* 0 = that is no such file: nothing changed */
 
 int  n1career_save(const n1career *c, char *to, int size);         /* its length, 0 = no room */
 int  n1career_load_file(n1career *c, const char *text);  /* 0 = that is no such file: nothing changed */

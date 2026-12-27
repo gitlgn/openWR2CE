@@ -14,7 +14,9 @@ typedef struct {
     int told /* a bit for each car that another computer counts for */; int kind, fox /* which car, -1 = none */, won /* 1 the player's side, -1 the other; 0 = nobody yet, or a race where places count */; int news /* 1 + who was wrecked since the last step */; float fled /* s the fox is not the first */;
     int knock /* set by race_kind */, still /* so many are in it */, fell /* the car that dropped out in this step, -1 = none */; int cars, laps, on, out /* the time ran out, or the car is a wreck */, count /* 3, 2, 1, 0 = go; more = not yet shown */; float late[DRIVE_CARS] /* s each starts after the first ones */, wait /* s until the player starts */, time /* s since then */, after /* s since the player's finish */; race_car car[DRIVE_CARS];
     const race_gate *gate; int ngates, at /* the next one */, last /* it is the finish */, timed /* the clock must not run out */; float left /* s */, side;
+    float bar /* a lap record to beat, s, 0 = none is watched */, beat /* the player's lap that has beaten it, 0 = none; for the caller to take and set to 0 */;
 } race;
+void race_bar(race *r, float bar);                       /* after race_start: watch for a lap record, s (.bar, .beat) */
 void race_start(race *r, int cars, int laps, const float *late /* NULL = all together */);
 void race_kind(race *r, int kind);                       /* after race_start, whose head start has to fit: race_late */
 float race_late(int kind, int place);                    /* s the car on that place of the grid, 1 = in front, starts after the first */

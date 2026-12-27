@@ -166,6 +166,66 @@ static int texts(n1book *b, const char *t, size_t m)
     free(w);
     return got == TEXT_LAST - TEXT_FIRST;
 }
+/* The records the game comes with. The English program has them as 36 records of 168 bytes (league * 12 + track): a name of 80 bytes and
+ * the time in ms of the test drive, the same of the race. */
+static int lap_ms(int v) { return in(v, 20000, 600000); }
+static int records(n1book *b, const uint8_t *e, size_t n)
+{
+    enum { ONE = 168, ALL = 36 };
+    size_t at; int k;
+    for (at = 0; at + (size_t)ONE * ALL <= n; at++) {
+        for (k = 0; k < ALL * 2; k++) {
+            const uint8_t *p = e + at + k * (ONE / 2), *q = memchr(p, 0, 80);
+            if (!q || q - p < 3 || !memchr(p, '"', (size_t)(q - p)) || !lap_ms(word(p + 80))) break;
+        }
+        if (k < ALL * 2) continue;
+        for (k = 0; k < ALL * 2; k++) { const uint8_t *p = e + at + k * (ONE / 2); n1record *r = &b->record.r[k / 24][k / 2 % 12][k % 2]; r->ms = word(p + 80), say(r->name, sizeof r->name, (const char *)p); }
+        return 1;
+    }
+    return 0;
+}
+/* The German one has the times in its code and the names in nr2.txt, two texts in a row for each of the 36: for every record
+ * "mov ecx, eax; mov eax, <text of the test drive's>; mov ebx, <its time>; call", and shortly before it "push <the race's time>".
+ * Gives the number of the first text, the times in ms; 0 = not found */
+static int record_times(const uint8_t *e, size_t n, int ms[36][2])
+{
+    int id[36], t0[36], t1[36], got = 0, first = 1 << 30, i, k; size_t at, back;
+    for (at = 80; at + 13 <= n && got < 36; at++) {
+        if (e[at] != 0x89 || e[at + 1] != 0xc1 || e[at + 2] != 0xb8 || e[at + 7] != 0xbb || e[at + 12] != 0xe8) continue;
+        const int text = word(e + at + 3), a = word(e + at + 8);
+        if (!in(text, 1, 30000) || !lap_ms(a)) continue;
+        for (back = 5; back <= 80 && !(e[at - back] == 0x68 && lap_ms(word(e + at - back + 1))); back++) ;
+        if (back > 80) continue;
+        id[got] = text, t0[got] = a, t1[got] = word(e + at - back + 1), got++;
+    }
+    if (got != 36) return 0;
+    for (i = 0; i < 36; i++) first = id[i] < first ? id[i] : first;
+    memset(ms, 0, sizeof(int[36][2]));
+    for (i = 0; i < 36; i++) { k = id[i] - first; if (k % 2 || k / 2 >= 36 || ms[k / 2][0]) return 0; ms[k / 2][0] = t0[i], ms[k / 2][1] = t1[i]; }
+    return first;
+}
+static void record_names(n1book *b, const char *t, size_t m, const uint8_t *e, size_t n)
+{
+    int ms[36][2], got[72] = {0}, count = 0, i; const int first = record_times(e, n, ms); size_t at = 0;
+#define LINE(s, l) { s = t + at; while (at < m && t[at] != '\n') at++; l = (int)(t + at - s); if (at < m) at++; while (l && (s[l - 1] == '\r' || s[l - 1] == ' ')) l--; while (l && *s == ' ') s++, l--; }
+    if (!first) return;
+    while (at < m) {
+        const char *s; int l, id, k;
+        LINE(s, l) if (!l || l > 6 || !in(*s, '0', '9')) continue;
+        id = atoi(s); if (!in(id, first, first + 71)) continue;
+        LINE(s, l) if (l != 1 || *s != '1') continue;
+        LINE(s, l)
+        LINE(s, l) k = id - first;
+        if (l > 2 && l < 66 && s[0] == '"' && s[l - 1] == '"' && !got[k]) {
+            char one[66]; n1record *r = &b->record.r[k / 24][k / 2 % 12][k % 2];
+            memcpy(one, s + 1, (size_t)l - 2), one[l - 2] = 0, say(r->name, sizeof r->name, one), got[k] = 1, count++;
+        }
+    }
+#undef LINE
+    if (count != 72) { memset(&b->record, 0, sizeof b->record); return; }
+    for (i = 0; i < 72; i++) b->record.r[i / 24][i / 2 % 12][i % 2].ms = ms[i / 2][i % 2];
+    b->from |= N1C_RECORDS;
+}
 static int coded(n1book *b, const uint8_t *e, size_t n, const uint8_t *text, size_t m)
 {
     size_t at, l, i; char *t = m > 64 && m < 4000000 ? malloc(m + 1) : NULL; int tries = 0, done = 0;
@@ -177,6 +237,7 @@ static int coded(n1book *b, const uint8_t *e, size_t n, const uint8_t *text, siz
         if (i < 16) continue;
         for (tries++, i = 0; i < m; i++) t[i] = (char)(text[i] ^ e[at + i % l]);
         t[m] = 0, done = texts(b, t, m);
+        if (done) record_names(b, t, m, e, n);
     }
     free(t);
     return done;
@@ -189,6 +250,7 @@ int n1book_read(n1book *b, const uint8_t *exe, size_t n, const uint8_t *text, si
     if ((end = goods(b, exe, n))) b->from |= N1C_PRICES | (limits(b, exe, n, end) ? N1C_TIMES : 0);
     if (prizes(b, exe, n)) b->from |= N1C_PRIZES;
     if (people(b, exe, n) || (text && coded(b, exe, n, text, m))) b->from |= N1C_NAMES;
+    if (records(b, exe, n)) b->from |= N1C_RECORDS;      /* the German ones have come with the names above */
     return b->from;
 }
 
@@ -551,6 +613,47 @@ static int row(char *to, int size, int n, const char *word_, const int *v, int k
     for (i = 0; i < k && n < size; i++) n += snprintf(to + n, (size_t)(size - n), " %d", v[i]);
     if (n < size) n += snprintf(to + n, (size_t)(size - n), "\n");
     return n;
+}
+const n1record *n1record_of(const n1book *b, const n1records *own, int league, int track, int test)
+{
+    const int l = clamp(league, 0, N1C_LEAGUES - 1), t = clamp(track, 0, N1C_TRACKS - 1), k = test ? 0 : 1;
+    const n1record *a = &own->r[l][t][k], *g = &b->record.r[l][t][k];
+    return a->ms > 0 && (!g->ms || a->ms < g->ms) ? a : g;
+}
+int n1record_beat(const n1book *b, n1records *own, int league, int track, int test, float seconds, const char *name)
+{
+    const int ms = seconds > 0 && seconds < 6000 ? (int)(seconds * 1000 + .5f) : 0, was = n1record_of(b, own, league, track, test)->ms;
+    n1record *r;
+    if (!ms || (was && ms >= was) || !in(league, 0, N1C_LEAGUES - 1) || !in(track, 0, N1C_TRACKS - 1)) return 0;
+    r = &own->r[league][track][test ? 0 : 1], r->ms = ms, snprintf(r->name, sizeof r->name, "%s", name);
+    return 1;
+}
+int n1records_save(const n1records *own, char *to, int size)
+{
+    int l, t, k, n = snprintf(to, (size_t)size, "openwr2ce n1records 1\n");
+    for (l = 0; l < N1C_LEAGUES; l++) for (t = 0; t < N1C_TRACKS; t++) for (k = 0; k < 2; k++) {
+        const n1record *r = &own->r[l][t][k];
+        if (r->ms > 0 && n < size) n += snprintf(to + n, (size_t)(size - n), "lap %d %d %d %d %s\n", l, t, k, r->ms, r->name);
+    }
+    return n < size ? n : 0;
+}
+int n1records_load(n1records *own, const char *t)
+{
+    n1records q; char line[128]; int first = 1;
+    if (!t) return 0;
+    for (memset(&q, 0, sizeof q); *t;) {
+        const int n = (int)strcspn(t, "\r\n"), l = n < (int)sizeof line - 1 ? n : (int)sizeof line - 1;
+        int v[4], i; const char *p; char *end; n1record *r;
+        memcpy(line, t, (size_t)l), line[l] = 0, t += n, t += strspn(t, "\r\n");
+        if (first) { if (strcmp(line, "openwr2ce n1records 1")) return 0; first = 0; continue; }
+        if (strncmp(line, "lap ", 4)) return 0;
+        for (p = line + 4, i = 0; i < 4; i++, p = end + 1) { const long x = strtol(p, &end, 10); if (end == p || *end != ' ' || x < 0 || x > 6000000) return 0; v[i] = (int)x; }
+        if (v[0] >= N1C_LEAGUES || v[1] >= N1C_TRACKS || v[2] > 1 || !v[3] || strlen(p) >= sizeof r->name) return 0;
+        r = &q.r[v[0]][v[1]][v[2]], r->ms = v[3], snprintf(r->name, sizeof r->name, "%s", p);
+    }
+    if (first) return 0;
+    *own = q;
+    return 1;
 }
 int n1career_save(const n1career *c, char *to, int size)
 {
