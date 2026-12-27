@@ -184,7 +184,13 @@ float3 sky_mix(float3 d, float4 cloud)
     return c + SUN * (pow(s, 6) * .035 + pow(s, 60) * .14) * (1 - rain.z);            /* without the sun itself: mirrors bring their own glint, which knows the shadow */
 }
 float2 cloud_at(float3 d) { return d.xz / (saturate(d.y) + .12) * .16 + .5; }
-float3 sky_seen(float3 d, float lod) { d.y = max(d.y, .01); return lerp(min(sky_mix(d, pictures[sky_picture].SampleLevel(smp, cloud_at(d), lod)), 6), AIR * .85, snow.z * .92); }     /* in a mirror */
+float3 land_far(float3 c, float3 d, float lod)            /* N.I.C.E. 1 by day: the land in the picture of its sky, a little higher than there, for our horizon is higher. Its foot is lost in the haze */
+{
+    if (night.z <= 0 || lod > 4.5 || d.y > .65 * length(d.xz)) return c;
+    const float up = (d.y / max(length(d.xz), .01) * 100 + 1.5) / 58.5; const float4 q = pictures[uint(night.z)].SampleLevel(smp, float2(atan2(d.x, d.z) * (4 / 6.2831853), 1 - clamp(up, .02, .98)), lod);
+    return lerp(c, lerp(lin(q.rgb) * (SUN * .34 + AIR * .55), AIR, .28 + .5 * exp(-max(d.y, 0) * 90)), q.a * step(up, .95));
+}
+float3 sky_seen(float3 d, float lod) { d.y = max(d.y, .01); return lerp(min(land_far(sky_mix(d, pictures[sky_picture].SampleLevel(smp, cloud_at(d), lod)), d, lod), 6), AIR * .85, snow.z * .92); }     /* in a mirror */
 float3 sky_light(float3 n) { return lerp(AIR * .5 * (.4 + .6 * luma(SUN) / 3) * (1 + snow.y), lerp(AIR, float3(.16, .27, .50) * DAY, .45) * .95, n.y * .5 + .5); }           /* on something without baked light */
 
 /* ---- shadows */
@@ -371,6 +377,8 @@ float3 relief(float3 p, float3 n, float h, float strength)
 
 /* a house's window that is lit or not, as a whole: its picture says for each spot where the middle of its window is (night.c). wide: of a pixel, in parts of the picture */
 /* N.I.C.E. 1: what its second picture of a house shows by night. In the Sci-Fi city the lamps in it really shine; what is dark there stays so */
+/* the same by day: the lamps in its tunnels (2) and the panes in their roofs (3) */
+float3 by_day(float3 c, float kind) { c = kind > 2.5 ? c : lerp(c, luma(c) * float3(1.2, 1.0, .76), .6); return (int(night.w) & 1) && kind > 1.5 ? c * (kind > 2.5 ? 1 : 4) : 0; }
 float3 by_night(float3 c, float city) { return c * night.x * (ON(CITY) && city > .5 ? .5 + 5 * smoothstep(.05, .5, max(c.r, max(c.g, c.b))) : city > 1.5 ? 0 : .5); }
 float3 window_light(uint pic, float2 uv, float3 p, float3 along_u, float3 along_v, float bright, float wide)
 {
@@ -506,6 +514,7 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
     }
     col *= l;
     if (part.kind == 2 && m.mode == 2) { float f = .045 + .7 * pow(1 - saturate(-dot(d, n)), 5); col = lerp(col, sky_seen(reflect(d, n), 3) * (n.y * .5 + .5), f); }
+    if (part.kind == 0 && m.damp == 3 && night.x == 0 && night.w > 0) col += by_day(lin(layer(m.t3, c.uv, scale).rgb), m.diffuse.w);
     if (part.kind == 0 && m.damp == 3 && night.x > 0) col += by_night(lin(layer(m.t3, c.uv, scale).rgb), m.diffuse.w);
     if (part.kind == 0 && m.mode == 112 && night.x > 0) { float2 u = c.t[1] - c.t[0], w = c.t[2] - c.t[0]; float q = u.x * w.y - u.y * w.x; q = abs(q) < 1e-9 ? 0 : 1 / q; col += window_light(m.t3, c.uv, at, (e1 * w.y - e2 * u.y) * q, (e2 * u.x - e1 * w.x) * q, luma(layer(m.t1, c.uv, scale).rgb), scale); }
     return sharp ? far_haze(col, at) : col;
@@ -584,6 +593,9 @@ float4 ground2_ps(gout i) : SV_Target
     c = M.mode == 0 || M.mode == 16 || M.mode == 208 ? living(lin(r.rgb), M.mode == 208 ? .9 : .55) : lin(r.rgb), l = lin(2 * i.light) * DAY * (ON(OCCLUSION) ? e.x : 1) * (1 + .12 * dot(n - g, float3(0, 1, 0)));
     l = l * 1.15 + sky_light(n) * .10 * e.x;
     if (ON(RAY_LIGHT) && solid_) l = light_at(i.pos, z) * lerp(1, e.x, .4) * (1 + .12 * dot(n - g, float3(0, 1, 0)));
+    if (int(night.w) & 2 && !M.leaves) {                              /* N.I.C.E. 1: steep dark ground in the shade gets more of the sky's light; not roads (M.leaves), and walls of houses are lighter */
+        const float steep = smoothstep(.93, .75, abs(g.y)) * in_rain(i.p + g * 6), dark = 1 - smoothstep(.02, .10, luma(lin(PICTURE(M.t1).SampleBias(smp, i.uv, 3).rgb))); l += sky_light(n) * 1.7 * e.x * steep * (1 - sun) * dark, c *= 1 + 1.6 * steep * dark;
+    }
     if (M.mode == 16 || M.mode == 32) rough = lerp(.85, .68, h), f0 = .035;
     if (M.mode == 128 || M.mode == 192 || M.mode == 144) rough = lerp(.85, .35, r.a);
     { float2 q = wet_at(i.p, g); float w = max(q.x, q.y); c *= lerp(1, lerp(.62, .88, luma(c)), w), c = lerp(c, c * float3(.75, .72, .66), q.y), n = normalize(lerp(n, g, max(q.x * .5, q.y))), rough = lerp(rough, lerp(.42, .08, q.y), w), wetness = w; }        /* water in the pores: darker and smoother */
@@ -615,6 +627,7 @@ float4 ground2_ps(gout i) : SV_Target
         c = lerp(c, sky_seen(normalize(m), 3) * e.x, film * (.02 + .6 * pow(1 - saturate(-dot(v, g)), 5)));
         c = lerp(c, .75 * (SUN * .8 * sun * saturate(S.y) + sky_light(float3(0, 1, 0))), foam * .9);
     }
+    if (M.damp == 3 && night.x == 0 && night.w > 0) c += by_day(lin(PICTURE(M.t3).Sample(smp, i.uv).rgb), M.diffuse.w);
     if (M.damp == 3 && night.x > 0) c += by_night(lin(PICTURE(M.t3).Sample(smp, i.uv).rgb), M.diffuse.w);    /* N.I.C.E. 1: its own picture of the place by night, lit windows and all */
     if (M.mode == 112 && night.x > 0) {                  /* somebody is at home */
         float3 px = ddx(i.p), py = ddy(i.p); float2 ux = ddx(i.uv), uy = ddy(i.uv); float q = ux.x * uy.y - ux.y * uy.x; q = abs(q) < 1e-12 ? 0 : 1 / q;
@@ -716,7 +729,7 @@ aout around_sky_vs(uint id : SV_VertexID, uint k : SV_ViewID)
     o.pos = float4(c, 0, 1), o.d = SIDE[k] + SIDE_R[k] * c.x + SIDE_U[k] * c.y;
     return o;
 }
-float4 around_sky_ps(aout i) : SV_Target { float3 d = normalize(i.d); float4 cloud = pictures[sky_picture].SampleLevel(smp, cloud_at(d), 1); return float4(min(d.y > 0 ? sky_mix(d, cloud) : AIR, 40), 1); }
+float4 around_sky_ps(aout i) : SV_Target { float3 d = normalize(i.d); float4 cloud = pictures[sky_picture].SampleLevel(smp, cloud_at(d), 1); return float4(min(d.y > 0 ? land_far(sky_mix(d, cloud), d, 1) : AIR, 40), 1); }
 
 /* ---- cars. The material's mode is the surface (car.h) */
 #define PAINT 2
@@ -883,6 +896,7 @@ float4 sky2_ps(sout i) : SV_Target
     if (night.x > 0 && night.y == 0) c += starlight(d) * (1 - cloud.a * smoothstep(.0, .25, d.y) * (dot(d, S) > .9998 ? .55 : .9)) * (1 - rain.z) * smoothstep(.0, .22, d.y) * night.x;
     c += SUN * 24 * smoothstep(.99985, .99996, saturate(dot(d, S))) * (1 - .8 * cloud.a) * (1 - rain.z) * (1 - night.x);
     c = lerp(c, AIR * 1.1 + SUN * .05, exp(-max(d.y, 0) * 18) * (night.y > 0 ? .25 : .7));
+    c = land_far(c, d, 0);
     if (ON(HAZE)) c += SUN * (.002 + .035 * pow(saturate(dot(d, S)), 5)) * e.y * e.y;
     if (snow.w > 0) c = lerp(c, SAND * (SUN * .33 + AIR * .8), snow.w * .62 * exp(-max(d.y, 0) * 13));
     c = lerp(c, FOG_AIR, snow.z * lerp(1, .88, saturate(d.y)));

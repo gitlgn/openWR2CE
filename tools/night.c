@@ -1,9 +1,12 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
- * openWR2CE - checks src/night.c against an installed game: night <game folder>. Prints what shines in each scenery, without a window. */
+ * openWR2CE - checks src/night.c against an installed game: night <game folder> [folder of N.I.C.E. 2, with N.I.C.E. 1 in it]. Prints what shines in each scenery, without a window. */
 #include <math.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include "night.h"
+#include "world.h"
+#include "nice1/nice1.h"
 
 static int failed;
 #define CHECK(x, ...) ((x) ? 0 : failed++ < 20 ? (printf("FAILED: "), printf(__VA_ARGS__), printf("\n")) : 0)
@@ -32,6 +35,39 @@ static void along(const wr2_scenery *s, const night_lamps *a, const float *from,
     /* steps of at most about 1 dm */
     CHECK(worst < .2f, "a weight jumps by %.2f", worst);
     printf("  line of %.0f m, at most %d: %.1f chosen on average, biggest step of a weight %.3f\n", len / 10, most, chosen / (steps + 1), worst);
+}
+
+/* N.I.C.E. 1 by day: every place has land in the picture of its sky, but the Sci-Fi city, and lamps or panes in its tunnels, all close to the road */
+static void by_day(const char *game, const char *nice2)
+{
+    static const char *const place[12] = {"Egypt", "Maya", "Arctic", "Chicago", "Cactus", "China", "Greece", "SciFi", "Scotland", "Swiss", "Moscow", "Malta"};
+    static wr2_scenery s; night_lamps a; char why[200], name[40]; int m, half, i, k, all;
+    nice1_use("", nice2), night_by_day = 1;
+    for (m = 0; m < 12; m++) for (all = 0, half = 1; half <= 2; half++) {
+        wr2_mesh_part part = {0}; wr2_picture p, q; wr2_node *way; int nway, best = 0, at = 0, land = 0;
+        snprintf(name, sizeof name, "n2_N1%s%d", place[m], half);
+        if (!world_load(game, nice2, name, 1, 1, &s, why, sizeof why)) { printf("%s: %s\n", name, why), failed++; continue; }
+        CHECK(night_nice1(&s), "%s is not known as one of N.I.C.E. 1", name);
+        if (!night_load(&s, 1, &a)) { printf("out of memory\n"), failed++; return; }
+        snprintf(part.tex, sizeof part.tex, "back");
+        if (world_object_picture(&s, &part, &p)) {
+            if (night_horizon(&p, &q)) {                 /* in every column the land begins at one height and goes down to the foot */
+                int x, y, high = q.h, low = 0;
+                for (x = 0; x < q.w; x++) { for (y = 0; y < q.h && q.data[0][4 * (y * q.w + x) + 3] < 200; y++) ; high = y < high ? y : high, low = y > low ? y : low; for (; y < q.h; y++) CHECK(q.data[0][4 * (y * q.w + x) + 3] == 255, "%s: a hole in the land", name); }
+                CHECK(high > q.h / 2 && low < q.h, "%s: land from %d to %d of %d", name, high, low, q.h), land = q.h - high, wr2_free_picture(&q);
+            }
+            wr2_free_picture(&p);
+        }
+        CHECK((land > 0) == (m != 7), "%s: land %d", name, land);
+        way = world_track(&s, 1, 1, &nway), all += a.n;
+        for (i = 0; i < a.n; i++) CHECK(a.lamp[i].kind == NIGHT_CITY, "%s: another lamp by day", name);
+        for (i = 0; way && i < nway; i++) { int n = 0; for (k = 0; k < a.n; k++) n += hypotf(a.lamp[k].pos[0] - way[i].pos[0], a.lamp[k].pos[2] - way[i].pos[2]) < 300; if (n > best) best = n, at = i; }
+        printf("%-10s %d by day: %3d lamps, land %2d high", place[m], half, a.n, land);
+        if (best) printf(", most at --at %.0f %.0f %.0f %.2f 0", way[at].pos[0], way[at].pos[1] + 18, way[at].pos[2], atan2f(way[at].m[2], way[at].m[8]));
+        printf("\n"), free(way), night_free(&a);
+        if (half == 2) CHECK(all > 0, "%s: its tunnels are dark", place[m]);
+    }
+    night_by_day = 0;
 }
 
 int main(int argc, char **argv)
@@ -84,6 +120,7 @@ int main(int argc, char **argv)
             }
         }
     }
+    if (argc > 2) by_day(argv[1], argv[2]);
     printf(failed ? "%d checks failed\n" : "all checks passed\n", failed);
     return failed != 0;
 }

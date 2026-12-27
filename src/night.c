@@ -206,6 +206,78 @@ static void find_feet(const wr2_scenery *s, night_lamps *o)
  * cell of 16 m is one lamp, in the mean colour of its lights and as strong as they are many. Only those that reach the road: at most 35 m beside
  * the track that was loaded and 30 m above it */
 #define CELL 160.f
+int night_by_day;
+int night_nice1(const wr2_scenery *s) { const char *n = s->name; if (s->game != 2) return 0; if (n[0] && n[1] && n[2] == '_') n += 3; return (n[0] == 'N' || n[0] == 'n' || n[0] == 'R' || n[0] == 'r') && n[1] == '1'; }
+/* the pages of the tunnels: in nine of them lamps burn by day, too, two have panes in the roof and one windows */
+static const struct { const char *tex; int from /* % of the height */, side /* % of the width */, kind /* 0 lamps, 1 cold lamps, 2 panes */, low; float much; } DAYS[] = {
+    {"tunegypt", 63, 0, 0, 140, 1}, {"tunnel", 0, 51, 0, 135, .8f}, {"tuarktic", 63, 0, 1, 170, 1}, {"ami", 63, 0, 0, 110, 1}, {"Kaktus2", 63, 0, 0, 140, 1}, {"China2", 63, 0, 0, 110, 1}, {"Griche2", 41, 0, 0, 130, 1},
+    {"Sifi2", 41, 6, 0, 100, 1}, {"schotte2", 41, 0, 2, 0, 1.2f}, {"schweiz2", 41, 0, 0, 178, 1}, {"Moskau2", 41, 38, 2, 0, 2.2f}, {"Malta2", 41, 38, 2, 0, 1.25f}};
+int night_day_page(const char *tex) { int i; for (i = 0; i < (int)(sizeof DAYS / sizeof *DAYS); i++) if (same(tex, DAYS[i].tex)) return DAYS[i].kind == 2 ? 3 : 2; return 0; }
+int night_day(const char *tex, const wr2_picture *p, wr2_picture *o)
+{
+    int x, y, k, i; const int chicago = same(tex, "ami"), moscow = same(tex, "Moskau2");
+    memset(o, 0, sizeof *o);
+    for (i = 0; i < (int)(sizeof DAYS / sizeof *DAYS) && !same(tex, DAYS[i].tex); i++) ;
+    if (i == (int)(sizeof DAYS / sizeof *DAYS) || p->kind != 4 || p->w < 1 || p->h < 1 || !(o->data[0] = calloc((size_t)p->w * p->h, 4))) return 0;
+    o->w = p->w, o->h = p->h, o->levels = 1, o->kind = 4, o->size[0] = p->w * p->h * 4;
+    for (y = 0; y < p->h; y++) for (x = 0; x < p->w; x++) {
+        const uint8_t *a = p->data[0] + 4 * ((size_t)y * p->w + x); uint8_t *b = o->data[0] + 4 * ((size_t)y * p->w + x); float f; const float u = x / (float)p->w, v = y / (float)p->h;
+        b[3] = 255;
+        if (v * 100 < DAYS[i].from || u * 100 < DAYS[i].side || (a[0] > 245 && a[1] > 245 && a[2] > 245 && DAYS[i].kind != 1)) continue;
+        if (DAYS[i].kind == 1 && !((u > .195f && u < .235f) || (u > .60f && u < .80f))) continue;        /* ice is as white as its lamps */
+        if (chicago && (u < .04f || (u > .138f && u < .157f) || (u > .257f && u < .276f) || (u > .498f && u < .516f) || (u > .59f && v > .85f))) continue;
+        if (DAYS[i].kind == 2) f = a[0] > a[2] * 1.2f && a[0] > 45 && u < .86f ? 1.f : 0;
+        else if (DAYS[i].kind == 1) f = (a[1] - (float)DAYS[i].low) / 60 * (a[2] > 110);
+        else if (a[0] > 150 && a[1] > 225 && a[2] > 225) f = 1;      /* the middle of a lamp is white */
+        else f = a[0] > a[2] * .92f || a[1] < a[2] * .55f ? 0 : ((a[1] + a[2]) / 2.f - DAYS[i].low) / 50;
+        f = fminf(1, fmaxf(0, f)) * DAYS[i].much;
+        for (k = 0; k < 3; k++) b[k] = (uint8_t)fminf(255, a[k] * f);
+        if (f > 0 && moscow) { const float grey = (b[0] + b[1] + b[2]) / 3.f; b[0] = (uint8_t)fminf(255, b[0] * .5f + grey * .56f), b[1] = (uint8_t)(b[1] * .5f + grey * .5f), b[2] = (uint8_t)(b[2] * .5f + grey * .45f); }      /* its glass is very green */
+    }
+    wr2_smaller(o);
+    return 1;
+}
+/* the land at the foot of a sky ball's picture: from below up to the first sky, which is bluer than all land */
+int night_horizon(const wr2_picture *p, wr2_picture *o)
+{
+    int x, y, k, *top; float blue = 0; int n = 0, need, snow = 0;
+    memset(o, 0, sizeof *o);
+    if (p->kind != 4 || p->w < 8 || p->h < 8 || !(o->data[0] = calloc((size_t)p->w * p->h, 4)) || !(top = calloc((size_t)p->w, sizeof *top))) return 0;
+    o->w = p->w, o->h = p->h, o->levels = 1, o->kind = 4, o->size[0] = p->w * p->h * 4;
+    for (y = p->h * 58 / 100; y < p->h * 68 / 100; y++) for (x = 0; x < p->w; x++, n++) { const uint8_t *a = p->data[0] + 4 * ((size_t)y * p->w + x); blue += a[0] - a[2]; }
+    blue /= n;
+    { double low = 0; int m = 0;       /* where there is snow the land is nearly as blue as the sky */ for (y = p->h * 92 / 100; y < p->h * 97 / 100; y++) for (x = 0; x < p->w; x++, m++) { const uint8_t *a = p->data[0] + 4 * ((size_t)y * p->w + x); low += a[0] - a[2]; } need = (int)(blue * (low / m > 10 ? .8f : .5f)), snow = low / m > 10; }
+    if (blue < 5) { free(top), free(o->data[0]), o->data[0] = NULL; return 0; }        /* Sci-Fi: a sky of smog */
+    for (x = 0; x < p->w; x++) {
+        int run = 0;
+        for (y = p->h - 1; y > p->h * 60 / 100 && run < 3; y--) { const uint8_t *a = p->data[0] + 4 * ((size_t)y * p->w + x); const float w = blue < 5 ? 0 : a[0] - a[2]; run = (w > need && a[0] > 60) || (!snow && a[0] > 150 && a[0] > a[2] - 14 && a[1] > 130) ? run + 1 : 0; }
+        top[x] = y + run < p->h * 95 / 100 ? y + run : p->h * 95 / 100;        /* haze between towers: no gap */
+        if (snow && top[x] < p->h * 76 / 100) {          /* so high up it may be a cloud, as white as the snow: it is smooth and bright down to where the land begins, with a sharp edge */
+            const uint8_t *a = p->data[0]; int q = top[x] + 1, bright = 1;
+#define LUMA(y) ((a[4 * ((size_t)(y) * p->w + x)] + a[4 * ((size_t)(y) * p->w + x) + 1] + a[4 * ((size_t)(y) * p->w + x) + 2]) / 3)
+#define BLUE(y) (a[4 * ((size_t)(y) * p->w + x)] - a[4 * ((size_t)(y) * p->w + x) + 2])
+            for (; q < p->h * 92 / 100 && abs(LUMA(q + 1) - LUMA(q)) <= 40 && abs(LUMA(q + 2) - LUMA(q)) <= 40 && BLUE(q) >= 16; q++) bright &= LUMA(q) > 140;
+            if (bright && LUMA(q) > 140) { while (q < p->h * 92 / 100 && BLUE(q) > need / 2) q++; top[x] = q - 1; }
+#undef LUMA
+#undef BLUE
+        }
+    }
+    if (snow) {                                          /* columns that fell out of line */
+        int *was = malloc((size_t)p->w * sizeof *was), v[7], j, c;
+        if (was) for (memcpy(was, top, (size_t)p->w * sizeof *was), x = 0; x < p->w; x++) {
+            for (k = 0; k < 7; k++) { c = was[(x + k - 3 + p->w) % p->w]; for (j = k; j > 0 && v[j - 1] > c; j--) v[j] = v[j - 1]; v[j] = c; }
+            top[x] = v[3];
+        }
+        free(was);
+    }
+    for (x = 0; x < p->w; x++) for (y = 0; y < p->h; y++) {
+        const uint8_t *a = p->data[0] + 4 * ((size_t)y * p->w + x); uint8_t *b = o->data[0] + 4 * ((size_t)y * p->w + x);
+        for (k = 0; k < 3; k++) b[k] = a[k];
+        b[3] = y > top[x] + 1 ? 255 : y == top[x] + 1 ? 130 : 0;
+    }
+    free(top), wr2_smaller(o);
+    return 1;
+}
 typedef struct { int32_t at[3] /* lamp heads HEADS higher */; float much, pos[3], out[3], colour[3]; } glint;
 #define HEADS 1000000
 int night_city(const char *tex)
@@ -276,10 +348,10 @@ static int from_city(const wr2_scenery *s, int weather, night_lamps *o)
     for (m = 0; m < s->nmats; m++) {
         wr2_mesh_part part = {0}; wr2_picture p;
         const int chicago = same(picture_of(s, m), "haus1c");
-        if (!night_city(picture_of(s, m))) continue;
-        snprintf(part.tex, sizeof part.tex, night_city(picture_of(s, m)) == 2 ? "%.31s" : "%.31sN", picture_of(s, m));
+        if (night_by_day ? !night_day_page(picture_of(s, m)) : !night_city(picture_of(s, m))) continue;
+        snprintf(part.tex, sizeof part.tex, night_by_day || night_city(picture_of(s, m)) == 2 ? "%.31s" : "%.31sN", picture_of(s, m));
         if (!world_object_picture(s, &part, &p)) continue;
-        if (night_city(picture_of(s, m)) == 2) { wr2_picture lit; const int ok = night_tunnel(picture_of(s, m), &p, &lit); wr2_free_picture(&p); if (!ok) continue; p = lit; }
+        if (night_by_day || night_city(picture_of(s, m)) == 2) { wr2_picture lit; const int ok = night_by_day ? night_day(picture_of(s, m), &p, &lit) : night_tunnel(picture_of(s, m), &p, &lit); wr2_free_picture(&p); if (!ok) continue; p = lit; }
         for (i = 0; p.kind == 4 && p.w > 0 && p.h > 0 && i < s->nparts; i++) if (s->part[i].mat == m) for (t = 0; t < s->part[i].npoly; t++) {
             const uint32_t *q = s->index + 3 * (s->part[i].poly + t); const wr2_vertex *a = &s->vert[q[0]], *b = &s->vert[q[1]], *c = &s->vert[q[2]];
             float uv[3][2], lo[2], hi[2], d, out[3] = {0};
@@ -311,7 +383,7 @@ static int from_city(const wr2_scenery *s, int weather, night_lamps *o)
     }
     n = m + 1, qsort(g, (size_t)n, sizeof *g, by_much), way = NULL;
     for (k = 1; k <= WORLD_WAYS && !way; k++) way = world_track(s, weather, k, &nway);        /* only the way that was loaded is there */
-    for (turn = 0; turn < 2; turn++, turn == 1 ? from_posts(s, way, nway, o) : (void)0) for (i = 0; i < n; i++) {      /* the street lamps first */
+    for (turn = 0; turn < 2; turn++, turn == 1 && !night_by_day ? from_posts(s, way, nway, o) : (void)0) for (i = 0; i < n; i++) {      /* the street lamps first */
         const glint *w = &g[i]; const float most = fmaxf(w->colour[0], fmaxf(w->colour[1], w->colour[2])); float at[3]; night_lamp *l; const int head = w->at[1] > HEADS / 2;
         if (!(most > 0) || head == turn || (!head && w->much < 3)) continue;
         for (k = 0; k < 3; k++) at[k] = w->pos[k] / w->much;
@@ -325,7 +397,7 @@ static int from_city(const wr2_scenery *s, int weather, night_lamps *o)
         }
         if (!(l = add(o, NIGHT_CITY, at))) break;
         unit(l->dir, w->out[0], w->out[1], w->out[2]), unit(l->dir, l->dir[0], l->dir[1] - .5f, l->dir[2]);
-        for (k = 0; k < 3; k++) l->colour[k] = w->colour[k] / most * fminf(1, .3f + w->much / 60), l->pos[k] += l->dir[k] * 6;
+        for (k = 0; k < 3; k++) l->colour[k] = (night_by_day && w->colour[0] > w->colour[2] ? .35f * w->colour[k] / most + .65f * (k == 0 ? 1 : k == 1 ? .84f : .64f) : w->colour[k] / most) * fminf(1, .3f + w->much / 60), l->pos[k] += l->dir[k] * 6;
         l->reach = 360, l->cone = -.05f, l->size = 20;
     }
     free(g), free(way);
@@ -337,6 +409,7 @@ int night_load(const wr2_scenery *s, int weather, night_lamps *o)
     int i;
     o->n = 0, o->without = 0;
     if (!(o->lamp = malloc(NIGHT_ALL * sizeof *o->lamp))) return 0;
+    if (night_by_day) { if (from_city(s, weather, o)) return 1; night_free(o); return 0; }
     for (i = 0; i < RULES; i++) if (!from_mesh(s, &RULE[i], o)) { night_free(o); return 0; }
     from_qad(s, weather, o), from_objects(s, o);
     if (!from_city(s, weather, o)) { night_free(o); return 0; }

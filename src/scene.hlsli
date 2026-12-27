@@ -24,7 +24,7 @@ struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so
     row_major float4x4 lamp_views[6];
     float4 was_at, was_right, was_up, was_fwd;           /* the frame before: from its eye to this one (w: 1 = there was one), its axes, right and up divided by half the picture's size */
     float4 jitter;           /* x, y: the picture is moved by this part of itself, z: share of a frame's motion that is blurred */
-    float4 night;            /* x: 0 day, 1 night, y: 0, or the number of N.I.C.E. 1's picture of the sky by night */
+    float4 night;            /* x: 0 day, 1 night, y: 0, or the number of N.I.C.E. 1's picture of the sky by night, z: 0, or that of the land far away by day, w: DAY_TUNNELS and DAY_ROCK of draw.h */
     float4 stars[3];         /* the axes of the turning sky */
     float4 whole;            /* as screen, but of the finished picture: the frames may be smaller */
     float4 eyes;             /* x: a picture darker than this lets the eye open, log2, y: s since the last frame, < 0 = look anew, z: so many times brighter, w: 1 = the eye adapts */

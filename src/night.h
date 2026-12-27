@@ -26,6 +26,11 @@ typedef struct { int n; night_lamp *lamp; int without /* a bit for each kind tha
 typedef struct { int lamp; float weight /* 0 .. 1, fades in and out */; } night_choice;
 
 int   night_load(const wr2_scenery *s, int weather, night_lamps *o);    /* needs vertices and triangles of s; 0 = out of memory. Before anything is knocked over */
+extern int night_by_day;                                 /* the scenery is one of N.I.C.E. 1 by day: night_load finds only what shines in its tunnels. Set before night_load and draw_scenery */
+int   night_nice1(const wr2_scenery *s);                 /* 1 = it is one of N.I.C.E. 1 */
+int   night_day_page(const char *tex);                   /* of tunnels: 2 = with lamps that burn by day, 3 = with panes, 0 = another picture */
+int   night_day(const char *tex, const wr2_picture *p, wr2_picture *o);       /* those alone, the rest black */
+int   night_horizon(const wr2_picture *p, wr2_picture *o);                     /* the picture of its sky by day: the land in it, alpha 0 where the sky is. 0 = shows none */
 void  night_free(night_lamps *o);
 int   night_windows(const wr2_picture *p, wr2_picture *o);              /* a house's picture, its alpha = glass: BGRA, alpha = in a window, red and green = where the middle of that window is. 0 = has none */
 int   night_city(const char *tex);                       /* 1 = the picture of such houses, 2 = of the tunnels there, which has none for the night: */

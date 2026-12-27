@@ -86,7 +86,7 @@ static int full(int kind) { return g_full && g_mesh[g_s.nkinds + kind].nparts > 
 static const mesh *shape(int kind) { return &g_mesh[full(kind) ? g_s.nkinds + kind : kind]; }
 static int turns(int kind) { return (g_s.prop[kind][0] == 3 || g_s.prop[kind][0] == 8) && !full(kind); }
 static int *g_first, *g_slot, g_skymat;                    /* g_first: one table for each of the five views */
-static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static struct { uint32_t picture; float haze[3]; } g_heaven[2]; static float g_low;
+static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static struct { uint32_t picture; float haze[3]; } g_heaven[2]; static int g_nice1, g_horizon, g_mood /* 1 clouds, 2 haze, 3 warm, 4 cold */; static float g_low;
 static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
 static int g_envpic, g_nosunpic; static VkPipeline g_spinpipe; static VkPipeline g_plantpipe; static int g_plantpic; static float g_plant_uv[4][4], g_plant_size[4][2]; static float g_plant_eye[3]; static plane g_plant_see[5]; static int g_plant_far;      /* small plants of the original look */
 
@@ -1029,18 +1029,22 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         mat[i].tex[2] = 0;
         if (world_picture(s, s->mat[i].tex[0], &p)) { if (night_windows(&p, &q)) mat[i].tex[2] = add_picture(&q), wr2_free_picture(&q); wr2_free_picture(&p); }
     }
-    if (s->game == 2 && (!SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "N1", 2) || !SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "R1", 2))) for (i = 0; i < s->nmats; i++) {      /* its houses have a second picture for the night; posters and road signs without one stay as by day there */
+    if (night_nice1(s)) for (i = 0; i < s->nmats; i++) {      /* its houses have a second picture for the night; posters and road signs without one stay as by day there */
         const int t = s->mat[i].tex[0]; char name[40]; wr2_mesh_part part = {0}; wr2_picture p;
-        if (t >= s->ntex || lake(i) || s->tex[t][0] == '#' || !SDL_strncasecmp(s->tex[t], "N1ROAD", 6)) continue;
+        if (t < s->ntex && !SDL_strncasecmp(s->tex[t], "N1ROAD", 6)) mat[i].leaves = 1;      /* a road, however steep: ground2_ps */
+        if (t >= s->ntex || lake(i) || s->tex[t][0] == '#' || mat[i].leaves) continue;
         for (k = 0; k < i && !(mat[k].damp == 3 && s->mat[k].tex[0] == t); k++) ;
         if (k < i) { mat[i].tex[2] = mat[k].tex[2], mat[i].damp = 3, mat[i].diffuse[3] = mat[k].diffuse[3]; continue; }
+        if (night_by_day && night_day_page(s->tex[t])) { wr2_picture lit; snprintf(part.tex, sizeof part.tex, "%s", s->tex[t]); if (world_object_picture(s, &part, &p)) { if (night_day(s->tex[t], &p, &lit) && (k = take_picture(lit, 1))) mat[i].tex[2] = k, mat[i].damp = 3, mat[i].diffuse[3] = (float)night_day_page(s->tex[t]); wr2_free_picture(&p); } continue; }
         snprintf(name, sizeof name, "%.31sN", s->tex[t]), snprintf(part.tex, sizeof part.tex, "%s", name);
         if (world_object_picture(s, &part, &p)) { if ((k = take_picture(p, 1))) mat[i].tex[2] = k, mat[i].damp = 3, mat[i].diffuse[3] = (float)night_city(s->tex[t]); }
         else if (night_city(s->tex[t]) == 2) { wr2_picture lit; snprintf(part.tex, sizeof part.tex, "%s", s->tex[t]); if (world_object_picture(s, &part, &p)) { if (night_tunnel(s->tex[t], &p, &lit) && (k = take_picture(lit, 1))) mat[i].tex[2] = k, mat[i].damp = 3, mat[i].diffuse[3] = 2; wr2_free_picture(&p); } }
         else if (!SDL_strncasecmp(s->tex[t], "werbung", 7) || !SDL_strcasecmp(s->tex[t], "signs")) mat[i].tex[2] = tex[t], mat[i].damp = 3;
     }
     memset(g_heaven, 0, sizeof g_heaven);
-    if (s->game == 2 && (!SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "N1", 2) || !SDL_strncasecmp(s->name + (SDL_strncasecmp(s->name, "n2_", 3) ? 0 : 3), "R1", 2))) for (i = 0; i < 2; i++) {      /* its two skies by night */
+    g_nice1 = night_nice1(s), g_horizon = 0, g_mood = !g_nice1 ? 0 : SDL_strstr(s->name, "Scotland") ? 1 : SDL_strstr(s->name, "China") ? 2 : SDL_strstr(s->name, "Egypt") || SDL_strstr(s->name, "Cactus") ? 3 : SDL_strstr(s->name, "Arctic") || SDL_strstr(s->name, "Swiss") ? 4 : 0;
+    if (night_by_day) { wr2_mesh_part part = {0}; wr2_picture p, q; snprintf(part.tex, sizeof part.tex, "back"); if (world_object_picture(s, &part, &p)) { if (night_horizon(&p, &q)) g_horizon = take_picture(q, 1); wr2_free_picture(&p); } }
+    if (night_nice1(s)) for (i = 0; i < 2; i++) {      /* its two skies by night */
         wr2_mesh_part part = {0}; wr2_picture p; double sum[3] = {0}; int x, n = 0;
         snprintf(part.tex, sizeof part.tex, i ? "backN2" : "backN");
         if (!world_object_picture(s, &part, &p)) continue;
@@ -1929,6 +1933,13 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         for (i = 0; i < 3; i++) f.fog_col[i] *= 1 + .12f * f.snow[0], f.sun_col[i] *= 1 - .55f * f.snow[2];
         f.eye[3] *= 1 + .75f * falls + 1.9f * f.snow[0] /* the original: 2.7 times as dense as in the rain */, memcpy(f.rings, v->air->ring, sizeof f.rings);
     }
+    if (v->look && v->day & DAY_LAND && g_horizon && v->night <= 0) {        /* as the picture of its sky is */
+        if (g_mood == 1) { const float grey = f.fog_col[0] * .3f + f.fog_col[1] * .5f + f.fog_col[2] * .2f; f.rain[2] = SDL_max(f.rain[2], .55f), f.sun_col[2] *= .90f; for (i = 0; i < 3; i++) f.fog_col[i] += (grey * .96f - f.fog_col[i]) * .4f; }
+        if (g_mood == 2) f.eye[3] *= 1.7f;
+        if (g_mood == 3) f.sun_col[0] *= 1.06f, f.sun_col[2] *= .80f, f.fog_col[0] = SDL_min(f.fog_col[0] * 1.10f, .95f), f.fog_col[2] *= .90f;
+        if (g_mood == 4) f.sun_col[2] *= 1.04f, f.fog_col[0] *= .93f;
+    }
+    if (v->look && g_nice1 && v->night <= 0) f.night[2] = v->day & DAY_LAND ? (float)g_horizon : 0, f.night[3] = (float)(v->day & (DAY_TUNNELS | DAY_ROCK));
 #define HEAVEN .22f                                       /* so bright are the pictures of N.I.C.E. 1's night; as in modern.hlsl */
     if (v->look & LOOK_NIGHT && v->night > 0) {          /* the moon stands where the sun stood: the shadows painted into the ground stay right */
         static const float moon[3] = {.172f, .190f, .218f}, haze_[3] = {.138f, .160f, .200f}; const float gone = f.rain[2];
