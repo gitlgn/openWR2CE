@@ -473,7 +473,7 @@ Ours, in the modern look only; the original look stays as it was, without rain:
 * **Wet ground**: darker, mirrors sky, surroundings and lamps. Puddles stand where a pattern over the land says so (`weather_puddle`, the same sums as `puddle` in modern.hlsl: change both) and only on flat ground. What has a roof stays dry: a view from above, 240 m wide, says what lies under the sky.
 * **Driving through a puddle** throws a sheet of water to both sides, the harder the faster, makes rings in the puddle and a splash to be heard. Behind each car hangs a plume of spray.
 * **Under a roof** (tunnels, bridges) the ground's faint sheen of the sky at flat angles goes away, and spray, smoke and dust get only .15 of the sky's light. On N.I.C.E. tracks the picture from above that tells it is drawn in dry weather as well.
-* **Drops on the glass** (switch "Lens drops", key B): they stick until the pull is stronger than what holds them, then run, swallow others and leave small ones behind. Weight pulls down, the air stream up and outwards, braking, throttle and bends to where they would push. Spray that reaches the eye lands there too; under a roof none come.
+* **Drops on the glass** (switch "Lens drops", key B): they stick until the pull is stronger than what holds them, then run, swallow others and leave small ones behind. Weight pulls down, the air stream up and outwards, braking, throttle and bends to where they would push. Spray that reaches the eye lands there too; under a roof none come. In heavy rain about 400 of them lie there while one stands, about 80 at 100 km/h and above: the air stream dries them, faster with the square of the speed.
 * The sounds of rain, wet tyres and splashes are made by the program (`make_water` in noise.c).
 
 ## Set-up

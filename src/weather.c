@@ -105,7 +105,7 @@ void weather_glass(float dt, float wide, float speed, float ahead, float side, i
     const float air = limit(speed, 0, 90) / 26; int i, j;
     if (!(dt > 0)) return;
     dt = limit(dt, 0, .1f), g_wide = wide;
-    if (open && g_w.rain > 0) for (g_more += dt * g_w.rain * (28 + 3.2f * limit(speed, 0, 60)) * wide; g_more >= 1; g_more--) add(chance() * wide, chance(), size());
+    if (open && g_w.rain > 0) for (g_more += dt * g_w.rain * (5 + .15f * limit(speed, 0, 60)) * wide; g_more >= 1; g_more--) add(chance() * wide, chance(), size());
     for (i = 0; i < g_ndrops; i++) {
         drop *d = &g_drop[i]; const float out = d->x / wide * 2 - 1; float ax, ay, pull, hold, v, l;
         /* a pane that leans back: weight draws down, the air stream up and outwards; braking pushes it down, throttle up, a bend to the outside */
@@ -115,8 +115,8 @@ void weather_glass(float dt, float wide, float speed, float ahead, float side, i
             v = limit((pull - hold * .5f) * .055f, .02f, 2.2f), d->runs = 1;
             { const float w = sinf(d->y * 60 + d->x * 45 + d->r * 9000) * .35f; d->vx += ((ax - ay * w) / l * v - d->vx) * limit(dt * 9, 0, 1), d->vy += ((ay + ax * w) / l * v - d->vy) * limit(dt * 9, 0, 1); }
             d->x += d->vx * dt, d->y += d->vy * dt, d->left -= hypotf(d->vx, d->vy) * dt;
-            if (d->left <= 0) { const float r = d->r; d->left = r * (1.4f + 2 * chance()); if (r > .003f) { add(d->x - d->vx * r * 1.5f / v + (chance() - .5f) * r * .5f, d->y - d->vy * r * 1.5f / v, r * (.22f + .2f * chance())), d = &g_drop[i], d->r = r * .985f; } }
-        } else d->runs = 0, d->vx = d->vy = 0, d->r -= dt * d->r * (.015f + .05f * air);                 /* it dries and is blown thin */
+            if (d->left <= 0) { const float r = d->r; d->left = r * (1.4f + 2 * chance()) * (1 + air); if (r > .003f) { add(d->x - d->vx * r * 1.5f / v + (chance() - .5f) * r * .5f, d->y - d->vy * r * 1.5f / v, r * (.22f + .2f * chance())), d = &g_drop[i], d->r = r * .985f; } }
+        } else d->runs = 0, d->vx = d->vy = 0, d->r -= dt * d->r * (.08f + .2f * air * air);                /* it dries, and the air stream blows it away: from about 80 km/h on more go than come */
         if (d->r < .0011f || d->x < -.03f || d->x > wide + .03f || d->y < -.03f || d->y > 1.03f) { *d = g_drop[--g_ndrops], i--; continue; }
     }
     for (i = 0; i < g_ndrops; i++) if (g_drop[i].runs || g_drop[i].r > .006f) for (j = 0; j < g_ndrops; j++) {
