@@ -4,6 +4,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "armshape.h"
+#include "night.h"
 #define CORNERS 6000                                     /* the ball bearings take 4320 */
 static wr2_mesh_vertex *g_v; static int g_n, g_from; static car_part g_part[8]; static int g_parts;
 static void corner(const float *p, const float *n) { wr2_mesh_vertex *v; int k; if (g_n >= CORNERS) return; v = &g_v[g_n++], memset(v, 0, sizeof *v); for (k = 0; k < 3; k++) v->pos[k] = p[k], v->normal[k] = n[k], v->colour[k] = 1; v->colour[3] = 1; }
@@ -26,6 +27,35 @@ static void lathe(const float (*q)[2], int n, int round, int axis)
         for (k = 0; k < 4; k++) { const float *w = q[i + (k > 1)], a = 6.2831853f * (j + (k == 1 || k == 2)) / round, c = cosf(a), s = sinf(a); const int x = (axis + 1) % 3, y = (axis + 2) % 3; p[k][axis] = w[0], p[k][x] = c * w[1], p[k][y] = s * w[1], m[k][axis] = -dr / l, m[k][x] = c * dz / l, m[k][y] = s * dz / l; }
         corner(p[0], m[0]), corner(p[1], m[1]), corner(p[2], m[2]), corner(p[0], m[0]), corner(p[2], m[2]), corner(p[3], m[3]);
     }
+}
+static void box(const float (*e)[3], const float (*f)[3])  /* between two ends of four corners each */
+{
+    float mid[3] = {0}; int i, k;
+    for (i = 0; i < 4; i++) for (k = 0; k < 3; k++) mid[k] += (e[i][k] + f[i][k]) / 8;
+    for (i = 0; i < 6; i++) {
+        const int j = i & 3, m = (j + 1) & 3; const float *q[4]; float u[3], v[3], n = 0;
+        if (i < 4) q[0] = e[j], q[1] = e[m], q[2] = f[m], q[3] = f[j]; else for (k = 0; k < 4; k++) q[k] = i == 4 ? e[k] : f[k];
+        for (k = 0; k < 3; k++) u[k] = q[1][k] - q[0][k], v[k] = q[2][k] - q[0][k];
+        for (k = 0; k < 3; k++) n += (u[(k + 1) % 3] * v[(k + 2) % 3] - u[(k + 2) % 3] * v[(k + 1) % 3]) * (q[0][k] - mid[k]);
+        if (n > 0) face(q[0], q[1], q[2]), face(q[0], q[2], q[3]); else face(q[2], q[1], q[0]), face(q[3], q[2], q[0]);
+    }
+}
+static void bar(float z0, float y0, float z1, float y1, float wide, float high)
+{
+    const float a[4][3] = {{-wide, y0 - high, z0}, {wide, y0 - high, z0}, {wide, y0 + high, z0}, {-wide, y0 + high, z0}}, b[4][3] = {{-wide, y1 - high, z1}, {wide, y1 - high, z1}, {wide, y1 + high, z1}, {-wide, y1 + high, z1}};
+    box(a, b);
+}
+int arms_post(car *c)
+{
+    static const float pole[][2] = {{-6, 1.5f}, {9, 1.5f}, {10, .95f}, {72, .6f}}; const float up = NIGHT_HEAD_UP, out = NIGHT_HEAD_OUT;
+    memset(c, 0, sizeof *c), g_n = g_from = g_parts = 0;
+    if (!(g_v = malloc(CORNERS * sizeof *g_v))) return 0;
+    lathe(pole, 4, 10, 1), bar(0, 71.5f, 2.5f, up - 4, .5f, .5f), bar(2.5f, up - 4, 8, up - .5f, .5f, .5f), bar(8, up - .5f, out - 5, up + 1, .45f, .45f), bar(out - 5.5f, up + 1, out + 5, up + 1.2f, 1.7f, .8f), part(.10f, .11f, .11f, SURFACE_DULL);
+    bar(out - 4, up, out + 4, up + .2f, 1.3f, .3f), part(1, .80f, .52f, SURFACE_LAMP);
+    c->nmeshes = 1, c->mesh[0].vert = g_v, c->mesh[0].nverts = g_n, c->mesh[0].nparts = g_parts;
+    if (!(c->mesh[0].part = malloc((size_t)g_parts * sizeof *g_part))) { free(g_v); return 0; }
+    memcpy(c->mesh[0].part, g_part, (size_t)g_parts * sizeof *g_part);
+    return 1;
 }
 static float any(int i) { const float x = sinf(i * 12.9898f + 4.1f) * 43758.547f; return x - floorf(x); }
 int arms_shape(int kind, car *c)

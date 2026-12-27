@@ -7,16 +7,20 @@
 #include "wr2.h"
 #define NIGHT_ALL 2048                                   /* lamps of a scenery, at most */
 #define NIGHT_MOST 128                                   /* chosen at once, at most */
+#define NIGHT_OURS -2
+#define NIGHT_HEAD_UP 82.f                               /* dm: where a post of ours has its light over its foot, */
+#define NIGHT_HEAD_OUT 27.f                              /* and how far out on its arm */
 #define NIGHT_FAR 6000.f                                 /* dm; none lights from farther away */
 
 enum { NIGHT_STREET /* head on a pole over the road */, NIGHT_LANTERN, NIGHT_FLOOD /* bank on a mast */, NIGHT_SIGNAL /* traffic light */,
-       NIGHT_SIGN /* small lamp at a sign or board */, NIGHT_CITY /* lights painted on the houses of N.I.C.E. 1's Sci-Fi tracks */, NIGHT_KINDS };
+       NIGHT_SIGN /* small lamp at a sign or board */, NIGHT_CITY /* lights painted on the houses of N.I.C.E. 1's cities */,
+       NIGHT_POST /* street lamp there, theirs or ours */, NIGHT_KINDS };
 typedef struct {
     float pos[3], dir[3] /* unit; where it shines */, cone /* cosine of half its opening, -1 = all round */, colour[3] /* linear, most = 1 */;
     float reach /* dm */, size /* of what glows, dm */, foot /* height of the ground under it; = pos[1] if none was found */;
     float phase /* s */, lit /* share of each second it is on; 0 = always */;
-    int kind, object /* of the scenery, -1 = part of its mesh */;
-    float home[3], upright[3] /* of the object as it was loaded */;
+    int kind, object /* of the scenery, -1 = part of its mesh, NIGHT_OURS = not there: a post of ours is to be shown */;
+    float home[3], upright[3] /* of the object as it was loaded; of a post of ours its foot, and the level way its arm points */;
 } night_lamp;
 typedef struct { int n; night_lamp *lamp; int without /* a bit for each kind that is not to be picked */; } night_lamps;
 typedef struct { int lamp; float weight /* 0 .. 1, fades in and out */; } night_choice;
@@ -25,7 +29,7 @@ int   night_load(const wr2_scenery *s, int weather, night_lamps *o);    /* needs
 void  night_free(night_lamps *o);
 int   night_windows(const wr2_picture *p, wr2_picture *o);              /* a house's picture, its alpha = glass: BGRA, alpha = in a window, red and green = where the middle of that window is. 0 = has none */
 int   night_city(const char *tex);                       /* 1 = the picture of such houses, 2 = of the tunnels there, which has none for the night: */
-int   night_tunnel(const wr2_picture *p, wr2_picture *o);               /* made from the one by day: its yellow lamps alone. 0 = failed */
+int   night_tunnel(const char *tex, const wr2_picture *p, wr2_picture *o);              /* made from the one by day: its yellow lamps alone. 0 = failed */
 int   night_down(const wr2_scenery *s, const night_lamp *l);           /* its object has been moved: dark */
 float night_shine(const night_lamp *l, float t /* s */);                /* 0 or 1 */
 /* The most important lamps around the eye, at most `most`, in the order of the list. Weights change steadily as the eye moves. fwd may be NULL. */

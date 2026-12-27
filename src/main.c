@@ -293,6 +293,28 @@ static void on_line(float aside, float up, float at[3][4])
     int i, k;
     for (k = 0; k < 3; k++) for (at[k][3] = g_line.pos[k] + g_line.m[3 * k] * aside + (k == 1) * up, i = 0; i < 3; i++) at[k][i] = g_line.m[3 * k + i];
 }
+/* the street lamps of ours along the tracks of N.I.C.E. 1 (night.c): those around the car */
+#define POSTS 48
+static int g_night; static night_lamps g_fixed; static int g_post_model = -1;
+static void post_model(void)
+{
+    static car c; int i, model[5];
+    for (g_post_model = -1, i = 0; i < g_fixed.n && g_fixed.lamp[i].object != NIGHT_OURS; i++) ;
+    if (g_night && i < g_fixed.n && arms_post(&c)) g_post_model = take_car(&c, model) ? model[0] : -1, car_free(&c), memset(&c, 0, sizeof c);
+}
+static int posts_of(const drive_pose *p, draw_thing *g)
+{
+    int i, k, n = 0;
+    if (!g_night || g_post_model < 0 || !(g_looks & LOOK_CITY) || !(g_looks & LOOK_NIGHT)) return 0;
+    for (i = 0; i < g_fixed.n && n < POSTS; i++) {
+        const night_lamp *l = &g_fixed.lamp[i];
+        if (l->object != NIGHT_OURS || hypotf(l->home[0] - p->pos[0], l->home[2] - p->pos[2]) > 7000) continue;
+        g[n].model = g_post_model;
+        for (k = 0; k < 3; k++) g[n].at[k][0] = k == 0 ? l->upright[2] : k == 2 ? -l->upright[0] : 0, g[n].at[k][1] = k == 1, g[n].at[k][2] = l->upright[k], g[n].at[k][3] = l->home[k];
+        n++;
+    }
+    return n;
+}
 static int lights_of(draw_thing *g)
 {
     int i, k, n = 0; const float l = g_line.left, r = g_line.right;
@@ -475,7 +497,6 @@ static void lamps(const car *c, const car_lamps *m, const drive_pose *q, float s
     }
 }
 /* at night: the lamps that stand along the streets. The nearest light something up, all shine */
-static int g_night; static night_lamps g_fixed;
 /* somebody is ahead whom the high beam of the player's car would blind */
 static int dazzles(void)
 {
@@ -489,13 +510,13 @@ static int dazzles(void)
 static int g_signals /* what the driver does: horn 1, headlights 2, indicators 4 left, 8 right */, g_shown /* the same in the last step: also of a replay */;
 static int fixed_lamps(const draw_view *v, const lamp *cars, int n, const lamp **all)
 {
-    static const float power[NIGHT_KINDS] = {95, 14, 1500, 2.2f, 1.2f, 90}; static lamp o[LAMPS]; night_choice c[LAMPS]; int i, k, got; static const float look[3] = {0, -1, 0}; static float high = 1;
+    static const float power[NIGHT_KINDS] = {95, 14, 1500, 2.2f, 1.2f, 90, 190}; static lamp o[LAMPS]; night_choice c[LAMPS]; int i, k, got; static const float look[3] = {0, -1, 0}; static float high = 1;
     { static float then; const float dt = SDL_clamp(v->time - then, 0, .1f); then = v->time, high = SDL_clamp(high + (dazzles() && !(g_shown & 2) ? -dt : dt) / .35f, 0, 1); }
     n = SDL_min(n, 64), memcpy(o, cars, (size_t)n * sizeof *o);
     for (i = 0; i < n; i++) if (o[i].beam) { const float *p = g_pose[1].pos, *a = o[i].at; if (hypotf(a[0] - p[0], a[2] - p[2]) < 35 && fabsf(a[1] - p[1]) < 25) o[i].reach += 1800 * high; }
-    g_fixed.without = v->look & LOOK_CITY ? 0 : 1 << NIGHT_CITY, got = night_pick(&g_fixed, g_place, v->eye, v->fwd, c, SDL_min(LAMPS - n, g_fixed.n && g_fixed.lamp[0].kind == NIGHT_CITY ? 40 : 56));
+    g_fixed.without = v->look & LOOK_CITY ? 0 : 1 << NIGHT_CITY | 1 << NIGHT_POST, got = night_pick(&g_fixed, g_place, v->eye, v->fwd, c, SDL_min(LAMPS - n, g_fixed.n && g_fixed.lamp[0].kind >= NIGHT_CITY ? 40 : 56));
     for (i = 0; i < got; i++) {
-        const night_lamp *l = &g_fixed.lamp[c[i].lamp]; lamp *q = &o[n]; const float much = power[l->kind] * c[i].weight * night_shine(l, v->time); float a[3] = {1, 0, 0}, s;
+        const night_lamp *l = &g_fixed.lamp[c[i].lamp]; lamp *q = &o[n]; const float much = power[l->kind] * c[i].weight * night_shine(l, v->time) * (l->kind == NIGHT_POST ? l->reach * l->reach / 176400 : 1); float a[3] = {1, 0, 0}, s;
         if (much <= 0) continue;
         memset(q, 0, sizeof *q), n++, memcpy(q->at, l->pos, 12), memcpy(q->dir, l->kind == NIGHT_LANTERN ? look : l->dir, 12), q->reach = l->reach * (l->kind == NIGHT_STREET ? 1.25f : 1), q->glass = l->size, q->view = -1, q->cone = l->cone > -.99f ? l->cone - 1.001f : -2.0f;
         if (fabsf(q->dir[0]) > .9f) a[0] = 0, a[2] = 1;
@@ -503,8 +524,8 @@ static int fixed_lamps(const draw_view *v, const lamp *cars, int n, const lamp *
         for (s = sqrtf(q->right[0] * q->right[0] + q->right[1] * q->right[1] + q->right[2] * q->right[2]), k = 0; k < 3; k++) q->right[k] /= s;
     }
     for (i = 0; i < g_fixed.n; i++) {                    /* seen from below and from the side they glow too */
-        static const float glow[NIGHT_KINDS] = {22, 14, 60, 9, 7}; const night_lamp *l = &g_fixed.lamp[i]; float d[3], s; uint8_t colour[4];
-        if (l->kind == NIGHT_CITY) continue;            /* its picture shows it */
+        static const float glow[NIGHT_KINDS] = {22, 14, 60, 9, 7, 0, 22}; const night_lamp *l = &g_fixed.lamp[i]; float d[3], s; uint8_t colour[4];
+        if (l->kind == NIGHT_CITY || (g_fixed.without >> l->kind & 1)) continue;            /* its picture shows it */
         for (k = 0; k < 3; k++) d[k] = v->eye[k] - l->pos[k];
         if ((s = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])) > 9000 || s < 1 || night_shine(l, v->time) <= 0 || night_down(g_place, l)) continue;
         for (k = 0; k < 3; k++) d[k] /= s, colour[k] = (uint8_t)(255 * powf(l->colour[k], 1 / 2.2f));
@@ -705,7 +726,7 @@ static void weapons(const drive_input *in)               /* after all have moved
 }
 static void show_car(const drive_pose *p)
 {
-    static draw_thing g[7 * DRIVE_CARS + 2 * GATES + 7 + 8 + 5 * TRAFFIC_MOST + GUIDE_LINE + CAR_JOINTS * DRIVE_CARS + CRASH_BITS + SIGNS + ARMS_SHOTS + (ARMLOOK_ALL - ARMS_ALL) * DRIVE_CARS]; drive_pose q; int i, n; memset(g, 0, sizeof g), n = things_of(p, &g_car, g_model, ID_CARS, g);
+    static draw_thing g[7 * DRIVE_CARS + 2 * GATES + 7 + 8 + 5 * TRAFFIC_MOST + GUIDE_LINE + CAR_JOINTS * DRIVE_CARS + CRASH_BITS + SIGNS + ARMS_SHOTS + (ARMLOOK_ALL - ARMS_ALL) * DRIVE_CARS + POSTS]; drive_pose q; int i, n; memset(g, 0, sizeof g), n = things_of(p, &g_car, g_model, ID_CARS, g);
     const int dirty = g_looks & LOOK_DIRT;
     const float passed = shade_time(); g_nblob = g_ncast = 0, car_shadow(g, 0, 0, &g_car, p, passed, 0);
     for (i = 0; i < g_rivals; i++) drive_between(&g_poses[i][0], &g_poses[i][1], g_rest, &q), n += things_of(&q, &g_other[i], g_other_model[i], ID_CARS + 5 * (i + 1), g + n), car_shadow(g, n - 5, i + 1, &g_other[i], &q, passed, 0);
@@ -716,6 +737,7 @@ static void show_car(const drive_pose *p)
     n += bits_of(g + n);
     for (i = 0; i < g_street; i++) if (g_street_pose[i][1].resets) drive_between(&g_street_pose[i][0], &g_street_pose[i][1], g_rest, &q), n += things_of(&q, &g_kind[g_kind_of[i]], g_street_model[i], ID_TRAFFIC + 5 * i, g + n), blob_under(g + n - 5, &g_kind[g_kind_of[i]], q.touching, 216 / 255.f), shade_five(g + n - 5, &q);
     n += shots_of(g + n), n += carried_of(g + n, g);
+    n += posts_of(p, g + n);
     if (g_photo.on) { draw_things(g, n), show_shadows(); return; }        /* what only shows the way is not in the world */
     n += signs_of(p, g + n);
     if (ghost_there(&q)) for (memcpy(q.spring, p->spring, sizeof q.spring), i = things_of(&q, &g_car, g_model, 0, g + n); i--; n++) g[n].id = 0, g[n].sign = 2;
@@ -2092,7 +2114,7 @@ int main(int argc, char **argv)
     if (code[0]) take_arms(s.name);
     if (code[0] && !s.game) take_traffic(s.name, g_on ? g_task.r.traffic : g_last.knock == RACE_RUSH && armed() ? SDL_max(g_last.traffic, 70) : g_last.traffic);
     if (g_on && (g_task.r.open || g_task.r.mode >= 4)) gate_models();
-    if (code[0]) sign_models();
+    if (code[0]) sign_models(), post_model();
     effect_pictures(), coats(&s, weather);
     if (!draw_scenery(g_folder, &s, &grass, &missing)) return stop(quiet, "the scenery does not fit into the graphics card");
     free(grass.tuft), free(grass.cell);

@@ -6,6 +6,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include "world.h"
+#include "ground.h"
 #include "night.h"
 
 #define PI 3.14159265f
@@ -201,22 +202,30 @@ static void find_feet(const wr2_scenery *s, night_lamps *o)
     for (i = 0; i < o->n; i++) if (o->lamp[i].foot == -1e9f) o->lamp[i].foot = o->lamp[i].pos[1];
 }
 
-/* ---- N.I.C.E. 1's Sci-Fi city: its houses have a second picture for the night. Where that is bright, something shines: what lies within one
+/* ---- N.I.C.E. 1's cities: their houses have a second picture for the night. Where that is bright, something shines: what lies within one
  * cell of 16 m is one lamp, in the mean colour of its lights and as strong as they are many. Only those that reach the road: at most 35 m beside
  * the track that was loaded and 30 m above it */
 #define CELL 160.f
-typedef struct { int32_t at[3]; float much, pos[3], out[3], colour[3]; } glint;
-int night_city(const char *tex) { return same(tex, "Sifi2") ? 2 : same(tex, "Sifi") || same(tex, "Sifi1"); }
-int night_tunnel(const wr2_picture *p, wr2_picture *o)
+typedef struct { int32_t at[3] /* lamp heads HEADS higher */; float much, pos[3], out[3], colour[3]; } glint;
+#define HEADS 1000000
+int night_city(const char *tex)
 {
-    int x, y, k;
+    static const char *const house[] = {"Sifi", "Sifi1", "Malta", "Malta1", "Malta2", "Moskau", "Moskau1", "Moskau2", "China", "China1", "haus1c"}; int i;
+    if (same(tex, "Sifi2") || same(tex, "China2") || same(tex, "ami")) return 2;
+    for (i = 0; i < (int)(sizeof house / sizeof *house); i++) if (same(tex, house[i])) return 1;
+    return 0;
+}
+int night_tunnel(const char *tex, const wr2_picture *p, wr2_picture *o)
+{
+    const int scifi = same(tex, "Sifi2"), chicago = same(tex, "ami"); int x, y, k;
     memset(o, 0, sizeof *o);
     if (p->kind != 4 || p->w < 1 || p->h < 1 || !p->data[0] || !(o->data[0] = calloc((size_t)p->w * p->h, 4))) return 0;
     o->w = p->w, o->h = p->h, o->levels = 1, o->kind = 4, o->size[0] = p->w * p->h * 4;
     for (y = 0; y < p->h; y++) for (x = 0; x < p->w; x++) {
         const uint8_t *a = p->data[0] + 4 * ((size_t)y * p->w + x); uint8_t *b = o->data[0] + 4 * ((size_t)y * p->w + x); float f = ((a[1] + a[2]) / 2.f - 100) / 80;
         b[3] = 255;
-        if (y * 365 < p->h * 149 || x * 512 < p->w * 30) continue;        /* the road with its painted glow, and the black and yellow stripes */
+        if (scifi ? y * 365 < p->h * 149 || x * 512 < p->w * 30 : y * 100 < p->h * 63) continue;        /* the road with its painted glow, and the black and yellow stripes */
+        if (chicago) { const float u = x / (float)p->w, v = y / (float)p->h; if (u < .04f || (u > .138f && u < .157f) || (u > .257f && u < .276f) || (u > .498f && u < .516f) || (u > .59f && v > .85f)) continue; }      /* the same, and copper pipes */
         f = a[0] > a[2] * .85f || a[1] < a[2] * .55f ? 0 : fminf(1, fmaxf(0, f));            /* bare metal and copper pipes */
         for (k = 0; k < 3; k++) b[k] = (uint8_t)(a[k] * f);
     }
@@ -225,16 +234,52 @@ int night_tunnel(const wr2_picture *p, wr2_picture *o)
 }
 static int by_cell(const void *a, const void *b) { return memcmp(a, b, 12); }
 static int by_much(const void *a, const void *b) { const float x = ((const glint *)a)->much, y = ((const glint *)b)->much; return (x < y) - (x > y); }
+static void post_light(night_lamp *l) { l->colour[0] = 1, l->colour[1] = .70f, l->colour[2] = .38f, l->reach = 420, l->cone = .15f, l->size = 4; }
+/* Ours: Moscow and China have no street lamps at all, Chicago has long gaps between its own. Posts beside the road, from side to side in turn, where the ground is free, off every piece of road
+ * and in no tunnel. They stand behind the barrier: nobody drives against them */
+#define APART 340.f                                      /* dm along the road */
+static int clear(const ground *g, const float *a, const float *b) { ground_hit h; return !ground_ray(g, a, b, &h); }
+static void from_posts(const wr2_scenery *s, const wr2_node *way, int nway, night_lamps *o)
+{
+    ground *g; const int own = o->n; float last = -1e9f; int i, j, k, m, side = 1, turn;
+    for (m = 0; m < s->nmats && !same(picture_of(s, m), "Moskau") && !same(picture_of(s, m), "China") && !same(picture_of(s, m), "haus1c"); m++) ;
+    if (m == s->nmats || !way || !(g = ground_make(s))) return;
+    for (i = 0; i + 1 < nway; i++) {
+        const wr2_node *w = &way[i];
+        if (w->along - last < APART || w->tunnel || w->m[4] < .97f) continue;
+        for (turn = 0; turn < 2; turn++, side = -side) {
+            const float edge = side > 0 ? w->right / 10.f : -w->left / 10.f; float in[3] = {-side * w->m[0], 0, -side * w->m[6]}, l = hypotf(in[0], in[2]), foot[3], a[3], b[3]; ground_hit h; night_lamp *q; int ok = edge > 60 && edge < 190 && l > .5f;
+            for (k = 0; k < 3 && ok; k++) in[k] /= l, foot[k] = w->pos[k] - in[k] * (edge + 15);
+            for (j = 0; j < 5 && ok; j++) {              /* flat ground round the foot, nothing above it */
+                static const signed char off[5][2] = {{8, 0}, {-8, 0}, {0, 8}, {0, -5}, {0, 0}};
+                memcpy(a, foot, 12), a[0] += in[2] * off[j][0] + in[0] * off[j][1], a[2] += -in[0] * off[j][0] + in[2] * off[j][1], memcpy(b, a, 12), a[1] = w->pos[1] + 110, b[1] = w->pos[1] - 25;
+                ok = ground_ray(g, a, b, &h) && a[1] - 135 * h.t < w->pos[1] + 12;
+                if (j == 4 && ok) foot[1] = a[1] - 135 * h.t;
+            }
+            for (j = 0; j < 3 && ok; j++) { memcpy(a, w->pos, 12), memcpy(b, foot, 12), a[1] = b[1] = w->pos[1] + 25 + 30 * j; for (k = 0; k < 3; k++) b[k] -= 6 * in[k]; ok = clear(g, a, b); }
+            for (j = 0; j < nway && ok; j++) if (fabsf(way[j].pos[1] - w->pos[1]) < 90) { const float dx = foot[0] - way[j].pos[0], dz = foot[2] - way[j].pos[2], r = dx * way[j].m[0] + dz * way[j].m[6], z = dx * way[j].m[2] + dz * way[j].m[8]; ok = !(fabsf(z) < 20 && r > way[j].left / 10.f - 6 && r < way[j].right / 10.f + 6); }
+            for (j = 0; j < o->n && ok; j++) ok = hypotf(o->lamp[j].pos[0] - foot[0], o->lamp[j].pos[2] - foot[2]) > (j < own ? 420 : 200);
+            if (!ok) continue;
+            for (k = 0; k < 3; k++) a[k] = foot[k] + in[k] * NIGHT_HEAD_OUT;
+            a[1] += NIGHT_HEAD_UP - 1.5f;
+            if (!(q = add(o, NIGHT_POST, a))) break;
+            post_light(q), unit(q->dir, in[0] * .25f, -1, in[2] * .25f), q->object = NIGHT_OURS, memcpy(q->home, foot, 12), memcpy(q->upright, in, 12), last = w->along, side = -side;
+            break;
+        }
+    }
+    ground_free(g);
+}
 static int from_city(const wr2_scenery *s, int weather, night_lamps *o)
 {
-    glint *g = NULL; wr2_node *way; int nway = 0, n = 0, room = 0, i, m, t, k, x, y;
+    glint *g = NULL; wr2_node *way; int nway = 0, n = 0, room = 0, turn, i, m, t, k, x, y;
     if (s->game != 2) return 1;
     for (m = 0; m < s->nmats; m++) {
         wr2_mesh_part part = {0}; wr2_picture p;
+        const int chicago = same(picture_of(s, m), "haus1c");
         if (!night_city(picture_of(s, m))) continue;
         snprintf(part.tex, sizeof part.tex, night_city(picture_of(s, m)) == 2 ? "%.31s" : "%.31sN", picture_of(s, m));
         if (!world_object_picture(s, &part, &p)) continue;
-        if (night_city(picture_of(s, m)) == 2) { wr2_picture lit; const int ok = night_tunnel(&p, &lit); wr2_free_picture(&p); if (!ok) continue; p = lit; }
+        if (night_city(picture_of(s, m)) == 2) { wr2_picture lit; const int ok = night_tunnel(picture_of(s, m), &p, &lit); wr2_free_picture(&p); if (!ok) continue; p = lit; }
         for (i = 0; p.kind == 4 && p.w > 0 && p.h > 0 && i < s->nparts; i++) if (s->part[i].mat == m) for (t = 0; t < s->part[i].npoly; t++) {
             const uint32_t *q = s->index + 3 * (s->part[i].poly + t); const wr2_vertex *a = &s->vert[q[0]], *b = &s->vert[q[1]], *c = &s->vert[q[2]];
             float uv[3][2], lo[2], hi[2], d, out[3] = {0};
@@ -252,6 +297,7 @@ static int from_city(const wr2_scenery *s, int weather, night_lamps *o)
                 for (k = 0; k < 3; k++) { const float l = z[2 - k] / 255.f; w->pos[k] = a->pos[k] + u * (b->pos[k] - a->pos[k]) + v * (c->pos[k] - a->pos[k]), w->out[k] = out[k] * much, w->colour[k] = l * l * much; }
                 if (!(fabsf(w->pos[0]) < 1e7f && fabsf(w->pos[1]) < 1e7f && fabsf(w->pos[2]) < 1e7f)) continue;
                 for (k = 0; k < 3; k++) w->at[k] = (int32_t)floorf(w->pos[k] / CELL), w->pos[k] *= much;
+                if (chicago) { const float across = x / (float)p.w - floorf(x / (float)p.w), down = y / (float)p.h - floorf(y / (float)p.h); if (across > .69f && across < .765f && down > .275f && down < .325f) w->at[1] += HEADS; }      /* the lit head of a street lamp */
                 n++;
             }
         }
@@ -263,13 +309,20 @@ static int from_city(const wr2_scenery *s, int weather, night_lamps *o)
         if (memcmp(g[i].at, g[m].at, 12)) { g[++m] = g[i]; continue; }
         for (g[m].much += g[i].much, k = 0; k < 3; k++) g[m].pos[k] += g[i].pos[k], g[m].out[k] += g[i].out[k], g[m].colour[k] += g[i].colour[k];
     }
-    n = m + 1, qsort(g, (size_t)n, sizeof *g, by_much), way = world_track(s, weather, 1, &nway);
-    for (i = 0; i < n; i++) {
-        const glint *w = &g[i]; const float most = fmaxf(w->colour[0], fmaxf(w->colour[1], w->colour[2])); float at[3]; night_lamp *l;
-        if (!(most > 0) || w->much < 3) continue;
+    n = m + 1, qsort(g, (size_t)n, sizeof *g, by_much), way = NULL;
+    for (k = 1; k <= WORLD_WAYS && !way; k++) way = world_track(s, weather, k, &nway);        /* only the way that was loaded is there */
+    for (turn = 0; turn < 2; turn++, turn == 1 ? from_posts(s, way, nway, o) : (void)0) for (i = 0; i < n; i++) {      /* the street lamps first */
+        const glint *w = &g[i]; const float most = fmaxf(w->colour[0], fmaxf(w->colour[1], w->colour[2])); float at[3]; night_lamp *l; const int head = w->at[1] > HEADS / 2;
+        if (!(most > 0) || head == turn || (!head && w->much < 3)) continue;
         for (k = 0; k < 3; k++) at[k] = w->pos[k] / w->much;
         for (k = 0; way && k < nway; k++) { const float *p = way[k].pos; if (hypotf(p[0] - at[0], p[2] - at[2]) < 350 && at[1] > p[1] - 20 && at[1] < p[1] + 300) break; }
         if (way && k >= nway) continue;
+        if (head) {
+            for (k = 0; k < o->n && !(o->lamp[k].kind == NIGHT_POST && hypotf(o->lamp[k].pos[0] - at[0], o->lamp[k].pos[2] - at[2]) < 40); k++) ;        /* one that lies in two cells */
+            if (k < o->n || !(l = add(o, NIGHT_POST, at))) continue;
+            post_light(l), l->pos[1] -= 3, l->reach = 600;                          /* they stand farther from the road than ours */
+            continue;
+        }
         if (!(l = add(o, NIGHT_CITY, at))) break;
         unit(l->dir, w->out[0], w->out[1], w->out[2]), unit(l->dir, l->dir[0], l->dir[1] - .5f, l->dir[2]);
         for (k = 0; k < 3; k++) l->colour[k] = w->colour[k] / most * fminf(1, .3f + w->much / 60), l->pos[k] += l->dir[k] * 6;
@@ -306,7 +359,7 @@ float night_shine(const night_lamp *l, float t) { return l->lit <= 0 || t - l->p
  * the first that does not fit, so whoever leaves or enters the choice does so with weight 0. */
 int night_pick(const night_lamps *a, const wr2_scenery *s, const float eye[3], const float fwd[3], night_choice *o, int most)
 {
-    static const float worth[NIGHT_KINDS] = {1.5f, 1.f, 3.f, .6f, .4f, 1.f};
+    static const float worth[NIGHT_KINDS] = {1.5f, 1.f, 3.f, .6f, .4f, 1.f, 2.5f};
     float best[NIGHT_MOST + 1], rank[NIGHT_ALL], cut = NIGHT_FAR; int i, k, n = 0, got = 0;
     if (most > NIGHT_MOST) most = NIGHT_MOST;
     if (most <= 0) return 0;
