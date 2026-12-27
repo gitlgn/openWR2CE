@@ -40,9 +40,9 @@ One line for each gap that was found by going through the games' files and rules
 | Its own sounds for skidding, blows, tyres | done | with "N.I.C.E. engines: Own", while driving one of its cars; N.I.C.E. 1's cars likewise |
 | "Opponents wait": over 600 m ahead they slow down | done | "Rubberband (original)" in the extras, off at the start; on the tracks of World Racing 2 it gives that game's own rule |
 | Warm-up laps, race by distance, gravity and grip as options | no | not for the beta |
-| Pictures in the career: drivers, sponsors, weapons, cars | open | to be built |
-| Profiles of the drivers, descriptions of the weapons | open | to be built, together with the pictures |
-| Its own models of the weapons | open | to be built |
+| Pictures in the career: drivers, sponsors, weapons, cars | done | `src/art.c` |
+| Profiles of the drivers, descriptions of the weapons | done | on the same pages |
+| Its own models of the weapons | done | `src/armlook.c`, switch in Extras; not the lightning on a car hit by the EMP |
 | Its real sky, snow | no | not for the beta, World Racing 2's sky looks better |
 | Race cheats, three of seven career cheats | no | owner's word |
 | Its own replays and ghosts | no | another format and another physics |
@@ -59,7 +59,7 @@ One line for each gap that was found by going through the games' files and rules
 | Pit lane | open | to be built |
 | Turbine of the Hellcat | open | to be built |
 | Repair set mends more than tyres, repairs by hand | open | to be built |
-| Pictures: drivers, puzzle, tracks, advertisements | open | to be built, without the pictures of real people |
+| Pictures: drivers, puzzle, tracks, advertisements | done | `src/art.c`, without the pictures of real people |
 | Cockpits | no | not for the beta |
-| Its own models of the weapons | open | to be built, together with those of N.I.C.E. 2 |
-| Cheats, lap records of each league | open | lap records are built; no cheats |
+| Its own models of the weapons | done | with those of N.I.C.E. 2; `RAKW` is drawn nowhere in the program |
+| Cheats, lap records of each league | done | lap records, their times fitted to our speeds; no cheats |
