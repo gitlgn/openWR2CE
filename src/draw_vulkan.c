@@ -1033,9 +1033,10 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         const int t = s->mat[i].tex[0]; char name[40]; wr2_mesh_part part = {0}; wr2_picture p;
         if (t >= s->ntex || s->tex[t][0] == '#' || !SDL_strncasecmp(s->tex[t], "N1ROAD", 6)) continue;
         for (k = 0; k < i && !(mat[k].damp == 3 && s->mat[k].tex[0] == t); k++) ;
-        if (k < i) { mat[i].tex[2] = mat[k].tex[2], mat[i].damp = 3; continue; }
+        if (k < i) { mat[i].tex[2] = mat[k].tex[2], mat[i].damp = 3, mat[i].diffuse[3] = mat[k].diffuse[3]; continue; }
         snprintf(name, sizeof name, "%.31sN", s->tex[t]), snprintf(part.tex, sizeof part.tex, "%s", name);
-        if (world_object_picture(s, &part, &p)) { if ((k = take_picture(p, 1))) mat[i].tex[2] = k, mat[i].damp = 3; }
+        if (world_object_picture(s, &part, &p)) { if ((k = take_picture(p, 1))) mat[i].tex[2] = k, mat[i].damp = 3, mat[i].diffuse[3] = (float)night_city(s->tex[t]); }
+        else if (night_city(s->tex[t]) == 2) { wr2_picture lit; snprintf(part.tex, sizeof part.tex, "%s", s->tex[t]); if (world_object_picture(s, &part, &p)) { if (night_tunnel(&p, &lit) && (k = take_picture(lit, 1))) mat[i].tex[2] = k, mat[i].damp = 3, mat[i].diffuse[3] = 2; wr2_free_picture(&p); } }
         else if (!SDL_strncasecmp(s->tex[t], "werbung", 7) || !SDL_strcasecmp(s->tex[t], "signs")) mat[i].tex[2] = tex[t], mat[i].damp = 3;
     }
     memset(g_heaven, 0, sizeof g_heaven);

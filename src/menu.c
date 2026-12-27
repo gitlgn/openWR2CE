@@ -437,8 +437,8 @@ void menu_paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints 
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_SURF, G_TREES, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
-static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}, {"Surf on beaches", G_SURF, LOOK_SURF}, {"Full trees", G_TREES, LOOK_TREES}};
+enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_SURF, G_TREES, G_CITY, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
+static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}, {"Surf on beaches", G_SURF, LOOK_SURF}, {"Full trees", G_TREES, LOOK_TREES}, {"City lights", G_CITY, LOOK_CITY}};
 enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_AROUND, O_ENGINES, O_MUSIC, O_TUNES, O_MENU, OPTION_ROWS };
 enum { D_VIEW, D_CAMERA, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, D_OFF, DISPLAY_ROWS };
 enum { S_AID, S_TRACTION, S_PLUS, S_RUMBLE, S_FORCE, S_TURN, S_HELPED, S_STICK, S_KEYS, S_STANDARD, STEERING_ROWS };
@@ -1652,7 +1652,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_RACE && row == R_TRAFFIC) g_c->traffic = step(g_c->traffic, busy, 4, by);
     else if (g_page == MENU_RACE && row == R_RAIN) { g_c->rain = (g_c->rain + by + WEATHER_RAINS) % WEATHER_RAINS; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_INNER) { static const int inner[] = {50, 67, 77, 100}; g_c->inner = step(g_c->inner, inner, 4, by); return MENU_CHANGED; }
-    else if (g_page == MENU_GRAPHICS && row >= G_LAMPS && row <= G_TREES) { const int b = g_switch[row - G_LAMPS].bits; g_c->off = g_c->off & b ? g_c->off & ~b : g_c->off | b; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row >= G_LAMPS && row <= G_CITY) { const int b = g_switch[row - G_LAMPS].bits; g_c->off = g_c->off & b ? g_c->off & ~b : g_c->off | b; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_FULL) { g_c->full = !g_c->full; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_RAYS) { if (g_c->rays < 0) return 0; g_c->rays = (g_c->rays + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_BLUR) { g_c->blur = (g_c->blur + by + 3) % 3; return MENU_CHANGED; }

@@ -7,7 +7,7 @@
 
 static int failed;
 #define CHECK(x, ...) ((x) ? 0 : failed++ < 20 ? (printf("FAILED: "), printf(__VA_ARGS__), printf("\n")) : 0)
-static const char *const KIND[NIGHT_KINDS] = {"street", "lantern", "flood", "signal", "sign"};
+static const char *const KIND[NIGHT_KINDS] = {"street", "lantern", "flood", "signal", "sign", "city"};
 
 /* the eye moves along a line past the lamps: the sum of all weights of one lamp never jumps */
 static void along(const wr2_scenery *s, const night_lamps *a, const float *from, const float *to, int most)

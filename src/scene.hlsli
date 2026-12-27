@@ -42,7 +42,7 @@ struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */
     int mode, leaves, cut; float gain;
     float4 diffuse;
-    uint t1, t2, t3, damp;                               /* numbers of the pictures; damp: 1 = layer 1 is the dark sand of the shore, + 4 = layer 1 is painted water, + 8 = layer 2 is painted water or surf, (the ground's diffuse then: height of the sea, 1 = there is one with surf, number and scale of the picture of its sand); 3 = t3 is the place by night (N.I.C.E. 1) */
+    uint t1, t2, t3, damp;                               /* numbers of the pictures; damp: 1 = layer 1 is the dark sand of the shore, + 4 = layer 1 is painted water, + 8 = layer 2 is painted water or surf, (the ground's diffuse then: height of the sea, 1 = there is one with surf, number and scale of the picture of its sand); 3 = t3 is the place by night (N.I.C.E. 1), diffuse.w 1 = of the Sci-Fi city, 2 = its tunnels, by day but the lamps */
 };
 [[vk::binding(1)]] StructuredBuffer<material> materials;
 [[vk::binding(2)]] SamplerState smp;

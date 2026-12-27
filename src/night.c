@@ -201,13 +201,93 @@ static void find_feet(const wr2_scenery *s, night_lamps *o)
     for (i = 0; i < o->n; i++) if (o->lamp[i].foot == -1e9f) o->lamp[i].foot = o->lamp[i].pos[1];
 }
 
+/* ---- N.I.C.E. 1's Sci-Fi city: its houses have a second picture for the night. Where that is bright, something shines: what lies within one
+ * cell of 16 m is one lamp, in the mean colour of its lights and as strong as they are many. Only those that reach the road: at most 35 m beside
+ * the track that was loaded and 30 m above it */
+#define CELL 160.f
+typedef struct { int32_t at[3]; float much, pos[3], out[3], colour[3]; } glint;
+int night_city(const char *tex) { return same(tex, "Sifi2") ? 2 : same(tex, "Sifi") || same(tex, "Sifi1"); }
+int night_tunnel(const wr2_picture *p, wr2_picture *o)
+{
+    int x, y, k;
+    memset(o, 0, sizeof *o);
+    if (p->kind != 4 || p->w < 1 || p->h < 1 || !p->data[0] || !(o->data[0] = calloc((size_t)p->w * p->h, 4))) return 0;
+    o->w = p->w, o->h = p->h, o->levels = 1, o->kind = 4, o->size[0] = p->w * p->h * 4;
+    for (y = 0; y < p->h; y++) for (x = 0; x < p->w; x++) {
+        const uint8_t *a = p->data[0] + 4 * ((size_t)y * p->w + x); uint8_t *b = o->data[0] + 4 * ((size_t)y * p->w + x); float f = ((a[1] + a[2]) / 2.f - 100) / 80;
+        b[3] = 255;
+        if (y * 365 < p->h * 149 || x * 512 < p->w * 30) continue;        /* the road with its painted glow, and the black and yellow stripes */
+        f = a[0] > a[2] * .85f || a[1] < a[2] * .55f ? 0 : fminf(1, fmaxf(0, f));            /* bare metal and copper pipes */
+        for (k = 0; k < 3; k++) b[k] = (uint8_t)(a[k] * f);
+    }
+    wr2_smaller(o);
+    return 1;
+}
+static int by_cell(const void *a, const void *b) { return memcmp(a, b, 12); }
+static int by_much(const void *a, const void *b) { const float x = ((const glint *)a)->much, y = ((const glint *)b)->much; return (x < y) - (x > y); }
+static int from_city(const wr2_scenery *s, int weather, night_lamps *o)
+{
+    glint *g = NULL; wr2_node *way; int nway = 0, n = 0, room = 0, i, m, t, k, x, y;
+    if (s->game != 2) return 1;
+    for (m = 0; m < s->nmats; m++) {
+        wr2_mesh_part part = {0}; wr2_picture p;
+        if (!night_city(picture_of(s, m))) continue;
+        snprintf(part.tex, sizeof part.tex, night_city(picture_of(s, m)) == 2 ? "%.31s" : "%.31sN", picture_of(s, m));
+        if (!world_object_picture(s, &part, &p)) continue;
+        if (night_city(picture_of(s, m)) == 2) { wr2_picture lit; const int ok = night_tunnel(&p, &lit); wr2_free_picture(&p); if (!ok) continue; p = lit; }
+        for (i = 0; p.kind == 4 && p.w > 0 && p.h > 0 && i < s->nparts; i++) if (s->part[i].mat == m) for (t = 0; t < s->part[i].npoly; t++) {
+            const uint32_t *q = s->index + 3 * (s->part[i].poly + t); const wr2_vertex *a = &s->vert[q[0]], *b = &s->vert[q[1]], *c = &s->vert[q[2]];
+            float uv[3][2], lo[2], hi[2], d, out[3] = {0};
+            for (k = 0; k < 2; k++) uv[0][k] = a->uv[k] * (k ? p.h : p.w), uv[1][k] = b->uv[k] * (k ? p.h : p.w), uv[2][k] = c->uv[k] * (k ? p.h : p.w), lo[k] = fminf(uv[0][k], fminf(uv[1][k], uv[2][k])), hi[k] = fmaxf(uv[0][k], fmaxf(uv[1][k], uv[2][k]));
+            d = (uv[1][0] - uv[0][0]) * (uv[2][1] - uv[0][1]) - (uv[2][0] - uv[0][0]) * (uv[1][1] - uv[0][1]);
+            if (!(fabsf(d) > 1) || !(lo[0] > -1e5f && lo[1] > -1e5f && hi[0] < 1e5f && hi[1] < 1e5f) || (hi[0] - lo[0]) * (hi[1] - lo[1]) > 4e6f) continue;
+            for (k = 0; k < 3; k++) out[k] = (a->normal[2 - k] - 127.5f) / 127.5f;
+            for (y = (int)floorf(lo[1] / 3) * 3; y <= hi[1]; y += 3) for (x = (int)floorf(lo[0] / 3) * 3; x <= hi[0]; x += 3) {
+                const float e = x + .5f - uv[0][0], f = y + .5f - uv[0][1], u = (e * (uv[2][1] - uv[0][1]) - (uv[2][0] - uv[0][0]) * f) / d, v = ((uv[1][0] - uv[0][0]) * f - e * (uv[1][1] - uv[0][1])) / d;
+                const uint8_t *z = p.data[0] + 4 * ((size_t)(((y % p.h) + p.h) % p.h) * p.w + ((x % p.w) + p.w) % p.w); const int most = z[0] > z[1] ? z[0] > z[2] ? z[0] : z[2] : z[1] > z[2] ? z[1] : z[2];
+                glint *w; float much;
+                if (u < 0 || v < 0 || u + v > 1 || most < 150) continue;
+                if (n == room) { glint *more = room < 4000000 ? realloc(g, (size_t)(room = room ? room * 2 : 4096) * sizeof *g) : NULL; if (!more) { free(g), wr2_free_picture(&p); return 0; } g = more; }
+                w = &g[n], w->much = much = (most - 130) / 125.f;
+                for (k = 0; k < 3; k++) { const float l = z[2 - k] / 255.f; w->pos[k] = a->pos[k] + u * (b->pos[k] - a->pos[k]) + v * (c->pos[k] - a->pos[k]), w->out[k] = out[k] * much, w->colour[k] = l * l * much; }
+                if (!(fabsf(w->pos[0]) < 1e7f && fabsf(w->pos[1]) < 1e7f && fabsf(w->pos[2]) < 1e7f)) continue;
+                for (k = 0; k < 3; k++) w->at[k] = (int32_t)floorf(w->pos[k] / CELL), w->pos[k] *= much;
+                n++;
+            }
+        }
+        wr2_free_picture(&p);
+    }
+    if (!n) { free(g); return 1; }
+    qsort(g, (size_t)n, sizeof *g, by_cell);
+    for (m = 0, i = 1; i < n; i++) {
+        if (memcmp(g[i].at, g[m].at, 12)) { g[++m] = g[i]; continue; }
+        for (g[m].much += g[i].much, k = 0; k < 3; k++) g[m].pos[k] += g[i].pos[k], g[m].out[k] += g[i].out[k], g[m].colour[k] += g[i].colour[k];
+    }
+    n = m + 1, qsort(g, (size_t)n, sizeof *g, by_much), way = world_track(s, weather, 1, &nway);
+    for (i = 0; i < n; i++) {
+        const glint *w = &g[i]; const float most = fmaxf(w->colour[0], fmaxf(w->colour[1], w->colour[2])); float at[3]; night_lamp *l;
+        if (!(most > 0) || w->much < 3) continue;
+        for (k = 0; k < 3; k++) at[k] = w->pos[k] / w->much;
+        for (k = 0; way && k < nway; k++) { const float *p = way[k].pos; if (hypotf(p[0] - at[0], p[2] - at[2]) < 350 && at[1] > p[1] - 20 && at[1] < p[1] + 300) break; }
+        if (way && k >= nway) continue;
+        if (!(l = add(o, NIGHT_CITY, at))) break;
+        unit(l->dir, w->out[0], w->out[1], w->out[2]), unit(l->dir, l->dir[0], l->dir[1] - .5f, l->dir[2]);
+        for (k = 0; k < 3; k++) l->colour[k] = w->colour[k] / most * fminf(1, .3f + w->much / 60), l->pos[k] += l->dir[k] * 6;
+        l->reach = 360, l->cone = -.05f, l->size = 20;
+    }
+    free(g), free(way);
+    return 1;
+}
+
 int night_load(const wr2_scenery *s, int weather, night_lamps *o)
 {
     int i;
-    o->n = 0;
+    o->n = 0, o->without = 0;
     if (!(o->lamp = malloc(NIGHT_ALL * sizeof *o->lamp))) return 0;
     for (i = 0; i < RULES; i++) if (!from_mesh(s, &RULE[i], o)) { night_free(o); return 0; }
-    from_qad(s, weather, o), from_objects(s, o), find_feet(s, o);
+    from_qad(s, weather, o), from_objects(s, o);
+    if (!from_city(s, weather, o)) { night_free(o); return 0; }
+    find_feet(s, o);
     return 1;
 }
 void night_free(night_lamps *o) { free(o->lamp), o->lamp = NULL, o->n = 0; }
@@ -226,7 +306,7 @@ float night_shine(const night_lamp *l, float t) { return l->lit <= 0 || t - l->p
  * the first that does not fit, so whoever leaves or enters the choice does so with weight 0. */
 int night_pick(const night_lamps *a, const wr2_scenery *s, const float eye[3], const float fwd[3], night_choice *o, int most)
 {
-    static const float worth[NIGHT_KINDS] = {1.5f, 1.f, 3.f, .6f, .4f};
+    static const float worth[NIGHT_KINDS] = {1.5f, 1.f, 3.f, .6f, .4f, 1.f};
     float best[NIGHT_MOST + 1], rank[NIGHT_ALL], cut = NIGHT_FAR; int i, k, n = 0, got = 0;
     if (most > NIGHT_MOST) most = NIGHT_MOST;
     if (most <= 0) return 0;
@@ -234,7 +314,7 @@ int night_pick(const night_lamps *a, const wr2_scenery *s, const float eye[3], c
         const night_lamp *l = &a->lamp[i]; const float d[3] = {l->pos[0] - eye[0], l->pos[1] - eye[1], l->pos[2] - eye[2]};
         float r = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2]);
         if (fwd) r += fmaxf(0, -(d[0] * fwd[0] + d[1] * fwd[1] + d[2] * fwd[2]));
-        rank[i] = r = night_down(s, l) ? 1e30f : r / worth[l->kind];
+        rank[i] = r = (a->without >> l->kind & 1) || night_down(s, l) ? 1e30f : r / worth[l->kind];
         if (!(r < NIGHT_FAR) || (n > most && r >= best[most])) continue;
         for (k = n > most ? most : n++; k > 0 && best[k - 1] > r; k--) best[k] = best[k - 1];
         best[k] = r;

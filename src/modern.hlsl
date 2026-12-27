@@ -24,6 +24,7 @@ float4 placed(uint n, float2 at, float4 u, float4 v, float3 p);
 #define RELIEF 33554432
 #define EYES 67108864
 #define SURF 134217728
+#define CITY 536870912
 #define ON(x) ((look & (x)) != 0)
 
 [[vk::binding(0, 1)]] Texture2DArray<float> shadow_map;          /* the fifth: seen from above, for the rain */
@@ -349,6 +350,8 @@ float3 relief(float3 p, float3 n, float h, float strength)
 }
 
 /* a house's window that is lit or not, as a whole: its picture says for each spot where the middle of its window is (night.c). wide: of a pixel, in parts of the picture */
+/* N.I.C.E. 1: what its second picture of a house shows by night. In the Sci-Fi city the lamps in it really shine; what is dark there stays so */
+float3 by_night(float3 c, float city) { return c * night.x * (ON(CITY) && city > .5 ? .5 + 5 * smoothstep(.05, .5, max(c.r, max(c.g, c.b))) : city > 1.5 ? 0 : .5); }
 float3 window_light(uint pic, float2 uv, float3 p, float3 along_u, float3 along_v, float bright, float wide)
 {
     if (!pic || !ON(NIGHT)) return 0;
@@ -483,7 +486,7 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
     }
     col *= l;
     if (part.kind == 2 && m.mode == 2) { float f = .045 + .7 * pow(1 - saturate(-dot(d, n)), 5); col = lerp(col, sky_seen(reflect(d, n), 3) * (n.y * .5 + .5), f); }
-    if (part.kind == 0 && m.damp == 3 && night.x > 0) col += lin(layer(m.t3, c.uv, scale).rgb) * night.x * .5;
+    if (part.kind == 0 && m.damp == 3 && night.x > 0) col += by_night(lin(layer(m.t3, c.uv, scale).rgb), m.diffuse.w);
     if (part.kind == 0 && m.mode == 112 && night.x > 0) { float2 u = c.t[1] - c.t[0], w = c.t[2] - c.t[0]; float q = u.x * w.y - u.y * w.x; q = abs(q) < 1e-9 ? 0 : 1 / q; col += window_light(m.t3, c.uv, at, (e1 * w.y - e2 * u.y) * q, (e2 * u.x - e1 * w.x) * q, luma(layer(m.t1, c.uv, scale).rgb), scale); }
     return sharp ? far_haze(col, at) : col;
 }
@@ -583,7 +586,7 @@ float4 ground2_ps(gout i) : SV_Target
         c = lerp(c, sky_seen(normalize(m), 3) * e.x, film * (.02 + .6 * pow(1 - saturate(-dot(v, g)), 5)));
         c = lerp(c, .75 * (SUN * .8 * sun * saturate(S.y) + sky_light(float3(0, 1, 0))), foam * .9);
     }
-    if (M.damp == 3 && night.x > 0) c += lin(PICTURE(M.t3).Sample(smp, i.uv).rgb) * night.x * .5;    /* N.I.C.E. 1: its own picture of the place by night, lit windows and all */
+    if (M.damp == 3 && night.x > 0) c += by_night(lin(PICTURE(M.t3).Sample(smp, i.uv).rgb), M.diffuse.w);    /* N.I.C.E. 1: its own picture of the place by night, lit windows and all */
     if (M.mode == 112 && night.x > 0) {                  /* somebody is at home */
         float3 px = ddx(i.p), py = ddy(i.p); float2 ux = ddx(i.uv), uy = ddy(i.uv); float q = ux.x * uy.y - ux.y * uy.x; q = abs(q) < 1e-12 ? 0 : 1 / q;
         c += window_light(M.t3, i.uv, i.p, (px * uy.y - py * ux.y) * q, (py * ux.x - px * uy.x) * q, h, max(length(ux), length(uy)));
