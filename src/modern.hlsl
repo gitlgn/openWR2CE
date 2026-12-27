@@ -97,6 +97,14 @@ float in_rain(float3 p)                                  /* 0 = under a bridge .
     for (k = 0; k < 5; k++) { float2 o = k == 4 ? 0 : float2(k & 1 ? 1 : -1, k & 2 ? 1 : -1) * 3.5; r += roof_over(p.xz + o, y) && y > p.y + 22 ? 0 : .2; }
     return r;
 }
+/* how much snow comes there: the wind drives it in below what is narrow or stands high on posts, not under a bridge or into a tunnel */
+float in_snow(float3 p)
+{
+    float r = in_rain(p), y, s = 0; int k;
+    if (r >= 1) return 1;
+    for (k = 0; k < 12; k++) { float a = k * 2.0944 + (k / 3) * .5236, o = k < 6 ? 24 : 46; s += roof_over(p.xz + float2(cos(a), sin(a)) * o, y) && y > p.y + 22 ? 0 : k < 6 ? .07 : .12; }
+    return max(r, saturate(s));
+}
 float puddle(float2 q)                                   /* as weather_puddle() */
 {
     float from = .80 - .13 * rain.y;
@@ -131,15 +139,17 @@ float ice(float3 p, float3 n) { return snow.y * smoothstep(.975, .995, n.y) * sm
 float leafy(float3 c) { return smoothstep(-.03, .04, c.g - max(c.r * .92, c.b)); }        /* a flat picture of something that grows, not a mast or a fence */
 static const float3 SNOW = float3(.80, .84, .90);
 /* how much snow lies on something that faces there. worn: a road, where wheels have thinned it out */
-float snow_on(float3 p, float3 n, bool worn)
+float grassy(float3 c) { return smoothstep(.012, .05, c.g - max(c.r * .92, c.b)); }      /* beside the road nobody drives it thin */
+float snow_on(float3 p, float3 n, float worn)
 {
     float k, a, b;
     if (!ON(RAIN) || snow.y <= 0) return 0;
     k = snow.y * smoothstep(.38, .72, n.y);
     if (k <= 0) return 0;
     a = vnoise(p.xz / 43) * .5 + vnoise(p.xz / 11 + 5) * .3 + vnoise(p.xz / 2.7 + 9) * .2;
-    b = worn && n.y > .96 ? lerp(.18, .92, smoothstep(.30, .62, a)) : smoothstep(0, .25, a + k * 1.6 - 1);
-    return k * b * in_rain(p);
+    b = smoothstep(0, .25, a + k * 1.6 - 1);
+    if (n.y > .96) b = lerp(b, lerp(.18, .92, smoothstep(.30, .62, a)), worn);
+    return k * b * in_snow(p);
 }
 /* x = how wet the ground is, y = how much of a puddle. A slope carries none */
 float2 wet_at(float3 p, float3 n)
@@ -457,11 +467,11 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
         }
         if (m.t2 && k.x > 0) { bool flat_ = m.mode == 0 || m.mode == 80 || m.mode == 160; float4 v = flat_ ? w : float4(c.uv, 0, 1), y = layer(m.t2, float2(dot(v, m.u2), dot(v, m.v2)), flat_ ? across * length(m.u2.xyz) : scale); if (sea_ & 8) y = float4(col, 1); col = lerp(col, y.rgb, k.x * (m.mode == 48 || m.mode == 64 || m.mode == 144 ? 1 : y.a)); }
         if (m.t3 && k.y > 0 && (m.mode == 0 || m.mode == 16)) { float4 y = layer(m.t3, float2(dot(w, m.u3), dot(w, m.v3)), across * length(m.u3.xyz)); col = lerp(col, y.rgb, k.y * y.a); }
-        col = lerp(lin(col) * (1 - .35 * rain.y), SNOW, snow_on(at, n, m.mode != 0)), open = lin(2 * c.light.rgb) * 1.15 * DAY;
+        col = lerp(lin(col) * (1 - .35 * rain.y), SNOW, snow_on(at, n, m.mode != 0 ? 1 - grassy(col) : 0)), open = lin(2 * c.light.rgb) * 1.15 * DAY;
     } else if (part.kind == 1) {
         col = lin(layer(m.t1, c.uv, scale).rgb * m.diffuse.rgb * 2 * min(m.gain, 1.25)), open = sky_light(n) * .8;
         if (m.leaves) col = living(col * pow(c.light.rgb, 2.6) * .92, .9), n = normalize(n + S * .7);
-        if (snow.y > 0) col = lerp(col, SNOW, snow_on(at, n, false) * (m.leaves ? .5 : 1));
+        if (snow.y > 0) col = lerp(col, SNOW, snow_on(at, n, 0) * (m.leaves ? .5 : 1));
     } else col = lin(layer(m.t1, c.uv, scale).rgb * m.diffuse.rgb), open = sky_light(n) * .7;
     nl = saturate(dot(n, S));
     if (nl > 0 && t < 5000) sun = blocked(at + g * (.1 + t * .001), S, 6000, 2) < 0; else sun = nl > 0;
@@ -546,8 +556,8 @@ float4 ground2_ps(gout i) : SV_Target
     if (M.mode == 16 || M.mode == 32) rough = lerp(.85, .68, h), f0 = .035;
     if (M.mode == 128 || M.mode == 192 || M.mode == 144) rough = lerp(.85, .35, r.a);
     { float2 q = wet_at(i.p, g); float w = max(q.x, q.y); c *= lerp(1, lerp(.62, .88, luma(c)), w), c = lerp(c, c * float3(.75, .72, .66), q.y), n = normalize(lerp(n, g, max(q.x * .5, q.y))), rough = lerp(rough, lerp(.42, .08, q.y), w), wetness = w; }        /* water in the pores: darker and smoother */
-    float lies = M.mode == 224 || M.mode == 240 || M.damp == 64 ? 0 : snow_on(i.p, g, M.mode != 0) * (1 - .8 * wetness);
-    if (M.mode == 208) lies = (ON(RAIN) ? snow.y : 0) * smoothstep(.15, .75, vnoise(i.p.xz * .35 + i.p.y * .5)) * .8 * leafy(r.rgb) * in_rain(i.p);          /* woods and hedges that are pictures */
+    float lies = M.mode == 224 || M.mode == 240 || M.damp == 64 ? 0 : snow_on(i.p, g, M.mode != 0 ? 1 - grassy(r.rgb) : 0) * (1 - .8 * wetness);
+    if (M.mode == 208) lies = (ON(RAIN) ? snow.y : 0) * smoothstep(.15, .75, vnoise(i.p.xz * .35 + i.p.y * .5)) * .8 * leafy(r.rgb) * in_snow(i.p);          /* woods and hedges that are pictures */
     if (lies > 0) r.rgb = lerp(r.rgb, .92, lies), c = lerp(c, SNOW * (.90 + .20 * vnoise(i.p.xz * .9) * vnoise(i.p.xz * .13)), lies), n = normalize(lerp(n, g, lies * .75)), rough = lerp(rough, .8, lies), wetness *= 1 - lies;
     float foam = 0, film = 0;
     if (ON(SURF) && M.mode == 0 && M.diffuse.y > 0 && i.p.y > M.diffuse.x - 1.5 && i.p.y < M.diffuse.x + 7) {      /* waves run up here, and leave the sand wet */
@@ -614,8 +624,8 @@ float4 object2_ps(oout i) : SV_Target
     if (M.leaves) n = normalize(i.n);
     sun = M.leaves ? sunlit(i.p + S * (i.size * 1.2 + 3), 0, 1 - i.col.w)          /* a bunch must not shade itself */ * .92 + .08 * (1 - i.col.w) : M.damp == 2 ? sunlit(i.p + S * 25, 0, 1 - i.col.w)           /* nor a flat plant */ : sun_at(i.pos, dot(i.p - eye.xyz, fwd.xyz), i.p, n, 1 - i.col.w), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)), l = sky_light(n) * (ON(OCCLUSION) ? e.x : 1);
     if (ON(RAY_LIGHT) && !M.leaves) l = light_at(i.pos, dot(i.p - eye.xyz, fwd.xyz)) * lerp(1, e.x, .4);
-    float lies = snow_on(i.p, M.leaves ? float3(0, saturate(n.y * .6 + .52), 0) : n, false) * (M.leaves ? .30 + .55 * vnoise(i.own.xy * .45 + i.col.r * 40) : 1);      /* by its own place on the bunch: that turns to the eye, and the snow with it */
-    if (M.cut && !M.leaves) lies = snow.y * (ON(RAIN) ? 1 : 0) * smoothstep(.28, .95, vnoise(float2(i.own.x + i.own.z, i.own.y) * .3 + 20) * .55 + luma(x.rgb) * 1.3) * .85 * leafy(x.rgb) * in_rain(i.p);
+    float lies = snow_on(i.p, M.leaves ? float3(0, saturate(n.y * .6 + .52), 0) : n, 0) * (M.leaves ? .30 + .55 * vnoise(i.own.xy * .45 + i.col.r * 40) : 1);      /* by its own place on the bunch: that turns to the eye, and the snow with it */
+    if (M.cut && !M.leaves) lies = snow.y * (ON(RAIN) ? 1 : 0) * smoothstep(.28, .95, vnoise(float2(i.own.x + i.own.z, i.own.y) * .3 + 20) * .55 + luma(x.rgb) * 1.3) * .85 * leafy(x.rgb) * in_snow(i.p);
     if (M.leaves) {
         c = living(c * (ON(NATURAL) ? lerp(1, luma(i.col.rgb) * 1.02, .8) * pow(i.col.rgb, 1.4) : pow(i.col.rgb, 2.6)) * .92, .9);                  /* the tree's own light and dark bunches */
         c = lerp(c, SNOW, lies);
@@ -654,7 +664,7 @@ float4 around_ground_ps(gout i) : SV_Target
     float4 r = land_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
     if (M.mode == 208) clip(r.a - .5);
     if (M.mode == 224 || (M.damp == 64 && abs(n.y) > .8)) { if (M.damp != 64) clip(edge(i.blend.z) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
-    else c = lerp(lin(r.rgb), SNOW * .95, snow_on(i.p, n, M.mode != 0)) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15) * (1 - .35 * rain.y);
+    else c = lerp(lin(r.rgb), SNOW * .95, snow_on(i.p, n, M.mode != 0 ? 1 - grassy(r.rgb) : 0)) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15) * (1 - .35 * rain.y);
     return float4(far_haze(c, i.p), 1);
 }
 oout around_object_vs(oin i, uint k : SV_ViewID) { oout o = object_placed(i, around_at.xyz, false); o.pos = on_side(o.p, k); return o; }
@@ -662,7 +672,7 @@ float4 around_object_ps(oout i) : SV_Target
 {
     float4 x = pictures[M.t1].Sample(smp, i.uv); float3 n = normalize(i.n), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)); float sun = 1 - i.col.w;
     if (M.cut) clip(x.a - .5);
-    if (snow.y > 0) c = lerp(c, SNOW, snow_on(i.p, n, false) * (M.leaves ? .5 : 1));
+    if (snow.y > 0) c = lerp(c, SNOW, snow_on(i.p, n, 0) * (M.leaves ? .5 : 1));
     if (M.leaves) c = living(c * pow(i.col.rgb, 2.6), .9) * (SUN * .5 * sun + sky_light(n)); else c *= SUN * saturate(abs(dot(n, S))) * sun + sky_light(n);
     return float4(far_haze(c, i.p), 1);
 }
@@ -789,7 +799,7 @@ bout grass_vs(uint vid : SV_VertexID, uint id : SV_InstanceID)
     float3 c = float3(t.w >> 14 & 15, t.w >> 10 & 15, t.w >> 6 & 15) / 15.; c = lin(c * 1.45 + .05);
     c = living(c, .55), o.ground = c, c *= .7 + .7 * r4, c = lerp(c, c * float3(1.5, 1.25, .6), r3 * r3 * .8);
     if (flower && up > .8) c = float3(.75, .16, .02);
-    if (snow.y > 0) { float s = snow.y * in_rain(root); c = lerp(c, SNOW, s * (.35 + .55 * r4)), o.ground = lerp(o.ground, SNOW, s * .9); }
+    if (snow.y > 0) { float s = snow.y * in_snow(root); c = lerp(c, SNOW, s * (.35 + .55 * r4)), o.ground = lerp(o.ground, SNOW, s * .9); }
     o.p = p, o.pos = seen(p), o.n = n, o.col = c, o.up = up;
     return o;
 }
