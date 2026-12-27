@@ -23,6 +23,7 @@ float4 placed(uint n, float2 at, float4 u, float4 v, float3 p);
 #define FINE 16777216
 #define RELIEF 33554432
 #define EYES 67108864
+#define SURF 134217728
 #define ON(x) ((look & (x)) != 0)
 
 [[vk::binding(0, 1)]] Texture2DArray<float> shadow_map;          /* the fifth: seen from above, for the rain */
@@ -427,12 +428,13 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
     float area = length(g), scale = sqrt(abs((c.t[1].x - c.t[0].x) * (c.t[2].y - c.t[0].y) - (c.t[1].y - c.t[0].y) * (c.t[2].x - c.t[0].x)) / max(area, 1e-6)) * across; g = g / max(area, 1e-9); if (dot(g, d) > 0) g = -g;
     n = mul((float3x3)to, c.n), n = dot(n, n) > 1e-6 ? normalize(n) : g; if (dot(n, g) < 0) n = -n;
     if (part.kind == 0) {
-        float4 w = float4(at, 1), x = layer(m.t1, m.mode == 0 || m.mode == 224 ? float2(dot(w, m.u1), dot(w, m.v1)) : c.uv, m.mode == 0 ? across * length(m.u1.xyz) : scale); float2 k = float2(edge(c.blend.z), edge(c.blend.x)); col = x.rgb;
+        const int sea_ = ON(SURF) && m.damp >= 4 ? m.damp : 0;
+        float4 w = float4(at, 1), x = layer(m.t1, m.mode == 0 || m.mode == 224 ? float2(dot(w, m.u1), dot(w, m.v1)) : c.uv, m.mode == 0 ? across * length(m.u1.xyz) : scale); float2 k = float2(edge(c.blend.z), edge(c.blend.x)); col = sea_ & 4 ? float3(.50, .43, .33) : x.rgb;
         if (m.mode == 224) {                             /* water */
             col = float3(.012, .045, .05) * (SUN * .5 + .5), nl = .02 + .98 * pow(1 - saturate(-d.y), 5);
             return far_haze(lerp(col, sky_seen(reflect(d, float3(0, 1, 0)), 3), nl), at);
         }
-        if (m.t2 && k.x > 0) { bool flat_ = m.mode == 0 || m.mode == 80 || m.mode == 160; float4 v = flat_ ? w : float4(c.uv, 0, 1), y = layer(m.t2, float2(dot(v, m.u2), dot(v, m.v2)), flat_ ? across * length(m.u2.xyz) : scale); col = lerp(col, y.rgb, k.x * (m.mode == 48 || m.mode == 64 || m.mode == 144 ? 1 : y.a)); }
+        if (m.t2 && k.x > 0) { bool flat_ = m.mode == 0 || m.mode == 80 || m.mode == 160; float4 v = flat_ ? w : float4(c.uv, 0, 1), y = layer(m.t2, float2(dot(v, m.u2), dot(v, m.v2)), flat_ ? across * length(m.u2.xyz) : scale); if (sea_ & 8) y = float4(col, 1); col = lerp(col, y.rgb, k.x * (m.mode == 48 || m.mode == 64 || m.mode == 144 ? 1 : y.a)); }
         if (m.t3 && k.y > 0 && (m.mode == 0 || m.mode == 16)) { float4 y = layer(m.t3, float2(dot(w, m.u3), dot(w, m.v3)), across * length(m.u3.xyz)); col = lerp(col, y.rgb, k.y * y.a); }
         col = lin(col) * (1 - .35 * rain.y), open = lin(2 * c.light.rgb) * 1.15 * DAY;
     } else if (part.kind == 1) {
@@ -472,6 +474,26 @@ float4 beach_mix(float3 p, float4 blend)
     x = float3(.50, .42, .31) * (.6 + .4 * min(x / float3(.161, .122, .090), 2.5));
     return float4(lerp(lerp(x, y, smoothstep(.05, .85, blend.z + rough * saturate(blend.z * 4) * saturate(4 - blend.z * 4))), z, smoothstep(.05, .85, blend.x + rough * saturate(blend.x * 4) * saturate(4 - blend.x * 4))), 1);
 }
+/* The surf the game paints onto the ground (picture "wellen") and its turquoise bottom of the sea: here the sand or rock beside it goes on, and the water over it gives the colour */
+float4 shore_mix(float3 p, float4 blend)
+{
+    float4 w = float4(p, 1); float rough = (sin(p.x * .021 + sin(p.z * .033) * 1.7) + sin(p.z * .027 + sin(p.x * .041) * 1.3)) * .06, k;
+    float3 x, y, z = PICTURE(M.t3).Sample(smp, float2(dot(w, M.u3), dot(w, M.v3))).rgb;
+    if (M.damp & 4) x = PICTURE((uint)M.diffuse.z).Sample(smp, p.xz * M.diffuse.w).rgb; else x = PICTURE(M.t1).Sample(smp, float2(dot(w, M.u1), dot(w, M.v1))).rgb;
+    if ((M.damp & 5) == 1) x = float3(.50, .42, .31) * (.6 + .4 * min(x / float3(.161, .122, .090), 2.5)), rough += (luma(z) - .6) * .3;    /* as in beach_mix */
+    if (M.damp & 8) y = x; else y = PICTURE(M.t2).Sample(smp, float2(dot(w, M.u2), dot(w, M.v2))).rgb;
+    k = blend.z + rough * saturate(blend.z * 4) * saturate(4 - blend.z * 4), x = lerp(x, y, smoothstep(.05, .85, k));
+    k = blend.x + rough * saturate(blend.x * 4) * saturate(4 - blend.x * 4);
+    return float4(lerp(x, z, smoothstep(.05, .85, k)), 1);
+}
+float4 land_mix(float3 p, float2 uv, float4 blend) { return ON(SURF) && M.damp >= 4 ? shore_mix(p, blend) : ON(BEACH) && M.damp != 3 && M.damp & 1 ? beach_mix(p, blend) : ground_mix(p, uv, blend); }
+/* A wave comes in every 7 s, everywhere at another time. x: how far it is, 0 .. 1 (0 = it breaks on the shore), y: how high above the sea it runs up now, z: how high at most, dm */
+float3 swash(float2 q)
+{
+    float at = right.w / 7 + vnoise(q / 260) * 2.5 + vnoise(q / 60) * .35, w = frac(at), force = ON(WIND) ? wind.z : .3, most = (.5 + 2 * force) * (.6 + .5 * vnoise(q / 45 + floor(at) * 7.3)) + .25 * (vnoise(q * .33 + floor(at) * 3.1) - .5) + (.3 + 1.6 * force) * (vnoise(q * .11 + floor(at) * 5.7) - .5);
+    return float3(w, most * (w < .3 ? 1 - pow(1 - w / .3, 2) : 1 - pow((w - .3) / .7, 1.4)), .5 + 2.2 * force);
+}
+float lace(float2 q, float t) { float a = vnoise(q * .5 + t * .15), b = vnoise(q * 1.5 - t * .2 + a * 2), c = vnoise(q * 4.1 + b * 2); return saturate(1 - abs(a * .5 + b * .33 + c * .17 - .5) * 6); }        /* threads of foam */
 float4 ground2_ps(gout i) : SV_Target
 {
     float3 v = i.p - eye.xyz, n = normalize(i.n), g = n, c, l; float z = dot(v, fwd.xyz), alpha = 1, sun, h, rough = .9, f0 = .03, wetness = 0; float4 r; float2 e = effect(i.pos, z); float3 at_ = i.p; float2 uv_ = i.uv; const bool soft_ = M.mode == 0 || M.mode == 48 || M.mode == 64 || M.mode == 80 || M.mode == 96 || M.mode == 160 || M.mode == 176;
@@ -484,7 +506,7 @@ float4 ground2_ps(gout i) : SV_Target
             at_ = lerp(at_, i.p + s, k ? .6 : 1), uv_ = lerp(uv_, i.uv + (det > 1e-12 ? ((a * yy - b * xy) * ux + (b * xx - a * xy) * uy) / det : 0), k ? .6 : 1);
         }
     }
-    r = ON(BEACH) && M.damp == 1 ? beach_mix(i.p, i.blend) : ground_mix(at_, uv_, i.blend);
+    r = land_mix(M.damp != 3 && ((ON(SURF) && M.damp >= 4) || (ON(BEACH) && M.damp & 1)) ? i.p : at_, uv_, i.blend);
     if (M.mode == 208) { alpha = saturate((r.a - .5) / max(fwidth(r.a), .001) + .5); if (alpha <= 0) discard; }
     if (M.mode == 240) alpha = r.a;
     if (dot(g, v) > .2) g = -g;                          /* seen from behind */
@@ -502,6 +524,13 @@ float4 ground2_ps(gout i) : SV_Target
     if (M.mode == 16 || M.mode == 32) rough = lerp(.85, .68, h), f0 = .035;
     if (M.mode == 128 || M.mode == 192 || M.mode == 144) rough = lerp(.85, .35, r.a);
     { float2 q = wet_at(i.p, g); float w = max(q.x, q.y); c *= lerp(1, lerp(.62, .88, luma(c)), w), c = lerp(c, c * float3(.75, .72, .66), q.y), n = normalize(lerp(n, g, max(q.x * .5, q.y))), rough = lerp(rough, lerp(.42, .08, q.y), w), wetness = w; }        /* water in the pores: darker and smoother */
+    float foam = 0, film = 0;
+    if (ON(SURF) && M.mode == 0 && M.diffuse.y > 0 && i.p.y > M.diffuse.x - 1.5 && i.p.y < M.diffuse.x + 7) {      /* waves run up here, and leave the sand wet */
+        float up = i.p.y - M.diffuse.x, steep = sqrt(saturate(1 - g.y * g.y)), broad = .06 + 1.6 * steep, wet; float3 s = swash(i.p.xz); float back = saturate((s.x - .3) / .7) * saturate((1 - s.x) * 8), net = lace(i.p.xz, right.w);
+        wet = 1 - smoothstep(s.z * .55, s.z * 1.15 + .4, up + (vnoise(i.p.xz * .2) - .5) * .8), film = smoothstep(0, broad * .5, s.y - up) * smoothstep(-2.5, -1, up);
+        foam = film * saturate(exp(-(s.y - up) / broad) * (1.1 - .5 * back) * (.6 - .45 * saturate(steep * 2) + .75 * net) + net * .75 * (1 - back) * exp(-(s.y - up) / (broad * 5)));
+        c *= lerp(1, .52, wet), rough = lerp(rough, .3, wet), n = normalize(lerp(n, g, wet * .7)), wetness = max(wetness, wet), c = lerp(c, c * float3(.72, .86, .88), film);
+    }
     c = c * (SUN * saturate(dot(n, S)) * sun + l);
     if (ON(SURFACE)) c += SUN * sun * min(ggx(n, v, rough, f0), .35);
     c += lamplight(i.pos, i.p, g, n, v, lin(r.rgb) * lerp(1, .8, wetness), rough, f0);
@@ -513,6 +542,11 @@ float4 ground2_ps(gout i) : SV_Target
 #endif
         if (M.mode == 112) c = lerp(c, sky_seen(normalize(m), 2) * (.35 + .65 * saturate(luma(l) * 2)), r.a * (.12 + .75 * f));
         else c += sky_seen(normalize(m), 6) * f * (1 - rough) * .35 * e.x * (1 - wetness) * in_rain(i.p);          /* the wet one mirrors more than the sky, wet_ps */
+    }
+    if (film + foam > 0) {
+        float3 m = reflect(v, g); m.y = abs(m.y);
+        c = lerp(c, sky_seen(normalize(m), 3) * e.x, film * (.02 + .6 * pow(1 - saturate(-dot(v, g)), 5)));
+        c = lerp(c, .75 * (SUN * .8 * sun * saturate(S.y) + sky_light(float3(0, 1, 0))), foam * .9);
     }
     if (M.damp == 3 && night.x > 0) c += lin(PICTURE(M.t3).Sample(smp, i.uv).rgb) * night.x * .5;    /* N.I.C.E. 1: its own picture of the place by night, lit windows and all */
     if (M.mode == 112 && night.x > 0) {                  /* somebody is at home */
@@ -588,7 +622,7 @@ gout around_ground_vs(gin i, uint k : SV_ViewID)
 }
 float4 around_ground_ps(gout i) : SV_Target
 {
-    float4 r = ON(BEACH) && M.damp == 1 ? beach_mix(i.p, i.blend) : ground_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
+    float4 r = land_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
     if (M.mode == 208) clip(r.a - .5);
     if (M.mode == 224) { clip(edge(i.blend.z) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
     else c = lin(r.rgb) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15) * (1 - .35 * rain.y);
@@ -814,9 +848,13 @@ float4 waves_ps(gout i)
     /* foam: where it runs up the shore, and on the crests in a strong wind */
     hit = vnoise(q * .55 + blow.xz * t * -2) * .5 + vnoise(q * 1.7 + x.xy * 2) * .5;
     white = smoothstep(.62, .95, (1 - saturate(deep / (2.5 + 6 * force))) * (.72 + .28 * sin(deep * 1.4 + t * 1.1 + hit * 4)) + (hit - .5) * .8) * saturate(.3 + force * 1.2) * saturate(2 - d / 2500);
+    if (ON(SURF) && M.diffuse.y > 0 && deep < 30) {      /* a wave comes nearer, breaks, and its foam is drawn back */
+        float3 s = swash(q); float line_ = (1 - s.x) * (1 - s.x) * (6 + 14 * force), net = lace(q, t), near_ = saturate(1 - line_ / (6 + 14 * force)) * saturate((1 - s.x) * 8), w = .35 + .16 * line_, o = deep - line_;
+        white = max(net * exp(-deep / (1.2 + 2.5 * force)) * (.75 + .25 * cos(6.2832 * s.x)) + .5 * exp(-deep / .9) * (.4 + hit), near_ * saturate(.35 + force) * exp(-o * o / (w * w) * (o < 0 ? 1.6 : .45)) * saturate(.35 + 1.1 * net + hit * .4)) * saturate(2 - d / 2500);
+    }
     white = max(white, smoothstep(.62, .85, force * .34 + g * .24 + (hit - .5) * .9 - .12 + crest * 1.2) * saturate(force * 2 - .7) * saturate(deep / 30) * saturate(1.6 - d / 5000));
     c = lerp(c, .75 * (SUN * .8 * sun * saturate(S.y) + sky_light(float3(0, 1, 0)) * lerp(1.3, .8, rain.z)), white * .8);
-    return float4(haze(c, i.p, e.y), edge(i.blend.z) * saturate(thick * .4 + .35 + white));
+    return float4(haze(c, i.p, e.y), edge(i.blend.z) * saturate(ON(SURF) && M.diffuse.y > 0 ? deep * .8 + thick * .05 + white : thick * .4 + .35 + white));
 }
 /* what the wet ground mirrors, over the finished picture: a film of water shows it drawn out, a puddle like a mirror */
 float4 wet_ps(gout i) : SV_Target

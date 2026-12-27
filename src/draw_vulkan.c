@@ -918,6 +918,31 @@ static void ray_scene(VkCommandBuffer c, const frame_data *f)
     }
 }
 
+/* World Racing 2 paints surf and turquoise water onto the bottom of its seas (pictures wellen, wasser1 ..): says which layers those are, and how high the sea stands */
+static int painted_sea(const wr2_scenery *s, int t) { return t < s->ntex && (!SDL_strcasecmp(s->tex[t], "wellen") || !SDL_strcasecmp(s->tex[t], "See") || (!SDL_strncasecmp(s->tex[t], "wasser", 6) && SDL_strlen(s->tex[t]) == 7 && SDL_isdigit((unsigned char)s->tex[t][6]))); }
+static void shores(const wr2_scenery *s, material *mat)
+{
+    int i, j, sand = -1, most = 0; float sea = 0; int there = 0;
+    if (s->game) return;
+    for (i = 0; i < s->nmats; i++) {                     /* the sand that most of the surf is painted on */
+        const uint16_t *t = s->mat[i].tex; int n = 0;
+        if (mat[i].mode || mat[i].damp || t[0] >= s->ntex || t[1] >= s->ntex || SDL_strncasecmp(s->tex[t[0]], "Sand", 4) || SDL_strcasecmp(s->tex[t[1]], "wellen")) continue;
+        for (j = 0; j < s->nparts; j++) if (s->part[j].mat == i) n += s->part[j].npoly;
+        if (n > most) most = n, sand = i;
+    }
+    if (sand < 0) return;
+    for (i = 0; i < s->nmats; i++) if (mat[i].mode == 224 && s->mat[i].tex[1] < s->ntex && !SDL_strcasecmp(s->tex[s->mat[i].tex[1]], "wellen"))
+        for (j = 0; j < s->nparts && !there; j++) if (s->part[j].mat == i && s->part[j].npoly > 0) sea = s->vert[s->index[3 * s->part[j].poly]].pos[1], there = 1;
+    for (i = 0; there && i < s->nmats; i++) {
+        const uint16_t *t = s->mat[i].tex; int what = 0;
+        if (mat[i].mode && mat[i].mode != 224) continue;
+        mat[i].diffuse[0] = sea, mat[i].diffuse[1] = 1, mat[i].diffuse[2] = (float)mat[sand].tex[0], mat[i].diffuse[3] = SDL_sqrtf(mat[sand].layer[0][0] * mat[sand].layer[0][0] + mat[sand].layer[0][1] * mat[sand].layer[0][1] + mat[sand].layer[0][2] * mat[sand].layer[0][2]);
+        if (mat[i].mode) continue;
+        if (painted_sea(s, t[0])) what |= 4;
+        if (painted_sea(s, t[1])) what |= 8;
+        mat[i].damp += what;
+    }
+}
 int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing)
 {
     char path[400]; int i, k, j, n = 0, nmat = s->nmats, rmat = 0, nv = 0, rv = 0, nx = 0, rx = 0, *order = malloc((size_t)s->nparts * sizeof *order + 1), *tex = calloc(s->ntex + 1, sizeof *tex);
@@ -943,6 +968,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     for (i = 0; i < s->ntex; i++) { wr2_picture p; if (!world_picture(s, i, &p) || !(tex[i] = take_picture(p, 1))) ++*missing, fprintf(stderr, "missing texture %s\n", s->tex[i]); }
     mat = grow(mat, &rmat, nmat + s->nskies + 256, sizeof *mat), memset(mat, 0, rmat * sizeof *mat);
     for (i = 0; i < s->nmats; i++) { memcpy(mat[i].layer, s->mat[i].m, sizeof mat[i].layer), mat[i].mode = s->mat[i].mode & 0xf0; for (k = 0; k < 3; k++) mat[i].tex[k] = s->mat[i].tex[k] < s->ntex ? tex[s->mat[i].tex[k]] : 0; k = s->mat[i].tex[0], mat[i].damp = !mat[i].mode && k < s->ntex && !SDL_strcasecmp(s->tex[k], "Sand4"); }
+    shores(s, mat);
     for (i = 0; i < s->nmats; i++) if (mat[i].mode == 112 && s->mat[i].tex[0] < s->ntex) {      /* houses: which window each spot of the picture belongs to */
         wr2_picture p, q; int done = 0;
         for (k = 0; k < i && !done; k++) if (mat[k].mode == 112 && s->mat[k].tex[0] == s->mat[i].tex[0]) mat[i].tex[2] = mat[k].tex[2], done = 1;

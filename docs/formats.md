@@ -449,6 +449,10 @@ A blow above 220 and the car stays where it is, with hazard lights; two such and
 
 ## Wind, water, rain (src/weather.c, src/modern.hlsl, src/effects.c)
 
+**The shore.** In Miami and Hawaii the game paints surf (picture `wellen`) and a turquoise bottom (`wasser1`, `wasser2`, `wasser3`, `See`) onto the ground itself, far up the slope and standing still. The original look keeps that.
+The modern look (`LOOK_SURF`, ours, "Surf on beaches" in the graphics options; off = painted as before) lets the sand or rock beside it go on instead. The height of the sea is that of the water (mode 224) whose second layer is `wellen`.
+Over it a wave runs up every 7 s, at each place at another time, higher in stronger wind; it leaves wet sand and threads of foam, and in front of it a line of foam comes in over the water (`swash`, `lace`, `shore_mix` in `modern.hlsl`; `shores` in `draw_vulkan.c`). It is only drawn: nothing gets wet or floats by it. No cost to be measured at 3440x1440.
+
 In the original:
 
 * **Rain** is a weather of its own (the fourth, number 3): 7000 lines, each with its own place, speed and length, in a box of 120 x 29 x 120 m around the eye; they fall and are drawn towards the eye with a third of the car's speed. Haze is about five times
