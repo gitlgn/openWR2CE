@@ -23,6 +23,7 @@ typedef struct { const wr2_spot *spot; float speed /* along the track */, half[2
 typedef struct {
     float base, strength /* .4 .. 1 */, tyre /* 1 = the grip the original reckons with */; int favoured /* everything as in the original: more grip, rubber band */;
     float limit, demand, brake, gas, tired, slide, blend, target, turn, still, lost, mark; int marked, swerve, side, side_of; float boost, boost_least, boost_wait, boost_late /* s left */; int boosts /* so often since the last fill */; unsigned dice; int may_boost;
+    float wait;                                          /* m/s it plans at most, 0 = as fast as it can: N.I.C.E. 2's opponents wait for a player far behind */
     float haste, late; int looked;                       /* see wr2_track_haste */
     int reset;                                           /* it does not get on: put it back, then set this to 0 */
 } wr2_rival;
@@ -31,5 +32,5 @@ void  wr2_rival_start(wr2_rival *r, float strength, int favoured);
 void  wr2_rival_think(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_other *other, int n, int me, int go, float dt);
 void  wr2_rival_boost(wr2_rival *r, wr2_phys *c, int behind /* how many cars it has behind it */, float dt);      /* after thinking: nitro now? */
 void wr2_rival_aid(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_spot *s, int full);          /* the original's brake assist: no more gas than the computer would give; full: brakes as it would */
-void  wr2_rival_band(wr2_rival *r, float ahead_of_player /* m */, int between, float dt);       /* the original's rubber band */
+void  wr2_rival_band(wr2_rival *r, float ahead_of_player /* m */, int between, int last /* the player has 500 m to go: nobody gets stronger than its own */, float dt);       /* the original's rubber band */
 #endif

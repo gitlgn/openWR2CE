@@ -83,7 +83,7 @@ int film_load(const char *path, char *why, int nwhy)
     if (ok) {
         s.scenery[31] = s.car[31] = 0;
         ok = s.scenery[0] && s.car[0] && !strpbrk(s.scenery, "/\\:.") && !strpbrk(s.car, "/\\:.") && in(s.paint, 0, 99) && in(s.track, 1, 32) && in(s.weather & 15, 1, 4) && in(s.weather, 0, 0xffffff) && in(s.weather >> 4 & 7, 0, WEATHER_RAINS) && in(s.laps, 0, 99) && in(s.rivals, 0, DRIVE_CARS - 1) && in(s.nitro, 0, 100) && in(s.traffic, 0, 100) && in(s.there, 0, 0x7ffffff) && setup_from(&q_, s.there >> 1) && in(s.ease, 0, 100) && in(s.strength, 0, 100) && in(s.damage, 0, 2);
-        ok = ok && in(s.on, 0, 3) && in(s.things, 0, 0x3fffffff) && in(s.things & 7, 0, 5) && in(s.knock, 0, 5) && (!s.on || s.on == 3 || race_fits(&s.race));
+        ok = ok && in(s.on, 0, 3) && in(s.things, 0, 0x3fffffff) && in(s.things & 7, 0, 5) && in(s.knock, 0, 23) && in(s.knock & 7, 0, 5) && (!s.on || s.on == 3 || race_fits(&s.race));
         for (i = 0; i < 3; i++) ok &= fabsf(s.at[i]) < 1e5f && fabsf(s.ahead[i]) < 1.1f;
     }
     if (!ok) { free(q), snprintf(why, nwhy, "%s is damaged or of another version", path); return 0; }

@@ -77,10 +77,10 @@ float wr2_track_gap(const wr2_track *t, const wr2_spot *from, const wr2_spot *to
 
 /* ---- the driver */
 void wr2_rival_start(wr2_rival *r, float strength, int favoured) { memset(r, 0, sizeof *r), r->base = r->strength = clamp(strength, .4f, 1), r->favoured = favoured, r->tyre = 1, r->side_of = -1; }
-void wr2_rival_band(wr2_rival *r, float ahead, int between, float dt)
+void wr2_rival_band(wr2_rival *r, float ahead, int between, int last, float dt)
 {
     float d = fmaxf(0, fabsf(ahead) - 25 * between), want = r->base + (ahead < 0 ? d * d / 15000 : -fminf(.2f, d * d / 15000));
-    r->strength += clamp(clamp(want, .4f, 1) - r->strength, -.05f * dt, .05f * dt);
+    r->strength += clamp(clamp(want, .4f, last ? r->base : 1) - r->strength, -.05f * dt, .05f * dt);
 }
 
 /* point by point ahead, for as long as it would take to stop: how fast may each be passed, and how hard must it brake for that? */
@@ -205,7 +205,7 @@ void wr2_rival_think(wr2_rival *r, wr2_phys *c, const wr2_track *t, const wr2_ot
 
     if (r->demand > (r->brake > .25f ? .25f : .98f)) brake = r->demand;
     if (r->demand > .1f) lim = fminf(r->limit, lim);
-    lim = fminf(lim, cap);
+    lim = fminf(lim, cap); if (r->wait > 0) lim = fminf(lim, r->wait);
     if (brake < .25f) over = (v - lim) * 3.6f, brake = 0, gas = over < -5 ? 1 : over <= 1 ? 1 - fminf(1, (over + 5) / 6) : 0;
     r->brake = clamp(brake, 0, 1);
     T = (1 - r->strength) / .6f * 15;                    /* a weak one lifts now and then */

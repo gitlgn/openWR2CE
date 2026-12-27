@@ -53,6 +53,7 @@ int  drive_help(const signed char *zone, const int *land, int n);        /* for 
 void drive_nice2_breaks(int on);                         /* N.I.C.E. 2's cars can break, too (if drive_breaks says so); 1 at the start. Counts from the next drive_repair on */
 int  drive_spared(void);                                  /* this car just fell out of a loop or into a gap: a wreck there loses no race, it is mended and put back */
 void drive_grid(int place, float further /* m */);                       /* onto the grid, 0 = in front */
+void drive_band(int how, int laps /* of the race, 0 = no end known */);                                /* rubber band of the opponents, for all: 0 none, 1 World Racing 2's (without its grip), 2 N.I.C.E. 2's: they wait for a player far behind */
 void drive_self(float strength /* .4 .. 1; 0 = no more */, int favoured /* as in the original: 1.2 times the grip and a rubber band to car 0 */);
 void drive_nice2_parts(const int part[5]);               /* right after drive_start of a car of N.I.C.E. 2, before drive_tune: levels 0 .. 5 of engine, tyres, brakes, suspension, body, as bought in its career */
 void drive_nice2_times(const float by[5]);              /* or so many times what it is as built: engine, tyres, brakes, springs, body (parts of N.I.C.E. 1) */

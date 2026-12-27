@@ -366,13 +366,25 @@ static int stranger_near(void)                           /* could it be in one o
     for (i = 0; i < n; i++) { for (l = 0, k = 0; k < 3; k++) d[k] = s[i].pos[k] - c.pos[k], l += d[k] * d[k]; if (l < (s[i].half[1] + 26) * (s[i].half[1] + 26)) return 1; }
     return 0;
 }
+static int g_band, g_band_laps; void drive_band(int how, int laps) { g_band = how, g_band_laps = laps; }
+static float driven(int i) { return g_all[i].spot.laps * g_track.length + g_all[i].spot.along; }        /* dm since the line, in the whole race */
+/* N.I.C.E. 2's rule: only while the player is the very last. More than 600 m behind the next one, nobody plans more than 200 km/h, from 1500 m on 40 */
+static float waits(void)
+{
+    float gap = 1e9f, d; int i, n = 0;
+    if (!g_all[0].drive || !g_all[0].seen.spot) return 0;
+    for (i = 1; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].seen.spot) { n++, d = (driven(i) - driven(0)) / 10; if (d < 0) return 0; gap = fminf(gap, d); }
+    return n && gap > 600 ? (200 - 160 * fminf(1, (gap - 600) / 900)) / 3.6f : 0;
+}
 static void think(void)
 {
     wr2_other o[DRIVE_CARS + STRANGERS]; int i, n = 0, me = 0, between = 0; float gap;
-    if (g_all[0].drive && g_all[0].seen.spot && g_car && g_me->rival.favoured) {
-        for (gap = wr2_track_gap(&g_track, &g_all[0].spot, &g_me->spot), i = 1; i < DRIVE_CARS; i++) if (g_all[i].drive && i != g_car) { const float q = wr2_track_gap(&g_track, &g_all[0].spot, &g_all[i].spot); between += q * gap > 0 && fabsf(q) < fabsf(gap); }
-        wr2_rival_band(&g_me->rival, gap / 10, between, 1.f / DRIVE_RATE);
+    if (g_all[0].drive && g_all[0].seen.spot && g_car && (g_me->rival.favoured || g_band == 1)) {
+        const float own = driven(0), end = g_band_laps * g_track.length;
+        for (gap = driven(g_car) - own, i = 1; i < DRIVE_CARS; i++) if (g_all[i].drive && i != g_car) { const float q = driven(i) - own; between += q * gap > 0 && fabsf(q) < fabsf(gap); }
+        wr2_rival_band(&g_me->rival, gap / 10, between, g_band_laps && end - own <= 5000, 1.f / DRIVE_RATE);
     }
+    g_me->rival.wait = g_car && g_band == 2 ? waits() : 0;
     for (i = 0; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].seen.spot) { if (i == g_car) me = n; o[n++] = g_all[i].seen; }
     n += strangers(o + n);
     g_me->drive->think(&g_me->rival, &g_track, o, n, me, g_me->go);
