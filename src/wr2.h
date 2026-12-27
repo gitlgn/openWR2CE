@@ -41,9 +41,9 @@ typedef struct { int up /* the part it hangs on, -1 = none */, type /* 0 fixed, 
 typedef struct { int nverts, nindex, nparts, njoints; wr2_mesh_vertex *vert; uint32_t *index; wr2_mesh_part *part; wr2_joint *joint; } wr2_mesh;
 
 /* small plants: the game has a place, a kind and a colour for each tuft, in cells of 25.6 m */
-typedef struct { float pos[3]; uint32_t look; /* bits 0-1 kind (2 has flowers), 2-5 turn, 6-17 b g r, 18-24 and 25-31 the ground's normal x, z as 63 + 63 n */ } wr2_tuft;
+typedef struct { float pos[3]; uint32_t look; /* bits 0-1 kind (2 has flowers), 2-5 size, 6-17 b g r, 18-24 and 25-31 the ground's normal x, z as 63 + 63 n */ } wr2_tuft;
 typedef struct { int first, count; float centre[3], radius; } wr2_cell;
-typedef struct { int n, ncells; wr2_tuft *tuft; wr2_cell *cell; } wr2_grass;
+typedef struct { int n, ncells; wr2_tuft *tuft; wr2_cell *cell; char tex[33] /* in All/Textures: the pictures of the four kinds */; float uv[4][4] /* u v from, u v to */, size[4][2] /* width, height, dm */; } wr2_grass;
 
 /* all paths UTF-8; upper and lower case do not matter, on Linux neither */
 uint8_t *wr2_load_file(const char *path, int *n);        /* whole, with a 0 behind it; NULL = not there */

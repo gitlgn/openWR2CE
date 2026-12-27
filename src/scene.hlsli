@@ -34,6 +34,8 @@ struct lamp { float4 at /* w: reach */, dir /* w: > 0 = a pair of headlights, so
     float4 cast_at[8];       /* its middle; w: how strong */
     float4 cast_colour;      /* CarShd of the sky */
     uint4 cast_info;         /* x: how many, y: the number of the picture the shapes are drawn into */
+    float4 plant_uv[4];      /* the four kinds of small plants: u v from, u v to */
+    float4 plant_size[4];    /* x, y: width, height, dm */
 };
 struct material {
     float4 u1, v1, u2, v2, u3, v3;                       /* world or picture place -> place in layer 1, 2, 3 */

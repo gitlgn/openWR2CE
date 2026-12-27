@@ -67,7 +67,7 @@ Modes 0 and 16 were read off the game's shaders; the rest follows the tool kit a
 
 * `.ro1`-`.ro4` small plants in four densities (Italy: 0.4 to 3.5 million): i32 version, 1, number of kinds, cells x, cells z, cells,
   tufts, largest cell; 32 text (picture with the kinds side by side); 32 bytes a kind (u0, v0, u1, v1, 1, width, height in dm, 0); 8 bytes a
-  cell of 25.6 m (first tuft, count); 16 bytes a tuft: f32 place on the ground, u8 kind (2 = with orange flowers), u8 turn (0-15), u16 colour
+  cell of 25.6 m (first tuft, count); 16 bytes a tuft: f32 place on the ground, u8 kind (2 = with orange flowers), u8 size (0-15), u16 colour
   (4 bits each, from the top: 0, r, g, b). Checked: no byte left over in the lowest and the highest density of all six sceneries, first weather.
 
 Kinds of objects, first number: 3, 5, 8 flat pictures, 6 palm, 16 tree, 0 anything else; second: 4 flies away (signs, boxes), 2 plastic beacons,
@@ -161,6 +161,12 @@ As in the original:
 * In rain (weather 3) there is no sun: blob only, at 0.85. Otherwise the blob is 0.85 times the share of shade.
 
 Ours: the shadow's edge is smoothed with 4 samples of a 256 x 256 depth picture per car; a car farther than 800 from the eye has the blob only; the contact points are the wheels' middles less their radius; the unit of the speed in the fading time is guessed; tracks without `ShdwMap.smp` (those of N.I.C.E.) count as sunny. The modern look has its own shadows and none of this.
+
+## Small plants, original look (`draw_plants` in src/draw_vulkan.c, `plant_vs` in src/shader.hlsl)
+
+As in the original: each tuft of `.ro4` is one upright picture of its kind from `All/Textures/RandObj.ptx` (name and the four kinds' rectangle, width and height in the file's head: 32 bytes of name at 32, then 32 bytes a kind, `u v` from, `u v` to, width, height from byte 68), turned about the upright axis towards the eye. Its height factor is 0.75 + 0.75 x size / 15; from 940 away it shrinks, at 1280 it is gone (in the driving mirror 256 and 383). The top sways on a circle of 0.05 of the height. Colour = picture x the tuft's colour, no light, haze as on the ground, points under half alpha are left out.
+
+Ours: the original also presses plants down under a car and removes them for good when hit hard; not built. The modern look keeps its own grass.
 
 ## Cars
 

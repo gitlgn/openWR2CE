@@ -9,7 +9,7 @@ rem EXE = another name for the program, for a build while the viewer is open
 if not defined EXE set EXE=build\openwr2ce.exe
 if not exist build mkdir build
 rem the shaders end up in src\shader_spv.h, which is kept in the repository so that Linux needs no shader compiler
-for %%e in (ground_vs ground_ps object_vs object_ps glass_ps fx_vs fx_ps sky_vs sky_ps cast_vs dark_vs dark_ps) do call :shader shader %%e || exit /b 1
+for %%e in (ground_vs ground_ps object_vs object_ps glass_ps fx_vs fx_ps sky_vs sky_ps cast_vs dark_vs dark_ps plant_vs plant_ps) do call :shader shader %%e || exit /b 1
 for %%e in (ground2_vs hole_ps ground2_ps object2_vs object_hole_ps object2_ps grass_vs grass_ps around_ground_vs around_ground_ps around_object_vs around_object_ps around_sky_vs around_sky_ps car_ps fx2_vs fx2_ps sky2_vs sky2_ps water_ps wet_ps fx_behind_ps rain_vs rain_ps drops_vs drops_ps beams_ps moves_ps moved_vs moved_ps effects_cs smooth_cs down_cs up_cs merge_cs steady_cs tiles_cs blur_cs lens_cs eyes_cs final_ps) do call :shader modern %%e || exit /b 1
 for %%e in (ground_ray_ps car_ray_ps water_ray_ps wet_ray_ps sun_trace_cs sun_calm_cs sun_smooth_cs light_trace_cs light_calm_cs light_smooth_cs) do call :shader rays %%e 6_5 || exit /b 1
 for %%e in (grow_cs sharpen_cs keep_cs) do call :shader fine %%e || exit /b 1

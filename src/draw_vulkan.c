@@ -44,7 +44,7 @@ INSTANCE_CALLS(DECLARE) SURFACE_CALLS(DECLARE) DEVICE_CALLS(DECLARE) SHOW_CALLS(
 #define TILES_Y 18
 typedef struct { float view_proj[16], eye[4], sun_dir[4], sun_col[4], ambient[4], fog_col[4], right[4], up[4], fwd[4];
     float cascade[4][16], cascade_end[4], cascade_texel[4], screen[4]; uint32_t sky_picture, look, grass_picture, spare; float around_at[4], wind[4], rain[4], moves[4], roof[16], roof_y[4], rings[WEATHER_RINGS][4], lamps[LAMPS][4][4]; uint32_t tiles[TILES_X * TILES_Y][4]; float lamp_views[LAMP_VIEWS][16], was_at[4], was_right[4], was_up[4], was_fwd[4], jitter[4], night[4], stars[3][4], whole[4], eyes[4], lens[4];
-    float cast[DRAW_CASTS][3][4], cast_at[DRAW_CASTS][4], cast_colour[4]; uint32_t cast_info[4]; } frame_data;
+    float cast[DRAW_CASTS][3][4], cast_at[DRAW_CASTS][4], cast_colour[4]; uint32_t cast_info[4]; float plant_uv[4][4], plant_size[4][4]; } frame_data;
 typedef struct { float layer[6][4]; int mode, leaves, cut; float gain, diffuse[4]; uint32_t tex[3], damp; } material;
 typedef struct { float m[3][4], shade; } instance;
 typedef struct { VkBuffer b; char *map; } buffer;
@@ -83,6 +83,7 @@ static mesh *g_mesh;
 static int *g_first, *g_slot, g_skymat;                    /* g_first: one table for each of the five views */
 static int g_nopaque, g_nholes; static uint32_t g_skypic[32]; static struct { uint32_t picture; float haze[3]; } g_heaven[2]; static float g_low;
 static wr2_cell *g_cell; static int g_ncells; static buffer g_tufts;
+static VkPipeline g_plantpipe; static int g_plantpic; static float g_plant_uv[4][4], g_plant_size[4][2]; static float g_plant_eye[3]; static plane g_plant_see[5]; static int g_plant_far;      /* small plants of the original look */
 
 /* the modern look */
 #define HDR VK_FORMAT_R16G16B16A16_SFLOAT
@@ -583,6 +584,12 @@ static int pipelines(void)
             const pipe_kind cast = {cast_vs, sizeof cast_vs, NULL, 0, &o, 0, 1, 1, 0, 0, 0, g_layout}, dark = {SHADERS(dark_vs, dark_ps), &g, 2, 0, 0, 0, 1, FORMAT, g_layout}, blob = {SHADERS(fx_vs, fx_ps), &x, 2, 0, 0, 0, 1, FORMAT, g_layout};
             ok &= (g_castpipe = pipeline(cast)) != VK_NULL_HANDLE && (g_darkpipe = pipeline(dark)) != VK_NULL_HANDLE && (g_blobpipe = pipeline(blob)) != VK_NULL_HANDLE;
         }
+        {
+            static const VkVertexInputBindingDescription tb = {0, sizeof(wr2_tuft), VK_VERTEX_INPUT_RATE_INSTANCE}; static const VkVertexInputAttributeDescription ta[] = {{0, 0, VK_FORMAT_R32G32B32_SFLOAT, 0}, {1, 0, VK_FORMAT_R32_UINT, 12}};
+            VkPipelineVertexInputStateCreateInfo t = x; t.pVertexBindingDescriptions = &tb, t.vertexAttributeDescriptionCount = COUNT(ta), t.pVertexAttributeDescriptions = ta;
+            const pipe_kind plant = {SHADERS(plant_vs, plant_ps), &t, 0, 1, 0, 0, 0, FORMAT, g_layout};
+            ok &= (g_plantpipe = pipeline(plant)) != VK_NULL_HANDLE;
+        }
         g_mod[P_EFFECTS] = compute(effects_cs, sizeof effects_cs), g_mod[P_SMOOTH] = compute(smooth_cs, sizeof smooth_cs), g_mod[P_DOWN] = compute(down_cs, sizeof down_cs), g_mod[P_UP] = compute(up_cs, sizeof up_cs);
         g_mod[P_MERGE] = compute(merge_cs, sizeof merge_cs), g_mod[P_STEADY] = compute(steady_cs, sizeof steady_cs), g_mod[P_TILES] = compute(tiles_cs, sizeof tiles_cs), g_mod[P_BLUR] = compute(blur_cs, sizeof blur_cs), g_mod[P_LENS] = compute(lens_cs, sizeof lens_cs), g_mod[P_EYES] = compute(eyes_cs, sizeof eyes_cs);
         if (g_rays) {
@@ -989,7 +996,9 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     g_cvert = upload(g_corner, (size_t)g_ncorners * sizeof *g_corner, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), free(g_corner), g_corner = NULL;
     g_mvert = upload(mv, nv * sizeof *mv, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), g_mindex = upload(mx, nx * sizeof *mx, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | traced), g_mats = upload(mat, nmat * sizeof *mat, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
     free(mv), free(mx), free(mat), free(tex);
-    g_tufts = upload(grass->tuft, (size_t)grass->n * sizeof *grass->tuft, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT);
+    g_tufts = upload(grass->tuft, (size_t)grass->n * sizeof *grass->tuft, VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_VERTEX_BUFFER_BIT);
+    g_plantpic = 0, memcpy(g_plant_uv, grass->uv, sizeof g_plant_uv), memcpy(g_plant_size, grass->size, sizeof g_plant_size);
+    if (grass->n && grass->tex[0]) snprintf(path, sizeof path, "%s/All/Textures/%s.ptx", s->folder, grass->tex), g_plantpic = picture(path, 0);
     if ((g_cell = malloc((size_t)grass->ncells * sizeof *g_cell + 1)) && (g_ncells = grass->ncells) > 0) memcpy(g_cell, grass->cell, (size_t)grass->ncells * sizeof *g_cell);
     make_finer();
     if (!up_send() || !g_vert.b || !g_index.b || !g_mvert.b || !g_mindex.b || !g_mats.b || !g_tufts.b || !g_cell || !g_cvert.b) return 0;
@@ -1143,6 +1152,21 @@ static void draw_under(VkCommandBuffer c, draw_count *n)
         vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_blobpipe), vkCmdBindVertexBuffers(c, 0, 1, &g_f->blobs.b, &o), vkCmdPushConstants(c, g_layout, STAGES, 0, sizeof q, &q), vkCmdDraw(c, 6 * g_nblobs, 1, 0, 0), n->calls++, n->triangles += 2 * g_nblobs;
     }
 }
+/* the small plants of the original look: one upright picture each, the cells near enough and in sight; in the mirror only the near ones */
+static void draw_plants(VkCommandBuffer c, draw_count *n)
+{
+    VkDeviceSize o = 0; push q = {0}; int i, k;
+    if (!g_plantpic || !g_ncells) return;
+    q.material = (uint32_t)g_plantpic, q.a = g_plant_far > 500 ? 940 : 256, q.b = (uint32_t)g_plant_far;
+    vkCmdBindPipeline(c, VK_PIPELINE_BIND_POINT_GRAPHICS, g_plantpipe), vkCmdBindVertexBuffers(c, 0, 1, &g_tufts.b, &o), vkCmdPushConstants(c, g_layout, STAGES, 0, sizeof q, &q);
+    for (i = 0; i < g_ncells; i++) {
+        const wr2_cell *t = &g_cell[i]; float d[3];
+        if (!t->count) continue;
+        for (k = 0; k < 3; k++) d[k] = t->centre[k] - g_plant_eye[k];
+        if (sqrtf(dot(d, d)) - t->radius > g_plant_far || outside(g_plant_see, 5, t->centre, t->radius)) continue;
+        vkCmdDraw(c, 6, t->count, 0, t->first), n->calls++, n->triangles += 2 * t->count;
+    }
+}
 /* before the picture: each car's shape as the sun sees it, fitted round its body and wheels */
 static void draw_casts(VkCommandBuffer c, const frame_data *f, draw_count *n)
 {
@@ -1200,7 +1224,7 @@ static void under_cars(frame_data *f, int sky)
     if (g_nblobs && !g_f->blobs.b) g_f->blobs = make_buffer(BLOBS * 6 * sizeof(effect_corner), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1);
     if (g_nblobs && g_f->blobs.b) for (i = 0; i < g_nblobs; i++) for (j = 0; j < 6; j++, n++) {
         effect_corner *o = (effect_corner *)g_f->blobs.map + n; const int q = corner[j]; const uint8_t alpha = (uint8_t)(SDL_clamp(g_blob[i].alpha, 0, 1) * 255);
-        memset(o, 0, sizeof *o), memcpy(o->pos, g_blob[i].at[q], 12), o->uv[0] = q == 1 || q == 2, o->uv[1] = q > 1, o->colour[3] = alpha;       /* black */
+        memset(o, 0, sizeof *o), memcpy(o->pos, g_blob[i].at[q], 12), o->uv[0] = q == 1 || q == 2 ? 1.f : 0.f, o->uv[1] = q > 1 ? 1.f : 0.f, o->colour[3] = alpha;       /* black */
     }
 }
 /* the scenery and the cars the simple way, into whatever is open */
@@ -1221,7 +1245,7 @@ static void draw_all(VkCommandBuffer c, const int *first, int sky, int count, dr
     for (j = 0; j < 2; j++) {                            /* ground and buildings, then the sky, then water */
         use(c, j ? 3 : 0, g_vert.b, g_index.b);
         for (i = 0; i < g_nrun; i++) if ((class_of(g_run[i].mat) == 2) == j) name(c, g_run[i].mat), vkCmdDrawIndexed(c, g_run[i].count, 1, g_run[i].first, 0, 0), n->calls++, n->triangles += g_run[i].count / 3;
-        if (!j && g_plain) draw_under(c, n);
+        if (!j && g_plain) draw_under(c, n), draw_plants(c, n);
         if (!j) use(c, 2, VK_NULL_HANDLE, VK_NULL_HANDLE), name(c, g_skymat + sky), vkCmdDraw(c, 3, 1, 0, 0);
     }
     draw_fx(c, g_layout, g_fxpipe, 0, EFFECT_SMOKE, n);
@@ -1602,6 +1626,7 @@ static void draw_back(VkCommandBuffer c, frame_data f, int sky, int listed, draw
     for (i = 0; i < 3; i++) f.view_proj[4 * i] = v->right[i] / tan_x, f.view_proj[4 * i + 1] = v->up[i] / v->tan_y, f.view_proj[4 * i + 2] = 0, f.view_proj[4 * i + 3] = v->fwd[i], f.eye[i] = v->eye[i], f.right[i] = v->right[i] * tan_x, f.up[i] = v->up[i] * v->tan_y, f.fwd[i] = v->fwd[i];
     f.view_proj[12] = -dot(v->eye, v->right) / tan_x, f.view_proj[13] = -dot(v->eye, v->up) / v->tan_y, f.view_proj[14] = 2, f.view_proj[15] = -dot(v->eye, v->fwd);
     sight(v, tan_x, see), count = gather(v->eye, see, 5, first, (instance *)g_f->inst.map, listed) - listed, new_numbers(c, &f);
+    memcpy(g_plant_eye, v->eye, 12), memcpy(g_plant_see, see, sizeof g_plant_see), g_plant_far = 383;
     turn(c, g_mcolor.i, ca, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL), turn(c, g_mview.i, ca, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL), turn(c, g_mdepth.i, VK_IMAGE_ASPECT_DEPTH_BIT, VK_IMAGE_LAYOUT_UNDEFINED, VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL);
     {
         NEW(VkRenderingAttachmentInfo, a, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO); NEW(VkRenderingAttachmentInfo, z, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
@@ -1778,7 +1803,9 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         listed = cascades(v, tan_x, &f, sky, count), remember_frame(v, tan_x, &f), through_lens(v, &f), f.eyes[0] = -4 - 3 * f.night[0] - .8f * f.rain[2] * (1 - f.night[0]) /* measured in all sceneries: the open is brighter than that, all tunnels are darker */, f.eyes[1] = g_awake ? SDL_clamp(v->passed, 0, .25f) : -1;
     } else g_history = g_awake = g_lensed = 0;
     g_plain = !v->look;
-    if (g_plain) under_cars(&f, sky);
+    if (g_plain) under_cars(&f, sky), memcpy(g_plant_eye, v->eye, 12), memcpy(g_plant_see, see, sizeof g_plant_see), g_plant_far = 1280;
+    memcpy(f.plant_uv, g_plant_uv, sizeof f.plant_uv);
+    for (i = 0; i < 4; i++) f.plant_size[i][0] = g_plant_size[i][0], f.plant_size[i][1] = g_plant_size[i][1];
     memcpy(g_f->data.map, &f, sizeof f);
     if (g_fx && g_fxfirst[EFFECT_KINDS] > 0) {
         if (!g_f->fx.b) g_f->fx = make_buffer(EFFECT_CORNERS * sizeof(effect_corner), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT, 1);

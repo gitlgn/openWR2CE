@@ -438,6 +438,8 @@ int wr2_load_grass(const wr2_scenery *s, int weather, int density, wr2_grass *g)
     k = size >= 64 ? i32(b + 8) : -1, g->ncells = size >= 64 ? i32(b + 20) : 0, g->n = size >= 64 ? i32(b + 24) : 0;
     if (k < 0 || k > 64 || g->ncells < 0 || g->n < 0 || 64 + 32ll * k + 8ll * g->ncells + 16ll * g->n > size) goto bad;
     cells = b + 64 + 32 * k, q = cells + 8 * g->ncells;
+    memcpy(g->tex, b + 32, 32);
+    for (i = 0; i < k && i < 4; i++) memcpy(g->uv[i], b + 68 + 32 * i, 16), memcpy(g->size[i], b + 84 + 32 * i, 8);
     g->tuft = malloc((size_t)g->n * sizeof *g->tuft + 1), g->cell = calloc(g->ncells + 1, sizeof *g->cell);
     if (!g->tuft || !g->cell) goto bad;
     for (i = 0; i < s->nverts; i++) { const float *v = s->vert[i].pos; if (v[0] < x0) x0 = v[0]; if (v[0] > x1) x1 = v[0]; if (v[2] < z0) z0 = v[2]; if (v[2] > z1) z1 = v[2]; }
