@@ -58,6 +58,22 @@ static int devices(void)
     printf("devices: %d places tried, %d not as in the original\n", n, bad);
     return bad;
 }
+static int both(void)                                    /* gamepad and wheel at once: the one moved last steers */
+{
+    static const struct { float stick, wheel; int by; } t[] = {{0, 0, -1}, {-.8f, 0, 0}, {-.8f, .02f, 0}, {.8f, .06f, 0}, {0, .06f, 0}, {.15f, .06f, 0}, {1, -.3f, 0}, {0, -.3f, 0}, {0, .1f, 1}, {.05f, .2f, 1}, {0, 0, 1}, {-1, 0, 0}, {0, 0, 0}};
+    const SDL_JoystickID a = plug(SDL_JOYSTICK_TYPE_GAMEPAD), b = plug(SDL_JOYSTICK_TYPE_WHEEL); SDL_Joystick *p = SDL_OpenJoystick(a), *w = SDL_OpenJoystick(b); int i, hand, bad = 0;
+    if (!p || !w) return printf("no virtual devices: %s\n", SDL_GetError()), 1;
+    SDL_SetJoystickVirtualAxis(w, 0, 6000), heard(), SDL_SetJoystickVirtualAxis(w, 0, 0), heard(), controls_steer(&hand), SDL_SetJoystickVirtualAxis(p, 0, 32767), heard(), controls_steer(&hand);      /* the wheel has been touched before */
+    for (i = 0; i < (int)SDL_arraysize(t); i++) {
+        float x, want;
+        SDL_SetJoystickVirtualAxis(p, 0, (Sint16)(t[i].stick * 32767)), SDL_SetJoystickVirtualAxis(w, 0, (Sint16)(t[i].wheel * 32767)), heard(), x = controls_steer(&hand);
+        want = t[i].by == 1 ? SDL_clamp(t[i].wheel * 450 / g_controls.turn, -1.f, 1.f) : fabsf(t[i].stick) < .1f ? 0 : (fabsf(t[i].stick) - .1f) / .9f * (t[i].stick < 0 ? -1 : 1);
+        if (fabsf(x - want) > .004f || (t[i].by >= 0 && hand != (t[i].by ? HAND_WHEEL : HAND_KEYS))) printf("both: stick %.2f, wheel %.2f: %.3f, should be %.3f\n", t[i].stick, t[i].wheel, x, want), bad++;
+    }
+    SDL_CloseJoystick(p), SDL_CloseJoystick(w), SDL_DetachVirtualJoystick(a), SDL_DetachVirtualJoystick(b), heard();
+    printf("gamepad and wheel together: %d places tried, %d wrong\n", i, bad);
+    return bad;
+}
 static void step(wr2_phys *c, int way, float gas)
 {
     g_key[SDL_SCANCODE_LEFT] = way < 0, g_key[SDL_SCANCODE_RIGHT] = way > 0;
@@ -69,8 +85,11 @@ int main(int argc, char **argv)
 {
     static const float r[3] = {1, 0, 0}, u[3] = {0, 1, 0}, f[3] = {0, 0, 1}; static const char *const name[KEYS_KINDS] = {"original", "medium", "gentle"}; int i, j, k, kind, bad = 0;
     if (argc < 4) return printf("see the head of steer.c\n"), 2;
+    /* only the virtual ones: what is really connected may be in use */
+    SDL_SetHint("SDL_JOYSTICK_HIDAPI", "0"), SDL_SetHint("SDL_JOYSTICK_RAWINPUT", "0"), SDL_SetHint("SDL_JOYSTICK_WGI", "0"), SDL_SetHint("SDL_JOYSTICK_GAMEINPUT", "0"), SDL_SetHint("SDL_XINPUT_ENABLED", "0"), SDL_SetHint("SDL_JOYSTICK_DIRECTINPUT", "0");
     if (!SDL_Init(SDL_INIT_GAMEPAD)) return printf("%s\n", SDL_GetError()), 2;
-    controls_standard(), bad = devices(), controls_standard();
+    { int n = 0; SDL_free(SDL_GetJoysticks(&n)); if (n) return printf("%d real devices are seen, left alone\n", n), 2; }
+    controls_standard(), bad = devices(), controls_standard(), bad += both(), controls_standard();
     for (i = 3; i < argc; i++) for (j = 0; j < 4; j++) for (kind = 0; kind < KEYS_KINDS; kind++) {
         static const float speeds[4] = {60, 100, 150, 200}; wr2_car_data d; wr2_phys c, s; char why[300]; float start[3] = {0}, most = 0, turned[30], t90 = 0, aside = 0, tap, lost, v;
         if (!wr2_car_facts(argv[1], argv[i], &d, why, sizeof why)) { printf("%s: %s\n", argv[i], why), bad++; break; }

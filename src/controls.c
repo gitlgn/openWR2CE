@@ -15,6 +15,7 @@ enum { BUTTON = 0x1000, AXIS = 0x2000, HAT = 0x3000, WHOLE = 2 /* rests at one e
 controls g_controls; int g_armed;
 static SDL_Gamepad *g_pad; static SDL_Joystick *g_wheel; static SDL_Haptic *g_haptic; static int g_effect = -1, g_moved[16] /* an axis says nothing before it has moved */;
 static float g_now[DO_COUNT], g_turned, g_shaken[4], g_pulled; static uint8_t g_hit[DO_COUNT]; static int g_listen = -1, g_by; static int16_t g_rest_at[16]; static int g_analog;
+static int g_wheeling /* the wheel steers, not the gamepad: whichever was moved last */; static float g_lay /* where the wheel lay when the gamepad took over */;
 
 void controls_standard(void)
 {
@@ -171,13 +172,16 @@ float controls_steer(int *hand)
 {
     static const float curve[3] = {1, 1.35f, 1.8f}; float x; const bool none[SDL_SCANCODE_COUNT] = {0};
     *hand = HAND_KEYS;
+    const float stick = g_pad && smooth_axis(BY_PAD, DO_LEFT) ? held(BY_PAD, DO_RIGHT, none) - held(BY_PAD, DO_LEFT, none) : 0;
+    const int wheel = g_wheel && smooth_axis(BY_WHEEL, DO_LEFT); const float lies = wheel ? held(BY_WHEEL, DO_RIGHT, none) - held(BY_WHEEL, DO_LEFT, none) : 0;
+    /* both may be connected: a wheel that merely lies there a little aside must not take the steering from the gamepad. 450 degrees = 1, so .03 is 13 degrees */
+    if (!wheel) g_wheeling = 0;
+    else if (!g_pad) g_wheeling = 1;
+    else if (fabsf(stick) > .25f) g_wheeling = 0, g_lay = lies;
+    else if (!g_wheeling && fabsf(lies - g_lay) > .03f) g_wheeling = 1;
     if (g_turned != 0) { if (g_controls.keys == KEYS_MEDIUM) *hand = HAND_EVEN; return g_turned; }
-    if (g_wheel && smooth_axis(BY_WHEEL, DO_LEFT)) {
-        x = (held(BY_WHEEL, DO_RIGHT, none) - held(BY_WHEEL, DO_LEFT, none)) * 450 / g_controls.turn, x = SDL_clamp(x, -1.f, 1.f);
-        if (fabsf(x) > .004f || !g_pad) { *hand = g_controls.helped ? HAND_EVEN : HAND_WHEEL; return x; }
-    }
-    if (!smooth_axis(BY_PAD, DO_LEFT)) return 0;
-    x = held(BY_PAD, DO_RIGHT, none) - held(BY_PAD, DO_LEFT, none);
+    if (g_wheeling) { x = lies * 450 / g_controls.turn, *hand = g_controls.helped ? HAND_EVEN : HAND_WHEEL; return SDL_clamp(x, -1.f, 1.f); }
+    x = stick;
     return x < 0 ? -powf(-x, curve[g_controls.stick]) : powf(x, curve[g_controls.stick]);
 }
 void controls_walk(float go[3])
@@ -214,7 +218,7 @@ void controls_shake(float low, float high, float left, float right)
 }
 void controls_pull(float force)
 {
-    SDL_HapticEffect f; float x = SDL_clamp(force, -1.f, 1.f) * g_controls.force * .01f;
+    SDL_HapticEffect f; float x = g_wheeling ? SDL_clamp(force, -1.f, 1.f) * g_controls.force * .01f : 0;      /* one that nobody holds would turn by itself */
     if (!g_haptic || g_effect < 0 || (fabsf(x - g_pulled) < .004f && x != 0) || x == g_pulled) return;
     /* a direction says where the force comes from: from the right it pushes to the left */
     SDL_zero(f), f.type = SDL_HAPTIC_CONSTANT, f.constant.direction.type = SDL_HAPTIC_STEERING_AXIS, f.constant.direction.dir[0] = 1, f.constant.length = SDL_HAPTIC_INFINITY, f.constant.level = (Sint16)(-x * 32767);
