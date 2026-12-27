@@ -1037,6 +1037,8 @@ static const char *plain(const char *s, char *t, int size)
     }
     return t[n] = 0, t;
 }
+const char *menu_small(const char *text) { static char t[160]; return plain(text, t, sizeof t); }
+float menu_letter(char c) { return c >= '!' && c <= '^' ? g_small[c - '!'][2] + 2.f : 6; }
 static float small_wide(const char *s) { char t[100]; float w = 0; for (plain(s, t, sizeof t), s = t; *s; s++) w += *s >= '!' && *s <= '^' ? g_small[*s - '!'][2] + 2.f : 6; return w; }
 static void tiny(const char *s, float x, float y, float k, const float *colour)          /* with a black shadow */
 {
@@ -1071,6 +1073,12 @@ static float fact_plate(int right, float x, float y, const char *name, const cha
     plate(right ? x - 160 * P : x, y, 160 * P, 14 * P, a, right), tiny(name, right ? x - (small_wide(name) + 6) * P : x + 6 * P, y, P, c), y += 15 * P;
     plate(right ? x - 77 * P : x + 7 * P, y, 70 * P, 22 * P, b, right), figures(value, right ? x - (figure_wide(value) + 12) * P : x + 10 * P, y + 3 * P, P, d, 1);
     return y + 24 * P;
+}
+/* messages that run through a bar at the foot, on the left */
+static void message_line(const menu_show *s, float x, float y)
+{
+    const float c[4] = {g_valued[0], g_valued[1], g_valued[2], s->ticker_solid}, white[4] = {1, 1, 1, s->ticker_solid}; float at = s->ticker_x; const char *p;
+    for (plate(x, y, 320 * P, 18 * P, c, 0), p = s->ticker; *p && at < MENU_LINE; p++) { const char one[2] = {*p, 0}; const float w = menu_letter(*p); if (at >= 0 && at + w <= MENU_LINE) tiny(one, x + (9 + at) * P, y + 2 * P, P, white); at += w; }
 }
 static const char *speed_said(const menu_show *s, float kmh, char *t, int size) { snprintf(t, size, "%.0f", kmh * (s->miles ? .621371f : 1)); return t; }
 /* ---- two dials for the views without a car in the picture, a small bow for the one from its seat */
@@ -1243,6 +1251,7 @@ void menu_drive(int w, int h, const menu_show *s)
     if (s->dials && original && (s->view == VIEW_BONNET || s->view == VIEW_BUMPER)) two_dials(s, 424, 480 - 128 * 1.15f - 4, 1.15f);
     else if (s->dials && original && s->view == VIEW_INSIDE) seat_dial(s, 848 - edge - 154 * 1.15f, 480 - 64 * 1.15f - 4, 1.15f);
     else if (s->dials) dial(s, 848 - edge - 156 * 1.15f - 12, 480 - 128 * 1.15f - 10, 1.15f);
+    if (s->ticker && s->ticker_solid > 0) message_line(s, original ? edge + 1 : edge + 9, 446);
     if (original) { if (s->cars) column = plates(s, edge + 8, 848 - edge - 8) + 6; if (s->nrows && !s->there) drivers(s, 848 - edge - 8, 184); }
     if (s->deflector) snprintf(t, sizeof t, "Deflector  %d", s->deflector), text2(t, 324, s->dials == 1 && (s->view == VIEW_BONNET || s->view == VIEW_BUMPER) ? 256.f : s->arm ? 396.f : 420.f, 200, 20, MIDDLE, .75f, gold, gold);
     if (s->arm) {                                        /* the weapon in hand, how much is left of it, and the sight */

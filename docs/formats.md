@@ -613,6 +613,25 @@ by their colours: the game's own words for its weathers are not tied to a folder
 Our own: one quiet second before the three; the dial of N.I.C.E.'s cars, the smallest that holds the engine's highest revs (World Racing 2's have theirs in `MotorenDB`, `Drehzahlmesser`, 1 to 7); a car that has not arrived when the result is shown has no time (the original estimates one);
 after the finish a car of World Racing 2 drives on by itself; the result comes four seconds later.
 
+### Penalties and messages (src/judge.c, `judging` in src/main.c; check: tools/judge.c)
+
+In every race (not while just driving about) the original takes points off the player's skill, nothing else: no time, no money. The numbers are its own:
+
+* Driving error: blows against walls and cars of the traffic above 7 m/s are summed; 2 s after the last one a sum v above 20 m/s costs 1 + (v - 20) / 8 points, 4 at most. Races through gates count the traffic only.
+* Short cut: more than 2.5 m outside of the border; back on the road the time the road would have taken (each piece at the player's own average speed, in bends no faster than the root of radius x 9.81) less the time used = t; floor(1.33 t + .25) points, 10 at most. The original takes 1 point at least; ours takes none if no time was won, and none after being put back.
+* Unfair: contacts of more than .6 m/s with cars of the race. To blame is the one behind; head on the one that drives against the track; side by side the one that leans over (the last two only above 8.3 m/s). For each victim, 2 s after the last contact and if it did not do the same in the last 4 s: floor(log2(v) - 2) points from v = 8 on, 4 at most; v falls by 1 a second.
+* Texts 553 .. 555, 563 .. 565, 566 .. 568; praise for a drift 556 .. 561 by floor(points / 5) - 1; overtaking 562. They run through a bar at the foot, 320 x 18, 50 a second, 100 until they have come in.
+* The sums are the rows Misfortune, Fairness and Cheating of the driver's page.
+
+### Great moments (src/moment.c, `again_...` in src/main.c; check: tools/moment.c)
+
+One second after the event, at least 5 s after the last one, the original shows the last 5 s again (a switch, on at first):
+
+* a drift of 20 points or more and not worse than the average, two wheels for more than 2 s or a jump of more than 25 m, both of at least .9 of the average;
+* a crash: from a blow of more than 20 m/s on, for 3.15 s: time with wheels in the air (a quarter for each, two at least, times 2), blows above 8 m/s in 20 m/s, angle turned in rad. Each gives a star at 2 and another at 4; three are needed. A further trigger there has a counter that nothing fills, and the clock of a mission that has run out: we leave both out.
+
+Ours: poses are kept, the drive only waits, so replays and physics know nothing of it. Dents, smoke and what was knocked over look as they do now. Any key goes on. Not in the LAN and not in the race to watch.
+
 ### Fox hunt (`race_kind`, `judge` in src/race.c)
 
 N.I.C.E. 2's rule: the car on the first place of the grid is the fox, the hunters start 15 s later. While the fox is not the first a clock runs, back to 0 with the lead; at 30 s

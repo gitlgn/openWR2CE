@@ -105,7 +105,11 @@ enum { BANG_WALL, BANG_CAR, BANG_KICK /* a thing by a car */, BANG_FALL /* a thi
 typedef struct { int what, kind /* wall: wr2_surface.made_of or 3 = wood; a thing: its kind of object */; float at[3], hard /* m/s */; } drive_bang;
 int  drive_bangs(drive_bang *b, int most);                                /* since the last call */
 int  drive_fresh(drive_bang *b, int most);                                /* the same, but they stay there for drive_bangs: for the eye */
-void drive_banged(int what, int kind, const float at[3], float hard);    /* only for the physics */
+void drive_banged(int what, int kind, const float at[3], float hard);    /* only for the physics; kind for BANG_CAR: the other car + 1, 0 = one of the traffic */
+typedef struct { int what /* BANG_WALL, BANG_CAR */, car, other /* -1 = one of the traffic */; float hard /* m/s */; } drive_blow;
+int  drive_blows(drive_blow *b, int most);                                /* each touch of a car since the last call, for the judge (judge.h) */
+float drive_beyond(int car);                                               /* m outside of the border of the road, < 0 on it */
+float drive_due(float from, float to /* m of the lap */, float most /* m/s */);       /* s the way along the road takes, slower in bends */
 void drive_ease(float ease);                                             /* World Racing 2's slider: 0 simulation .. 1 arcade; only its cars know it, at once */
 
 typedef struct { int doubled /* falls twice as fast in the air */, banked, mends; float gravity; } drive_spell;       /* what the zones a car is in do to it */

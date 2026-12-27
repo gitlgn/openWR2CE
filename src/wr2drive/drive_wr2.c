@@ -117,7 +117,7 @@ static void body(void *who, wr2_phys *c, float dt)
         if (near[i].thing < 0 && near[i].tri >= 0) k = s->mat[g_me->touch.mat].tex[0], k = k < 256 ? s->surface_of[k] : 0, is = k < s->nsurfaces ? s->surface[k].made_of : 0;
         drive_banged(BANG_WALL, is, c->pos, hard);
     }
-    for (o = g_all; o < g_me && !g_me->ghost; o++) if (o->there && !o->ghost && (hard = wr2_phys_crash(c, &g_me->data, &o->car, &o->data)) > 0) g_me->met = fmaxf(g_me->met, hard), o->met = fmaxf(o->met, hard), drive_banged(BANG_CAR, 0, c->pos, hard);
+    for (o = g_all; o < g_me && !g_me->ghost; o++) if (o->there && !o->ghost && (hard = wr2_phys_crash(c, &g_me->data, &o->car, &o->data)) > 0) g_me->met = fmaxf(g_me->met, hard), o->met = fmaxf(o->met, hard), drive_banged(BANG_CAR, (int)(o - g_all) + 1, c->pos, hard);
     if (drive_others && !g_me->ghost && drive_others->meet(c, &g_me->data, a, &hard)) g_me->met = fmaxf(g_me->met, hard), drive_banged(BANG_CAR, 0, a, hard);
 }
 

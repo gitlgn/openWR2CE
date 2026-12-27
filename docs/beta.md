@@ -12,16 +12,16 @@ One line for each gap that was found by going through the games' files and rules
 | Reflections in the paint in the original look | open | original look only |
 | Sky by the fog table, thickness of the haze, dust in the light of the sky file, shade map for cars | open | original look only |
 | Rotor of the helicopter turns, sun picture | open | the sun: original look only |
-| Penalties: driving errors, short cuts, unfair driving | open | |
-| Praise for drifts and tricks | open | |
-| Rows Misfortune, Fairness, Cheating of the driver's page | open | |
+| Penalties: driving errors, short cuts, unfair driving | done | numbers of the original |
+| Praise for drifts and tricks | done | line at the foot, "Messages while racing" in the extras |
+| Rows Misfortune, Fairness, Cheating of the driver's page | done | |
 | Filters for cars and tracks | open | |
 | Portraits, logos of rims and vinyls, icons of the race modes | open | |
-| Surface and heights on the track's page | open | |
+| Surface and heights on the track's page | dead | texts without a place on any page |
 | Weather of single races: cloudy, foggy, changeable | dead | the choice does nothing there in a single race (only between computers); ours has rain and changing weather |
 | News page, joker race | dead | leftover tables, no page |
 | Second arrow over the gate to come | done | |
-| Instant replay after a great drift, jump or crash | open | option there: "praise" |
+| Instant replay after a great drift, jump or crash | done | "Replay of great moments" in the extras; not between computers |
 | Volume of the surroundings on its own | done | options, "Surroundings" |
 | List of the pieces of music | done | the player has it: each piece on or off |
 | Steering wheel alone (view without a driver) | no | the driver's hands hold ours |

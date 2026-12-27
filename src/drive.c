@@ -329,6 +329,24 @@ int drive_where(int car, drive_spot *s)
     memcpy(s->ahead, g_all[car].spot.m[2], 12), s->laps = g_all[car].spot.laps, s->along = g_all[car].spot.along / 10, s->offset = g_all[car].spot.offset / 10, s->lap = g_track.length / 10, s->strength = g_all[car].self ? g_all[car].rival.strength : 0;
     return 1;
 }
+float drive_beyond(int car)
+{
+    const wr2_node *a;
+    if (!g_track.n || car < 0 || car >= DRIVE_CARS || !g_all[car].drive || g_all[car].spot.at < 0 || g_all[car].spot.at >= g_track.n) return -1;
+    a = &g_track.node[g_all[car].spot.at];
+    return fmaxf(g_all[car].spot.offset - a->right * .1f, a->left * .1f - g_all[car].spot.offset) / 10;
+}
+float drive_due(float from, float to, float most)
+{
+    float t = 0, d, at; int i, k;
+    if (!g_track.n || !(most > .1f)) return 0;
+    for (from *= 10, to *= 10, i = 0; i < g_track.n && g_track.node[i + 1].along <= from && i + 1 < g_track.n; i++) { }
+    for (d = to - from, d += d < 0 ? g_track.length : 0, at = from, k = 0; k < g_track.n && d > 0; k++, i = (i + 1) % g_track.n) {
+        const float end = i + 1 < g_track.n ? g_track.node[i + 1].along : g_track.length, piece = fminf(d, fmaxf(end - at, 0)), r = fabsf(g_track.radius[i]), v = r > 0 ? sqrtf(r * 9.81f) : most;
+        t += piece / 10 / fminf(most, fmaxf(v, 1)), d -= piece, at = i + 1 < g_track.n ? end : 0;
+    }
+    return t;
+}
 const drive_strangers *drive_others;
 void drive_with(const drive_strangers *s) { drive_others = s; }
 enum { STRANGERS = 16 };
@@ -443,12 +461,14 @@ int drive_wheels(int car, drive_wheel w[4], drive_scrape s[4])
     }
     return n;
 }
-static drive_bang g_bang[32]; static int g_nbangs, g_looked;
+static drive_bang g_bang[32]; static int g_nbangs, g_looked; static drive_blow g_blow[32]; static int g_nblows;
+int drive_blows(drive_blow *b, int most) { const int n = g_nblows < most ? g_nblows : most; memcpy(b, g_blow, (size_t)n * sizeof *b), g_nblows = 0; return n; }
 float drive_calm(int car) { return g_calm[car]; }
 float drive_clear(int car, int what) { return g_clear[car][what == BANG_CAR]; }
 void drive_banged(int what, int kind, const float at[3], float hard)
 {
     drive_bang *b = &g_bang[g_nbangs];
+    if (what < BANG_KICK && g_nblows < 32) g_blow[g_nblows].what = what, g_blow[g_nblows].car = g_car, g_blow[g_nblows].other = what == BANG_CAR ? kind - 1 : -1, g_blow[g_nblows++].hard = hard;
     if (what < BANG_KICK) g_calm[g_car] = g_clear[g_car][what == BANG_CAR] = 0;
     if (g_nbangs == 32 || (what < BANG_KICK && g_quiet[g_car] > 0)) return;
     if (what < BANG_KICK) g_quiet[g_car] = .15f;         /* a car that rubs along something is not to rattle */
@@ -500,7 +520,7 @@ static void meet_cars(void)
             for (b = was[n], wr2_box_to(&b, &c[n]), k = 0; k < 3; k++) move[k] = b.pos[k] - was[n].pos[k], vel[k] = b.vel[k] - was[n].vel[k], spin[k] = b.spin[k] - was[n].spin[k], blow[k] = g_all[n ? i : me].drive == &drive_nice2 ? vel[k] * 2.5f : vel[k] / 4;
             drive_who(n ? i : me), g_me->drive->push(move, vel, spin, at, hard > 1 ? blow : none);
         }
-        drive_who(me), drive_banged(BANG_CAR, 0, at, hard);
+        drive_who(me), drive_banged(BANG_CAR, i + 1, at, hard);
     }
     drive_who(me);
 }
