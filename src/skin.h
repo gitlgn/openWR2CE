@@ -12,6 +12,8 @@ enum { SKIN_SND_STEP /* up and down */, SKIN_SND_OK, SKIN_SND_BACK, SKIN_SND_PAG
 #define SKIN_W 1920                                      /* of every background */
 #define SKIN_H 1080
 
+/* any TGA of a game's folder, also from the .SYN of its folder, as the menus read theirs; BGRA top down, to be freed; NULL = none */
+unsigned char *skin_image(const char *game, const char *path, int *w, int *h);
 int  skin_load(int which, const char *nice2, const char *nice1);   /* the game's folder of the one asked for (UTF-8); 0 = not there or damaged */
 void skin_free(void);
 int  skin_loaded(void);                                  /* SKIN_NICE2, SKIN_NICE1 or 0 */

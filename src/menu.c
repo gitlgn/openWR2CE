@@ -16,6 +16,7 @@
 #include "nice1/nice1.h"
 #include "guests.h"
 #include "menu.h"
+#include "art.h"
 #include "plate.h"
 #include "tricks.h"
 #include "nice2.h"
@@ -753,12 +754,34 @@ static void page_setup(int scene)
     if (g_setup_from == MENU_PAUSE && !g_c->task) text("Counts from the next start on", 160, 386, 276, 22, LEFT, .8f, 144);
 }
 static float lines(const char *s, float x, float y, float w, float size, float grey, float until);
+static int g_measure; /* lines(): only how high it would be */
 /* a page of pages.h: its list on the right, or over all of it; on the left a car or a track, facts, a few words */
 #define SHEET_SHOWN 14
 static int sheet_does(int by);
+static struct { sheet_pic of; int number, w, h; float scale; } g_art[SHEET_PICS];
+/* The pictures of the older games on a page (pages.h: sheet_pic), each in its own place of draw_menu_film: read when the page asks for another one.
+ * -> its number for quads, 0 = none (then the page is as without it) */
+static int sheet_art(int slot, const sheet_pic *p)
+{
+    sheet_pic key = *p;
+    if (!p->game) return 0;
+    key.x = key.y = key.below = 0, key.instead = 0;
+    if (memcmp(&key, &g_art[slot].of, sizeof key) || g_art[slot].scale != g_scale) {
+        const int wm = SDL_clamp((int)(p->w * g_scale + .5f), 1, 1024), hm = SDL_clamp((int)(p->h * g_scale + .5f), 1, 1024);
+        unsigned char *b = art_picture(p, wm, hm, &g_art[slot].w, &g_art[slot].h);
+        g_art[slot].of = key, g_art[slot].scale = g_scale, g_art[slot].number = b ? draw_menu_film(slot + 1, b, g_art[slot].w, g_art[slot].h) : 0, free(b);
+    }
+    return g_art[slot].number;
+}
+static void art_quad(int slot, const sheet_pic *p, int number)   /* in the middle of its box, its shape kept */
+{
+    const float c[4] = {1, 1, 1, 1}; int w, h; float k;
+    w = g_art[slot].w, h = g_art[slot].h, k = SDL_min(p->w / w, p->h / h);
+    quad(number, p->x + (p->w - w * k) / 2, p->y + (p->h - h * k) / 2, w * k, h * k, 0, 0, 1, 1, c, c);
+}
 static void page_sheet(int scene)
 {
-    menu_sheet *s = &g_sheet; const menu_leaf *p = pages_top(); int i, *row = pages_row(), from; float y = 200, x, w, size = .8f; const float gap = 20;
+    menu_sheet *s = &g_sheet; const menu_leaf *p = pages_top(); int i, *row = pages_row(), from; float y = 200, x, w, size = .8f; const float gap = 20; int art[SHEET_PICS], instead = 0;
     memset(s, 0, sizeof *s);
     if (!p) return;
     p->fill(s, *row), s->n = SDL_clamp(s->n, 0, SHEET_ROWS), *row = SDL_clamp(*row, 0, SDL_max(s->n - 1, 0));
@@ -771,24 +794,38 @@ static void page_sheet(int scene)
         if (s->over) sheet_does(0);
         return;
     }
-    frame(s->head, s->wide || s->car[0] || s->scenery[0] ? "" : "Logos/Drive.tga", s->ok[0] ? s->ok : T(2), scene, NULL);
-    x = s->wide ? 184.f : 450.f, w = s->wide ? 490.f : 240.f, from = SDL_clamp(*row - SHEET_SHOWN / 2, 0, SDL_max(s->n - SHEET_SHOWN, 0));
+    for (i = 0; i < SHEET_PICS; i++) art[i] = sheet_art(i, &s->pic[i]), instead |= art[i] && s->pic[i].instead;
+    frame(s->head, s->wide || s->car[0] || s->scenery[0] || instead ? "" : "Logos/Drive.tga", s->ok[0] ? s->ok : T(2), scene, NULL);
+    x = s->wide ? 184.f : 450.f, w = s->wide ? 490.f : 240.f;
+    if (s->wide && art[0]) x = s->pic[0].x + s->pic[0].w + 8, w = 674 - x;      /* the list makes room */
+    from = SDL_clamp(*row - SHEET_SHOWN / 2, 0, SDL_max(s->n - SHEET_SHOWN, 0));
     for (i = 0; i < s->n; i++) if (s->r[i].right[0]) size = SDL_min(size, SDL_max((w - 12 - gap) / (width(s->r[i].left) + width(s->r[i].right)), .68f));      /* all of a page the same */
     for (i = from; i < s->n && i < from + SHEET_SHOWN; i++) {
-        const sheet_row *r = &s->r[i]; const int now = i == *row && r->can; const float at = 96 + 22.4f * (i - from), grey = now ? 255.f : r->mark ? 230.f : !r->can ? 150.f : r->dim ? 80.f : 144.f; const float a = width(r->left) * size, b = r->right[0] ? width(r->right) * size : 0, room = w - 12 - (b ? gap : 0), k = a + b > room ? room / (a + b) : 1;
+        const float in = s->pic[SHEET_PICS - 1].how == PIC_COLUMN && art[SHEET_PICS - 1] && i >= s->pic[SHEET_PICS - 1].rows && i < s->pic[SHEET_PICS - 1].rows + SHEET_FILES ? 24.f : 0;      /* a picture beside it */
+        const sheet_row *r = &s->r[i]; const int now = i == *row && r->can; const float at = 96 + 22.4f * (i - from), grey = now ? 255.f : r->mark ? 230.f : !r->can ? 150.f : r->dim ? 80.f : 144.f; const float a = width(r->left) * size, b = r->right[0] ? width(r->right) * size : 0, room = w - 12 - in - (b ? gap : 0), k = a + b > room ? room / (a + b) : 1;
         if (now) bar(x, at, w);
-        text(r->left, x + 6, at, b ? a * k + .1f : room, 22, LEFT, size, now || !b || r->mark || r->dim || !r->can ? grey : 104);
+        text(r->left, x + 6 + in, at, b ? a * k + .1f : room, 22, LEFT, size, now || !b || r->mark || r->dim || !r->can ? grey : 104);
         if (b) text(r->right, x + w - 6 - b * k - .1f, at, b * k + .1f, 22, RIGHT, size, grey);
         if (r->can) spot(x, at, w, 22, A_ROW + i);
     }
     if (from) text("...", x + w + 2, 96, 20, 18, LEFT, .8f, 144);
     if (from + SHEET_SHOWN < s->n) text("...", x + w + 2, 96 + 22.4f * (SHEET_SHOWN - 1), 20, 18, LEFT, .8f, 144);
+    for (i = 0; i < SHEET_PICS; i++) if (art[i]) {
+        if (s->pic[i].how == PIC_COLUMN) s->pic[i].x = x + 4, s->pic[i].y = 96 + 22.4f * (s->pic[i].rows - from);
+        art_quad(i, &s->pic[i], art[i]);
+    }
     if (s->wide) return;
-    if (s->car[0]) {                                     /* the stage knows only the car that is chosen */
+    if (art[0] && s->side[0]) lines(s->side, s->side_at[0], s->side_at[1], s->side_at[2], .66f, 176, 408);
+    if (s->car[0] && !instead) {                                     /* the stage knows only the car that is chosen */
         char was[32]; const int paint_ = g_c->paint; memcpy(was, g_c->car, sizeof was), snprintf(g_c->car, sizeof g_c->car, "%s", s->car), g_c->paint = s->paint, stage(170, 116, 276, 130), memcpy(g_c->car, was, sizeof was), g_c->paint = paint_, y = 250;
-    } else if (s->scenery[0]) { const series_race r = {.track = s->track}; series_race q = r; snprintf(q.scenery, sizeof q.scenery, "%s", s->scenery), small_map(&q, 250, 88, 176), y = 268; }
+    } else if (s->scenery[0] && !instead) { const series_race r = {.track = s->track}; series_race q = r; snprintf(q.scenery, sizeof q.scenery, "%s", s->scenery), small_map(&q, 250, 88, 176), y = 268; }
+    for (i = 0; i < SHEET_PICS; i++) if (art[i] && s->pic[i].below > y) y = s->pic[i].below;
     for (i = 0; i < SDL_min(s->nfacts, SHEET_FACTS); i++, y += 19) { const float part = SDL_clamp(width(s->fact[i][1]) * .75f + 8, 40, 170); text(s->fact[i][0], 190, y, 246 - part, 20, LEFT, .75f, 128), text(s->fact[i][1], 436 - part, y, part, 20, RIGHT, .75f, 208); }
-    if (s->note[0]) lines(s->note, 190, y + 4, 246, .72f, 176, 408);
+    if (s->note[0]) {                                    /* smaller letters, if it would not fit */
+        float k = .72f;
+        for (g_measure = 1; k > .52f && lines(s->note, 190, y + 4, 246, k, 0, 2000) > 408 - y; k -= .02f) ;
+        g_measure = 0, lines(s->note, 190, y + 4, 246, k, 176, 408);
+    }
 }
 static void page_steering(int scene)
 {
@@ -966,7 +1003,7 @@ static float lines(const char *s, float x, float y, float w, float size, float g
         if (p[n] && p[n] != '\n' && p[n] != '\r' && cut) n = cut;
         while (n && ((unsigned char)p[n] & 0xc0) == 0x80) n--;       /* not within a letter */
         if (!n && p[0] != '\n' && p[0] != '\r' && p[0]) n = 1;
-        memcpy(line, p, n), line[n] = 0, text(line, x, y, w + 4, 28 * size, LEFT, size, grey), y += 28 * size * .86f, p += n;
+        memcpy(line, p, n), line[n] = 0, g_measure ? (void)0 : text(line, x, y, w + 4, 28 * size, LEFT, size, grey), y += 28 * size * .86f, p += n;
         if (*p == '\r') p++;
         if (*p == '\n' || *p == ' ') p++;
     }

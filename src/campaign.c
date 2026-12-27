@@ -8,6 +8,7 @@
 #include <string.h>
 #include "arcade.h"
 #include "campaign.h"
+#include "art.h"
 #include "films.h"
 #include "media.h"
 #include "menu.h"
@@ -221,12 +222,46 @@ static const menu_leaf g_event = {"nice2race", event_fill, event_act};
 
 /* a new career */
 enum { N_GO, N_RACES, N_LEAGUE, N_MODE, N_DRIVER };
+/* ---- pictures of the older games on the pages (art.h): where their own pages show them, in our layout */
+static sheet_pic *picture_on(menu_sheet *s, int slot, int game, int how, float x, float y, float w, float h)
+{
+    sheet_pic *p = &s->pic[slot]; memset(p, 0, sizeof *p), p->game = game, p->how = how, p->x = x, p->y = y, p->w = w, p->h = h;
+    return p;
+}
+/* "folder/%s.tga" with the word in a column of a table of nice_2.dat; "" = the table says none */
+static void table_file(char *to, int size, const char *folder, const char *table, int row_, const char *column)
+{
+    char t[40]; table_text(table, row_, column, t, sizeof t);
+    if (t[0] && !strchr(t, '/') && !strchr(t, '.') && !strchr(t, '\\')) snprintf(to, (size_t)size, "%s/%s.tga", folder, t); else to[0] = 0;
+}
+static void plain_lines(char *t) { char *o = t, *i = t; for (; *i; i++) if (*i != '\r') *o++ = *i; while (o > t && o[-1] == '\n') o--; *o = 0; }
+/* a driver of FahrerDB: the portrait (312 x 435), or the cut-out figure of the standings, its two halves one below the other (140 x 340) */
+static int driver_art(menu_sheet *s, int d, int figure, float x, float y, float w, float h)
+{
+    sheet_pic *p = picture_on(s, 0, 2, figure ? PIC_CUT : PIC_FIT, x, y, w, h);
+    if (figure) table_file(p->file[0], sizeof p->file[0], "Gegner/gru_foto", "FahrerDB", d, "ProfilOben"), table_file(p->file[1], sizeof p->file[1], "Gegner/gru_foto", "FahrerDB", d, "ProfilUnten");
+    else table_file(p->file[0], sizeof p->file[0], "MSchaft/Fahrer_g", "FahrerDB", d, "Bildindex");
+    p->instead = 1;
+    return p->file[0][0] && art_there(2, p->file[0]);
+}
+static void driver_words(int d, char *name, int size, char *saying, int n)
+{
+    char a[48], b[48], c[48], e[48], f[48];
+    table_text("FahrerDB", d, "Vorname", a, sizeof a), table_text("FahrerDB", d, "Nachname", b, sizeof b), table_text("FahrerDB", d, "Spitzname", c, sizeof c), table_text("FahrerDB", d, "Alter", e, sizeof e), table_text("FahrerDB", d, "Nationalit\xe4t", f, sizeof f);
+    snprintf(name, (size_t)size, "%s %s%s%s%s\n%s%s%s", a, b, c[0] ? "\n\"" : "", c, c[0] ? "\"" : "", e, e[0] && f[0] ? ", " : "", f);
+    table_text("FahrerDB", d, "Spruchindex", saying, n), plain_lines(saying);
+}
 static void new_fill(menu_sheet *s, int at)
 {
     static const char *const mode[4] = {"Points", "Knock-out", "Weapons", "Knock-out, weapons"}, *const league[4] = {"Rookie", "Semi-Pro", "Pro", "Master"}; char t[48];
     (void)at, S(s->head, "New career"), g_want.driver = SDL_clamp(g_want.driver, 0, SDL_max(n2career_drivers() - 1, 0)), table_text("FahrerDB", g_want.driver, "Vorname", t, sizeof t);
     S(row(s, ROW_OK, "Begin")->right, "%s", g_c.on ? asks(N_GO, "Ends the one now") : ""), S(row(s, ROW_TURN, "Races in a season")->right, "%d", g_want.races), S(row(s, ROW_TURN, "First league")->right, "%s", league[g_want.league]), S(row(s, ROW_TURN, "Championships")->right, "%s", mode[g_want.mode]), S(row(s, ROW_TURN, "Driver")->right, "%s", t);
     S(s->note, "Three championships at once: Premium, Classic and Bonsai. Win a season to get its key and move up a league. Twelve keys win the game. Cars, tuning, repairs and weapons are bought with prize money; sponsors help.");
+    if (driver_art(s, g_want.driver, 0, 176, 52, 108, 152)) {
+        char name[200], saying[300]; driver_words(g_want.driver, name, sizeof name, saying, sizeof saying);
+        static char both[600]; snprintf(both, sizeof both, "%s\n\n%s", saying, s->note), S(s->note, "%s", both);      /* what Eddi says, then how it goes */
+        S(s->side, "%s", name), s->side_at[0] = 292, s->side_at[1] = 70, s->side_at[2] = 150, s->pic[0].below = 208;
+    }
 }
 static int new_act(int r, int by)
 {
@@ -306,7 +341,10 @@ static void dealer_fill(menu_sheet *s, int at)
     int i;
     stock(), S(s->head, "Dealer");
     for (i = 0; i < g_nstock; i++) { const char *code = g_car[g_stock[i]].code; const int p = n2career_price(code); sheet_row *r = row(s, ROW_OK, g_car[g_stock[i]].title); S(r->right, "%s", n2career_class_of(code) == 3 ? "To hire" : cash(p)), r->dim = n2career_class_of(code) != 3 && p > g_c.money; }
-    if (g_nstock) about_model(s, g_car[g_stock[SDL_clamp(at, 0, g_nstock - 1)]].code, 0); else row(s, ROW_TEXT, "Nothing for this championship");
+    if (g_nstock) {                                      /* the dealer's own picture of it (320 x 240), where there is one */
+        const char *code = g_car[g_stock[SDL_clamp(at, 0, g_nstock - 1)]].code; sheet_pic *p = picture_on(s, 0, 2, PIC_FIT, 188, 52, 240, 180);
+        about_model(s, code, 0), table_file(p->file[0], sizeof p->file[0], "FahrKauf/Fzeuge_h", "AutoDB", table_find("AutoDB", "InternerAutoname", code), "Bildindex"), p->instead = 1, p->below = 248;
+    } else row(s, ROW_TEXT, "Nothing for this championship");
 }
 static int dealer_act(int r, int by) { if (!by && r < g_nstock) S(g_shown, "%s", g_car[g_stock[r]].code), g_shown_paint = 0, g_sure = -1, pages_open(&g_deal); return MENU_STAY; }
 static const menu_leaf g_dealer = {"nice2dealer", dealer_fill, dealer_act, NULL, home_key};
@@ -361,6 +399,14 @@ static void arms_fill(menu_sheet *s, int at)
     fact(s, "Money", "%s", cash(g_c.money));
     if (at < g_ngoods && n2career_goods(g_goods[SDL_clamp(at, 0, g_ngoods - 1)], &q)) { fact(s, "Price", "%s", cash(q.price)); if (q.full > 1) fact(s, "One shot", "%s", cash(q.ammo)), fact(s, "Holds", "%d", q.full); if (!q.rivals) fact(s, "Opponents", "do not use it"); }
     S(s->note, "They belong to the driver, not to a car. Bought ones wait in the store; put them into a set of eight to have them in a race.");
+    if (at < g_ngoods) {                                 /* the weapon shop's picture (320 x 240) and words for it */
+        char t[12], text[600]; int r; S(t, "%d", g_goods[SDL_clamp(at, 0, g_ngoods - 1)]), r = table_find("Tuningteile", "NummerdesTuningteils", t);
+        if (r >= 0) {
+            sheet_pic *p = picture_on(s, 0, 2, PIC_FIT, 236, 50, 150, 112); p->instead = 1, p->below = 170;
+            table_file(p->file[0], sizeof p->file[0], "Tune_upS/Stillpic", "Tuningteile", r, "Bildindex"), table_text("Tuningteile", r, "Funktionsbeschreibung", text, sizeof text), plain_lines(text);
+            if (text[0]) S(s->note, "%s", text);
+        }
+    }
 }
 static int arms_act(int r, int by)
 {
@@ -379,29 +425,58 @@ static void sponsors_fill(menu_sheet *s, int at)
     if (!s->n) return;
     n2career_offer(SDL_clamp(at, 0, s->n - 1), g_c.cls, &q), fact(s, "Each season", "%s", cash(q.basic)), fact(s, "A win", "%s", cash(q.win)), fact(s, "2nd or 3rd", "%s", cash(q.second)), fact(s, "4th to 6th", "%s", cash(q.fourth)), fact(s, "Bonus", "%s", cash(q.bonus)), fact(s, "for place", "%d or better", q.place), fact(s, "in", "%d %% of the races", q.share);
     S(s->note, "%s%s", q.slogan, may ? "" : "\nA contract runs until the season ends.");
+    {   /* its lorry, and the car in its colours */
+        const int r = table_find("Sponsoren", "SponsorName", q.name); sheet_pic *p = picture_on(s, 0, 2, PIC_FIT, 176, 54, 264, 80), *l = picture_on(s, 1, 2, PIC_FIT, 196, 134, 224, 64);
+        table_file(p->file[0], sizeof p->file[0], "Sponsor", "Sponsoren", r, "TruckGrafik"), table_file(l->file[0], sizeof l->file[0], "Sponsor", "Sponsoren", r, "LogoGrafik"), p->instead = l->instead = 1;
+    }
 }
 static int sponsors_act(int r, int by) { if (by || !n2career_may_sign(&g_c) || !sure(r)) return MENU_STAY; return did(n2career_sign(&g_c, r)); }
 static const menu_leaf g_sponsors = {"nice2sponsors", sponsors_fill, sponsors_act};
 
+static int g_prof;                                        /* whose profile is open: index into FahrerDB */
+static const menu_leaf g_profile;
 static void table_fill(menu_sheet *s, int at)
 {
-    int p, i; const n2career_class *c = &g_c.c[g_c.cls];
-    (void)at, S(s->head, "%s", g_classes[g_c.cls]), s->wide = 1;
+    int p, i; const n2career_class *c = &g_c.c[g_c.cls]; sheet_pic keep_pic = {0};
+    S(s->head, "%s", g_classes[g_c.cls]), s->wide = 1;
     for (p = 1; p <= N2C_DRIVERS; p++) for (i = 0; i < N2C_DRIVERS; i++) if (n2career_standing(&g_c, g_c.cls, i) == p) {
-        char n[48]; sheet_row *r = row(s, i && g_want.clips ? ROW_OK : ROW_TEXT, ""); const n2career_car *m = n2career_mine(&g_c);
+        const int d = i ? c->who[i] : g_c.driver, shown = driver_art(s, d, 1, 176, 56, 112, 272), chosen = p - 1 == SDL_clamp(at, 0, N2C_DRIVERS - 1);
+        sheet_pic was = s->pic[0]; char n[48]; sheet_row *r; const n2career_car *m = n2career_mine(&g_c);
+        if (chosen) keep_pic = was;
+        r = row(s, (i && g_want.clips) || shown ? ROW_OK : ROW_TEXT, "");
         if (i) table_text("FahrerDB", c->who[i], "Vorname", n, sizeof n); else S(n, "%s", me());
         S(r->left, "%d.   %s", p, n), r->mark = !i, S(r->right, c->out[i] ? "%s     out" : "%s     %d", i ? car_title(c->rival[i]) : m ? car_title(m->car) : "-", c->points[i]);
     }
+    s->pic[0] = keep_pic;                                  /* the figure of the one chosen; the player's is the one taken at the start */
     row(s, ROW_TEXT, ""), S(row(s, ROW_TEXT, "Races driven, won, on the podium")->right, "%d,  %d,  %d", g_c.tally[N2C_TALLY_RACES], g_c.tally[N2C_TALLY_WINS], g_c.tally[N2C_TALLY_PODIUM]);
     S(row(s, ROW_TEXT, "Seasons, titles")->right, "%d,  %d", g_c.tally[N2C_TALLY_SEASONS], g_c.tally[N2C_TALLY_TITLES]), S(row(s, ROW_TEXT, "Prize money so far")->right, "%s", cash(g_c.tally[N2C_TALLY_PRIZE]));
 }
 static int nothing(int r, int by) { (void)r; if (!by) pages_back(); return MENU_STAY; }
-static int table_act(int r, int by)                      /* a rival: what Eddi knows about them */
+static int table_act(int r, int by)                      /* a driver: the profile; without its picture, what Eddi knows about a rival */
 {
-    int i;
-    for (i = 1; !by && g_want.clips && i < N2C_DRIVERS; i++) if (n2career_standing(&g_c, g_c.cls, i) == r + 1) { n2career_driver_clip(&g_c, g_c.c[g_c.cls].who[i]), next_clip(); return MENU_STAY; }
+    int i; static menu_sheet probe;
+    for (i = 0; !by && i < N2C_DRIVERS; i++) if (n2career_standing(&g_c, g_c.cls, i) == r + 1) {
+        g_prof = i ? g_c.c[g_c.cls].who[i] : g_c.driver;
+        if (driver_art(&probe, g_prof, 0, 0, 0, 1, 1)) return pages_open(&g_profile), MENU_STAY;
+        if (i && g_want.clips) { n2career_driver_clip(&g_c, g_prof), next_clip(); return MENU_STAY; }
+    }
     return nothing(r, by);
 }
+static void profile_fill(menu_sheet *s, int at)
+{
+    char name[200], saying[300], first[48];
+    (void)at, table_text("FahrerDB", g_prof, "Vorname", first, sizeof first), S(s->head, "%s", first), row(s, ROW_OK, "Back");
+    if (g_want.clips) row(s, ROW_OK, "Play the film");
+    driver_words(g_prof, name, sizeof name, saying, sizeof saying), driver_art(s, g_prof, 0, 178, 54, 140, 196);
+    S(s->side, "%s", name), s->side_at[0] = 326, s->side_at[1] = 70, s->side_at[2] = 116, S(s->note, "%s", saying), s->pic[0].below = 260;
+}
+static int profile_act(int r, int by)
+{
+    if (by) return MENU_STAY;
+    if (r == 1 && g_want.clips) n2career_driver_clip(&g_c, g_prof), next_clip(); else pages_back();
+    return MENU_STAY;
+}
+static const menu_leaf g_profile = {"nice2driver", profile_fill, profile_act};
 static const menu_leaf g_table = {"nice2table", table_fill, table_act};
 static void season_fill(menu_sheet *s, int at)
 {
@@ -576,7 +651,8 @@ static void n1facts(menu_sheet *s)
     fact(s, "Money", "%s", cash(d->cash)), fact(s, "Points", "%d, %d. place", d->points, place), fact(s, "Damage", "%d %%", d->hurt / 100), fact(s, "Season", "%d, %s", g_n.season, g_leagues[g_n.league]);
 }
 static void n1stage(menu_sheet *s) { static const char *const model[3] = {"N1Impala", "N1Mustang", "N1Hellcat"}; S(s->car, "%s", model[g_n.league]), s->paint = g_n.paint; }
-static const menu_leaf g_n1new, g_n1shop, g_n1mend, g_n1table, g_n1season, g_n1records, g_n1duel, g_n1test, g_n1race, g_n1home;
+static int puzzle_there(void);
+static const menu_leaf g_n1puzzle, g_n1new, g_n1shop, g_n1mend, g_n1table, g_n1season, g_n1records, g_n1duel, g_n1test, g_n1race, g_n1home;
 enum { I_GO, I_SHOP, I_MEND, I_TABLE, I_SEASON, I_RECORDS, I_DUEL, I_TEST, I_NEW, I_CHOICE };
 static void n1home_fill(menu_sheet *s, int at)
 {
@@ -589,12 +665,14 @@ static void n1home_fill(menu_sheet *s, int at)
         can = n1career_offers(&g_n), S(s->head, "The season is over");
         r = row(s, can & N1C_STAY ? ROW_OK : ROW_TEXT, "Another season here"), r->dim = !(can & N1C_STAY), r = row(s, can & N1C_UP ? ROW_OK : ROW_TEXT, "Move up a league"), r->dim = !(can & N1C_UP), r = row(s, can & N1C_TRY ? ROW_OK : ROW_TEXT, "Drive to qualify"), r->dim = !(can & N1C_TRY), r = row(s, can & N1C_END ? ROW_OK : ROW_TEXT, "End as champion"), r->dim = !(can & N1C_END);
         row(s, ROW_OK, "Standings"), row(s, ROW_OK, "New career"), row(s, ROW_OK, "Lap records");
+        if (puzzle_there()) row(s, ROW_OK, "Puzzle");
         S(s->note, "The first three may move up. Places four to six may try a lap against the clock. Every season begins with fresh money and a bare car.");
         return;
     }
-    if (g_n.state == N1C_DONE) { S(row(s, ROW_TEXT, "Score of the career")->right, "%d", g_n.score), row(s, ROW_TEXT, ""), row(s, ROW_TEXT, ""), row(s, ROW_TEXT, ""), row(s, ROW_OK, "Standings"), row(s, ROW_OK, "New career"), row(s, ROW_OK, "Lap records"); return; }
+    if (g_n.state == N1C_DONE) { S(row(s, ROW_TEXT, "Score of the career")->right, "%d", g_n.score), row(s, ROW_TEXT, ""), row(s, ROW_TEXT, ""), row(s, ROW_TEXT, ""), row(s, ROW_OK, "Standings"), row(s, ROW_OK, "New career"), row(s, ROW_OK, "Lap records"); if (puzzle_there()) row(s, ROW_OK, "Puzzle"); return; }
     S(row(s, ROW_OK, g_n.state == N1C_QUALIFY ? "Qualification" : "Next race")->right, "%s", g_n.state == N1C_QUALIFY ? "" : n1track(g_n.race[SDL_clamp(g_n.at, 0, N1C_RACES - 1)].track));
     row(s, ROW_OK, "Shop"), row(s, ROW_OK, "Repair, reload"), row(s, ROW_OK, "Standings"), row(s, ROW_OK, "Season"), row(s, ROW_OK, "Lap records"), row(s, ROW_OK, "Duel"), s->r[s->n - 1].dim = !g_n.at || g_n.state != N1C_SEASON, row(s, ROW_OK, "Test drive"), row(s, ROW_OK, "New career");
+    if (puzzle_there()) row(s, ROW_OK, "Puzzle");
     S(s->note, "Puzzle: %d of %d pieces", g_n.pieces, N1C_PIECES);
 }
 static int n1home_act(int r, int by)
@@ -603,10 +681,10 @@ static int n1home_act(int r, int by)
     g_sure = -1;
     if (by) return MENU_STAY;
     if (!g_non) return pages_open(&g_n1new), MENU_STAY;
-    if (g_n.state == N1C_OVER || g_n.state == N1C_DONE) { static const int what[4] = {N1C_STAY, N1C_UP, N1C_TRY, N1C_END}; if (r >= 4 && r <= 6) return pages_open(r == 4 ? &g_n1table : r == 5 ? &g_n1new : &g_n1records), MENU_STAY; return r < 4 ? did1(n1career_choose(&g_n, &g_book, what[r])) : MENU_STAY; }
+    if (g_n.state == N1C_OVER || g_n.state == N1C_DONE) { static const int what[4] = {N1C_STAY, N1C_UP, N1C_TRY, N1C_END}; if (r == 7) return pages_open(&g_n1puzzle), MENU_STAY; if (r >= 4 && r <= 6) return pages_open(r == 4 ? &g_n1table : r == 5 ? &g_n1new : &g_n1records), MENU_STAY; return r < 4 ? did1(n1career_choose(&g_n, &g_book, what[r])) : MENU_STAY; }
     if (r == I_GO) { if (!n1career_next(&g_n, &g_book, &g_nrace)) return MENU_STAY; keep_n(); }
     if (r == I_DUEL && (!g_n.at || g_n.state != N1C_SEASON)) return MENU_STAY;
-    if (r < (int)SDL_arraysize(to)) pages_open(to[r]);
+    if (r < (int)SDL_arraysize(to)) pages_open(to[r]); else if (r == I_CHOICE) pages_open(&g_n1puzzle);
     return MENU_STAY;
 }
 static const menu_leaf g_n1home = {"nice1", n1home_fill, n1home_act};
@@ -631,11 +709,38 @@ static void n1records_fill(menu_sheet *s, int at)
 }
 static int n1records_act(int r, int by) { if (r == 0) g_view.league = step(g_view.league, by ? by : 1, 0, N1C_LEAGUES - 1); else if (r == 1) g_view.test = !g_view.test; return r < 2 ? MENU_CHANGED : MENU_STAY; }
 static const menu_leaf g_n1records = {"nice1records", n1records_fill, n1records_act};
+/* pictures of N.I.C.E. 1 (folder P): faces of the drivers (fictional ones), the tracks, the things in the shop */
+static void preview(menu_sheet *s, int track, int night)     /* 640 x 480, of the track instead of its map */
+{
+    static const char *const place[12] = {"EGYPT", "MAYA", "ARCTIC", "CHICAGO", "CACTUS", "CHINA", "greece", "future", "schott", "swiss", "moskau", "malta"};
+    const int t = SDL_clamp(track, 0, N1C_TRACKS - 1), p = t / 12 * 6 + t % 6, num = 1 + t % 12 / 6; sheet_pic *q = picture_on(s, 0, 1, PIC_FIT, 178, 56, 256, 192);
+    if (night && p == 3) snprintf(q->file[0], sizeof q->file[0], "P/CHICAG%dN.TGA", num); else snprintf(q->file[0], sizeof q->file[0], p < 6 ? "P/%s%d%s.TGA" : "P/%s%d%s.tga", place[p], num, !night ? "" : p < 6 ? "N" : "n");
+    q->instead = 1, q->below = 258;
+}
+static void faces(menu_sheet *s, int first_row, const int face[N1C_CARS])      /* 0 .. 19 beside eight rows, -1 = the player */
+{
+    sheet_pic *p = picture_on(s, SHEET_PICS - 1, 1, PIC_COLUMN, 0, 0, 20, 22.4f * SHEET_FILES); int i;
+    for (i = 0; i < N1C_CARS && i < SHEET_FILES; i++) if (face[i] >= 0) snprintf(p->file[i], sizeof p->file[i], "P/FACE_%02d.TGA", face[i] + 1);
+    p->rows = first_row;
+}
+static const char *goods_picture(int good)                  /* as the original's advertisements show them; NULL = it has none */
+{
+    switch (good) {
+    case N1C_NITRO: return "P/BLEIFUSS.TGA"; case N1C_OIL: return "P/OEL.TGA"; case N1C_NAILS: return "P/NAGEL.TGA"; case N1C_MINES: return "P/MINE.TGA";
+    case N1C_GUN: return "P/GUN.TGA"; case N1C_EMP: return "P/EMP.TGA"; case N1C_ROCKETS: return "P/RAKETE.TGA"; case N1C_BARRIER: return "P/LEITPL.TGA";
+    case N1C_SUCTION: return "P/SAUGER.TGA"; case N1C_SLASHER: return "P/RMESSER.TGA"; case N1C_REPAIR: return "P/AID.TGA";
+    }
+    return NULL;
+}
 static void n1race_fill(menu_sheet *s, int at)
 {
     const n1race *t = &g_nrace; int i, k;
     (void)at, S(s->head, "%s", g_n1kind[t->kind & 3]), S(s->scenery, "%s", t->scenery), s->track = t->way, S(s->ok, "Start"), S(row(s, ROW_OK, "Start")->right, "%s", n1track(t->track)), row(s, ROW_TEXT, "");
-    for (i = 1; i <= t->cars; i++) for (k = 0; k < t->cars; k++) if (t->car[k].grid == i) { sheet_row *r = row(s, ROW_TEXT, ""); S(r->left, "%d. %s", i, k ? t->car[k].name : me()), r->mark = !k; }
+    {
+        int face[N1C_CARS]; const int first = s->n; for (i = 0; i < N1C_CARS; i++) face[i] = -1;
+        for (i = 1; i <= t->cars; i++) for (k = 0; k < t->cars; k++) if (t->car[k].grid == i) { sheet_row *r = row(s, ROW_TEXT, ""); S(r->left, "%d. %s", i, k ? t->car[k].name : me()), r->mark = !k; if (s->n - 1 - first < N1C_CARS) face[s->n - 1 - first] = t->car[k].face; }
+        faces(s, first, face), preview(s, t->track, t->night);
+    }
     fact(s, "Laps", "%d", t->laps), fact(s, "Light", "%s", t->night ? "Night" : "Day");
     if (t->kind == N1C_LEAGUE) for (k = 0; k < 3; k++) fact(s, k == 0 ? "First" : k == 1 ? "Second" : "Third", "%s", cash(g_book.prize[g_n.league][k]));
     if (t->kind == N1C_DUEL) fact(s, "At stake", t->for_cash ? "%d $" : "%d points", t->bet);
@@ -685,6 +790,7 @@ static void n1shop_fill(menu_sheet *s, int at)
         if (i < N1C_PARTS) S(r->left, "%s, level %d", n1career_good(i), d->part[i]); else if (i >= N1C_NITRO && d->load[i - N1C_NITRO] >= 0) S(r->left, "%s, %d", n1career_good(i), d->load[i - N1C_NITRO]), r->mark = 1;
         S(r->right, "%s", p ? cash(p) : "Has it"), r->dim = !p || p > d->cash, g_shelf[g_nshelf++] = i;
     }
+    if (at < g_nshelf && goods_picture(g_shelf[at])) { sheet_pic *p = picture_on(s, 0, 1, PIC_FIT, 212, 50, 184, 144); S(p->file[0], "%s", goods_picture(g_shelf[at])), p->instead = 1; }
     if (at < g_nshelf) { const int w = n1career_worth(&g_n, &g_book, g_shelf[at]); if (w) fact(s, "Sells for", "%s", cash(w)); }
     S(s->note, "%s", g_sure >= 0 ? "Left once more sells it." : "Enter buys, Left sells what is there.");
 }
@@ -710,9 +816,22 @@ static int n1mend_act(int r, int by)
     return did1(r == 0 ? n1career_overhaul(&g_n, &g_book) : r == 1 ? n1career_mend(&g_n, &g_book, hurt) : r == 2 ? n1career_mend(&g_n, &g_book, SDL_min(hurt, 10)) : r == 3 ? n1career_load_all(&g_n, &g_book) : r - 4 < g_nshelf ? n1career_load(&g_n, &g_book, g_shelf[r - 4]) : 0);
 }
 static const menu_leaf g_n1mend = {"nice1repair", n1mend_fill, n1mend_act};
+static const char *const g_puzzle_of[3] = {"I", "M", "H"};
+static int puzzle_there(void) { char f[32]; S(f, "P/%s_PTEILE.TGA", g_puzzle_of[SDL_clamp(g_n.league, 0, 2)]); return art_there(1, "P/P_RUECKS.TGA") && art_there(1, f); }
+static void puzzle_fill(menu_sheet *s, int at)
+{
+    sheet_pic *p = picture_on(s, 0, 1, PIC_PUZZLE, 176, 52, 260, 296);
+    (void)at, S(s->head, "Puzzle"), row(s, ROW_OK, "Back");
+    S(p->file[0], "P/P_RUECKS.TGA"), S(p->file[1], "P/%s_PTEILE.TGA", g_puzzle_of[SDL_clamp(g_n.league, 0, 2)]), p->n = g_n.pieces, p->seed = (unsigned)g_n.seed, p->instead = 1, p->below = 352;
+    S(s->note, "%d of %d pieces", g_n.pieces, N1C_PIECES);
+}
+static int puzzle_act(int r, int by) { (void)r; if (!by) pages_back(); return MENU_STAY; }
+static const menu_leaf g_n1puzzle = {"nice1puzzle", puzzle_fill, puzzle_act};
 static void n1table_rows(menu_sheet *s)
 {
-    int who[N1C_CARS], i; n1career_order(&g_n, who);
+    int who[N1C_CARS], face[N1C_CARS], i; const int first = s->n; n1career_order(&g_n, who);
+    for (i = 0; i < N1C_CARS; i++) face[i] = who[i] && g_n.car[who[i]].who >= 0 ? g_n.car[who[i]].who / 2 : -1;
+    faces(s, first, face);
     for (i = 0; i < N1C_CARS; i++) { sheet_row *r = row(s, ROW_TEXT, ""); S(r->left, "%d.   %s", i + 1, n1name(who[i])), S(r->right, "%d", g_n.car[who[i]].points), r->mark = !who[i]; }
 }
 static void n1table_fill(menu_sheet *s, int at) { (void)at, S(s->head, "%s", g_leagues[g_n.league]), s->wide = 1, n1table_rows(s), row(s, ROW_TEXT, ""), S(row(s, ROW_TEXT, "Duels won, titles")->right, "%d,  %d", g_n.duels, g_n.titles), S(row(s, ROW_TEXT, "Worth of the career")->right, "%d", n1career_score(&g_n, &g_book)); }
@@ -729,6 +848,7 @@ static void n1duel_fill(menu_sheet *s, int at)
     (void)at, S(s->head, "Duel"), n1stage(s), n1facts(s), s->paint = d->paint;
     S(row(s, ROW_OK, "Challenge")->right, "%s", yes ? "Accepts" : "Refuses"), s->r[0].dim = !yes, S(row(s, ROW_TURN, "Rival")->right, "%s", n1name(g_side.rival)), S(row(s, ROW_TURN, "For")->right, "%s", g_side.cash ? "Money" : "Points"), S(row(s, ROW_TURN, "Bet")->right, "%s%s", g_side.cash ? cash(g_side.bet) : "", g_side.cash ? "" : "points"), S(row(s, ROW_TURN, "Laps")->right, "%d", g_side.laps);
     if (!g_side.cash) S(s->r[3].right, "%d", g_side.bet);
+    if (d->who >= 0) { sheet_pic *p = picture_on(s, 0, 1, PIC_FIT, 232, 48, 138, 144); snprintf(p->file[0], sizeof p->file[0], "P/FACE_%02d.TGA", d->who / 2 + 1), p->instead = 1; }
     fact(s, "Rival's money", "%s", cash(d->cash)), fact(s, "Points", "%d", d->points);
 }
 static int n1duel_act(int r, int by)
@@ -742,7 +862,7 @@ static int n1duel_act(int r, int by)
 static const menu_leaf g_n1duel = {"nice1duel", n1duel_fill, n1duel_act};
 static void n1test_fill(menu_sheet *s, int at)
 {
-    (void)at, S(s->head, "Test drive"), n1career_scenery(g_side.track, s->scenery, sizeof s->scenery), s->track = 1, n1facts(s), record_fact(s, g_side.track, 1), S(row(s, ROW_OK, "Drive")->right, "%s", cash(g_side.all ? 10 : 5)), S(row(s, ROW_TURN, "Track")->right, "%s", n1track(g_side.track)), S(row(s, ROW_TURN, "Light")->right, "%s", g_side.night ? "Night" : "Day"), S(row(s, ROW_TURN, "Weapons")->right, "%s", g_side.all ? "All to try" : "Own");
+    (void)at, S(s->head, "Test drive"), n1career_scenery(g_side.track, s->scenery, sizeof s->scenery), s->track = 1, n1facts(s), record_fact(s, g_side.track, 1), preview(s, g_side.track, g_side.night), S(row(s, ROW_OK, "Drive")->right, "%s", cash(g_side.all ? 10 : 5)), S(row(s, ROW_TURN, "Track")->right, "%s", n1track(g_side.track)), S(row(s, ROW_TURN, "Light")->right, "%s", g_side.night ? "Night" : "Day"), S(row(s, ROW_TURN, "Weapons")->right, "%s", g_side.all ? "All to try" : "Own");
 }
 static int n1test_act(int r, int by)
 {
@@ -839,9 +959,9 @@ static const menu_leaf g_nice = {"nice", nice_fill, nice_act};
 
 void campaign_open(const char *nice2, const char *(*beside)(const char *name), int keep_)
 {
-    static const menu_leaf *const all[] = {&g_nice, &g_home, &g_event, &g_new, &g_cars, &g_car_, &g_dealer, &g_deal, &g_used, &g_arms, &g_sponsors, &g_table, &g_season, &g_books, &g_more, &g_newsleaf, &g_arcade, &g_plan, &g_fame, &g_atable, &g_anews, &g_n1home, &g_n1race, &g_n1new, &g_n1shop, &g_n1mend, &g_n1table, &g_n1season, &g_n1records, &g_n1duel, &g_n1test, &g_n1news};
+    static const menu_leaf *const all[] = {&g_nice, &g_home, &g_event, &g_new, &g_cars, &g_car_, &g_dealer, &g_deal, &g_used, &g_arms, &g_sponsors, &g_table, &g_profile, &g_season, &g_books, &g_more, &g_newsleaf, &g_arcade, &g_plan, &g_fame, &g_atable, &g_anews, &g_n1home, &g_n1race, &g_n1new, &g_n1shop, &g_n1mend, &g_n1table, &g_n1season, &g_n1records, &g_n1duel, &g_n1test, &g_n1news, &g_n1puzzle};
     const char *level[64], *car[ARCADE_CARS]; char *b; int i;
-    snprintf(g_nice2, sizeof g_nice2, "%s", nice2), g_beside = beside, g_keep = keep_, wants(0), arcade_init(&g_a), open_n1();
+    snprintf(g_nice2, sizeof g_nice2, "%s", nice2), g_beside = beside, g_keep = keep_, wants(0), arcade_init(&g_a), open_n1(), art_folders(g_nice2, nice1_folder());
     for (i = 0; i < (int)SDL_arraysize(all); i++) pages_add(all[i]);
     if (!nice2[0]) return;
     g_nall = n2track_list(nice2, g_track, (int)SDL_arraysize(g_track)), g_ncars = arcade_read_cars(nice2, g_car, ARCADE_CARS);

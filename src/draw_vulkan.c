@@ -271,9 +271,16 @@ int draw_menu_picture(const wr2_picture *p)
     return g_nfpic++;
 }
 /* one more than frames are under way: the one written is no longer looked at */
-int draw_menu_film(const void *bgra, int w, int h)
+int draw_menu_film(int slot, const void *bgra, int w, int h)
 {
-    static target t[3]; static int number[3], now, tw, th; wr2_picture p = {0}; int i;
+    static struct film { target t[3]; int number[3], now, tw, th; } all[4]; struct film *f; wr2_picture p = {0}; int i;
+    if (slot < 0 || slot >= (int)COUNT(all)) return 0;
+    f = &all[slot];
+    #define t f->t
+    #define number f->number
+    #define now f->now
+    #define tw f->tw
+    #define th f->th
     if (!bgra || w != tw || h != th) {
         if (t[0].i) up_send(), vkDeviceWaitIdle(g_dev);
         for (i = 0; i < 3; i++) { if (number[i]) g_fpic[number[i]] = g_fpic[0]; drop_target(&t[i]); }
@@ -290,6 +297,11 @@ int draw_menu_film(const void *bgra, int w, int h)
     copy_in(t[now].i, &p);
     if (g_fpic[number[now]].imageView != t[now].v) g_fpic[number[now]].imageView = t[now].v, g_fpic[number[now]].imageLayout = VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL, g_fold[0] = g_fold[1] = 0;
     return number[now];
+    #undef t
+    #undef number
+    #undef now
+    #undef tw
+    #undef th
 }
 /* pictures of the scenery that shall become finer */
 static struct { int pic, w, h, levels; } g_coarse[1024]; static int g_ncoarse;
