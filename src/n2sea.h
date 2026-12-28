@@ -6,6 +6,7 @@
 typedef struct {
     int nrock, nsea;                                     /* corners of triangles: first the rock under the edges of the land, then the water */
     wr2_vertex *vert; int *mat;                          /* mat: of the scenery, one for each triangle of rock */
+    int nwood, wood;                                     /* corners behind those: rows of trees, and their material */
     uint8_t *painted;                                    /* one for each triangle of the scenery: 1 = water painted on the ground there, which this replaces */
 } n2sea;
 int  n2sea_make(const wr2_scenery *s, n2sea *o);         /* 0 = no coast, and nothing to free */

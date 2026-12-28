@@ -854,7 +854,7 @@ static void page_graphics(int scene)
     for (i = 0; i < (int)SDL_arraysize(g_switch); i++) option(g_switch[i].name, g_c->off & g_switch[i].bits ? "Off" : "On", g_switch[i].row);
     for (i = 0; i < 3; i++) option(g_day[i], g_c->extra[EXTRA_NO_DAY] >> i & 1 ? "Off" : "On", G_TUNNELS + i);
     option("Cinema colours", g_c->extra[EXTRA_FILTER] == 2 ? "Off" : g_c->extra[EXTRA_FILTER] ? "Strong" : "Subtle", G_FILTER);
-    option("Sea, cows and crowds", g_c->extra[EXTRA_NO_SCENIC] ? "Original" : "New", G_SCENIC);
+    option("Water, cows and crowds", g_c->extra[EXTRA_NO_SCENIC] ? "Original" : "New", G_SCENIC);
     option("Full screen", g_c->full ? "On" : "Off", G_FULL), option("Picture", g_c->modern ? "Modern" : "Original", G_LOOK), option("Ray tracing", g_c->rays < 0 ? "Not on this card" : g_c->rays ? g_c->rays > 1 ? "Full" : "Light, shadows" : "Off", G_RAYS), option("Motion blur", g_c->blur ? g_c->blur > 1 ? "Strong" : "Light" : "Off", G_BLUR), option("Lens drops", g_c->glass ? "On" : "Off", G_GLASS);
     { static const char *const how[4] = {"Original", "N.I.C.E. 1 jet", "Real car", "Arcade blue"}; option("Exhaust flames", how[g_c->flames & 3], G_FLAMES); }
 }

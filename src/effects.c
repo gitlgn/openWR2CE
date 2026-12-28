@@ -296,10 +296,10 @@ void effects_wheels(int car, const drive_wheel w[4], float dt)
         fast = hypotf(o->slip[0], o->slip[1]);
         {   /* dirt: the more there is, the slower it grows. The original's rule; it grows 5 times as fast here, there one would have to drive for hours, and rolling through soft ground is our own */
             const float d[3] = {o->at[0] - q->was[i][0], o->at[1] - q->was[i][1], o->at[2] - q->was[i][2]}, roll = fminf(60, sqrtf(dot(d, d)) * .1f / dt), clean = 1 - sqrtf(g_dirt[car]);
-            if (o->dust > 0 || !o->hard) g_dirt[car] = limit(g_dirt[car] + ((fminf(fast, 30) + (o->hard ? 0 : roll * .06f)) * (o->dust + .01f) + (o->hard ? 0 : roll * .012f)) * clean * .0005f * (1 - .9f * weather_now()->white) /* frozen and covered */ * dt, 0, 1);
+            if (o->dust > 0 || !o->hard) g_dirt[car] = limit(g_dirt[car] + ((fminf(fast, 30) + (o->hard ? 0 : roll * .06f)) * (o->dust + .01f) + (o->hard ? 0 : roll * .012f)) * clean * .0005f * (1 - .9f * fmaxf(weather_now()->white, (float)o->snow)) /* frozen and covered */ * dt, 0, 1);
             {   /* snow sticks to the back and the sides, quicker beside the road; most of it after a minute or so. Where none lies it melts, in the rain sooner */
-                const weather *w = weather_now(); const float s = g_snowed[car];
-                g_snowed[car] = limit(s + dt * (w->white > .3f ? roll / 30 * w->white * (o->hard ? .007f : .012f) * (1 - s) : -.006f - .02f * w->rain), 0, 1);
+                const weather *w = weather_now(); const float s = g_snowed[car], white = fmaxf(w->white, o->snow ? .9f : 0);
+                g_snowed[car] = limit(s + dt * (white > .3f ? roll / 30 * white * (o->snow ? .024f /* such stretches are short */ : o->hard ? .007f : .012f) * (1 - s) : -.006f - .02f * w->rain), 0, 1);
             }
             if (o->hard && weather_now()->rain > 0) effects_wash(car, .0015f * weather_now()->rain * dt);
         }

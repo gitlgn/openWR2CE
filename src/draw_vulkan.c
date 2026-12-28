@@ -16,6 +16,8 @@
 #include "n2trees.h"
 #include "n2folk.h"
 #include "n2sea.h"
+#include "n2river.h"
+#include "n2valley.h"
 #include "night.h"
 #include "shader_spv.h"
 #define SAMPLES VK_SAMPLE_COUNT_4_BIT
@@ -762,7 +764,7 @@ void draw_resize(int w, int h)
 static const wr2_part *g_parts; static const wr2_material *g_smat;
 static uint8_t g_lake[65536 / 32];                       /* bit per material: water of N.I.C.E. 2, a picture on the ground there; as the original's its cars drive on the bottom */
 static int lake(int mat) { return mat >= 0 && mat < (int)sizeof g_lake * 8 && g_lake[mat >> 3] >> (mat & 7) & 1; }
-static int g_seamat = -1;                                 /* the water of n2sea.h, a material behind those of the scenery */
+static int g_seamat = -1, g_river;                                 /* the water of n2sea.h, a material behind those of the scenery */
 static int g_lensmat = 1 << 30;                          /* the glass of lamps, night_lens: NIGHT_LENSES materials behind that */
 static int mode_of(int mat) { return mat >= g_lensmat ? 32 : mat == g_seamat ? 224 : g_smat[mat].mode & 0xf0; }
 static int class_as_is(int mat) { int m = mode_of(mat); return m == 224 || m == 240 ? 2 : m == 208; }           /* the original look: painted water is ground there */
@@ -1011,9 +1013,11 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     qsort(order, s->nparts, sizeof *order, by_material);
     g_seamat = -1, g_npainted = g_nrock = 0, g_lensmat = s->nmats + 1;
     if (s->game == 2 && !night_nice1(s) && !(lens = malloc((size_t)s->npolys * 16 + 1))) return 0;
-    if (n2sea_make(s, &sea)) {
+    g_river = !n2sea_make(s, &sea) && n2river_make(s, &sea);
+    if (g_river) n2valley_add(s, &sea);
+    if (sea.nsea) {
         snprintf(path, sizeof path, "%s/Scenarios/Italien/All/Textures/wasserbump.ptx", game);
-        if ((waves = picture(path, 0)) && (y_ = realloc(x, (size_t)s->npolys * 12 + ((size_t)sea.nrock + sea.nsea) * 4 + 1))) x = y_; else n2sea_free(&sea);
+        if ((waves = picture(path, 0)) && (y_ = realloc(x, (size_t)s->npolys * 12 + ((size_t)sea.nrock + sea.nsea + sea.nwood) * 4 + 1))) x = y_; else n2sea_free(&sea);
     }
     for (rest = i = 0; i <= s->nparts; i++) {
         const wr2_part *p = i < s->nparts ? &s->part[order[i]] : NULL;
@@ -1038,6 +1042,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         for (k = p->poly; k < p->poly + p->npoly; k++) if (lens && !rest && (lens_is = night_lens(s, p->mat, s->index + 3 * k))) lens[4 * nlens] = lens_is, memcpy(lens + 4 * nlens++ + 1, s->index + 3 * k, 12); else if (!sea.painted || !sea.painted[k]) memcpy(x + n, s->index + 3 * k, 12), n += 3, g_run[g_nrun - 1].count += 3;
         if (class_of(p->mat) == 1) g_nholes = n - last_;
     }
+    if (sea.nwood) for (g_run[g_nrun].first = n, g_run[g_nrun].mat = sea.wood, g_run[g_nrun].when = 2, g_run[g_nrun++].count = sea.nwood, j = 0; j < sea.nwood; j++) x[n++] = (uint32_t)(s->nverts + sea.nrock + sea.nsea + j);
     if (sea.nsea) for (g_seamat = s->nmats, g_run[g_nrun].first = n, g_run[g_nrun].mat = g_seamat, g_run[g_nrun].when = 2, g_run[g_nrun++].count = sea.nsea, j = 0; j < sea.nsea; j++) x[n++] = (uint32_t)(s->nverts + sea.nrock + j);
     for (g_low = 1e9f, i = 0; i < s->nverts; i++) g_low = SDL_min(g_low, s->vert[i].pos[1]);
     {
@@ -1051,7 +1056,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
             }
             if ((y = malloc(((size_t)s->nverts + extra) * sizeof *more))) memcpy(y, s->vert, (size_t)s->nverts * sizeof *more), memcpy((wr2_vertex *)y + s->nverts, more, (size_t)extra * sizeof *more), g_vert = upload(y, ((size_t)s->nverts + extra) * sizeof *more, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), free(y);
         }
-        if (sea.vert && (y = malloc(((size_t)s->nverts + sea.nrock + sea.nsea) * sizeof *s->vert))) memcpy(y, s->vert, (size_t)s->nverts * sizeof *s->vert), memcpy((wr2_vertex *)y + s->nverts, sea.vert, ((size_t)sea.nrock + sea.nsea) * sizeof *s->vert), g_vert = upload(y, ((size_t)s->nverts + sea.nrock + sea.nsea) * sizeof *s->vert, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), free(y);
+        if (sea.vert && (y = malloc(((size_t)s->nverts + sea.nrock + sea.nsea + sea.nwood) * sizeof *s->vert))) memcpy(y, s->vert, (size_t)s->nverts * sizeof *s->vert), memcpy((wr2_vertex *)y + s->nverts, sea.vert, ((size_t)sea.nrock + sea.nsea + sea.nwood) * sizeof *s->vert), g_vert = upload(y, ((size_t)s->nverts + sea.nrock + sea.nsea + sea.nwood) * sizeof *s->vert, VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced), free(y);
         if (sea.vert && !g_vert.b) return 0;             /* its corners are in the list already */
         n2sea_free(&sea);
         if (!g_vert.b) n = last, g_nbeyond = 0, g_vert = upload(s->vert, s->nverts * sizeof(wr2_vertex), VK_BUFFER_USAGE_VERTEX_BUFFER_BIT | traced);
@@ -1068,6 +1073,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         mat[i].damp = 64, mat[i].tex[1] = k, mat[i].layer[0][0] = mat[i].layer[1][2] = 1 / 128.f, mat[i].diffuse[3] = !strncmp(s->tex[s->mat[i].tex[0]], "CAUSTIC~", 8);
     }
     if (g_seamat >= 0) mat[g_seamat].mode = 224, mat[g_seamat].damp = 64, mat[g_seamat].tex[0] = mat[g_seamat].tex[1] = waves, mat[g_seamat].layer[0][0] = mat[g_seamat].layer[1][2] = 1 / 128.f;
+    for (i = 0; i < s->nmats && g_river && g_seamat >= 0; i++) if (s->mat[i].tex[0] < s->ntex && !SDL_strcasecmp(s->tex[s->mat[i].tex[0]], "MAUER")) mat[g_seamat].tex[0] = mat[i].tex[0], mat[g_seamat].diffuse[3] = 2, mat[g_seamat].diffuse[0] = SDL_strcasestr(s->name, "egypt") ? 1.f : 0.f, mat[g_seamat].diffuse[1] = SDL_strcasestr(s->name, "austria") ? 1.f : 0.f;      /* its banks; murky or clear; ice cold */
     for (i = 0; i < g_nrun; i++) if (g_run[i].mat >= g_lensmat) {      /* as before, and a picture of what it sheds */
         const int which = g_run[i].mat - g_lensmat + 1; int street; const float *c = night_lens_colour(which, &street); wr2_picture p = {0}; material *q = &mat[g_run[i].mat];
         for (j = 0; j < s->nparts && !(s->part[j].npoly && class_of(s->part[j].mat) == 0 && lens_in(s, &s->part[j], which)); j++) ;

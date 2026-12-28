@@ -706,11 +706,12 @@ gout around_ground_vs(gin i, uint k : SV_ViewID)
     gout o; o.p = i.p, o.pos = on_side(i.p, k), o.n = i.n.zyx * 2 - 1, o.uv = i.uv, o.blend = i.blend, o.light = i.light.zyx;
     return o;
 }
+float river_bank_around(gout i) { float3 x = PICTURE(M.t1).SampleLevel(smp, float2(i.uv.x, .004 + i.blend.x * .15), 0).rgb; return smoothstep(.05, .13, x.b - x.r); }      /* as river_bank */
 float4 around_ground_ps(gout i) : SV_Target
 {
     float4 r = land_mix(i.p, i.uv, i.blend); float3 n = normalize(i.n), v = normalize(i.p - around_at.xyz), c; float sun = 1 - edge(i.blend.w);
     if (M.mode == 208) clip(r.a - .5);
-    if (M.mode == 224 || (M.damp == 64 && abs(n.y) > .8)) { if (M.damp != 64) clip(edge(i.blend.z) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
+    if (M.mode == 224 || (M.damp == 64 && abs(n.y) > .8)) { if (M.damp != 64) clip(edge(i.blend.z) - .5); if (M.damp == 64 && M.diffuse.w > 1.5) clip(river_bank_around(i) - .5); c = lerp(float3(.012, .045, .05) * (SUN * .5 * sun + .5), sky_seen(reflect(v, float3(0, 1, 0)), 2), .02 + .98 * pow(1 - saturate(-v.y), 5)); }
     else c = lerp(lin(r.rgb), SNOW * .95, snow_on(i.p, n, M.mode != 0 ? 1 - grassy(r.rgb) : 0)) * (SUN * saturate(dot(n, S)) * sun + lin(2 * i.light) * 1.15) * (1 - .35 * rain.y);
     return float4(far_haze(c, i.p), 1);
 }
@@ -930,9 +931,100 @@ float follow(float3 p, float3 m, float d, float blur, out float3 c)
 float bank(float2 uv)                                    /* the bay of N.I.C.E. 1's Malta: where its picture shows the bank there is no water */
 {
     float3 x;
-    if (M.damp != 64 || M.diffuse.w < .5 || uv.y < .975) return 1;
+    if (M.damp != 64 || M.diffuse.w < .5 || M.diffuse.w > 1.5 || uv.y < .975) return 1;
     x = PICTURE(M.t1).SampleLevel(smp, uv, 0).rgb;
     return smoothstep(0, .08, x.b - x.r);
+}
+/* The painted streams of N.I.C.E. 2 (n2river.h): the picture knows where the banks are, the corners where the water goes. Its pattern lies along the stream and moves with it;
+ * a lake, whose speed is 0, moves with the wind */
+#define RIVER (M.damp == 64 && M.diffuse.w > 1.5)
+float river_bank(gout i) { float3 x = PICTURE(M.t1).SampleLevel(smp, float2(i.uv.x, .004 + i.blend.x * .15), 0).rgb; return smoothstep(.05, .13, x.b - x.r); }
+/* cracked plates: how far it is to the next crack, and a number of the plate */
+float2 plates(float2 q)
+{
+    float2 c = floor(q), best = 9, which = 0; int x, y;
+    for (y = -1; y <= 1; y++) for (x = -1; x <= 1; x++) { float2 o = c + float2(x, y), h = frac(sin(float2(dot(o, float2(127.1, 311.7)), dot(o, float2(269.5, 183.3)))) * 43758.5453), w = o + .1 + .8 * h - q; float l = dot(w, w); if (l < best.x) best.y = best.x, best.x = l, which = h; else best.y = min(best.y, l); }
+    return float2(sqrt(best.y) - sqrt(best.x), which.x);
+}
+/* the frozen lake and the frozen falls of the Alps */
+float4 ice_ps(gout i)
+{
+    float3 g = normalize(i.n), v = i.p - eye.xyz, T, B, n, m, c, sky, there; if (g.y < 0) g = -g;
+    float d = length(v), z = dot(v, fwd.xyz), f, hit, rough, sun, fall = step(.02, 1 - g.y), snow_, deep, crack = 0, near_ = saturate(1.5 - d / 1500); float2 e = effect(i.pos, z), slope = 0, q;
+    v /= d, T = normalize(i.light * 2 - 1), T = normalize(T - g * dot(T, g)), B = cross(g, T);
+    if (fall < .5) {                                     /* level: dark clear ice with cracks and bubbles in it, snow blown over it */
+        q = i.p.xz; float2 bent = q + (float2(vnoise(q * .031), vnoise(q.yx * .031 + 9)) - .5) * 26, a = plates(bent * .011), b = plates(bent * .037 + 5);
+        crack = (1 - smoothstep(0, .018 + d * .00002, a.x)) * .9 + (1 - smoothstep(0, .03 + d * .00004, b.x)) * .4 * near_;
+        float drift = vnoise(q * float2(.006, .013)) * .55 + vnoise(q * float2(.021, .047) + 3) * .3 + vnoise(q * .19) * .15;
+        snow_ = smoothstep(.50, .64, drift), deep = .45 + .4 * vnoise(q * .017 + 40) + .15 * a.y;
+        slope = (float2(vnoise(q * .09), vnoise(q * .09 + 17)) - .5) * .03 + (float2(vnoise(q * .5), vnoise(q * .5 + 31)) - .5) * .05 * snow_;
+        T = float3(1, 0, 0), B = float3(0, 0, 1);
+    } else {                                             /* falling: icicle beside icicle, grown together; thick ones bright, between them blue depth */
+        q = float2(i.uv.y, (i.blend.z - .5) * 255); float w = vnoise(float2(q.x * .012, q.y * .05)) * 5 + vnoise(float2(q.x * .035, q.y * .13) + 9) * 1.6, o = .3; float3 h; int k;
+        #define ICICLES(y) (abs(frac((y) * .11 + w * .35) * 2 - 1) * .5 + abs(frac((y) * .27 + w * .9 + .3) * 2 - 1) * .3 + vnoise(float2(q.x * .05, (y) * .75)) * .3)
+        h = float3(ICICLES(q.y), ICICLES(q.y - o), ICICLES(q.y + o));
+        slope.y = clamp((h.y - h.z) / (2 * o) * -2.2, -1.1, 1.1) * saturate(1.4 - d / 2500), slope.x = (vnoise(float2(q.x * .09, q.y * .3)) - .5) * .5;
+        deep = saturate(1.05 - h.x), snow_ = smoothstep(.66, .92, g.y + (vnoise(q * float2(.035, .08)) - .5) * .55) + smoothstep(.72, .9, vnoise(float2(q.x * .11, q.y * .16))) * .7, snow_ = saturate(snow_);
+    }
+    n = normalize(g - T * slope.x - B * slope.y), sun = sunlit(i.p, g, 1 - edge(i.blend.w)), rough = lerp(lerp(.16, .28, fall), .6, snow_);
+    f = (.025 + .975 * pow(1 - saturate(-dot(v, n)), 5) * (1 - rough)) * (1 - snow_ * .9);
+    m = reflect(v, n), m.y = abs(m.y) + .02, m = normalize(m), sky = sky_seen(m, rough * 6);
+    if (ON(REFLECTIONS) && fall < .5 && f > .02) {
+        hit = follow(i.p, m, d, rough * .6, there);
+#ifdef RAYS
+        if (ON(RAY_MIRROR) && hit < 1 && d < 6000) sky = lerp(seen_along(i.p + g * (.3 + d * .001), m, 8000, SOLID, .01 + rough * .2, true), sky, saturate(d / 1000 - 5));
+#endif
+        sky = lerp(sky, there, hit);
+    }
+    const float3 lit = SUN * sun * saturate(dot(n, S) * .7 + .3) + sky_light(n);
+    c = lerp(float3(.52, .62, .69), float3(.13, .24, .31), smoothstep(.15, .95, deep)) * lit + float3(.02, .05, .07) * SUN * sun * pow(saturate(dot(v, S)), 3) * fall;
+    c = lerp(c, float3(.72, .77, .81) * lit, saturate(crack) * .75), c = lerp(c, SNOW * lit, snow_);
+    c = lerp(c, sky, f) + SUN * sun * min(ggx(n, v, max(rough, .12), .02), 10) * (1 - snow_) + lamplight(i.pos, i.p, g, n, v, float3(.4, .47, .52), rough, .03);
+    return float4(haze(c, i.p, e.y), river_bank(i));
+}
+float4 river_ps(gout i)
+{
+    if (i.blend.y > .95) return ice_ps(i);
+    const float speed = i.blend.y * 63.75, t = right.w, cross_ = (i.blend.z - .5) * 255; const bool lake = speed < .5;
+    float3 g = normalize(i.n), v = i.p - eye.xyz, T, B, n, m, c, sky, there, x; if (g.y < 0) g = -g;
+    float d = length(v), z = dot(v, fwd.xyz), f, hit, rough, white, sun, deep, force = ON(WIND) ? wind.z : .3, edge_; float2 q, uv = i.pos.xy * screen.zw, e = effect(i.pos, z), slope;
+    v /= d; T = lake ? float3(1, 0, 0) : normalize(i.light * 2 - 1); T = normalize(T - g * dot(T, g)), B = cross(g, T);
+    edge_ = river_bank(i);
+    q = lake ? i.p.xz - wind.xy * t * (2 + 6 * force) : float2(i.uv.y - speed * t, cross_);                 /* dm, carried along */
+    deep = 9 * smoothstep(.23, .36, i.uv.x) * smoothstep(.77, .64, i.uv.x) + 1.5 * edge_;
+    { float2 a = q / 128; const uint w = M.t2; const float slow = lake ? t * .012 : speed * t / 128 * .35;
+      x = pictures[w].Sample(smp, a * float2(.55, 1.1)).xyz + pictures[w].Sample(smp, float2(a.x + slow, a.y) * float2(1.3, 2.1) + .37).xyz - 1;
+      x.xy += (pictures[w].Sample(smp, float2(a.x - slow * .5, a.y) * float2(3.1, 4.3) + .11).xy - .5) * 1.2; }
+    { float busy = lake ? .35 + force * .6 : .55 + .9 * vnoise(float2(q.x * .012, q.y * .05)) + .5 * saturate(speed / 30);      /* smooth tongues and broken water beside each other */
+      slope = x.xy * .16 * busy * saturate(1.3 - d / 4000); }
+    if (ON(RAIN)) slope += drop_rings(i.p.xz, d);
+    n = normalize(g - T * slope.x - B * slope.y), rough = clamp(sqrt(.006 + .02 * saturate(d / 2500)), .085, .5);
+    sun = sunlit(i.p, g, 1 - edge(i.blend.w)), f = .02 + .98 * pow(1 - saturate(-dot(v, n)), 5) * (1 - rough * .9);
+    m = reflect(v, n), m.y = abs(m.y) + rough * .12, m = normalize(m), sky = sky_seen(m, rough * 6);
+    if (ON(REFLECTIONS)) {
+        hit = follow(i.p, m, d, rough * .5, there);
+#ifdef RAYS
+        if (ON(RAY_MIRROR) && hit < 1 && f > .03 && d < 6000) sky = lerp(seen_along(i.p + g * (.3 + d * .001), m, 8000, SOLID, .01 + rough * .15, true), sky, saturate(d / 1000 - 5));
+#endif
+        sky = lerp(sky, there, hit);
+    }
+    const float3 light = SUN * sun * saturate(dot(g, S) * .8 + .2) + sky_light(g);
+    { float2 b = i.p.xz + v.xz * deep * .8 / max(-v.y, .25) + slope * 12; float stones = vnoise(b * .22) * .5 + vnoise(b * .61 + 7) * .3 + vnoise(b * 1.7) * .2;     /* our own bed: the painted one is blue */
+      float3 bed = lerp(float3(.055, .05, .042), float3(.21, .19, .16), smoothstep(.25, .75, stones)), left = exp(-deep * (1 + .5 / max(-v.y, .3)) * lerp(float3(.075, .034, .03), float3(.10, .07, .09), M.diffuse.x));
+      c = bed * light * left + lerp(float3(.030, .058, .074), float3(.070, .072, .050), M.diffuse.x) * light * (1 - left); }
+    c = lerp(c, sky, f) + SUN * sun * min(ggx(n, v, rough, .02), 12) + lamplight(i.pos, i.p, g, n, v, float3(.02, .03, .03), rough, .02);
+    /* foam: along the banks, in broken water */
+    { float net = lace(q * float2(.5, 1), t * .6), long_ = vnoise(float2(q.x * .018, q.y * .11)) * .6 + vnoise(float2(q.x * .05, q.y * .33) + 3) * .4;
+      white = lake || M.diffuse.x > 0 ? 0 : saturate(smoothstep(.60, .80, long_ + .15 * saturate(speed / 20) - .1) * net * .8 + (1 - smoothstep(1.5, 4.5, deep)) * net * saturate(speed / 12) * .7);
+      white *= saturate(1.6 - d / 9000); }
+    if (M.diffuse.y > 0) {                               /* so cold that ice drifts on it, and a thin sheet grows from the banks */
+        float2 w = q + (float2(vnoise(q * .05), vnoise(q * .05 + 11)) - .5) * 14, a = plates(w * float2(.05, .075)); float some = vnoise(q * float2(.006, .02) + 70), shelf = smoothstep(.31, .235, min(i.uv.x, 1 - i.uv.x) + (vnoise(float2(i.uv.y * .05, cross_ * .2)) - .5) * .07);
+        float floe = smoothstep(.05, .11, a.x) * step(1.30 - some * .80, a.y + .25), rim = floe * (1 - smoothstep(.11, .24, a.x)); white *= 1 - floe;
+        float3 lit = SUN * .85 * sun * saturate(dot(g, S) * .75 + .25) + sky_light(g), old = lerp(float3(.42, .52, .58), float3(.68, .74, .78), saturate(a.y * .5 + rim * .7 + (vnoise(w * .35) - .5) * .5 + (vnoise(w * 1.3) - .5) * .35));
+        c = lerp(c, old * lit * (1 - f * .5) + sky * f * .5, floe * .93), c = lerp(c, float3(.50, .60, .66) * lit * .9 + sky * f * .6, shelf * (.45 + .4 * vnoise(float2(i.uv.y * .11, cross_ * .3)))), white *= 1 - shelf * .7;
+    }
+    c = lerp(c, .78 * (SUN * .8 * sun * saturate(dot(g, S) * .75 + .25) + sky_light(g) * lerp(1.25, .8, rain.z)) + lamplight(i.pos, i.p, g, n, v, .7, .6, .02), white * .92);
+    return float4(haze(c, i.p, e.y), edge_);
 }
 #define LAKE (M.damp == 64)                              /* painted water of N.I.C.E. 2: its material has the waves as second picture */
 float4 waves_ps(gout i)
@@ -1012,6 +1104,7 @@ float4 water_ps(gout i) : SV_Target
 {
     const uint relief_ = LAKE ? M.t2 : M.t1;
     float4 w = float4(i.p, 1); float2 a = float2(dot(w, M.u1), dot(w, M.v1)), uv = i.pos.xy * screen.zw; float3 v = i.p - eye.xyz, n, m, c, sky, below; float d = length(v), t = right.w, f, z, sun, thick; int k; float2 e;
+    if (RIVER) return river_ps(i);
     if (M.mode == 240 || (LAKE && abs(i.n.y) < .8)) return ground2_ps(i);      /* a fall of water stays painted */
     if (ON(WAVES)) return waves_ps(i);
     v /= d, z = dot(i.p - eye.xyz, fwd.xyz), e = effect(i.pos, z);

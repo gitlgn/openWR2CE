@@ -564,6 +564,7 @@ int drive_wheels(int car, drive_wheel w[4], drive_scrape s[4])
         const wr2_scenery *c = ground_scenery(g_ground); const wr2_surface *q = w[i].touches && w[i].surface >= 0 && w[i].surface < c->nsurfaces ? &c->surface[w[i].surface] : NULL;
         w[i].hard = q ? q->marks & 1 : 1, w[i].soft = q && q->marks & 2, w[i].stones = q && q->sounds == 2, w[i].dust = q ? q->dust : 0;
         for (k = 0; k < 3; k++) w[i].colour[k] = w[i].tex >= 0 && w[i].tex < 256 ? c->mean[w[i].tex][k] / 255.f : .5f;
+        w[i].snow = c->game == 2 && w[i].touches && w[i].colour[0] > .65f && w[i].colour[1] > .65f && w[i].colour[2] > w[i].colour[0];      /* of the older games' grounds only snow and ice are like that */
     }
     return n;
 }
