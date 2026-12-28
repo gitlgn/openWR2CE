@@ -562,8 +562,12 @@ int drive_wheels(int car, drive_wheel w[4], drive_scrape s[4])
     drive_who(car), n = g_me->drive->wheels(w, s), drive_who(was);
     for (i = 0; i < 4; i++) {
         const wr2_scenery *c = ground_scenery(g_ground); const wr2_surface *q = w[i].touches && w[i].surface >= 0 && w[i].surface < c->nsurfaces ? &c->surface[w[i].surface] : NULL;
-        w[i].hard = q ? q->marks & 1 : 1, w[i].soft = q && q->marks & 2, w[i].stones = q && q->sounds == 2, w[i].dust = q ? q->dust : 0;
+        w[i].hard = q ? q->marks & 1 : 1, w[i].soft = q && q->marks & 2, w[i].stones = q && q->sounds == 2, w[i].dust = q ? q->dust : 0, w[i].dirty = w[i].soft && q->sounds ? q->sounds == 1 /* grass */ ? .6f : 1 : 0;
         for (k = 0; k < 3; k++) w[i].colour[k] = w[i].tex >= 0 && w[i].tex < 256 ? c->mean[w[i].tex][k] / 255.f : .5f;
+        if (c->game == 2 && w[i].touches && !w[i].dirty) {      /* of the older games: Egypt's roads are of sand, and Hawaii's beach has no line of its own among the surfaces, so it counts as a road */
+            if (w[i].soft && w[i].colour[0] > .6f && w[i].colour[0] - w[i].colour[2] > .15f) w[i].dirty = .25f;
+            if (w[i].tex >= 0 && w[i].tex < c->ntex && !strcmp(c->tex[w[i].tex], "RASSE_UB") && strstr(c->name, "awaii")) w[i].dirty = 1;
+        }
         w[i].snow = c->game == 2 && w[i].touches && w[i].colour[0] > .65f && w[i].colour[1] > .65f && w[i].colour[2] > w[i].colour[0];      /* of the older games' grounds only snow and ice are like that */
     }
     return n;

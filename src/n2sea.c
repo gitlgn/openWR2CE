@@ -38,6 +38,31 @@ static void fill(map_ *m, const float *a, const float *b, const float *c)
         if (u >= 0 && v >= 0 && u + v <= 1) m->land[(size_t)j * m->w + i] = 1;
     }
 }
+/* how high the road is above each place, the lowest and the highest one there */
+typedef struct { const map_ *m; float (*y)[2]; } paved;
+static void pave(paved *r, const float *a, const float *b, const float *c)
+{
+    const map_ *m = r->m; const float bx = b[0] - a[0], bz = b[2] - a[2], cx = c[0] - a[0], cz = c[2] - a[2], det = bx * cz - cx * bz; int i, j;
+    const int x0 = (int)((fminf(a[0], fminf(b[0], c[0])) - m->x) / CELL), x1 = (int)((fmaxf(a[0], fmaxf(b[0], c[0])) - m->x) / CELL), z0 = (int)((fminf(a[2], fminf(b[2], c[2])) - m->z) / CELL), z1 = (int)((fmaxf(a[2], fmaxf(b[2], c[2])) - m->z) / CELL);
+    if (fabsf(det) < 1e-3f) return;
+    for (j = z0 < 0 ? 0 : z0; j <= z1 && j < m->h; j++) for (i = x0 < 0 ? 0 : x0; i <= x1 && i < m->w; i++) {
+        const float x = m->x + (i + .5f) * CELL - a[0], z = m->z + (j + .5f) * CELL - a[2], u = (x * cz - cx * z) / det, v = (bx * z - x * bz) / det, y = a[1] + u * (b[1] - a[1]) + v * (c[1] - a[1]); float *at = r->y[(size_t)j * m->w + i];
+        if (u >= 0 && v >= 0 && u + v <= 1) at[0] = fminf(at[0], y), at[1] = fmaxf(at[1], y);
+    }
+}
+/* does what hangs between those four corners reach into the room above a road? A tunnel's mouth must stay open */
+static int in_the_way(const paved *r, const float *a, const float *b, const float *c, const float *d)
+{
+    const int n = (int)(fmaxf(hypotf(b[0] - a[0], b[2] - a[2]), hypotf(d[0] - c[0], d[2] - c[2])) / CELL) + 1; int i, j, k;
+    for (i = 0; i <= n; i++) for (j = 0; j < 3; j++) {
+        const float f = (float)i / n, g = j / 2.f; float p[3], high, low; const float *at; int x, z;
+        for (k = 0; k < 3; k++) p[k] = (a[k] + (b[k] - a[k]) * f) * (1 - g) + (c[k] + (d[k] - c[k]) * f) * g;
+        x = (int)floorf((p[0] - r->m->x) / CELL), z = (int)floorf((p[2] - r->m->z) / CELL), high = a[1] + (b[1] - a[1]) * f, low = c[1] + (d[1] - c[1]) * f;
+        if (x < 0 || z < 0 || x >= r->m->w || z >= r->m->h) continue;
+        for (at = r->y[(size_t)z * r->m->w + x], k = 0; k < 2; k++) if (fabsf(at[k]) < 1e8f && fmaxf(high, low) > at[k] + 4 && fminf(high, low) < at[k] + 55) return 1;
+    }
+    return 0;
+}
 typedef struct { wr2_vertex *v; int n, room, failed; } heap;
 static void corner(heap *h, float x, float y, float z, const float n[3], float u, float v)
 {
@@ -56,7 +81,7 @@ static int knot_of(knot *k, int *n, int *table, int size, const float at[3])
 }
 #define RINGS 9
 /* rock from each free edge down below the water, a little further out the deeper it is, uneven */
-static void rock(rim *r, int n, const map_ *m, const map_ *dip, float level, float deep, float tile, float turned, heap *o)
+static void rock(rim *r, int n, const map_ *m, const map_ *dip, const paved *road, float level, float deep, float tile, float turned, heap *o)
 {
     int size = 1, i, j, k, nk = 0, *table, *ends; knot *q; float (*ring)[RINGS][3];
     while (size < 4 * n + 8) size *= 2;
@@ -67,7 +92,7 @@ static void rock(rim *r, int n, const map_ *m, const map_ *dip, float level, flo
         const int a = knot_of(q, &nk, table, size, r[i].a), b = knot_of(q, &nk, table, size, r[i].b);
         ends[2 * i] = a, ends[2 * i + 1] = b, q[a].next = b;
         for (k = 0; k < 2; k++) q[a].out[k] += r[i].out[k], q[b].out[k] += r[i].out[k];
-        if (r[i].sand) q[a].seen |= 2, q[b].seen |= 2;
+        if (r[i].sand & 1) q[a].seen |= 2, q[b].seen |= 2;
     }
     for (i = 0; i < nk; i++) if (!(q[i].seen & 1)) {     /* how far along the edge, for the picture */
         float along = 0;
@@ -87,7 +112,8 @@ static void rock(rim *r, int n, const map_ *m, const map_ *dip, float level, flo
             ring[i][j][0] = p[0] + x * o_, ring[i][j][1] = p[1] - drop * f + (j < RINGS - 1 ? much * .4f * rough(p[2], p[0], j + 20) : 0), ring[i][j][2] = p[2] + z * o_;
         }
     }
-    for (i = 0; i < n; i++) for (j = 0; j + 1 < RINGS; j++) {
+    for (i = 0; i < n; i++) for (j = 0; j + 1 < RINGS; j++) if (in_the_way(road, ring[ends[2 * i]][j], ring[ends[2 * i + 1]][j], ring[ends[2 * i]][j + 1], ring[ends[2 * i + 1]][j + 1])) { r[i].sand |= 4; break; }
+    for (i = 0; i < n; i++) if (!(r[i].sand & 4)) for (j = 0; j + 1 < RINGS; j++) {
         static const int as[2][6] = {{0, 1, 3, 0, 3, 2}, {0, 3, 1, 0, 2, 3}}; const int a = ends[2 * i], b = ends[2 * i + 1]; const float *p[4]; float e[3], f[3], no[3], l, u[4], from = q[a].along, to = from + hypotf(q[b].at[0] - q[a].at[0], q[b].at[2] - q[a].at[2]); const int *w;
         p[0] = ring[a][j], p[1] = ring[b][j], p[2] = ring[a][j + 1], p[3] = ring[b][j + 1], u[0] = u[2] = from / tile, u[1] = u[3] = to / tile;
         for (k = 0; k < 3; k++) e[k] = p[1][k] - p[0][k] + p[3][k] - p[2][k], f[k] = p[2][k] - p[0][k] + p[3][k] - p[1][k];
@@ -111,7 +137,7 @@ static void flat(heap *o, float x0, float z0, float x1, float z1, float y, float
 void n2sea_free(n2sea *o) { free(o->vert), free(o->mat), free(o->painted), memset(o, 0, sizeof *o); }
 int n2sea_make(const wr2_scenery *s, n2sea *o)
 {
-    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}, level = 0, deep, turned = 0; int i, j, k, t, nside = 0, nrim = 0, stone = -1, ok = 0, w, h; side *e = NULL; rim *r = NULL; map_ m = {0}, dip = {0}; heap v = {0}; const char *name = s->name;
+    float lo[3] = {1e9f, 1e9f, 1e9f}, hi[3] = {-1e9f, -1e9f, -1e9f}, level = 0, deep, turned = 0; int i, j, k, t, nside = 0, nrim = 0, stone = -1, ok = 0, w, h; side *e = NULL; rim *r = NULL; map_ m = {0}, dip = {0}; paved road = {0}; heap v = {0}; const char *name = s->name;
     memset(o, 0, sizeof *o);
     for (t = 0; t < (int)(sizeof g_coast / sizeof *g_coast) && !strstr(name, g_coast[t].track); t++) ;
     if (s->game != 2 || t == (int)(sizeof g_coast / sizeof *g_coast) || s->npolys < 1) return 0;
@@ -123,7 +149,9 @@ int n2sea_make(const wr2_scenery *s, n2sea *o)
     m.x = lo[0], m.z = lo[2], m.cell = CELL, m.w = (int)((hi[0] - lo[0]) / CELL) + 2, m.h = (int)((hi[2] - lo[2]) / CELL) + 2, m.land = calloc((size_t)m.w * m.h, 1);
     dip.x = lo[0] - WIDE, dip.z = lo[2] - WIDE, dip.cell = WIDE, dip.w = w = (int)((hi[0] - lo[0]) / WIDE) + 3, dip.h = h = (int)((hi[2] - lo[2]) / WIDE) + 3, dip.land = calloc((size_t)w * h, 1);
     e = malloc(3 * (size_t)s->npolys * sizeof *e), r = malloc(3 * (size_t)s->npolys * sizeof *r), o->painted = calloc(s->npolys, 1);
-    if (stone < 0 || !m.land || !dip.land || !e || !r || !o->painted) goto done;
+    road.m = &m, road.y = malloc((size_t)m.w * m.h * sizeof *road.y);
+    if (road.y) for (i = 0; i < m.w * m.h; i++) road.y[i][0] = 1e9f, road.y[i][1] = -1e9f;
+    if (stone < 0 || !road.y || !m.land || !dip.land || !e || !r || !o->painted) goto done;
     for (i = 0; i < s->nparts; i++) {
         const int mat = s->part[i].mat, solid = (s->mat[mat].mode & 0xf0) < 208; const char *tex = s->mat[mat].tex[0] < s->ntex ? s->tex[s->mat[mat].tex[0]] : "";
         for (j = s->part[i].poly; j < s->part[i].poly + s->part[i].npoly && j < s->npolys; j++) {
@@ -131,8 +159,8 @@ int n2sea_make(const wr2_scenery *s, n2sea *o)
             for (k = 0; k < 3; k++) c[k] = &s->vert[s->index[3 * j + k]];
             for (k = 0; k < 3; k++) a[k] = c[1]->pos[k] - c[0]->pos[k], b[k] = c[2]->pos[k] - c[0]->pos[k];
             n[0] = a[1] * b[2] - a[2] * b[1], n[1] = a[2] * b[0] - a[0] * b[2], n[2] = a[0] * b[1] - a[1] * b[0], l = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
-            if (solid && same(tex, "MAUER") && fabsf(n[1]) > .8f * l && c[0]->uv[1] < .17f && c[1]->uv[1] < .17f && c[2]->uv[1] < .17f && c[0]->pos[1] < level + 60 && starts(g_coast[t].track, "HAWAII")) { o->painted[j] = 1; continue; }
-            if (solid && same(tex, "ASPHALT") && fabsf(n[1]) > .9f * l) turned += n[1] > 0 ? 1.f : -1.f;
+            if (solid && same(tex, "MAUER") && fabsf(n[1]) > .5f * l && c[0]->uv[1] < .17f && c[1]->uv[1] < .17f && c[2]->uv[1] < .17f && starts(g_coast[t].track, "HAWAII")) { o->painted[j] = 1; continue; }
+            if (solid && same(tex, "ASPHALT") && fabsf(n[1]) > .9f * l) turned += n[1] > 0 ? 1.f : -1.f, pave(&road, c[0]->pos, c[1]->pos, c[2]->pos);
             if ((solid || water) && fabsf(n[1]) > .2f * l) fill(&m, c[0]->pos, c[1]->pos, c[2]->pos);
             if (solid && fabsf(n[1]) > .7f * l && fminf(c[0]->pos[1], fminf(c[1]->pos[1], c[2]->pos[1])) < level + 10 && !same(tex, "RASSE_UB")) {      /* a valley or a tunnel lower than the sea: there the sea lies below that */
                 float a0[2], b0[2]; int x, z;
@@ -163,7 +191,7 @@ int n2sea_make(const wr2_scenery *s, n2sea *o)
         { const float x = (q->a[0] + q->b[0]) / 2, z = (q->a[2] + q->b[2]) / 2; if (land(&m, x + out[0] * 15, z + out[1] * 15) || land(&m, x + out[0] * 28, z + out[1] * 28)) continue; }
         k = out[0] * dz - out[1] * dx < 0, memcpy(p->a, k ? q->b : q->a, 12), memcpy(p->b, k ? q->a : q->b, 12), memcpy(p->out, out, 8), p->sand = same(tex, "RASSE_UB") && q->a[1] < level + 25 && q->b[1] < level + 25, nrim++;
     }
-    rock(r, nrim, &m, &dip, level, deep, starts(g_coast[t].track, "HAWAII") ? 430.f : 210.f, turned, &v), o->nrock = v.n;
+    rock(r, nrim, &m, &dip, &road, level, deep, starts(g_coast[t].track, "HAWAII") ? 430.f : 210.f, turned, &v), o->nrock = v.n;
     for (j = 0; j < h; j++) {                            /* pieces of one height beside each other as one */
         const float z = lo[2] - WIDE + j * WIDE; float from = lo[0] - WIDE, was = 0;
         for (i = 0; i <= w; i++) {
@@ -179,7 +207,7 @@ int n2sea_make(const wr2_scenery *s, n2sea *o)
     for (i = 0; ok && i < o->nrock / 3; i++) o->mat[i] = stone;
     if (!ok) o->vert = v.v;
 done:
-    free(e), free(r), free(m.land), free(dip.land);
+    free(e), free(r), free(m.land), free(dip.land), free(road.y);
     if (!ok) n2sea_free(o);
     return ok;
 }

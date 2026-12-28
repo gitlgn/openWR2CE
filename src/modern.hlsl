@@ -443,6 +443,7 @@ struct ray_part { uint kind, first, base, mat; };
 [[vk::binding(49, 1)]] RaytracingAccelerationStructure world;
 #define SOLID 1
 #define SEEN_THROUGH 2
+#define SHADES 4
 uint4 unpack4(uint x) { return uint4(x, x >> 8, x >> 16, x >> 24) & 255; }
 struct corner3 { float3 p[3], n; float2 uv, t[3]; float4 blend, light; };
 /* the three corners of a triangle, and what lies between them at the place that was hit */
@@ -475,7 +476,7 @@ bool full(uint part, uint tri, float2 b, float lod)      /* or has the picture a
 float blocked(float3 p, float3 d, float far_, float lod)
 {
     RayQuery<RAY_FLAG_ACCEPT_FIRST_HIT_AND_END_SEARCH> q; RayDesc r; r.Origin = p, r.Direction = d, r.TMin = 0, r.TMax = far_;
-    q.TraceRayInline(world, 0, SOLID, r); FOLLOW(q, lod);
+    q.TraceRayInline(world, 0, SHADES, r); FOLLOW(q, lod);
     return q.CommittedStatus() == COMMITTED_TRIANGLE_HIT ? q.CommittedRayT() : -1;
 }
 float4 layer(uint t, float2 uv, float size) { uint w, h; pictures[NonUniformResourceIndex(t)].GetDimensions(w, h); return pictures[NonUniformResourceIndex(t)].SampleLevel(smp, uv, max(log2(size * max(w, h)), 0)); }        /* size: how much of the picture the ray's width covers */
@@ -506,7 +507,7 @@ float3 seen_along(float3 p, float3 d, float far_, uint mask, float wide, bool sh
         if (snow.y > 0) col = lerp(col, SNOW, snow_on(at, n, 0) * (m.leaves ? .5 : 1));
     } else col = lin(layer(m.t1, c.uv, scale).rgb * m.diffuse.rgb), open = sky_light(n) * .7;
     nl = saturate(dot(n, S));
-    if (nl > 0 && t < 5000) sun = blocked(at + g * (.1 + t * .001), S, 6000, 2) < 0; else sun = nl > 0;
+    if (nl > 0 && t < 5000) sun = blocked(at + g * (.1 + t * .001) + S * (part.kind == 1 && (m.damp == 2 || m.damp == 5) ? 60 : 0) /* a flat plant: its shadow stands across it */, S, 6000, 2) < 0; else sun = nl > 0;
     if (part.kind == 1 && m.leaves) sun = lerp(sun, 1, .25);
     float3 l = SUN * nl * sun + open;
     if (sharp || night.x > 0) {                          /* what the lamps in the picture light up is lit in the mirror too */
@@ -653,6 +654,7 @@ oout object_placed(oin i, float3 from, bool sun)       /* seen from there, or fr
         p = float3(dot(i.p, i.m0.xyz), dot(i.p, i.m1.xyz), dot(i.p, i.m2.xyz)) + at;
         if (ON(WIND) && M.damp == 1) p = bent(p, at);         /* trunks and palms */
         n = float3(dot(i.n, i.m0.xyz), dot(i.n, i.m1.xyz), dot(i.n, i.m2.xyz));
+        if (M.damp == 2 || M.damp == 5) o.size = dot(at.xz - p.xz, S.xz) / max(dot(S.xz, S.xz), .02);      /* how far towards the sun until one is past the plant as its shadow has it */
     }
     o.p = p, o.own = i.p, o.pos = 0, o.n = n, o.uv = i.uv, o.col = float4(i.col.rgb, i.shade);
     return o;
@@ -668,7 +670,7 @@ float4 object2_ps(oout i) : SV_Target
     if (M.leaves) n = -v;
     float3 lit = lamplight(i.pos, i.p, n, n, v, lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)) * (M.leaves ? .7 : 1), .5, M.leaves || M.cut ? 0 : .04);
     if (M.leaves) n = normalize(i.n);
-    sun = M.leaves ? sunlit(i.p + S * (i.size * 1.2 + 3), 0, 1 - i.col.w)          /* a bunch must not shade itself */ * .92 + .08 * (1 - i.col.w) : M.damp == 2 ? sunlit(i.p + S * 25, 0, 1 - i.col.w)           /* nor a flat plant */ : sun_at(i.pos, dot(i.p - eye.xyz, fwd.xyz), i.p, n, 1 - i.col.w), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)), l = sky_light(n) * (ON(OCCLUSION) ? e.x : 1);
+    sun = M.leaves ? sunlit(i.p + S * (i.size * 1.2 + 3), 0, 1 - i.col.w)          /* a bunch must not shade itself */ * .92 + .08 * (1 - i.col.w) : M.damp == 2 || M.damp == 5 ? sunlit(i.p + S * clamp(i.size + 25, 25, 500), 0, 1 - i.col.w)           /* nor a flat plant */ : sun_at(i.pos, dot(i.p - eye.xyz, fwd.xyz), i.p, n, 1 - i.col.w), c = lin(x.rgb * M.diffuse.rgb * 2 * min(M.gain, 1.25)), l = sky_light(n) * (ON(OCCLUSION) ? e.x : 1);
     if (ON(RAY_LIGHT) && !M.leaves) l = light_at(i.pos, dot(i.p - eye.xyz, fwd.xyz)) * lerp(1, e.x, .4);
     float lies = snow_on(i.p, M.leaves ? float3(0, saturate(n.y * .6 + .52), 0) : n, 0) * (M.leaves ? .30 + .55 * vnoise(i.own.xy * .45 + i.col.r * 40) : 1);      /* by its own place on the bunch: that turns to the eye, and the snow with it */
     if (M.cut && !M.leaves) lies = snow.y * (ON(RAIN) ? 1 : 0) * smoothstep(.28, .95, vnoise(float2(i.own.x + i.own.z, i.own.y) * .3 + 20) * .55 + luma(x.rgb) * 1.3) * .85 * leafy(x.rgb) * in_snow(i.p);

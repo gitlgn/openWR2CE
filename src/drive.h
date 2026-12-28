@@ -109,7 +109,7 @@ typedef struct {                                         /* for the ear */
 } drive_noise;
 int  drive_sounds(int car, drive_noise *q);                               /* 0 = there is no such car */
 typedef struct {                                         /* a tyre, for the eye */
-    int touches, spins, burst, surface, tex /* see ground_hit */, hard, soft, stones, snow /* the ground there is painted white with it */; float at[3] /* where it touches, world */, normal[3], side[3], ahead[3] /* its axes on the ground */, slip[2] /* m/s over the ground, to its side and ahead */, slide /* 0 .. 1 */, width /* dm */, dust, colour[3] /* of the ground */;
+    int touches, spins, burst, surface, tex /* see ground_hit */, hard, soft, stones, snow /* the ground there is painted white with it */; float at[3] /* where it touches, world */, normal[3], side[3], ahead[3] /* its axes on the ground */, slip[2] /* m/s over the ground, to its side and ahead */, slide /* 0 .. 1 */, width /* dm */, dust, colour[3] /* of the ground */, dirty /* ours: how much of it sticks to the car, 0 = a clean road */;
 } drive_wheel;
 typedef struct { float at[3], hard[3] /* how much it changed its speed, m/s */, normal[3], along[3] /* m/s */; } drive_scrape;
 int  drive_wheels(int car, drive_wheel w[4], drive_scrape s[4]);         /* of the last step; how many scrapes, -1 = there is no such car */
