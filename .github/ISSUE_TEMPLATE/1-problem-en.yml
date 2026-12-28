@@ -1,0 +1,84 @@
+name: Report a problem (English)
+description: Something crashes, looks wrong or does not work
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for testing openWR2CE! A short report is fine; only the fields marked with * are needed.
+  - type: textarea
+    id: what
+    attributes:
+      label: What happened?
+      description: What did you do, what did you see, and what did you expect instead? Pictures can be dropped in here.
+      placeholder: On the second lap the car in front of me vanished...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: What is it about?
+      options:
+        - Start or finding the game
+        - Crash or freeze
+        - Picture
+        - Sound or music
+        - Keyboard or gamepad
+        - Driving, cars or opponents
+        - LAN game
+        - Menus or career
+        - Too slow
+        - Something else
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: Does it happen again?
+      options:
+        - Every time
+        - Sometimes
+        - Only once so far
+        - Not tried
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Drop the file `openwr2ce.log` in here. It lies beside the program and tells version, graphics card, settings, track and cars.
+        It belongs to the last start: copy it before you start openWR2CE again (the log before it is `openwr2ce.log.old`).
+        This page is public, and the log can hold names of folders. Remove what you don't want to share.
+  - type: input
+    id: version
+    attributes:
+      label: Version of openWR2CE
+      description: Shown under the title in the main menu
+      placeholder: 0.9.0-beta
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Your copy of World Racing 2
+      options:
+        - Steam
+        - GOG
+        - CD or other
+        - Not sure
+  - type: checkboxes
+    id: extras
+    attributes:
+      label: What else is in use?
+      options:
+        - label: N.I.C.E. 2
+        - label: N.I.C.E. 1
+  - type: input
+    id: devices
+    attributes:
+      label: Graphics card, Windows, gamepad or wheel, screen
+      description: Only as far as it matters here
+      placeholder: GeForce RTX 4070, Windows 11, Xbox controller, 2560 x 1440
+  - type: markdown
+    attributes:
+      value: |
+        Please do not attach files of the original game.

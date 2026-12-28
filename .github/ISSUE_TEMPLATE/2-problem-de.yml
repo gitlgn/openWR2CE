@@ -1,0 +1,84 @@
+name: Problem melden (Deutsch)
+description: Etwas stürzt ab, sieht falsch aus oder funktioniert nicht
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Danke, dass du openWR2CE testest! Eine kurze Meldung genügt; nur die Felder mit * sind nötig.
+  - type: textarea
+    id: what
+    attributes:
+      label: Was ist passiert?
+      description: Was hast du gemacht, was hast du gesehen und was hättest du erwartet? Bilder kannst du einfach hier hineinziehen.
+      placeholder: In der zweiten Runde verschwand das Auto vor mir...
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Worum geht es?
+      options:
+        - Start oder Finden des Spiels
+        - Absturz oder Hänger
+        - Bild
+        - Ton oder Musik
+        - Tastatur oder Gamepad
+        - Fahren, Autos oder Gegner
+        - LAN-Spiel
+        - Menüs oder Karriere
+        - Zu langsam
+        - Etwas anderes
+    validations:
+      required: true
+  - type: dropdown
+    id: often
+    attributes:
+      label: Passiert es wieder?
+      options:
+        - Jedes Mal
+        - Manchmal
+        - Bisher nur einmal
+        - Nicht ausprobiert
+  - type: textarea
+    id: log
+    attributes:
+      label: Log
+      description: |
+        Zieh die Datei `openwr2ce.log` hier hinein. Sie liegt neben dem Programm und nennt Version, Grafikkarte, Einstellungen, Strecke und Autos.
+        Sie gehört zum letzten Start: Kopiere sie, bevor du openWR2CE neu startest (das Log davor heißt `openwr2ce.log.old`).
+        Diese Seite ist öffentlich, und im Log können Ordnernamen stehen. Entferne, was du nicht teilen möchtest.
+  - type: input
+    id: version
+    attributes:
+      label: Version von openWR2CE
+      description: Steht unter dem Titel im Hauptmenü
+      placeholder: 0.9.0-beta
+    validations:
+      required: true
+  - type: dropdown
+    id: game
+    attributes:
+      label: Dein World Racing 2
+      options:
+        - Steam
+        - GOG
+        - CD oder andere
+        - Weiß nicht
+  - type: checkboxes
+    id: extras
+    attributes:
+      label: Was ist sonst im Einsatz?
+      options:
+        - label: N.I.C.E. 2
+        - label: N.I.C.E. 1
+  - type: input
+    id: devices
+    attributes:
+      label: Grafikkarte, Windows, Gamepad oder Lenkrad, Bildschirm
+      description: Nur soweit es hier eine Rolle spielt
+      placeholder: GeForce RTX 4070, Windows 11, Xbox-Controller, 2560 x 1440
+  - type: markdown
+    attributes:
+      value: |
+        Bitte keine Dateien des Originalspiels anhängen.

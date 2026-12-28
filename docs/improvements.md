@@ -13,7 +13,7 @@ Not readable: GameSpot, GamesRadar, ModDB, PCGamingWiki.
 
 ## The opponents: what the original really does
 
-Its makers write that there is no factor for a rubber band. There is one, only not in the engine power. Each opponent has a strength from 0.4 to 1:
+There is a rubber band, though not in the engine power. Each opponent has a strength from 0.4 to 1:
 
 | | |
 |---|---|
@@ -29,7 +29,7 @@ So "they take corners as if on rails" is true as well.
 
 ## Open improvements, most wanted first
 
-Rows 1 to 4 are built since the opponents came (2026-12-23), outside a career; the rest does not exist yet. S = seen in the original's code, R = only from reviews.
+A list from the beginning (2026-12-23); most of it is built by now. S = seen in the original's code, R = only from reviews.
 
 | | what | complaint | ours |
 |---|---|---|---|

@@ -17,6 +17,7 @@
 #include "guests.h"
 #include "bigfont.h"
 #include "menu.h"
+#include "version.h"
 #include "art.h"
 #include "plate.h"
 #include "tricks.h"
@@ -1494,6 +1495,7 @@ int menu_draw(int w, int h, int scene)
     case MENU_MAIN: case MENU_PAUSE:
         frame(T(g_page == MENU_MAIN ? 4 : 22), g_page == MENU_MAIN ? "Logos/FreeRide.tga" : "Logos/Drive.tga", T(2), scene, NULL);
         if (g_page == MENU_MAIN && !g_skinned) image("BGround/TitleLogo.tga", 190, 230, 250, 49, 255, 255, 255, 255);
+        if (g_page == MENU_MAIN) text("openWR2CE " VERSION, 190, 282, 250, 18, MIDDLE, .7f, 128);
         g_big = g_page == MENU_MAIN ? .9f : 1;
         if (g_page == MENU_MAIN) for (i = 0; i < MAIN_ROWS; i++) choice(g_main[i] > 0 ? T(g_main[i]) : g_main[i] == -1 ? "Drive now" : g_main[i] == -2 ? "Surprise me" : g_main[i] == -3 ? "N.I.C.E. games" : g_main[i] == -4 ? "Films, music" : "Records", g_main_y[i], i); else for (i = 0; i < PAUSE_ROWS; i++) if (pauses(i)) choice(g_pause[i] > 0 ? T(g_pause[i]) : g_pause[i] ? "Set-up" : "Photo mode", g_pause_y[i], i);
         g_big = 1;

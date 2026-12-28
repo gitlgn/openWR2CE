@@ -40,6 +40,8 @@
 #include "wr2car.h"
 #include "drive.h"
 #include "adapt.h"
+#include "log.h"
+#include "version.h"
 #include "arms.h"
 #include "armlook.h"
 #include "armshape.h"
@@ -1997,6 +1999,9 @@ int main(int argc, char **argv)
     v.passed = 1.f / DRIVE_RATE, v.tan_y = .52f, v.reach = 14000, remember(0), v.look = g_last.modern ? LOOK_MODERN : LOOK_ORIGINAL;
     for (i = 1; i < argc; i++) quiet |= !strcmp(argv[i], "--shot");
     for (i = 1; i < argc; i++) if (!strcmp(argv[i], "--help")) return printf("openwr2ce [folder of World Racing 2] [options]: see docs/controls.md\n"), 0;
+    if (!quiet) log_open(beside("openwr2ce.log"), 1); else if (SDL_getenv("OPENWR2CE_LOG")) log_open(SDL_getenv("OPENWR2CE_LOG"), 0);      /* the second for tests */
+    if (!quiet) log_settings(beside("openwr2ce.ini")); else if (SDL_getenv("OPENWR2CE_LOG_INI")) log_settings(SDL_getenv("OPENWR2CE_LOG_INI"));
+    if (quiet && SDL_getenv("OPENWR2CE_CRASH")) *(volatile int *)NULL = 0;      /* a test of the log */
     for (i = 1; i < argc; i++) {
         const char *a = argv[i]; int left = argc - 1 - i;
         plain &= a[0] != '-' || !strcmp(a, "--career") || !strcmp(a, "--size") || !strcmp(a, "--look") || !strcmp(a, "--nice2") || !strcmp(a, "--menu");
@@ -2109,6 +2114,7 @@ int main(int argc, char **argv)
     }
     if (!wr2_is_game(g_folder)) { appears(&w, &h); if (quiet || !ask(win, 0)) return stop(1, "folder of World Racing 2 not found"); remember(1); }
     if (!draw_init(win, w, h, why, sizeof why)) return stop(quiet, why);
+    if (!quiet || SDL_getenv("OPENWR2CE_LOG")) printf("%s, %dx%d, ray tracing %s; %s track %d, car %s, opponents %d\n", draw_card(), w, h, draw_can_trace() ? "yes" : "no", page >= 0 || plain ? "menu, last" : scen, page >= 0 || plain ? g_last.track : track, page >= 0 || plain ? g_last.car : code[0] ? code : "-", rivals);
     if (!quiet && page < 0 && code[0]) SDL_HideCursor();              /* it loads a drive: arrow() */
     if (plain && !quiet && page < 0 && !mission) page = MENU_MAIN;
     if (!quiet && !g_who_at[0]) snprintf(g_who_at, sizeof g_who_at, "%s", beside("openwr2ce-player.txt"));

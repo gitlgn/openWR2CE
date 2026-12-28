@@ -5,7 +5,19 @@ cars, weapons and careers of its forerunners *N.I.C.E. 2* and *N.I.C.E. 1*. For 
 
 **No game is included.** The program reads the files of your own installation of World Racing 2 (that of Steam works, with the free Synetic Pack too). N.I.C.E. 2 and N.I.C.E. 1 are optional.
 
-Status: everything the original has for one player is there, and races in the LAN. No release yet.
+Status: **first beta, 0.9.0**. Everything the original has for one player is there, and races in the LAN (new, still experimental).
+
+## Download and start (Windows)
+
+You need Windows 10 or 11 (64 bit), a graphics card with Vulkan 1.3 and a current driver, and World Racing 2 - Champion Edition ([Steam](https://store.steampowered.com/app/1301010/)).
+
+1. Get the ZIP from the [releases](https://github.com/gitlgn/openWR2CE/releases) and unpack it to a folder you can write to, not "C:\Program Files".
+2. Start `openwr2ce.exe`. Windows may warn, as the program is not signed: "More info", "Run anyway".
+3. Choose the folder of World Racing 2 (the one with `Scenarios` in it). It is only read, never changed.
+
+N.I.C.E. 2 is asked for with its first car or track; N.I.C.E. 1 from GOG is then found by itself. Your saves in the original are not touched: openWR2CE keeps its own career beside the program.
+
+Something wrong? [Report it](https://github.com/gitlgn/openWR2CE/issues/new/choose) with `openwr2ce.log` from the program's folder.
 
 ## Original and modern
 
@@ -28,6 +40,13 @@ Both are pictures of openWR2CE. The left one is the original's way of drawing it
 | Sparks on a wet road | N.I.C.E. 1's red night sky |
 |---|---|
 | <img src="docs/img/sparks.jpg" alt="Sparks light up a wet road"> | <img src="docs/img/redsky.jpg" alt="Red night sky over the family wagon"> |
+
+### The tracks of N.I.C.E. 2
+
+| As it was, with modern light | With what we added |
+|---|---|
+| <img src="docs/img/river-before.jpg" alt="Austria, painted river"> | <img src="docs/img/river-after.jpg" alt="Austria, flowing river with drift ice"> |
+| <img src="docs/img/valley-before.jpg" alt="Austria's dam, the land ends in the air"> | <img src="docs/img/valley-after.jpg" alt="Austria's dam, a valley below it"> |
 
 ### Hidden content
 
@@ -54,12 +73,14 @@ The fourth track of Austria:
 * Light in HDR, shadows, haze with beams of light, relief on rock and walls, finer pictures of the scenery, blades of grass, natural green. Eyes that get used to a tunnel.
 * Ray tracing on cards that can: soft shadows, light from other things, true mirror images in paint, glass and water.
 * **Night**, which World Racing 2 never had: moon, stars, street lamps, lit windows, headlights with shadows and a high beam that dips by itself.
-* **Weather** that changes during a race: rain, puddles that mirror and splash, a road that dries, drops on the glass. One wind for trees, grass and waves.
+* **Weather** that changes during a race: rain, puddles that mirror and splash, a road that dries, snow, drops on the glass. One wind for trees, grass and waves.
+* **The older games' tracks finished:** rivers that flow, ice and frozen falls, a sea round Corsica and Hawaii, lamps that light the tunnels, grass, cinema colours for each place of N.I.C.E. 1.
+* Dirt and snow that build up on the cars and wear off again.
 * Photo mode; replays with television cameras and slow motion.
 
 ### Driving
 * World Racing 2's physics rebuilt from the original and compared with it piece by piece. Cars of N.I.C.E. keep theirs.
-* Up to seven opponents without rubber band and extra grip, unless you want the original's.
+* Up to seven opponents without rubber band and extra grip, unless you want the original's. As an option they adapt to you from race to race, by the original's own rule.
 * Crashes: dents, scratches, doors and bonnets that swing and fall off, breaking windows and trees, smoke, fire, cars that float and sink. As in the original, stronger, or off.
 * Set-up for each car, ghost car, ideal line in colours with braking points, a pointer back to the track, gears by hand, steering wheel, aids as switches.
 * Street traffic with right of way, indicators, sirens, and engines you can hear.
@@ -80,13 +101,14 @@ Up to eight cars, computer drivers fill the grid. Everybody needs openWR2CE and 
 2. The others: Multiplayer, pick the game from the list, or type the host's address. Then "Ready".
 3. The host starts. Afterwards all are back in the lobby.
 
-The host's rules count for all. Only lap races, without street traffic and weapons. No password: only for networks you trust. New: tried with several programs on one computer, not yet on two.
+The host's rules count for all. Only lap races, without street traffic and weapons. No password: only for networks you trust. **Experimental:** tried with several programs on one computer, not yet on two.
 
 ## Where the switches are
 
 | What | Where |
 |---|---|
 | street and lost cars; traffic on race circuits; N.I.C.E. 1's night sky; style, language, films, tips | Options, Extras |
+| opponents that adapt to you | Options, Extras, "Opponents adapt" |
 | original or modern picture, single effects | Options, Graphics (key G) |
 | tracks of N.I.C.E. | the track menu, behind World Racing 2's |
 | hidden cars | the car menu, groups "Lost cars" and "Street vehicles" |
@@ -103,16 +125,14 @@ The host's rules count for all. Only lap races, without street traffic and weapo
 
 Open: more test drives by people, above all in the LAN. Ideas, not planned: telemetry, rewinding.
 
-## Build and start
-
-Needs a graphics card with Vulkan 1.3.
+## Build it yourself
 
 * Windows: Visual Studio 2022, the [Vulkan SDK](https://vulkan.lunarg.com/sdk/home) and SDL3's package for Visual Studio
   (`SDL3-devel-...-VC.zip` from [its releases](https://github.com/libsdl-org/SDL/releases)) unpacked as `deps\SDL3`; then `build.cmd`
   makes `build\openwr2ce.exe`.
 * Linux: gcc, SDL3 and the Vulkan headers (Debian: `libsdl3-dev libvulkan-dev`); then `./build.sh` makes `build-linux/openwr2ce`. For music other than .wav an installed `ffmpeg` is needed.
 
-It asks once for the folder of the game, and with the first car once for that of N.I.C.E. 2.
+## Keys
 
 | | Keys | Gamepad |
 |---|---|---|

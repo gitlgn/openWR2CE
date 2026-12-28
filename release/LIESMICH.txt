@@ -1,0 +1,69 @@
+openWR2CE @VERSION@
+=================
+
+Eine neue Engine für das Rennspiel World Racing 2 - Champion Edition (Synetic): seine
+Landschaften, Autos, Karriere und Menüs mit einem modernen Bild neben dem originalen, Rennen im
+LAN und wahlweise die Strecken, Autos und Karrieren von N.I.C.E. 2 und N.I.C.E. 1.
+
+Das Spiel selbst ist NICHT enthalten. Du brauchst deine eigene Installation von World Racing 2 -
+Champion Edition: https://store.steampowered.com/app/1301010/
+
+Das ist eine Beta: Rechne mit Fehlern und melde sie bitte (siehe unten).
+Die Menüs zeigen die Texte des Spiels in deiner Sprache, unsere eigenen Zusätze sind englisch.
+
+
+Voraussetzungen
+---------------
+* Windows 10 oder 11, 64 Bit
+* eine Grafikkarte mit Vulkan 1.3 und aktuellem Treiber; Raytracing ist freiwillig
+* World Racing 2 - Champion Edition, installiert
+* wahlweise: N.I.C.E. 2 und N.I.C.E. 1 ("Have a N.I.C.E. day!"), zum Beispiel von GOG.com
+
+
+Start
+-----
+1. Den Ordner dorthin entpacken, wo du schreiben darfst, nicht nach "C:\Programme".
+2. openwr2ce.exe starten. Windows warnt eventuell, weil sie nicht signiert ist:
+   "Weitere Informationen", "Trotzdem ausführen".
+3. Den Ordner von World Racing 2 wählen, in dem "Scenarios" liegt.
+   (Steam: Rechtsklick auf das Spiel, Verwalten, Lokale Dateien durchsuchen.)
+
+Nach N.I.C.E. 2 wird bei dessen erstem Auto oder dessen erster Strecke gefragt. N.I.C.E. 1 von GOG
+wird dann von selbst gefunden. Die Spiele werden nur gelesen, nie verändert. Auch deine Karriere im
+Original bleibt unberührt.
+
+
+Tasten
+------
+Menü            Pfeile, Enter, Rücktaste, Maus oder Gamepad
+Fahren          Pfeile oder W A S D; Leertaste Handbremse, Strg links Nitro, R zurück auf die Straße
+Tab, F          nächste Ansicht, Blick zurück
+G               originales oder modernes Bild
+F8, Esc         Fotomodus, Pause
+Ändern unter Optionen, Steuerung. Gamepads und Lenkräder gehen auch.
+
+
+Dateien neben dem Programm
+--------------------------
+openwr2ce.ini             Einstellungen
+openwr2ce-career.txt      Karriere
+openwr2ce-player.txt      Name, Autos, Geld, Kennzeichen
+openwr2ce.log             Log des letzten Starts (.old: das davor)
+replays, ghosts, pictures entstehen beim Spielen
+
+Update: die neuen Dateien über die alten kopieren; alles oben Genannte bleibt.
+Zu langsam? Optionen, Grafik: zuerst "Ray tracing" aus, dann "Resolution" senken.
+
+
+Ein Problem melden
+------------------
+https://github.com/gitlgn/openWR2CE/issues
+Bitte schreib, was du gemacht hast und was passiert ist, und häng openwr2ce.log von direkt danach
+an. Die Seite ist öffentlich: Im Log stehen Grafikkarte und Einstellungen, manchmal Ordnernamen.
+
+
+Lizenz
+------
+openWR2CE: GNU General Public License, Version 3 oder später (LICENSE.txt), Quelltext auf der Seite oben.
+SDL3.dll: zlib-Lizenz (LICENSE-SDL3.txt).
+World Racing 2 und N.I.C.E. sind Marken ihrer Inhaber; dieses Projekt hat mit ihnen nichts zu tun.
