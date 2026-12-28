@@ -25,6 +25,7 @@
 #include "music.h"
 #include "nice1/nice1.h"
 #include "skin.h"
+#include "flags.h"
 #include "wr2car.h"
 #include "wr2front.h"
 #include "wr2rest.h"
@@ -55,6 +56,10 @@ static int picture(const char *path)                     /* below FrontEnd/Daten
     if (g_npics == (int)SDL_arraysize(g_pic)) return 0;
     const int dial = !strncmp(path, "tacho", 5), sign_ = !strcmp(path, "d_symbol") || !strcmp(path, "Pfeile") || !strcmp(path, "Font1_big") || !strcmp(path, "filmstreifen") || !strcmp(path, "InstRepLogo");
     const int shape = !strcmp(path, "white letters"), sign = shape || sign_;       /* those of Font1_big, only their shape */
+    if (!strncmp(path, "flag:", 5)) {                    /* ours */
+        static uint8_t cloth[FLAG_SIZE * FLAG_SIZE * 4]; memset(&p, 0, sizeof p), p.w = p.h = FLAG_SIZE, p.levels = 1, p.kind = 4, p.data[0] = cloth, p.size[0] = sizeof cloth;
+        snprintf(g_pic[g_npics].path, sizeof g_pic->path, "%s", path); return g_pic[g_npics++].number = flag_draw(path + 5, cloth) ? draw_menu_picture(&p) : 0;
+    }
     snprintf(g_pic[g_npics].path, sizeof g_pic->path, "%s", path), snprintf(full, sizeof full, dial ? "%s/stdstuff/tachos/%s.ptx" : sign ? "%s/stdstuff/%s.ptx" : "%s/FrontEnd/Daten/%s", g_game, shape ? "Font1_big" : path), i = 0;
     if (dial || sign ? wr2_load_picture(full, &p) : wr2_load_tga(full, &p)) !strcmp(path, "Font1_big") ? small_letters(&p) : shape ? whiten(&p) : (void)0, i = draw_menu_picture(&p), wr2_free_picture(&p); else fprintf(stderr, "%s is missing or damaged\n", full);
     return g_pic[g_npics++].number = i;
@@ -545,7 +550,7 @@ static void small_map(const series_race *r, float x, float y, float size)
 }
 static const char *flag_of(const char *folder)
 {
-    static const char *const f[][2] = {{"Arizona", "flagusa"}, {"Germany", "flaggermany"}, {"Deutschl", "flaggermany"}, {"Hawaii", "FlagHawaii"}, {"Italien", "FlagItaly"}, {"Egypt", "FlagEgypt"}}; int i;
+    static const char *const f[][2] = {{"Arizona", "flagusa"}, {"Germany", "flaggermany"}, {"Deutschl", "flaggermany"}, {"Hawaii", "FlagHawaii"}, {"Italien", "FlagItaly"}, {"Egypt", "FlagEgypt"}, {"N1Egypt", "FlagEgypt"}}; int i;
     for (i = 0; i < (int)SDL_arraysize(f); i++) if (!SDL_strcasecmp(f[i][0], folder)) return f[i][1];
     return NULL;
 }
@@ -581,7 +586,7 @@ static void page_track(int scene)
     static const char *const behind[] = {"", "Italy", "Egypt", "Hawaii", "Miami", "Testcenter", "HHeimRing"}, *const flag[] = {"", "FlagItaly", "FlagEgypt", "FlagHawaii", "flagusa", "flaggermany", "flaggermany"};
     char a[64], b[64], t[64]; const int now = track_now(), s = scenery_now();
     if (s < 7) snprintf(a, sizeof a, "sceneries/BG_%s.tga", behind[s]), snprintf(b, sizeof b, "sceneries/%s.tga", flag[s]);
-    else { const char *f = flag_of(g_land[s - 7].folder); if (f) snprintf(b, sizeof b, "sceneries/%s.tga", f); else snprintf(b, sizeof b, "Logos/Drive.tga"); }
+    else { const char *f = flag_of(g_land[s - 7].folder); if (f) snprintf(b, sizeof b, "sceneries/%s.tga", f); else if (flag_draw(g_land[s - 7].folder, NULL)) snprintf(b, sizeof b, "flag:%s", g_land[s - 7].folder); else snprintf(b, sizeof b, "Logos/Drive.tga"); }
     frame(T(12), b, offer(PROFILE_TRACK, now), scene, s < 7 ? a : NULL);
     long_list(PROFILE_TRACK, scenery_name(s));
     if (g_front.track[now].way) way_map(now, 196, 170, 232); else if (s > 6) line_map(now, 196, 170, 232); else image(g_front.track[now].map, 196, 170, 232, 232, 255, 255, 255, 255);

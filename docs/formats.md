@@ -845,6 +845,8 @@ Read from the installed game while the race is loaded. N.I.C.E. 1's tracks take 
 
 ## N.I.C.E. 1 (src/nice1/, src/drive.c)
 Formats: opennice's documentation. `src/nice1/` turns its files into those of N.I.C.E. 2 while reading, so nothing else needs to know them. The folder: `nice1=` in `openwr2ce.ini`, `--nice1`, on Windows else the installed GOG game. Tracks `n2_N1Egypt1` .. `n2_N1Bonus1` (25, each four ways), cars `N1Impala`, `N1Mustang`, `N1Hellcat`.
+* **Wheels of its cars** (ours, `n1car.c`): the painted wheels on the sides are made dark and the turning ones stand in front of the body, also where it bulges (Impala); the physics keep their track.
+* **Flags** (ours, `src/flags.c`): the track page shows World Racing 2's five flags where the land has one, else one drawn in their shape: also the city's for Chicago, the state's for Cactus (Arizona), France's for Corsica, Mexico's for Maya, Russia's for Moscow, our own for Arctic and Sci-Fi, a finish flag for the bonus track.
 Loops and gaps cannot be driven by the laws of either physics; the original bends them too. From opennice (`ride` in `src/drive.c`), for all cars of all games:
 * In a loop gravity only acts along the car's way (4.69 m/s2). Upside down below 80 km/h the car falls. A player on the gas is pushed up to 120 km/h, a computer driver is never slower than 104.
 * Over a gap a car faster than 54 km/h is carried far enough to land behind it.
