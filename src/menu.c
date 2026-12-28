@@ -444,7 +444,7 @@ void menu_paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints 
 static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paints + by + g_paints) % g_paints; }
 
 /* ---- pages */
-enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_SURF, G_TREES, G_CITY, G_ALIVE, G_TUNNELS, G_ROCK, G_LAND, G_FILTER, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
+enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_SURF, G_TREES, G_CITY, G_ALIVE, G_TUNNELS, G_ROCK, G_LAND, G_FILTER, G_SCENIC, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
 static const char *const g_day[3] = {"Tunnel lights by day", "Light on dark rock", "Far horizon, mood"};      /* as DAY_... of draw.h; N.I.C.E. 1 */
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}, {"Surf on beaches", G_SURF, LOOK_SURF}, {"Full trees", G_TREES, LOOK_TREES}, {"City lights", G_CITY, LOOK_CITY}, {"Sand and boats", G_ALIVE, LOOK_ALIVE}};
 enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_AROUND, O_ENGINES, O_MUSIC, O_TUNES, O_MENU, OPTION_ROWS };
@@ -854,6 +854,7 @@ static void page_graphics(int scene)
     for (i = 0; i < (int)SDL_arraysize(g_switch); i++) option(g_switch[i].name, g_c->off & g_switch[i].bits ? "Off" : "On", g_switch[i].row);
     for (i = 0; i < 3; i++) option(g_day[i], g_c->extra[EXTRA_NO_DAY] >> i & 1 ? "Off" : "On", G_TUNNELS + i);
     option("Cinema colours", g_c->extra[EXTRA_FILTER] == 2 ? "Off" : g_c->extra[EXTRA_FILTER] ? "Strong" : "Subtle", G_FILTER);
+    option("Sea, cows and crowds", g_c->extra[EXTRA_NO_SCENIC] ? "Original" : "New", G_SCENIC);
     option("Full screen", g_c->full ? "On" : "Off", G_FULL), option("Picture", g_c->modern ? "Modern" : "Original", G_LOOK), option("Ray tracing", g_c->rays < 0 ? "Not on this card" : g_c->rays ? g_c->rays > 1 ? "Full" : "Light, shadows" : "Off", G_RAYS), option("Motion blur", g_c->blur ? g_c->blur > 1 ? "Strong" : "Light" : "Off", G_BLUR), option("Lens drops", g_c->glass ? "On" : "Off", G_GLASS);
     { static const char *const how[4] = {"Original", "N.I.C.E. 1 jet", "Real car", "Arcade blue"}; option("Exhaust flames", how[g_c->flames & 3], G_FLAMES); }
 }
@@ -1666,6 +1667,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_GRAPHICS && row >= G_LAMPS && row <= G_ALIVE) { const int b = g_switch[row - G_LAMPS].bits; g_c->off = g_c->off & b ? g_c->off & ~b : g_c->off | b; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row >= G_TUNNELS && row <= G_LAND) { g_c->extra[EXTRA_NO_DAY] ^= 1 << (row - G_TUNNELS); return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_FILTER) { g_c->extra[EXTRA_FILTER] = ((g_c->extra[EXTRA_FILTER] + 1) % 3 + by + 3) % 3, g_c->extra[EXTRA_FILTER] = (g_c->extra[EXTRA_FILTER] + 2) % 3; return MENU_CHANGED; }
+    else if (g_page == MENU_GRAPHICS && row == G_SCENIC) { g_c->extra[EXTRA_NO_SCENIC] = !g_c->extra[EXTRA_NO_SCENIC]; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_FULL) { g_c->full = !g_c->full; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_RAYS) { if (g_c->rays < 0) return 0; g_c->rays = (g_c->rays + by + 3) % 3; return MENU_CHANGED; }
     else if (g_page == MENU_GRAPHICS && row == G_BLUR) { g_c->blur = (g_c->blur + by + 3) % 3; return MENU_CHANGED; }

@@ -2095,7 +2095,7 @@ int main(int argc, char **argv)
     g_looks = v.look, sky_begin(240), sky_now((v.look & LOOK_RAIN) != 0, 0), drive_ease(g_ease / 100.f), t0 = SDL_GetTicksNS();
     g_night = weather == 4, weather = g_night ? 2 : weather;          /* the game has no night: its day, without the sun */
     if (!world_load(g_folder, g_nice2, scen, weather, track, &s, why, sizeof why)) return stop(quiet, why);
-    night_by_day = !g_night && night_nice1(&s), v.day = DAY_ALL & ~g_last.extra[EXTRA_NO_DAY], v.filter = (g_last.extra[EXTRA_FILTER] + 1) % 3;
+    night_by_day = !g_night && night_nice1(&s), v.day = DAY_ALL & ~g_last.extra[EXTRA_NO_DAY], v.filter = (g_last.extra[EXTRA_FILTER] + 1) % 3, v.scenic = !g_last.extra[EXTRA_NO_SCENIC];
     if (night_by_day && !night_load(&s, weather, &g_fixed)) return stop(quiet, "out of memory");
     if (g_night) { night_heaven sky_; if (!night_load(&s, weather, &g_fixed)) return stop(quiet, "out of memory"); night_sky(23, 42, .5f, &sky_), memcpy(v.stars, sky_.stars, sizeof v.stars), v.night = 1, v.heaven = g_last.extra[EXTRA_GREY]; }
     drive_nice2_breaks(g_frail = g_film.file ? film_from()->things >> 3 & 1 : g_last.frail);
@@ -2226,7 +2226,7 @@ int main(int argc, char **argv)
                 if (g_lan.on && (k == MENU_AGAIN || k == MENU_PHOTO || k == MENU_WATCH || k == MENU_KEEP)) continue;
                 switch (k) {
                 case MENU_ON: menu_open(MENU_CLOSED); break;
-                case MENU_CHANGED: settings(win, &m), v.day = DAY_ALL & ~g_last.extra[EXTRA_NO_DAY], v.filter = (g_last.extra[EXTRA_FILTER] + 1) % 3, drive_ease(g_ease / 100.f), harder(m.strength), v.look = look_of(m.modern), told = 0; if (g_last.damage != m.damage) { g_last.damage = m.damage, remember(1); if (driving) mend(1); } break;
+                case MENU_CHANGED: settings(win, &m), v.day = DAY_ALL & ~g_last.extra[EXTRA_NO_DAY], v.filter = (g_last.extra[EXTRA_FILTER] + 1) % 3, v.scenic = !g_last.extra[EXTRA_NO_SCENIC], drive_ease(g_ease / 100.f), harder(m.strength), v.look = look_of(m.modern), told = 0; if (g_last.damage != m.damage) { g_last.damage = m.damage, remember(1); if (driving) mend(1); } break;
                 case MENU_RETIRE: next = 9, leave = 1; break;
                 case MENU_PHOTO: if (driving) menu_open(MENU_CLOSED), photo_open(&v, yaw, pitch); break;
                 case MENU_WATCH: menu_loading(w, h, 0), draw_plain(), draw_show(); if (film_play(why, sizeof why)) film_look(-1, &v, &yaw, &pitch), menu_open(MENU_CLOSED); else fprintf(stderr, "%s\n", why); t0 = SDL_GetTicksNS(); break;
