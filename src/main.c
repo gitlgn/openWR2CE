@@ -510,7 +510,7 @@ static int dazzles(void)
 static int g_signals /* what the driver does: horn 1, headlights 2, indicators 4 left, 8 right */, g_shown /* the same in the last step: also of a replay */;
 static int fixed_lamps(const draw_view *v, const lamp *cars, int n, const lamp **all)
 {
-    static const float power[NIGHT_KINDS] = {95, 14, 1500, 2.2f, 1.2f, 90, 190, 130}; static lamp o[LAMPS]; night_choice c[LAMPS]; int i, k, got; static const float look[3] = {0, -1, 0}; static float high = 1;
+    static const float power[NIGHT_KINDS] = {95, 14, 1500, 2.2f, 1.2f, 90, 190, 60}; static lamp o[LAMPS]; night_choice c[LAMPS]; int i, k, got; static const float look[3] = {0, -1, 0}; static float high = 1;
     { static float then; const float dt = SDL_clamp(v->time - then, 0, .1f); then = v->time, high = SDL_clamp(high + (dazzles() && !(g_shown & 2) ? -dt : dt) / .35f, 0, 1); }
     n = SDL_min(n, 64), memcpy(o, cars, (size_t)n * sizeof *o);
     for (i = 0; i < n && night_by_day != 2; i++) if (o[i].beam) { const float *p = g_pose[1].pos, *a = o[i].at; if (hypotf(a[0] - p[0], a[2] - p[2]) < 35 && fabsf(a[1] - p[1]) < 25) o[i].reach += 1800 * high; }
@@ -524,8 +524,8 @@ static int fixed_lamps(const draw_view *v, const lamp *cars, int n, const lamp *
         for (s = sqrtf(q->right[0] * q->right[0] + q->right[1] * q->right[1] + q->right[2] * q->right[2]), k = 0; k < 3; k++) q->right[k] /= s;
     }
     for (i = 0; i < g_fixed.n; i++) {                    /* seen from below and from the side they glow too */
-        static const float glow[NIGHT_KINDS] = {22, 14, 60, 9, 7, 0, 22, 12}; const night_lamp *l = &g_fixed.lamp[i]; float d[3], s; uint8_t colour[4];
-        if (l->kind == NIGHT_CITY || (g_fixed.without >> l->kind & 1)) continue;            /* its picture shows it */
+        static const float glow[NIGHT_KINDS] = {22, 14, 60, 9, 7, 0, 22, 0}; const night_lamp *l = &g_fixed.lamp[i]; float d[3], s; uint8_t colour[4];
+        if (l->kind == NIGHT_CITY || l->kind == NIGHT_TUNNEL || (g_fixed.without >> l->kind & 1)) continue;            /* its picture or its glass shows it */
         for (k = 0; k < 3; k++) d[k] = v->eye[k] - l->pos[k];
         if ((s = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])) > 9000 || s < 1 || night_shine(l, v->time) <= 0 || night_down(g_place, l)) continue;
         for (k = 0; k < 3; k++) d[k] /= s, colour[k] = (uint8_t)(255 * powf(l->colour[k], 1 / 2.2f));

@@ -156,7 +156,7 @@ static int from_lenses(const wr2_scenery *s, night_lamps *o)
         if (t == o->n) {
             if (!(l = add(o, LENS[lens - 1].street ? NIGHT_POST : NIGHT_TUNNEL, mid))) break;
             for (k = 0; k < 3; k++) l->colour[k] = LENS[lens - 1].colour[k] * LENS[lens - 1].much;
-            if (LENS[lens - 1].street) l->reach = 420, l->cone = .15f, l->size = 6; else l->reach = 420, l->cone = -1, l->size = 14;
+            if (LENS[lens - 1].street) l->reach = 420, l->cone = .15f, l->size = 6; else l->reach = 420, l->cone = -.55f, l->size = 14;
         } else for (l = &o->lamp[t], k = 0; k < 3; k++) l->pos[k] = (l->pos[k] * many[t] + mid[k]) / (many[t] + 1);
         many[t]++;
     }
