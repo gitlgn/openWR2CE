@@ -5,7 +5,7 @@ It starts with the menu: arrows, Enter and Backspace, mouse or gamepad; L (gamep
 Without the menu, by keys: Enter = get into the car and out again. Drive with the arrows or W A S D, Space handbrake, left Ctrl nitro (if the race gives any: options or career), R back on the road (and, when no race is on, a car as new), mouse button held = look around.
 Tab = next view (far, near, driver, bonnet, bumper), F looks back while held, E and Q = gears up and down (Options, Gearbox: automatic, by hand, or by hand with reverse as a gear of its own).
 Gamepad: left stick, triggers, A handbrake, X nitro, Y back on the road, RB and LB gears, B looks back, Back = next view, right stick looks around; it shakes with blows, sliding tyres and rough ground.
-Steering wheel (tested without one so far): set up as Logitech's G920, it pulls with the front tyres. All of this can be changed under Options, Controls and Steering; if the wheel pulls the wrong way, take a negative force.
+Steering wheel (tested with a real one): set up as Logitech's G920, it pulls with the front tyres. All of this can be changed under Options, Controls and Steering; if the wheel pulls the wrong way, take a negative force.
 
 Replays: from the pause and after a race, kept ones in the main menu. Space pauses, left and right wind by 10 s, up and down change the speed, Tab the view (television, round the car, or as when driving), C the car, Esc ends. They lie in `replays`, the best laps for the ghost car in `ghosts`, both beside the program.
 The gap to the best lap and the time of each third of a lap stand beside the clock (Options, Display).

@@ -24,7 +24,6 @@ Needs Windows 10 or 11 (64 bit) and a graphics card with Vulkan 1.3 and a curren
 
 * Tested on one PC with an AMD card, with the game from Steam. NVIDIA, Intel and the GOG version: please tell us.
 * LAN has only been tried with several programs on one computer. It has no password: only for networks you trust.
-* Steering wheels are built in, but have not been tried with a real one.
 * What openWR2CE adds to the menus is in English; the rest is in your game's language.
 * Linux: no download yet, but it builds from source. Tried with a software renderer only.
 * Your career in the original is not carried over and not touched.
