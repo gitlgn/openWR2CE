@@ -817,6 +817,7 @@ static int find_wr2(const char *code, int want)
 /* the same out of both games (others: 1 = N.I.C.E. 2, 2 = by turns), by how soon a car is at 100 km/h */
 typedef struct { char code[32]; float off; int nice; } candidate;
 static int by_off(const void *a, const void *b) { const candidate *x = a, *y = b; return x->off < y->off ? -1 : x->off > y->off ? 1 : SDL_strcmp(x->code, y->code); }
+static void loads(float part);
 static int find_rivals(const char *code, int want, int others)
 {
     char dir[600], why[300]; candidate *c = NULL; int n = 0, i, k, got = 0; wr2_car_data d; float mine = 0; const int own = code[0] == '@', kin = code[0] == '~' && (!others || !nice2_is_game(g_nice2)) /* they among themselves */; int k1, k2;
@@ -833,6 +834,7 @@ static int find_rivals(const char *code, int want, int others)
         if (k && !kin) for (i = 0; i < nice1_cars(); i++) folders_one(&l, dir, nice1_car(i));
         if ((more = SDL_realloc(c, ((size_t)n + (size_t)l.n + 1) * sizeof *c))) for (c = more, i = 0; i < l.n; i++) {
             float s;
+            loads((k + (float)i / l.n) * .35f);
             if (strlen(l.name[i]) + 2 >= sizeof c->code || (k != own && !SDL_strcasecmp(l.name[i], code + own))) continue;
             s = k ? drive_nice2_to_100(g_nice2, l.name[i]) : wr2_car_facts(g_folder, l.name[i], &d, why, sizeof why) ? d.to_100 : 0;
             if (s > 0) snprintf(c[n].code, sizeof c->code, "%s", l.name[i]), c[n].nice = k, c[n].off = fabsf(logf(s / mine)), c[n].off += g_rough ? class_of(k, l.name[i], k ? 0 : d.klass, 1) == 4 ? 0 : OTHER_CLASS : g_alike && class_of(k, l.name[i], k ? 0 : d.klass, k == own) != (k == own ? k2 : k1) ? OTHER_CLASS : 0, n++;
@@ -845,7 +847,7 @@ static int find_rivals(const char *code, int want, int others)
         for (i = 0; i < n && (c[i].off > 1e8f || c[i].nice != turn); i++) ;
         if (i == n) for (i = 0; i < n && c[i].off > 1e8f; i++) ;
         if (i == n) break;
-        c[i].off = 1e9f, g_nicer = c[i].nice, r = take_rival(got, c[i].code, got % 3), g_nicer = 0;
+        loads(.7f + .3f * got / want), c[i].off = 1e9f, g_nicer = c[i].nice, r = take_rival(got, c[i].code, got % 3), g_nicer = 0;
         if (r < 0) break;
         got += r;
     }
@@ -884,7 +886,7 @@ static int camp_rivals(void)
     int i, n = 0, k;
     for (i = 1; i < g_camp.cars; i++) {
         const campaign_car *c = &g_camp.car[i];
-        g_nicer = 1, k = take_rival(n, c->car, c->paint); if (!k) k = take_rival(n, g_camp.car[0].car, n % 3);
+        loads((float)i / g_camp.cars), g_nicer = 1, k = take_rival(n, c->car, c->paint); if (!k) k = take_rival(n, g_camp.car[0].car, n % 3);
         g_nicer = 0; if (k <= 0) break;
         snprintf(g_other_name[n], sizeof g_other_name[0], "%s", c->name), n++;
     }
@@ -1802,6 +1804,47 @@ static int film_keep(void)
     snprintf(path, sizeof path, "%s/%02d-%02d-%02d %02d.%02d %s %d %.12s.replay", g_films, d.year % 100, d.month, d.day, d.hour, d.minute, f->scenery, f->track, f->car[0] == '@' ? f->car + 1 : f->car);
     return film_save(path);
 }
+/* ---- the program starts anew for another scenery and for the menu: the window of the old one stays until the new one has a picture. A file says so, the new one takes it away */
+#define LEAVING beside("openwr2ce-leaving.tmp")
+static SDL_Window *g_unseen;                             /* there, but nothing is in it yet */
+static void appears(void) { if (g_unseen) SDL_SetWindowOpacity(g_unseen, 1), SDL_RaiseWindow(g_unseen), g_unseen = NULL, SDL_RemovePath(LEAVING); }
+static int shown(void)
+{
+    const int ok = draw_show();
+    if (g_unseen) SDL_Delay(30), appears();              /* it takes a moment to the screen */
+    return ok;
+}
+static void stays(const char *const *cmd, int w, int h, int picture)
+{
+    char self[600]; const char *all[73]; int n; for (n = 0; n < 72 && cmd[n]; n++) all[n] = cmd[n];
+    all[n] = NULL, snprintf(self, sizeof self, "%s", cmd[0]), all[0] = self;             /* beside() has one place for all it says */
+    const int flag = SDL_SaveFile(LEAVING, "", 0); const Uint64 from = SDL_GetTicks(); SDL_Process *p; int code; SDL_Event e; SDL_PathInfo i;
+    SDL_SetHint(SDL_HINT_VIDEO_MINIMIZE_ON_FOCUS_LOSS, "0"), controls_rest(), sound_hold(1), music_close();
+    if ((p = SDL_CreateProcess(all, false))) {
+        while (flag && SDL_GetTicks() - from < 10000 && SDL_GetPathInfo(LEAVING, &i) && !SDL_WaitProcess(p, false, &code)) {
+            while (SDL_PollEvent(&e)) if (e.type == SDL_EVENT_QUIT) goto over;
+            if (picture) { menu_loading(w, h, 0, -1), draw_plain(); if (!draw_show()) break; }
+            SDL_Delay(15);
+        }
+        SDL_Delay(60);
+over:   SDL_DestroyProcess(p);
+    }
+    if (flag) SDL_RemovePath(LEAVING);
+}
+/* ---- while it loads: a picture that goes on, so that the window is never taken for dead (Windows paints over those) */
+static struct { int on, test, w, h, tip, times; Uint64 last, longest; float from, to, part; } g_loads;
+static void loads(float part)                            /* 0 .. 1 of the stage */
+{
+    const Uint64 now = SDL_GetTicks();
+    if (!g_loads.on) return;
+    g_loads.part = SDL_max(g_loads.part, g_loads.from + (g_loads.to - g_loads.from) * SDL_clamp(part, 0, 1));
+    if (now - g_loads.last < 50) return;
+    if (g_loads.last) g_loads.longest = SDL_max(g_loads.longest, now - g_loads.last);
+    if (!g_loads.test) SDL_PumpEvents();
+    menu_loading(g_loads.w, g_loads.h, g_loads.tip, g_loads.part), draw_plain(), g_loads.times++, g_loads.last = SDL_GetTicks();
+    if (g_loads.test) draw_picture(NULL); else shown();
+}
+static void loads_stage(float to) { g_loads.from = g_loads.part = SDL_max(g_loads.part, g_loads.to), g_loads.to = to, loads(0); }
 /* the menu before anything is loaded; 1 = drive, 0 = leave, -1 = the card is lost */
 /* Alt+Enter or F11, everywhere */
 static int screen_key(SDL_Window *win, const SDL_Event *e)
@@ -1854,7 +1897,7 @@ static int choose(SDL_Window *win, int *w, int *h, menu_choice *m)
     SDL_Event e; int r; Uint64 calm = SDL_GetTicks();
     for (;;) {
         if (menu_page() != MENU_MAIN || !m->extra[EXTRA_WATCH]) calm = SDL_GetTicks();
-        else if (SDL_GetTicks() - calm > 60000) { calm = SDL_GetTicks(); if (more_attract()) { menu_loading(*w, *h, more_tip()), draw_plain(); return draw_show() ? 1 : -1; } }
+        else if (SDL_GetTicks() - calm > 60000) { calm = SDL_GetTicks(); if (more_attract()) return 1; }
         while (SDL_PollEvent(&e)) {
             if (e.type >= SDL_EVENT_KEY_DOWN && e.type < SDL_EVENT_CLIPBOARD_UPDATE && e.type != SDL_EVENT_JOYSTICK_AXIS_MOTION && e.type != SDL_EVENT_GAMEPAD_SENSOR_UPDATE && e.type != SDL_EVENT_GAMEPAD_AXIS_MOTION && e.type != SDL_EVENT_JOYSTICK_UPDATE_COMPLETE && e.type != SDL_EVENT_GAMEPAD_UPDATE_COMPLETE && e.type != SDL_EVENT_JOYSTICK_BATTERY_UPDATED) calm = SDL_GetTicks();
             if (hands(&e)) continue;
@@ -1866,13 +1909,13 @@ static int choose(SDL_Window *win, int *w, int *h, menu_choice *m)
             if (m->changed) m->changed = 0, career_file(1), series_file(1);
             if (r == MENU_QUIT) { lan_leave(0); return 0; }
             if (r == MENU_CHANGED) g_last.damage = m->damage, g_strength = m->strength, settings(win, m);
-            if (r == MENU_GO) { menu_loading(*w, *h, more_tip()), draw_plain(); return draw_show() ? 1 : -1; }
+            if (r == MENU_GO) return 1;
         }
         if (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) { SDL_Delay(50); continue; }
         lobby_step();
-        if (lobby_starts()) { menu_loading(*w, *h, more_tip()), draw_plain(); return draw_show() ? 1 : -1; }
+        if (lobby_starts()) return 1;
         menu_draw(*w, *h, 0), draw_plain();
-        if (!draw_show()) return -1;
+        if (!shown()) return -1;
     }
 }
 static int by_size(const void *a, const void *b) { double x = *(const double *)a, y = *(const double *)b; return (x > y) - (x < y); }
@@ -1982,6 +2025,7 @@ int main(int argc, char **argv)
         else if (!strcmp(a, "--menu") && left) { if ((page = menu_named(argv[++i])) < 0) leaf = argv[i], page = MENU_SHEET; }
         else if (!strcmp(a, "--extra") && left > 1) { const int k = atoi(argv[++i]); g_last.extra[SDL_clamp(k, 0, EXTRAS - 1)] = atoi(argv[++i]); }
         else if (!strcmp(a, "--picks") && left) picks = argv[++i];
+        else if (!strcmp(a, "--loads")) g_loads.test = 1;      /* for tests: the picture while loading is drawn without a window, too */
         else if (!strcmp(a, "--wav") && left) wav = argv[++i];
         else if (!strcmp(a, "--blind") && left >= 2) blind = (float)atof(argv[++i]), blind = SDL_clamp(blind, 0, 600), blind_steer = (float)atof(argv[++i]), blind_shove = strchr(argv[i], 's') ? (float)atof(strchr(argv[i], 's') + 1) : 0, blind_hand = strchr(argv[i], 'h') != NULL, blind_up = strchr(argv[i], 'u') != NULL, blind_boost = strchr(argv[i], 'n') != NULL, blind_brake = strchr(argv[i], 'b') ? 1 : strchr(argv[i], 'r') ? 600 : 0, blind_still = strchr(argv[i], 'z') != NULL, driving = 1;
         else if (!strcmp(a, "--pilot") && left) pilot_part = (float)atof(argv[++i]), pilot_part = SDL_clamp(pilot_part, 0, 3600), pilot = (int)ceilf(pilot_part), driving = 1;
@@ -2000,13 +2044,15 @@ int main(int argc, char **argv)
     if (quiet && !shot) return stop(1, "quiet: --shot is missing");
     if (!quiet) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC)) return stop(1, SDL_GetError());
-        if (!(win = SDL_CreateWindow("openWR2CE", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (g_last.full ? SDL_WINDOW_FULLSCREEN : 0) /* from the start: else its empty frame is seen first */))) return stop(0, SDL_GetError());
+        if (!(win = SDL_CreateWindow("openWR2CE", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (g_last.full ? SDL_WINDOW_FULLSCREEN : 0) /* from the start: else its empty frame is seen first */ | SDL_WINDOW_HIDDEN))) return stop(0, SDL_GetError());
+        if (SDL_SetWindowOpacity(win, 0)) g_unseen = win; else SDL_RemovePath(LEAVING);      /* clear as glass until there is a picture */
+        SDL_ShowWindow(win);
         SDL_SetWindowMinimumSize(win, 640, 480), SDL_SetWindowAspectRatio(win, 1.25f, 0);      /* narrower, the menu would lose its sides */
         g_small[0] = w, g_small[1] = h;
         if (g_last.full) SDL_SyncWindow(win); else SDL_GetWindowSize(win, &g_small[0], &g_small[1]);
         SDL_GetWindowSizeInPixels(win, &w, &h);
     }
-    if (!wr2_is_game(g_folder)) { if (quiet || !ask(win, 0)) return stop(1, "folder of World Racing 2 not found"); remember(1); }
+    if (!wr2_is_game(g_folder)) { appears(); if (quiet || !ask(win, 0)) return stop(1, "folder of World Racing 2 not found"); remember(1); }
     if (!draw_init(win, w, h, why, sizeof why)) return stop(quiet, why);
     if (!quiet && page < 0 && code[0]) SDL_HideCursor();              /* it loads a drive: arrow() */
     if (plain && !quiet && page < 0 && !mission) page = MENU_MAIN;
@@ -2054,7 +2100,7 @@ int main(int argc, char **argv)
         for (; picks && *picks; picks += strcspn(picks, ","), picks += *picks == ',') {
             const int row = atoi(picks); const char sign = picks[strspn(picks, "0123456789")];
             menu_draw(w, h, 0);
-            if (*picks == 't' && shot) { menu_loading(w, h, more_tip()), draw_plain(); return draw_picture(shot) ? 0 : 1; }      /* the picture while loading */
+            if (*picks == 't' && shot) { menu_loads(scen, atoi(picks + 1)), menu_loading(w, h, more_tip(), .6f), draw_plain(); return draw_picture(shot) ? 0 : 1; }      /* the picture while loading */
             if (*picks == 'a') cup_go = more_attract(); else if (*picks == 'b') pages_back(); else if (menu_pick(row, sign == '+' ? 1 : sign == '-' ? -1 : 0) == MENU_GO) cup_go = 1;
         }
         if (lan_way && shot && pilot) { const Uint64 from = SDL_GetTicks(); while (!lobby_test(lan_players)) { if (SDL_GetTicks() - from > 60000 || lan_phase() == LAN_OFF) return stop(1, "no race in the LAN"); SDL_Delay(10); } cup_go = 1; }
@@ -2091,7 +2137,11 @@ int main(int argc, char **argv)
         g_film.file = 1, scen = f->scenery, snprintf(code, sizeof code, "%s", f->car), paint = f->paint, track = f->track, weather = f->weather & 15, g_last.rain = (f->weather >> 4 & 7) | (f->weather >> 24 & 1) << 3 ? ((f->weather >> 4 & 7) | (f->weather >> 24 & 1) << 3) - 1 : g_last.rain, g_laps = f->laps, rivals = f->rivals, g_last.knock = f->knock & 7, g_last.others = f->things >> 1 & 3, g_last.arms = f->things >> 4 & 1, g_last.alike = f->things >> 5 & 1, g_last.nitro = f->nitro, g_last.traffic = f->traffic, g_last.damage = f->damage, g_ease = f->ease, g_strength = f->strength, g_on = g_free = f->on == 1 || f->on == 2, memset(&g_task, 0, sizeof g_task), g_task.r = f->race, g_task.soft = f->on == 2, driving = there = 1, node = 0;
         memcpy(g_at, f->at, 12), memcpy(g_ahead, f->ahead, 12);
     }
-    if (!quiet && page < 0 && !mission && menu_load(g_folder, g_nice2, &m)) menu_loading(w, h, more_tip()), draw_plain(), draw_show();       /* straight into a drive: something to see meanwhile */
+    if ((!quiet || g_loads.test) && menu_load(g_folder, g_nice2, &m)) {
+        menu_wears(), g_loads.on = 1, g_loads.w = w, g_loads.h = h, g_loads.tip = more_tip();
+        menu_loads(scen, m.extra[EXTRA_TOLD]), draw_told(loads), loads(0);
+    } else appears();
+    loads_stage(.2f);
     g_looks = v.look, sky_begin(240), sky_now((v.look & LOOK_RAIN) != 0, 0), drive_ease(g_ease / 100.f), t0 = SDL_GetTicksNS();
     g_night = weather == 4, weather = g_night ? 2 : weather;          /* the game has no night: its day, without the sun */
     if (!world_load(g_folder, g_nice2, scen, weather, track, &s, why, sizeof why)) return stop(quiet, why);
@@ -2110,6 +2160,7 @@ int main(int argc, char **argv)
     lamps_make(&g_lamps[0], g_car.spot, code[0] ? g_car.nspots : 0);
     if (code[0] && code[0] != '@' && g_frail) dents_split(&g_car, 2.5f);        /* few corners: nothing would bend */
     if (code[0] && !take_car(&g_car, g_model)) return stop(quiet, "the car does not fit into the graphics card");
+    loads_stage(rivals || g_lan.on ? .6f : .25f);
     if (g_lan.on && !lan_line_up(code, win)) { if (quiet) return stop(1, "the others are not here"); g_rivals = 0, g_lan.alone = 1, memset(g_places, 0, sizeof g_places); }
     if (rivals && code[0]) g_npeople = wr2_load_drivers(g_folder, g_people, (int)SDL_arraysize(g_people)), g_people_from = g_cup ? 0 : track * 3;
     if (rivals && code[0]) g_rivals = g_camp.of ? camp_rivals() : g_on ? (g_alike = 0, career_rivals()) : (g_alike = g_last.alike, g_rough = rough(scen, track, &m), find_rivals(code, rivals, g_last.others));
@@ -2119,12 +2170,13 @@ int main(int argc, char **argv)
     if (code[0] && !s.game) take_traffic(s.name, g_on ? g_task.r.traffic : g_last.knock == RACE_RUSH && armed() ? SDL_max(g_last.traffic, 70) : g_last.traffic);
     if (g_on && (g_task.r.open || g_task.r.mode >= 4)) gate_models();
     if (code[0]) sign_models(), post_model();
-    effect_pictures(), coats(&s, weather);
+    effect_pictures(), coats(&s, weather), loads_stage(.97f);
     if (!draw_scenery(g_folder, &s, &grass, &missing)) return stop(quiet, "the scenery does not fit into the graphics card");
-    free(grass.tuft), free(grass.cell);
+    free(grass.tuft), free(grass.cell), loads_stage(1);
     if (!s.nskies) return stop(quiet, "the scenery has no sky");
     sky = SDL_clamp(sky, 1, s.nskies) - 1;
     g_sandy = old_track(s.name) && (strstr(s.name, "Egypt") || strstr(s.name, "Cactus"));
+    if (g_loads.test) printf("loading: %d pictures, longest pause %d ms\n", g_loads.times, (int)g_loads.longest);
     printf("%s V%d: %d triangles, %d objects, %d files missing, loaded in %.0f ms on %s\n", s.name, weather, s.npolys, s.nobjs, missing, (SDL_GetTicksNS() - t0) / 1e6, draw_card());
     memcpy(back, g_at, 12), memcpy(back + 3, g_ahead, 12);
     for (i = 0; i < 32 && !(code[0] ? park(&s, weather, track, node, placed ? NULL : &v, &yaw, &pitch) : placed || stand(&s, weather, track, node, &v, &yaw, &pitch)); i++) track = track % 32 + 1;
@@ -2229,7 +2281,7 @@ int main(int argc, char **argv)
                 case MENU_CHANGED: settings(win, &m), v.day = DAY_ALL & ~g_last.extra[EXTRA_NO_DAY], v.filter = (g_last.extra[EXTRA_FILTER] + 1) % 3, v.scenic = !g_last.extra[EXTRA_NO_SCENIC], drive_ease(g_ease / 100.f), harder(m.strength), v.look = look_of(m.modern), told = 0; if (g_last.damage != m.damage) { g_last.damage = m.damage, remember(1); if (driving) mend(1); } break;
                 case MENU_RETIRE: next = 9, leave = 1; break;
                 case MENU_PHOTO: if (driving) menu_open(MENU_CLOSED), photo_open(&v, yaw, pitch); break;
-                case MENU_WATCH: menu_loading(w, h, 0), draw_plain(), draw_show(); if (film_play(why, sizeof why)) film_look(-1, &v, &yaw, &pitch), menu_open(MENU_CLOSED); else fprintf(stderr, "%s\n", why); t0 = SDL_GetTicksNS(); break;
+                case MENU_WATCH: menu_loads(NULL, 0), menu_loading(w, h, 0, 0), draw_plain(), shown(); if (film_play(why, sizeof why)) film_look(-1, &v, &yaw, &pitch), menu_open(MENU_CLOSED); else fprintf(stderr, "%s\n", why); t0 = SDL_GetTicksNS(); break;
                 case MENU_KEEP: if ((m.kept = g_kept = film_keep())) film_list(&m); break;
                 case MENU_SETTLE: if (g_lan.on) next = 9, leave = 1; else if (g_camp.of) camp_result(), next = 9, leave = 1; else if (g_cup) series_result(), next = 9, leave = 1; else settle(); break;
                 case MENU_AGAIN:
@@ -2295,7 +2347,7 @@ int main(int argc, char **argv)
         arrow(menu_page() >= 0 ? g_points : !(driving || g_film.on || g_photo.on || g_again.on));
         if (next == 9 && g_free) leave = 1;
         if (next >= 0) {                                 /* another scenery: the program starts anew */
-            char at[5][32], pl[4][32], size[32], wt[8], lk[8], tr[12], nd[12], pt[12], rv[12], lp[12], tf[12]; const char *cmd[72]; SDL_Process *p; float f[5]; int n = 0;
+            char at[5][32], pl[4][32], size[32], wt[8], lk[8], tr[12], nd[12], pt[12], rv[12], lp[12], tf[12]; const char *cmd[72]; float f[5]; int n = 0;
 #ifdef _WIN32
             cmd[n++] = beside("openwr2ce.exe");
 #else
@@ -2322,8 +2374,10 @@ int main(int argc, char **argv)
             if (g_laps && next == 9) snprintf(lp, sizeof lp, "%d", g_laps), cmd[n++] = "--laps", cmd[n++] = lp;
             if (next == 9) snprintf(tf, sizeof tf, "%d", g_last.traffic), cmd[n++] = "--traffic", cmd[n++] = tf, cmd[n++] = "--arrows", cmd[n++] = g_last.arrows == 2 ? "2" : g_last.arrows ? "1" : "0", cmd[n++] = "--map", cmd[n++] = g_last.map ? "1" : "0", cmd[n++] = "--ideal", cmd[n++] = (const char *[]){"0", "1", "2", "3"}[SDL_clamp(g_last.ideal, 0, 3)];
             if (leave) cmd[n++] = "--menu", cmd[n++] = "main"; else if (driving) cmd[n++] = "--drive";
-start:      cmd[n] = NULL, next = -1;
-            if ((p = SDL_CreateProcess(cmd, false))) SDL_DestroyProcess(p), quit = 1;
+start:      cmd[n] = NULL; const int next_ = next; next = -1;
+            i = menu_load(g_folder, g_nice2, &m);
+            if (i) { int to_menu = 0; for (k = 0; k < n; k++) to_menu |= !strcmp(cmd[k], "--menu") || !strcmp(cmd[k], "--lan"); menu_wears(), menu_loads(to_menu ? NULL : next_ == 9 ? s.name : g_names[next_], g_last.extra[EXTRA_TOLD]); }
+            stays(cmd, w, h, i), quit = 1;
         }
         t1 = SDL_GetTicksNS(), dt = (t1 - t0) / 1e9f, dt = SDL_min(dt, .1f), t0 = t1;
         v.passed = dt;
@@ -2381,7 +2435,7 @@ start:      cmd[n] = NULL, next = -1;
         if (driving && menu_page() < 0 && !g_photo.on && !g_again.on) look_back(&v, w, h); else draw_mirror(NULL, 0, 0);
         draw_frame(seen, sky, &c), frames++, seconds += dt, gpu = c.gpu_ms;
         if (picture || shoot) picture = 0, keep_picture();
-        else if (!draw_show()) return stop(0, "the graphics card is lost");
+        else if (!shown()) return stop(0, "the graphics card is lost");
         if (seconds - told > (driving ? .2f : .5f)) {
             char race[80] = "", hard[24] = "as in the original"; int lap = 0; const int place = driving ? place_of(&lap) : 0;
             if (g_strength) snprintf(hard, sizeof hard, "%d %%", g_strength);

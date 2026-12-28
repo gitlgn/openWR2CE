@@ -176,9 +176,10 @@ static void s_dials(skin_img *g)
     int i;
     for (i = 0; i < g->w * g->h; i++) { uint8_t *p = g->px + 4 * (size_t)i; if (p[1] > 60 && p[2] * 2 < p[1] && p[0] * 2 < p[1]) p[0] /= 4, p[1] /= 5, p[2] /= 4; }
 }
+static int s_words;                                      /* the slogan stays */
 static int s_wide_picture(const char *path, wr2_picture *p)
 {
-    skin_img g, e; int ok = 0, x, y;
+    skin_img g, e, whole = {0}; int ok = 0, x, y;
     if (!s_tga(path, &g)) return 0;
     for (x = 0; x < g.w * g.h; x++) g.px[4 * x + 3] = 255;
     if (g.w < 64 || g.h < 64 || !s_picture(p, SKIN_W, SKIN_H)) { s_drop(&g); return 0; }
@@ -186,14 +187,15 @@ static int s_wide_picture(const char *path, wr2_picture *p)
         ok = s_resample(&g, 0, g.h * 20 / 480.f, (float)g.w, g.h * 438 / 480.f, p->data[0], SKIN_W, SKIN_H, 0);
     else if (strstr(path, "LOADING")) {                  /* sideways: asphalt and black sky bear repeating */
         const int w2 = g.h * SKIN_W / SKIN_H, side = (w2 - g.w) / 2;
-        s_wordless(&g);
+        if (s_words && (whole.px = malloc((size_t)g.w * g.h * 4))) whole.w = g.w, whole.h = g.h, memcpy(whole.px, g.px, (size_t)g.w * g.h * 4);
+        s_wordless(&g);      /* the sides are made of it without words */
         if (side >= 0 && g.w >= 40 && side < g.w && (e.px = malloc((size_t)w2 * g.h * 4))) {
             e.w = w2, e.h = g.h;
             for (y = 0; y < g.h; y++) for (x = 0; x < w2; x++) {
                 int s = x - side;
                 if (s < 0 || s >= g.w) { const int past = s < 0 ? -s - 1 : s - g.w, m = past % 72, in = m < 36 ? m : 71 - m; s = s < 0 ? in : g.w - 1 - in; }     /* a narrow strip to and fro: the cars stay once */
-                const float past = x < side ? (side - x) / (float)side : x >= side + g.w ? (x - side - g.w + 1) / (float)side : 0, dark = 1 - .85f * (past > 1 ? 1 : past);      /* into the night */
-                uint8_t *d = e.px + ((size_t)y * w2 + x) * 4; const uint8_t *q = g.px + ((size_t)y * g.w + s) * 4;
+                const float past = x < side ? (side - x) / (float)side : x >= side + g.w ? (x - side - g.w + 1) / (float)side : 0, dark = 1 - (s_words ? 1 : .85f) * (past > 1 ? 1 : past);      /* into the night */
+                uint8_t *d = e.px + ((size_t)y * w2 + x) * 4; const uint8_t *q = (past <= 0 && whole.px ? whole.px : g.px) + ((size_t)y * g.w + s) * 4;
                 d[0] = (uint8_t)(q[0] * dark), d[1] = (uint8_t)(q[1] * dark), d[2] = (uint8_t)(q[2] * dark), d[3] = 255;
             }
             ok = s_resample(&e, 0, 0, (float)e.w, (float)e.h, p->data[0], SKIN_W, SKIN_H, 0), s_drop(&e);
@@ -202,7 +204,7 @@ static int s_wide_picture(const char *path, wr2_picture *p)
         const float h = g.w * (float)SKIN_H / SKIN_W;
         s_dials(&g), ok = s_resample(&g, 0, g.h - h, (float)g.w, h, p->data[0], SKIN_W, SKIN_H, 0);
     }
-    s_drop(&g);
+    s_drop(&g), s_drop(&whole);
     if (!ok) { wr2_free_picture(p); return 0; }
     wr2_smaller(p);
     return 1;
@@ -212,6 +214,16 @@ int skin_background(int page, wr2_picture *p)
     memset(p, 0, sizeof *p);
     if (!s_which || page < 0 || page >= SKIN_PAGES) return 0;
     return s_wide_picture(skin_source(page), p) || s_wide_picture(skin_source(SKIN_MAIN), p);
+}
+int skin_loading(int which, const char *game, int lot, wr2_picture *p)
+{
+    static const char *const of[3] = {L1, L2, L3}; const int was = s_which; char kept[sizeof s_game]; int ok;
+    memset(p, 0, sizeof *p);
+    if ((which != SKIN_NICE2 && which != SKIN_NICE1) || !game || !game[0] || strlen(game) >= sizeof s_game) return 0;
+    memcpy(kept, s_game, sizeof kept), snprintf(s_game, sizeof s_game, "%s", game), s_which = which, s_words = 1;
+    ok = s_wide_picture(which == SKIN_NICE2 ? s_back2[SKIN_LOADING] : of[(unsigned)lot % 3], p);
+    memcpy(s_game, kept, sizeof kept), s_which = was, s_words = 0;
+    return ok;
 }
 int skin_land(const char *land, wr2_picture *p)
 {

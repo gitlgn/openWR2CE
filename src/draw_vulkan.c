@@ -1003,6 +1003,7 @@ static const struct { const char *place; float low[3], high[3], contrast, colour
     {"SciFi", {-.010f, .003f, .022f}, {.018f, .006f, -.014f}, .12f, -.08f, {1.6f, 2.8f}}, {"Swiss", {-.010f, .002f, .022f}, {.002f, .004f, .010f}, .18f, .02f, {1.8f, 3.2f}},
     {"Arctic", {-.012f, .002f, .022f}, {-.014f, .004f, .022f}, .20f, -.04f, {1.8f, 3.2f}}, {"Scotland", {-.012f, .006f, .026f}, {.006f, .008f, -.006f}, .14f, -.12f, {2.6f, 3.6f}}};
 static int lens_in(const wr2_scenery *s, const wr2_part *p, int which) { int k; for (k = p->poly; k < p->poly + p->npoly; k++) if (night_lens(s, p->mat, s->index + 3 * k) == which) return 1; return 0; }
+static void (*g_told)(float); void draw_told(void (*f)(float)) { g_told = f; }
 int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing)
 {
     int t_, waves = 0, rest, last_ = 0, nlens = 0, lens_is; uint32_t *lens = NULL /* each: which, and its corners */; n2sea sea; uint32_t *y_;
@@ -1071,7 +1072,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     }
     g_index = upload(x, (size_t)n * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | traced);
     free(order), free(x), free(lens);
-    for (i = 0; i < s->ntex; i++) { wr2_picture p; if (!world_picture(s, i, &p) || !(tex[i] = take_picture(p, 1))) ++*missing, fprintf(stderr, "missing texture %s\n", s->tex[i]); }
+    for (i = 0; i < s->ntex; i++) { wr2_picture p; if (g_told) g_told(.05f + .4f * i / s->ntex); if (!world_picture(s, i, &p) || !(tex[i] = take_picture(p, 1))) ++*missing, fprintf(stderr, "missing texture %s\n", s->tex[i]); }
     mat = grow(mat, &rmat, nmat + s->nskies + 256, sizeof *mat), memset(mat, 0, rmat * sizeof *mat);
     for (i = 0; i < s->nmats; i++) { memcpy(mat[i].layer, s->mat[i].m, sizeof mat[i].layer), mat[i].mode = s->mat[i].mode & 0xf0; for (k = 0; k < 3; k++) mat[i].tex[k] = s->mat[i].tex[k] < s->ntex ? tex[s->mat[i].tex[k]] : 0; k = s->mat[i].tex[0], mat[i].damp = !mat[i].mode && k < s->ntex && !SDL_strcasecmp(s->tex[k], "Sand4"); }
     for (k = 0, i = 0; i < s->nmats; i++) if (lake(i)) {     /* the waves of World Racing 2's water, as large as there */
@@ -1132,6 +1133,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     }
     for (t_ = 0; t_ < 2 * s->nkinds; t_++) {
         wr2_mesh m; mesh *d = &g_mesh[t_]; int used = 0, own; const int more = t_ >= s->nkinds; wr2_scenery from; i = more ? t_ - s->nkinds : t_;
+        if (g_told) g_told(.45f + .4f * t_ / (2 * s->nkinds));
         for (k = 0; k < s->nobjs; k++) used |= s->obj[k].kind == i;
         if (!used) continue;
         own = 0;
@@ -1187,7 +1189,9 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     g_plantpic = 0, memcpy(g_plant_uv, grass->uv, sizeof g_plant_uv), memcpy(g_plant_size, grass->size, sizeof g_plant_size);
     if (grass->n && grass->tex[0]) snprintf(path, sizeof path, "%s/All/Textures/%s.ptx", s->folder, grass->tex), g_plantpic = picture(path, 0);
     if ((g_cell = malloc((size_t)grass->ncells * sizeof *g_cell + 1)) && (g_ncells = grass->ncells) > 0) memcpy(g_cell, grass->cell, (size_t)grass->ncells * sizeof *g_cell);
+    if (g_told) g_told(.87f);
     make_finer();
+    if (g_told) g_told(.95f), vkDeviceWaitIdle(g_dev);   /* the sets are written anew below: no picture may still use them */
     if (!up_send() || !g_vert.b || !g_index.b || !g_mvert.b || !g_mindex.b || !g_mats.b || !g_tufts.b || !g_cell || !g_cvert.b) return 0;
     for (i = 0; i < 2; i++) {
         frame *f = &g_frames[i]; VkDescriptorBufferInfo b[2] = {{f->data.b, 0, VK_WHOLE_SIZE}, {g_mats.b, 0, VK_WHOLE_SIZE}}; VkDescriptorImageInfo smp = {g_smp}; VkWriteDescriptorSet w[5]; g_bias = 0;

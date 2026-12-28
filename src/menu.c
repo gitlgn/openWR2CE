@@ -1522,11 +1522,28 @@ int menu_draw(int w, int h, int scene)
     draw_over(g_q, g_nq), g_skinned = 0;
     return g_nq;
 }
-void menu_loading(int w, int h, int tip)
+static int g_load_pic, g_load_tall;
+void menu_loads(const char *scenery, int lot)
+{
+    wr2_picture p; const int which = !scenery || SDL_strncasecmp(scenery, "n2_", 3) ? 0 : SDL_strncasecmp(scenery + 3, "N1", 2) ? SKIN_NICE2 : SKIN_NICE1;
+    g_load_pic = 0, g_load_tall = which == SKIN_NICE1;
+    if (which && skin_loading(which, which == SKIN_NICE1 ? nice1_folder() : g_nice, lot, &p)) g_load_pic = draw_menu_picture(&p), wr2_free_picture(&p);
+}
+void menu_loading(int w, int h, int tip, float part)
 {
     view(w, h), g_skinned = g_skin != 0;
-    if (g_skinned) { const int page = g_page; g_page = MENU_MAIN, behind_all(1), g_page = page; } else cover("BGround/TitleCover.tga");
+    if (g_load_pic) {                                    /* over the whole window; N.I.C.E. 1's only as high as it is, for its slogan stands at the top */
+        const float c[4] = {1, 1, 1, 1}, wide = g_w / g_scale, high = wide * 9 / 16, all = 480 * 16 / 9.f;
+        box(-g_left / g_scale, 0, wide, 480, 0, 0, 0, 255);
+        if (wide <= all) quad(g_load_pic, -g_left / g_scale, 0, wide, 480, .5f - wide / all / 2, 0, .5f + wide / all / 2, 1, c, c);
+        else if (g_load_tall) quad(g_load_pic, 424 - all / 2, 0, all, 480, 0, 0, 1, 1, c, c);
+        else quad(g_load_pic, -g_left / g_scale, 0, wide, 480, 0, .5f - 240 / high, 1, .5f + 240 / high, c, c);
+    } else if (g_skinned) { const int page = g_page; g_page = MENU_MAIN, behind_all(1), g_page = page; } else cover("BGround/TitleCover.tga");
+    if (part < 0) { draw_over(g_q, g_nq), g_skinned = 0; return; }
+    if (g_load_pic) box(314, 416, 220, 44, 0, 0, 0, 140);
     text(T(60), 324, 420, 200, 30, MIDDLE, 1, 192);
+    part = SDL_min(part, 1), box(324, 452, 200, 3, 0, 0, 0, 160);
+    if (g_skinned) box(324, 452, 200 * part, 3, 255 * g_tint[SKIN_CHOSEN][0], 255 * g_tint[SKIN_CHOSEN][1], 255 * g_tint[SKIN_CHOSEN][2], 255); else box(324, 452, 200 * part, 3, 220, 220, 220, 255);
     if (tip > 0 && tip < FRONT_TEXTS && T(tip)[0]) box(448, 98, 234, 190, 0, 0, 0, 150), lines(T(tip), 460, 110, 210, .8f, 208, 408);
     draw_over(g_q, g_nq), g_skinned = 0;
 }

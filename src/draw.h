@@ -42,6 +42,7 @@ typedef struct { int thing; float strength /* 1 in the sun, 0 in the shade */; }
 void draw_shadows(const draw_blob *b, int n, int picture, const draw_cast *c, int ncasts);
 void draw_box(int model, float lo[3], float hi[3]);       /* round a model of draw_model */
 int  draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing);  /* takes over all it needs; 0 = failed */
+void draw_told(void (*f)(float part));                    /* called now and then during draw_scenery, how much of it is done; may draw_plain. NULL = not */
 void draw_eyes(float now[2]);                             /* for tests: how bright the last frames were (log2), what the eye makes of it */
 void draw_inner(float part);                              /* the modern look is reckoned in this part of the width and height (with LOOK_STEADY), .4 .. 1 */
 void draw_frame(const draw_view *v, int sky, draw_count *n);              /* must be followed by one of the next two */

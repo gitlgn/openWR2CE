@@ -59,5 +59,6 @@ const char *menu_small(const char *text);                /* as the small letters
 float menu_letter(char c);                               /* how wide one of them is */
 #define MENU_LINE 306.f                                  /* how much of it is seen */
 void menu_result(const menu_show *s);                                     /* for MENU_RESULT; copied but for the names */
-void menu_loading(int w, int h, int tip /* text number, 0 = none */);                                          /* likewise */
+void menu_loads(const char *scenery, int lot);           /* which game's picture menu_loading shows; NULL = the menu's own */
+void menu_loading(int w, int h, int tip /* text number, 0 = none */, float part /* 0 .. 1 of it is done; below 0: the picture alone */);                                          /* likewise */
 #endif

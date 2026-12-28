@@ -1053,5 +1053,10 @@ Music can be chosen piece by piece; what is switched off lies in `openwr2ce-musi
 * 23 tips, one for each loading, in order. Films: the maker's and the opening one, the champion's once when every mission has a medal.
 * **Ours:** the languages can be changed in the menu; the opening film is shown once only (a switch); after a minute without a touch in the main menu the computer drives a race to watch (a switch), any key ends it and nothing of it is kept.
 
+## While it loads, and the way back (src/main.c `loads`, `stays`; `menu_loading`; `skin_loading`)
+Each game's own loading picture for its own tracks, whatever style the menu wears: World Racing 2 `FrontEnd/Daten/BGround/TitleCover.tga`, N.I.C.E. 2 `Arcade/Backs/loading.tga`, N.I.C.E. 1 one of `DIV/LOADING1..3.TGA` with its slogan. **Ours:** which of the three (in turn), the dark sides on a wide screen, the bar that shows how far it is; the picture is drawn again and again so that Windows does not take the window for dead.
+Another scenery and the menu start the program anew. The old window stays with a picture until the new one, clear as glass until then, has something to show: the file `openwr2ce-leaving.tmp` beside the program says so and goes with the new one's first picture (or after 10 s, or when the new one ends).
+Tests: `--loads` draws the loading pictures without a window too and says how many and the longest pause; `--picks t0`, `t1`, `t2` with `--menu main` writes the picture itself.
+
 ## Styles of the menu (src/skin.c, `menu_style` in src/menu.c; check: tools/skin.c)
 Options, "Menu, films": pictures, letters, bars, colours and clicks of N.I.C.E. 2's or 1's menu, read from the installed game. Pages and controls stay ours, the display while driving as well. **Ours:** which picture stands behind which page, the widening to 16:9, a veil so that text can be read, N.I.C.E. 1's bar and colours, World Racing 2's letters where a font lacks one.

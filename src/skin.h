@@ -18,6 +18,7 @@ int  skin_load(int which, const char *nice2, const char *nice1);   /* the game's
 void skin_free(void);
 int  skin_loaded(void);                                  /* SKIN_NICE2, SKIN_NICE1 or 0 */
 int  skin_background(int page, wr2_picture *p);          /* BGRA, SKIN_W x SKIN_H with smaller sizes, to be freed with wr2_free_picture; 0 = none */
+int  skin_loading(int which, const char *game, int lot, wr2_picture *p);              /* the picture that game shows while it loads (N.I.C.E. 1 has three: by lot), whatever skin is worn; its slogan stays. As skin_background */
 const char *skin_source(int page);                       /* which file that is, for messages */
 float skin_veil(int page);                               /* 0..1: black to lay over it so that text reads */
 int  skin_land(const char *land, wr2_picture *p);        /* N.I.C.E. 2 alone: the picture of a track's country ("Austria"); 0 = none */
