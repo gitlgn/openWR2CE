@@ -1055,7 +1055,7 @@ Music can be chosen piece by piece; what is switched off lies in `openwr2ce-musi
 
 ## While it loads, and the way back (src/main.c `loads`, `stays`; `menu_loading`; `skin_loading`)
 Each game's own loading picture for its own tracks, whatever style the menu wears: World Racing 2 `FrontEnd/Daten/BGround/TitleCover.tga`, N.I.C.E. 2 `Arcade/Backs/loading.tga`, N.I.C.E. 1 one of `DIV/LOADING1..3.TGA` with its slogan. **Ours:** which of the three (in turn), the dark sides on a wide screen, the bar that shows how far it is; the picture is drawn again and again so that Windows does not take the window for dead.
-Another scenery and the menu start the program anew. The old window stays with a picture until the new one, clear as glass until then, has something to show: the file `openwr2ce-leaving.tmp` beside the program says so and goes with the new one's first picture (or after 10 s, or when the new one ends).
+Another scenery and the menu start the program anew. The old window stays with a picture until the new one, hidden until its pictures are read, has something to show (a clear window instead does not work: Windows takes no pictures for it and drawing waits for ever): the file `openwr2ce-leaving.tmp` beside the program says so and goes with the new one's first picture (or after 10 s, or when the new one ends).
 Tests: `--loads` draws the loading pictures without a window too and says how many and the longest pause; `--picks t0`, `t1`, `t2` with `--menu main` writes the picture itself.
 
 ## Styles of the menu (src/skin.c, `menu_style` in src/menu.c; check: tools/skin.c)

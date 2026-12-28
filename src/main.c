@@ -1806,12 +1806,28 @@ static int film_keep(void)
 }
 /* ---- the program starts anew for another scenery and for the menu: the window of the old one stays until the new one has a picture. A file says so, the new one takes it away */
 #define LEAVING beside("openwr2ce-leaving.tmp")
-static SDL_Window *g_unseen;                             /* there, but nothing is in it yet */
-static void appears(void) { if (g_unseen) SDL_SetWindowOpacity(g_unseen, 1), SDL_RaiseWindow(g_unseen), g_unseen = NULL, SDL_RemovePath(LEAVING); }
+static SDL_Window *g_unseen; static int g_first;         /* still hidden: nothing to show yet; shown, but the first picture is not in it */
+/* right before the first picture. Not clear as glass instead: Windows takes no pictures for a window that cannot be seen, and drawing would wait for ever */
+static void appears(int *w, int *h)
+{
+    SDL_Window *win = g_unseen;
+    if (!win) return;
+    g_unseen = NULL, g_first = 1, SDL_ShowWindow(win);
+    if (g_last.full) SDL_SyncWindow(win); else SDL_GetWindowSize(win, &g_small[0], &g_small[1]);
+    SDL_RaiseWindow(win);
+    if (SDL_GetWindowSizeInPixels(win, w, h) && draw_card()[0]) draw_resize(*w, *h);
+}
+/* before it: as large as it is going to be, so that its pictures are read and made while it is still hidden; then draw once and draw_picture(NULL) */
+static int unseen(int *w, int *h)
+{
+    SDL_Rect r;
+    if (g_unseen && g_last.full && SDL_GetDisplayBounds(SDL_GetDisplayForWindow(g_unseen), &r) && r.w > 0) *w = r.w, *h = r.h, draw_resize(r.w, r.h);
+    return g_unseen != NULL;
+}
 static int shown(void)
 {
     const int ok = draw_show();
-    if (g_unseen) SDL_Delay(30), appears();              /* it takes a moment to the screen */
+    if (g_first) g_first = 0, SDL_RemovePath(LEAVING);
     return ok;
 }
 static void stays(const char *const *cmd, int w, int h, int picture)
@@ -1895,6 +1911,7 @@ static int pause_(menu_choice *m, const draw_view *v)     /* 0 = there is no men
 static int choose(SDL_Window *win, int *w, int *h, menu_choice *m)
 {
     SDL_Event e; int r; Uint64 calm = SDL_GetTicks();
+    if (unseen(w, h)) menu_draw(*w, *h, 0), draw_plain(), draw_picture(NULL), appears(w, h);
     for (;;) {
         if (menu_page() != MENU_MAIN || !m->extra[EXTRA_WATCH]) calm = SDL_GetTicks();
         else if (SDL_GetTicks() - calm > 60000) { calm = SDL_GetTicks(); if (more_attract()) return 1; }
@@ -2045,14 +2062,11 @@ int main(int argc, char **argv)
     if (!quiet) {
         if (!SDL_Init(SDL_INIT_VIDEO | SDL_INIT_GAMEPAD | SDL_INIT_HAPTIC)) return stop(1, SDL_GetError());
         if (!(win = SDL_CreateWindow("openWR2CE", w, h, SDL_WINDOW_VULKAN | SDL_WINDOW_RESIZABLE | SDL_WINDOW_HIGH_PIXEL_DENSITY | (g_last.full ? SDL_WINDOW_FULLSCREEN : 0) /* from the start: else its empty frame is seen first */ | SDL_WINDOW_HIDDEN))) return stop(0, SDL_GetError());
-        if (SDL_SetWindowOpacity(win, 0)) g_unseen = win; else SDL_RemovePath(LEAVING);      /* clear as glass until there is a picture */
-        SDL_ShowWindow(win);
+        g_unseen = win;
         SDL_SetWindowMinimumSize(win, 640, 480), SDL_SetWindowAspectRatio(win, 1.25f, 0);      /* narrower, the menu would lose its sides */
         g_small[0] = w, g_small[1] = h;
-        if (g_last.full) SDL_SyncWindow(win); else SDL_GetWindowSize(win, &g_small[0], &g_small[1]);
-        SDL_GetWindowSizeInPixels(win, &w, &h);
     }
-    if (!wr2_is_game(g_folder)) { appears(); if (quiet || !ask(win, 0)) return stop(1, "folder of World Racing 2 not found"); remember(1); }
+    if (!wr2_is_game(g_folder)) { appears(&w, &h); if (quiet || !ask(win, 0)) return stop(1, "folder of World Racing 2 not found"); remember(1); }
     if (!draw_init(win, w, h, why, sizeof why)) return stop(quiet, why);
     if (!quiet && page < 0 && code[0]) SDL_HideCursor();              /* it loads a drive: arrow() */
     if (plain && !quiet && page < 0 && !mission) page = MENU_MAIN;
@@ -2138,9 +2152,11 @@ int main(int argc, char **argv)
         memcpy(g_at, f->at, 12), memcpy(g_ahead, f->ahead, 12);
     }
     if ((!quiet || g_loads.test) && menu_load(g_folder, g_nice2, &m)) {
-        menu_wears(), g_loads.on = 1, g_loads.w = w, g_loads.h = h, g_loads.tip = more_tip();
-        menu_loads(scen, m.extra[EXTRA_TOLD]), draw_told(loads), loads(0);
-    } else appears();
+        menu_wears(), g_loads.on = 1, g_loads.tip = more_tip(), menu_loads(scen, m.extra[EXTRA_TOLD]);
+        if (unseen(&w, &h)) menu_loading(w, h, g_loads.tip, 0), draw_plain(), draw_picture(NULL), appears(&w, &h);
+        g_loads.w = w, g_loads.h = h, draw_told(loads), loads(0);
+    }
+    appears(&w, &h);
     loads_stage(.2f);
     g_looks = v.look, sky_begin(240), sky_now((v.look & LOOK_RAIN) != 0, 0), drive_ease(g_ease / 100.f), t0 = SDL_GetTicksNS();
     g_night = weather == 4, weather = g_night ? 2 : weather;          /* the game has no night: its day, without the sun */
