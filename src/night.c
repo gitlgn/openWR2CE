@@ -119,6 +119,52 @@ done:
     return ok;
 }
 
+/* ---- N.I.C.E. 2: lamps on the roofs of its tunnels, boxes whose under side is the glass, known by its place in the picture; and the street lamps
+ * of a town in Canada. The game never lights them */
+static const struct { const char *tex; int u0, v0, u1, v1 /* of 256; 0 0 0 0 = the picture is one colour */, street; float much, colour[3]; } LENS[] = {
+    {"MOBEL", 148, 98, 156, 100, 0, .9f, {1.f, .70f, .34f}},      /* Corsica: amber in the picture */
+    {"ASPHALT", 126, 156, 128, 164, 0, .5f, {1.f, .88f, .70f}}, {"ASPHALT", 126, 238, 128, 246, 0, .5f, {1.f, .88f, .70f}},      /* Austria: white */
+    {"ASPHALT", 124, 138, 124, 148, 0, .42f, {1.f, .80f, .42f}},   /* Arizona: yellow */
+    {"#efcf", 0, 0, 0, 0, 0, 1, {1.f, .95f, .72f}},             /* Hawaii */
+    {"#ff90", 0, 0, 0, 0, 0, 1.2f, {1.f, .93f, .66f}},             /* Canada */
+    {"LEINKRAM", 236, 10, 242, 38, 1, 1, {1.f, .74f, .30f}}};
+int night_lens(const wr2_scenery *s, int mat, const uint32_t *x)
+{
+    const float *a = s->vert[x[0]].pos, *b = s->vert[x[1]].pos, *c = s->vert[x[2]].pos; float lo[2] = {1e9f, 1e9f}, hi[2] = {-1e9f, -1e9f}, n[3], e[3], f[3], len; const char *tex; int i, k;
+    if (s->game != 2 || night_nice1(s) || mat < 0 || mat >= s->nmats || (s->mat[mat].mode & 0xf0) != 32) return 0;
+    for (tex = picture_of(s, mat), i = 0; i < (int)(sizeof LENS / sizeof *LENS); i++) if (same(tex, LENS[i].tex)) break;
+    if (i == (int)(sizeof LENS / sizeof *LENS)) return 0;
+    for (k = 0; k < 3; k++) e[k] = b[k] - a[k], f[k] = c[k] - a[k];
+    n[0] = e[1] * f[2] - e[2] * f[1], n[1] = e[2] * f[0] - e[0] * f[2], n[2] = e[0] * f[1] - e[1] * f[0], len = sqrtf(n[0] * n[0] + n[1] * n[1] + n[2] * n[2]);
+    if (!(len > 20 && len < 1500) || fabsf(n[1]) < .8f * len) return 0;
+    for (k = 0; k < 6; k++) { const float v = s->vert[x[k / 2]].uv[k % 2] * 256; lo[k % 2] = fminf(lo[k % 2], v), hi[k % 2] = fmaxf(hi[k % 2], v); }
+    for (; i < (int)(sizeof LENS / sizeof *LENS); i++) if (same(tex, LENS[i].tex)) {
+        if (!LENS[i].u1 ? s->vert[x[0]].normal[1] < 100 : fabsf(lo[0] - LENS[i].u0) < 1.2f && fabsf(lo[1] - LENS[i].v0) < 1.2f && fabsf(hi[0] - LENS[i].u1) < 1.2f && fabsf(hi[1] - LENS[i].v1) < 1.2f) return i + 1;
+    }
+    return 0;
+}
+const float *night_lens_colour(int lens, int *street) { *street = LENS[lens - 1].street; return LENS[lens - 1].colour; }
+static int from_lenses(const wr2_scenery *s, night_lamps *o)
+{
+    int *many, first = o->n, i, j, k, t, lens;
+    if (s->game != 2 || night_nice1(s)) return 1;
+    if (!(many = calloc(NIGHT_ALL + 1, sizeof *many))) return 0;
+    for (i = 0; i < s->nparts; i++) for (j = s->part[i].poly; j < s->part[i].poly + s->part[i].npoly; j++) if ((lens = night_lens(s, s->part[i].mat, s->index + 3 * j)) && !(night_by_day && LENS[lens - 1].street)) {
+        const uint32_t *x = s->index + 3 * j; float mid[3]; night_lamp *l;
+        for (k = 0; k < 3; k++) mid[k] = (s->vert[x[0]].pos[k] + s->vert[x[1]].pos[k] + s->vert[x[2]].pos[k]) / 3;
+        for (t = first; t < o->n; t++) if (hypotf(o->lamp[t].pos[0] - mid[0], o->lamp[t].pos[2] - mid[2]) < 32 && fabsf(o->lamp[t].pos[1] - mid[1]) < 15) break;       /* two boxes side by side are one light */
+        if (t == o->n) {
+            if (!(l = add(o, LENS[lens - 1].street ? NIGHT_POST : NIGHT_TUNNEL, mid))) break;
+            for (k = 0; k < 3; k++) l->colour[k] = LENS[lens - 1].colour[k] * LENS[lens - 1].much;
+            if (LENS[lens - 1].street) l->reach = 420, l->cone = .15f, l->size = 6; else l->reach = 420, l->cone = -1, l->size = 14;
+        } else for (l = &o->lamp[t], k = 0; k < 3; k++) l->pos[k] = (l->pos[k] * many[t] + mid[k]) / (many[t] + 1);
+        many[t]++;
+    }
+    for (t = first; t < o->n; t++) o->lamp[t].pos[1] -= 3;
+    free(many);
+    return 1;
+}
+
 /* ---- the game's own light data: records of 88 bytes in the .qad, laid out like the lamps of a model (wr2_point). Kind 8 flashes; it sits
  * on the amber glass of the traffic lights. The other kind found, 0, has neither size nor colour and is left out. */
 static int i32(const uint8_t *p) { int32_t v; memcpy(&v, p, 4); return v; }
@@ -409,6 +455,8 @@ int night_load(const wr2_scenery *s, int weather, night_lamps *o)
     int i;
     o->n = 0, o->without = 0;
     if (!(o->lamp = malloc(NIGHT_ALL * sizeof *o->lamp))) return 0;
+    if (!from_lenses(s, o)) { night_free(o); return 0; }
+    if (night_by_day == 2) { find_feet(s, o); return 1; }
     if (night_by_day) { if (from_city(s, weather, o)) return 1; night_free(o); return 0; }
     for (i = 0; i < RULES; i++) if (!from_mesh(s, &RULE[i], o)) { night_free(o); return 0; }
     from_qad(s, weather, o), from_objects(s, o);
@@ -432,7 +480,7 @@ float night_shine(const night_lamp *l, float t) { return l->lit <= 0 || t - l->p
  * the first that does not fit, so whoever leaves or enters the choice does so with weight 0. */
 int night_pick(const night_lamps *a, const wr2_scenery *s, const float eye[3], const float fwd[3], night_choice *o, int most)
 {
-    static const float worth[NIGHT_KINDS] = {1.5f, 1.f, 3.f, .6f, .4f, 1.f, 2.5f};
+    static const float worth[NIGHT_KINDS] = {1.5f, 1.f, 3.f, .6f, .4f, 1.f, 2.5f, 2.f};
     float best[NIGHT_MOST + 1], rank[NIGHT_ALL], cut = NIGHT_FAR; int i, k, n = 0, got = 0;
     if (most > NIGHT_MOST) most = NIGHT_MOST;
     if (most <= 0) return 0;

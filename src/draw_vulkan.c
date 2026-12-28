@@ -763,7 +763,8 @@ static const wr2_part *g_parts; static const wr2_material *g_smat;
 static uint8_t g_lake[65536 / 32];                       /* bit per material: water of N.I.C.E. 2, a picture on the ground there; as the original's its cars drive on the bottom */
 static int lake(int mat) { return mat >= 0 && mat < (int)sizeof g_lake * 8 && g_lake[mat >> 3] >> (mat & 7) & 1; }
 static int g_seamat = -1;                                 /* the water of n2sea.h, a material behind those of the scenery */
-static int mode_of(int mat) { return mat == g_seamat ? 224 : g_smat[mat].mode & 0xf0; }
+static int g_lensmat = 1 << 30;                          /* the glass of lamps, night_lens: NIGHT_LENSES materials behind that */
+static int mode_of(int mat) { return mat >= g_lensmat ? 32 : mat == g_seamat ? 224 : g_smat[mat].mode & 0xf0; }
 static int class_as_is(int mat) { int m = mode_of(mat); return m == 224 || m == 240 ? 2 : m == 208; }           /* the original look: painted water is ground there */
 static int class_of(int mat) { int m = mode_of(mat); return m == 224 || lake(mat) || m == 240 ? 2 : m == 208; }                 /* solid, with holes, seen through */
 static int by_material(const void *a, const void *b)
@@ -992,22 +993,24 @@ static const struct { const char *place; float low[3], high[3], contrast, colour
     {"Chicago", {-.010f, .002f, .016f}, {.030f, .014f, -.020f}, .20f, -.06f, {1.6f, 2.6f}}, {"Moscow", {-.012f, 0, .024f}, {.006f, .002f, .004f}, .20f, -.10f, {1.8f, 3.0f}},
     {"SciFi", {-.010f, .003f, .022f}, {.018f, .006f, -.014f}, .12f, -.08f, {1.6f, 2.8f}}, {"Swiss", {-.010f, .002f, .022f}, {.002f, .004f, .010f}, .18f, .02f, {1.8f, 3.2f}},
     {"Arctic", {-.012f, .002f, .022f}, {-.014f, .004f, .022f}, .20f, -.04f, {1.8f, 3.2f}}, {"Scotland", {-.012f, .006f, .026f}, {.006f, .008f, -.006f}, .14f, -.12f, {2.6f, 3.6f}}};
+static int lens_in(const wr2_scenery *s, const wr2_part *p, int which) { int k; for (k = p->poly; k < p->poly + p->npoly; k++) if (night_lens(s, p->mat, s->index + 3 * k) == which) return 1; return 0; }
 int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass, int *missing)
 {
-    int t_, waves = 0, rest, last_ = 0; n2sea sea; uint32_t *y_;
-    char path[400]; int i, k, j, n = 0, nmat = s->nmats + 1 /* the water of n2sea.h */, rmat = 0, nv = 0, rv = 0, nx = 0, rx = 0, *order = malloc((size_t)s->nparts * sizeof *order + 1), *tex = calloc(s->ntex + 1, sizeof *tex);
+    int t_, waves = 0, rest, last_ = 0, nlens = 0, lens_is; uint32_t *lens = NULL /* each: which, and its corners */; n2sea sea; uint32_t *y_;
+    char path[400]; int i, k, j, n = 0, nmat = s->nmats + 1 /* the water of n2sea.h */ + NIGHT_LENSES, rmat = 0, nv = 0, rv = 0, nx = 0, rx = 0, *order = malloc((size_t)s->nparts * sizeof *order + 1), *tex = calloc(s->ntex + 1, sizeof *tex);
     uint32_t *x = malloc((size_t)s->npolys * 12 + 1), *mx = NULL; const VkBufferUsageFlags traced = g_rays ? VK_BUFFER_USAGE_STORAGE_BUFFER_BIT | VK_BUFFER_USAGE_SHADER_DEVICE_ADDRESS_BIT | VK_BUFFER_USAGE_ACCELERATION_STRUCTURE_BUILD_INPUT_READ_ONLY_BIT_KHR : 0; material *mat = NULL; wr2_mesh_vertex *mv = NULL;
     *missing = 0;
     if (!order || !x || !tex) return 0;
     memset(&sea, 0, sizeof sea), g_folk = calloc(s->nkinds + 1, 1);
-    g_s = *s, g_run = calloc(2 * (size_t)s->nmats + 4, sizeof *g_run), g_mesh = calloc(2 * (size_t)s->nkinds + 1, sizeof *g_mesh), g_slot = malloc((size_t)s->nobjs * sizeof *g_slot + 1), g_first = calloc((size_t)(s->nkinds * 4 + 4) * VIEWS, sizeof *g_first);
+    g_s = *s, g_run = calloc(2 * (size_t)s->nmats + 4 + NIGHT_LENSES, sizeof *g_run), g_mesh = calloc(2 * (size_t)s->nkinds + 1, sizeof *g_mesh), g_slot = malloc((size_t)s->nobjs * sizeof *g_slot + 1), g_first = calloc((size_t)(s->nkinds * 4 + 4) * VIEWS, sizeof *g_first);
     if (!g_folk || !g_run || !g_mesh || !g_slot || !g_first) return 0;
     /* all triangles of a material together: a few hundred calls for the whole scenery */
     g_parts = s->part, g_smat = s->mat, memset(g_lake, 0, sizeof g_lake);
     for (i = 0; i < s->nmats && s->game == 2; i++) if (i < (int)sizeof g_lake * 8 && s->mat[i].tex[0] < s->ntex && SDL_strcasestr(s->tex[s->mat[i].tex[0]], "caustic")) g_lake[i >> 3] |= (uint8_t)(1 << (i & 7));
     for (i = 0; i < s->nparts; i++) order[i] = i;
     qsort(order, s->nparts, sizeof *order, by_material);
-    g_seamat = -1, g_npainted = g_nrock = 0;
+    g_seamat = -1, g_npainted = g_nrock = 0, g_lensmat = s->nmats + 1;
+    if (s->game == 2 && !night_nice1(s) && !(lens = malloc((size_t)s->npolys * 16 + 1))) return 0;
     if (n2sea_make(s, &sea)) {
         snprintf(path, sizeof path, "%s/Scenarios/Italien/All/Textures/wasserbump.ptx", game);
         if ((waves = picture(path, 0)) && (y_ = realloc(x, (size_t)s->npolys * 12 + ((size_t)sea.nrock + sea.nsea) * 4 + 1))) x = y_; else n2sea_free(&sea);
@@ -1015,6 +1018,10 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     for (rest = i = 0; i <= s->nparts; i++) {
         const wr2_part *p = i < s->nparts ? &s->part[order[i]] : NULL;
         if (!rest && (!p || class_of(p->mat))) {         /* behind all that hides what is behind it: painted water, then the rock that comes with the real one */
+            for (k = 1; k <= NIGHT_LENSES; k++) for (j = 0; j < nlens; j++) if ((int)lens[4 * j] == k) {
+                if (!g_nrun || g_run[g_nrun - 1].mat != g_lensmat + k - 1) g_run[g_nrun].first = n, g_run[g_nrun].mat = g_lensmat + k - 1, g_run[g_nrun++].count = 0;
+                memcpy(x + n, lens + 4 * j + 1, 12), n += 3, g_run[g_nrun - 1].count += 3;
+            }
             for (rest = 1, g_nopaque = n, j = 0; j < s->nparts && sea.painted; j++) {
                 const wr2_part *q = &s->part[order[j]];
                 for (k = q->poly; k < q->poly + q->npoly && k < s->npolys; k++) if (sea.painted[k]) {
@@ -1028,7 +1035,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         if (!p) break;
         if (p->poly + p->npoly > s->npolys) continue;
         if (!g_nrun || g_run[g_nrun - 1].mat != p->mat || g_run[g_nrun - 1].when) g_run[g_nrun].first = n, g_run[g_nrun].mat = p->mat, g_run[g_nrun++].count = 0;
-        for (k = p->poly; k < p->poly + p->npoly; k++) if (!sea.painted || !sea.painted[k]) memcpy(x + n, s->index + 3 * k, 12), n += 3, g_run[g_nrun - 1].count += 3;
+        for (k = p->poly; k < p->poly + p->npoly; k++) if (lens && !rest && (lens_is = night_lens(s, p->mat, s->index + 3 * k))) lens[4 * nlens] = lens_is, memcpy(lens + 4 * nlens++ + 1, s->index + 3 * k, 12); else if (!sea.painted || !sea.painted[k]) memcpy(x + n, s->index + 3 * k, 12), n += 3, g_run[g_nrun - 1].count += 3;
         if (class_of(p->mat) == 1) g_nholes = n - last_;
     }
     if (sea.nsea) for (g_seamat = s->nmats, g_run[g_nrun].first = n, g_run[g_nrun].mat = g_seamat, g_run[g_nrun].when = 2, g_run[g_nrun++].count = sea.nsea, j = 0; j < sea.nsea; j++) x[n++] = (uint32_t)(s->nverts + sea.nrock + j);
@@ -1051,7 +1058,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         free(more);
     }
     g_index = upload(x, (size_t)n * 4, VK_BUFFER_USAGE_INDEX_BUFFER_BIT | traced);
-    free(order), free(x);
+    free(order), free(x), free(lens);
     for (i = 0; i < s->ntex; i++) { wr2_picture p; if (!world_picture(s, i, &p) || !(tex[i] = take_picture(p, 1))) ++*missing, fprintf(stderr, "missing texture %s\n", s->tex[i]); }
     mat = grow(mat, &rmat, nmat + s->nskies + 256, sizeof *mat), memset(mat, 0, rmat * sizeof *mat);
     for (i = 0; i < s->nmats; i++) { memcpy(mat[i].layer, s->mat[i].m, sizeof mat[i].layer), mat[i].mode = s->mat[i].mode & 0xf0; for (k = 0; k < 3; k++) mat[i].tex[k] = s->mat[i].tex[k] < s->ntex ? tex[s->mat[i].tex[k]] : 0; k = s->mat[i].tex[0], mat[i].damp = !mat[i].mode && k < s->ntex && !SDL_strcasecmp(s->tex[k], "Sand4"); }
@@ -1061,6 +1068,13 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         mat[i].damp = 64, mat[i].tex[1] = k, mat[i].layer[0][0] = mat[i].layer[1][2] = 1 / 128.f, mat[i].diffuse[3] = !strncmp(s->tex[s->mat[i].tex[0]], "CAUSTIC~", 8);
     }
     if (g_seamat >= 0) mat[g_seamat].mode = 224, mat[g_seamat].damp = 64, mat[g_seamat].tex[0] = mat[g_seamat].tex[1] = waves, mat[g_seamat].layer[0][0] = mat[g_seamat].layer[1][2] = 1 / 128.f;
+    for (i = 0; i < g_nrun; i++) if (g_run[i].mat >= g_lensmat) {      /* as before, and a picture of what it sheds */
+        const int which = g_run[i].mat - g_lensmat + 1; int street; const float *c = night_lens_colour(which, &street); wr2_picture p = {0}; material *q = &mat[g_run[i].mat];
+        for (j = 0; j < s->nparts && !(s->part[j].npoly && class_of(s->part[j].mat) == 0 && lens_in(s, &s->part[j], which)); j++) ;
+        if (j < s->nparts) *q = mat[s->part[j].mat];
+        p.w = p.h = 4, p.levels = 1, p.kind = 4, p.size[0] = 64, q->diffuse[3] = street ? 5.f : 4.f;
+        if ((p.data[0] = malloc(64))) { for (k = 0; k < 64; k++) p.data[0][k] = k % 4 == 3 ? 255 : (uint8_t)(255 * powf(c[2 - k % 4], 1 / 2.2f)); if ((k = take_picture(p, 1))) q->tex[2] = k, q->damp = 3; }
+    }
     shores(s, mat);
     for (i = 0; i < s->nmats; i++) if (mat[i].mode == 112 && s->mat[i].tex[0] < s->ntex) {      /* houses: which window each spot of the picture belongs to */
         wr2_picture p, q; int done = 0;
@@ -1084,7 +1098,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
     memset(g_heaven, 0, sizeof g_heaven);
     for (g_filter = 0, i = 0; i < COUNT(FILTER) && night_nice1(s); i++) if (SDL_strstr(s->name, FILTER[i].place)) g_filter = i + 1;
     g_nice1 = night_nice1(s), g_horizon = 0, g_mood = !g_nice1 ? 0 : SDL_strstr(s->name, "Scotland") ? 1 : SDL_strstr(s->name, "China") ? 2 : SDL_strstr(s->name, "Egypt") || SDL_strstr(s->name, "Cactus") ? 3 : SDL_strstr(s->name, "Arctic") || SDL_strstr(s->name, "Swiss") ? 4 : 0;
-    if (night_by_day) { wr2_mesh_part part = {0}; wr2_picture p, q; snprintf(part.tex, sizeof part.tex, "back"); if (world_object_picture(s, &part, &p)) { if (night_horizon(&p, &q)) g_horizon = take_picture(q, 1); wr2_free_picture(&p); } }
+    if (night_by_day == 1) { wr2_mesh_part part = {0}; wr2_picture p, q; snprintf(part.tex, sizeof part.tex, "back"); if (world_object_picture(s, &part, &p)) { if (night_horizon(&p, &q)) g_horizon = take_picture(q, 1); wr2_free_picture(&p); } }
     if (night_nice1(s)) for (i = 0; i < 2; i++) {      /* its two skies by night */
         wr2_mesh_part part = {0}; wr2_picture p; double sum[3] = {0}; int x, n = 0;
         snprintf(part.tex, sizeof part.tex, i ? "backN2" : "backN");
@@ -1989,6 +2003,7 @@ void draw_frame(const draw_view *v, int sky, draw_count *n)
         if (g_mood == 4) f.sun_col[2] *= 1.04f, f.fog_col[0] *= .93f;
     }
     if (v->look && g_nice1 && v->night <= 0) f.night[2] = v->day & DAY_LAND ? (float)g_horizon : 0, f.night[3] = (float)(v->day & (DAY_TUNNELS | DAY_ROCK));
+    if (v->look && !g_nice1) f.night[3] = (float)(v->day & DAY_TUNNELS);
     if (v->look && v->filter > 0 && g_filter && v->night <= 0) {        /* less of it under clouds */
         const float over = v->look & LOOK_RAIN && v->air ? SDL_max(SDL_min(v->air->rain * 1.6f, 1), v->air->cover) : 0, much = FILTER[g_filter - 1].much[v->filter > 1] * (1 - .5f * SDL_clamp(over, 0, 1));
         for (i = 0; i < 3; i++) f.tint_low[i] = FILTER[g_filter - 1].low[i] * much, f.tint_high[i] = FILTER[g_filter - 1].high[i] * much;

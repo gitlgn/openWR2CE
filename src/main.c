@@ -510,13 +510,13 @@ static int dazzles(void)
 static int g_signals /* what the driver does: horn 1, headlights 2, indicators 4 left, 8 right */, g_shown /* the same in the last step: also of a replay */;
 static int fixed_lamps(const draw_view *v, const lamp *cars, int n, const lamp **all)
 {
-    static const float power[NIGHT_KINDS] = {95, 14, 1500, 2.2f, 1.2f, 90, 190}; static lamp o[LAMPS]; night_choice c[LAMPS]; int i, k, got; static const float look[3] = {0, -1, 0}; static float high = 1;
+    static const float power[NIGHT_KINDS] = {95, 14, 1500, 2.2f, 1.2f, 90, 190, 130}; static lamp o[LAMPS]; night_choice c[LAMPS]; int i, k, got; static const float look[3] = {0, -1, 0}; static float high = 1;
     { static float then; const float dt = SDL_clamp(v->time - then, 0, .1f); then = v->time, high = SDL_clamp(high + (dazzles() && !(g_shown & 2) ? -dt : dt) / .35f, 0, 1); }
     n = SDL_min(n, 64), memcpy(o, cars, (size_t)n * sizeof *o);
-    for (i = 0; i < n; i++) if (o[i].beam) { const float *p = g_pose[1].pos, *a = o[i].at; if (hypotf(a[0] - p[0], a[2] - p[2]) < 35 && fabsf(a[1] - p[1]) < 25) o[i].reach += 1800 * high; }
-    g_fixed.without = night_by_day || v->look & LOOK_CITY ? 0 : 1 << NIGHT_CITY | 1 << NIGHT_POST, got = night_pick(&g_fixed, g_place, v->eye, v->fwd, c, SDL_min(LAMPS - n, g_fixed.n && g_fixed.lamp[0].kind >= NIGHT_CITY ? 40 : 56));
+    for (i = 0; i < n && night_by_day != 2; i++) if (o[i].beam) { const float *p = g_pose[1].pos, *a = o[i].at; if (hypotf(a[0] - p[0], a[2] - p[2]) < 35 && fabsf(a[1] - p[1]) < 25) o[i].reach += 1800 * high; }
+    g_fixed.without = night_by_day || v->look & LOOK_CITY ? 0 : 1 << NIGHT_CITY | 1 << NIGHT_POST, g_fixed.without |= v->day & DAY_TUNNELS ? 0 : 1 << NIGHT_TUNNEL, got = night_pick(&g_fixed, g_place, v->eye, v->fwd, c, SDL_min(LAMPS - n, g_fixed.n && g_fixed.lamp[0].kind >= NIGHT_CITY ? 40 : 56));
     for (i = 0; i < got; i++) {
-        const night_lamp *l = &g_fixed.lamp[c[i].lamp]; lamp *q = &o[n]; const float much = (night_by_day ? 2.2f : 1) * power[l->kind] * c[i].weight * night_shine(l, v->time) * (l->kind == NIGHT_POST ? l->reach * l->reach / 176400 : 1); float a[3] = {1, 0, 0}, s;
+        const night_lamp *l = &g_fixed.lamp[c[i].lamp]; lamp *q = &o[n]; const float much = (night_by_day == 1 ? 2.2f : night_by_day ? 1.5f : 1) * power[l->kind] * c[i].weight * night_shine(l, v->time) * (l->kind == NIGHT_POST ? l->reach * l->reach / 176400 : 1); float a[3] = {1, 0, 0}, s;
         if (much <= 0) continue;
         memset(q, 0, sizeof *q), n++, memcpy(q->at, l->pos, 12), memcpy(q->dir, l->kind == NIGHT_LANTERN ? look : l->dir, 12), q->reach = l->reach * (l->kind == NIGHT_STREET ? 1.25f : 1), q->glass = l->size, q->view = -1, q->cone = l->cone > -.99f ? l->cone - 1.001f : -2.0f;
         if (fabsf(q->dir[0]) > .9f) a[0] = 0, a[2] = 1;
@@ -524,7 +524,7 @@ static int fixed_lamps(const draw_view *v, const lamp *cars, int n, const lamp *
         for (s = sqrtf(q->right[0] * q->right[0] + q->right[1] * q->right[1] + q->right[2] * q->right[2]), k = 0; k < 3; k++) q->right[k] /= s;
     }
     for (i = 0; i < g_fixed.n; i++) {                    /* seen from below and from the side they glow too */
-        static const float glow[NIGHT_KINDS] = {22, 14, 60, 9, 7, 0, 22}; const night_lamp *l = &g_fixed.lamp[i]; float d[3], s; uint8_t colour[4];
+        static const float glow[NIGHT_KINDS] = {22, 14, 60, 9, 7, 0, 22, 12}; const night_lamp *l = &g_fixed.lamp[i]; float d[3], s; uint8_t colour[4];
         if (l->kind == NIGHT_CITY || (g_fixed.without >> l->kind & 1)) continue;            /* its picture shows it */
         for (k = 0; k < 3; k++) d[k] = v->eye[k] - l->pos[k];
         if ((s = sqrtf(d[0] * d[0] + d[1] * d[1] + d[2] * d[2])) > 9000 || s < 1 || night_shine(l, v->time) <= 0 || night_down(g_place, l)) continue;
@@ -2095,7 +2095,7 @@ int main(int argc, char **argv)
     g_looks = v.look, sky_begin(240), sky_now((v.look & LOOK_RAIN) != 0, 0), drive_ease(g_ease / 100.f), t0 = SDL_GetTicksNS();
     g_night = weather == 4, weather = g_night ? 2 : weather;          /* the game has no night: its day, without the sun */
     if (!world_load(g_folder, g_nice2, scen, weather, track, &s, why, sizeof why)) return stop(quiet, why);
-    night_by_day = !g_night && night_nice1(&s), v.day = DAY_ALL & ~g_last.extra[EXTRA_NO_DAY], v.filter = (g_last.extra[EXTRA_FILTER] + 1) % 3, v.scenic = !g_last.extra[EXTRA_NO_SCENIC];
+    night_by_day = g_night || s.game != 2 ? 0 : night_nice1(&s) ? 1 : 2, v.day = DAY_ALL & ~g_last.extra[EXTRA_NO_DAY], v.filter = (g_last.extra[EXTRA_FILTER] + 1) % 3, v.scenic = !g_last.extra[EXTRA_NO_SCENIC];
     if (night_by_day && !night_load(&s, weather, &g_fixed)) return stop(quiet, "out of memory");
     if (g_night) { night_heaven sky_; if (!night_load(&s, weather, &g_fixed)) return stop(quiet, "out of memory"); night_sky(23, 42, .5f, &sky_), memcpy(v.stars, sky_.stars, sizeof v.stars), v.night = 1, v.heaven = g_last.extra[EXTRA_GREY]; }
     drive_nice2_breaks(g_frail = g_film.file ? film_from()->things >> 3 & 1 : g_last.frail);
@@ -2184,7 +2184,7 @@ int main(int argc, char **argv)
         view_from(&v, yaw, pitch);
         if (!pilot && !blind && v.look != LOOK_ORIGINAL) { for (i = 0; i < 8 * DRIVE_RATE; i++) air(1.f / DRIVE_RATE, &v, (float)w / h, driving); v.time += 8; }
         if (alarm) for (i = 0; i < g_street; i++) g_street_siren[i] = alarm, g_street_signs[i] = 3;
-        if (driving || v.night > 0) show_effects(&v, driving);
+        if (driving || v.night > 0 || night_by_day) show_effects(&v, driving);
         if (photo_ && driving) { photo_open(&v, yaw, pitch), g_photo.wide = lens_[0], g_photo.focus = lens_[2]; if (lens_[1] > 0) g_photo.tan_y = lens_[1]; show_car(&g_pose[1]), show_effects(&v, 1), photo_view(&v, &v); }
         if (v.look & LOOK_STEADY && ((!pilot && !blind) || orbit || photo_ || watch >= 0)) for (i = 0; i < (photo_ ? 64 : 24); i++) { if (photo_ && driving) show_effects(&v, 1); draw_frame(&v, sky, &c), draw_picture(NULL); }      /* nothing moves, but the frames add up */
         if (bench) {
@@ -2377,7 +2377,7 @@ start:      cmd[n] = NULL, next = -1;
         }
         if (!g_lan.on && g_race.on && !g_attract && !g_film.on && !g_photo.on && settled() && menu_page() < 0 && menu_load(g_folder, g_nice2, &m)) { menu_show q; menu_wears(), drove(code, s.name, track); if (g_camp.of) camp_ends(); fill(&q, 1), g_race.on = 0, m.films = film_length() > 0 && film_whole(), m.kept = g_kept, menu_result(&q), menu_open(MENU_RESULT); }
         if (menu_page() >= 0) menu_draw(w, h, 1); else if (g_photo.on) { menu_show q; if (!shoot && !g_photo.bare) photo_show(&q, sharp), menu_drive(w, h, &q); } else if (driving) { menu_show q; if (g_film.on) film_show(&q); else if (g_again.on) again_said(&q); else fill(&q, 0); menu_drive(w, h, &q); }
-        if (driving || v.night > 0) show_effects(seen, driving); else { static const int none[EFFECT_KINDS + 1]; draw_effects(NULL, none, g_fxpic), draw_lamps(NULL, 0, NULL, 0); }
+        if (driving || v.night > 0 || night_by_day) show_effects(seen, driving); else { static const int none[EFFECT_KINDS + 1]; draw_effects(NULL, none, g_fxpic), draw_lamps(NULL, 0, NULL, 0); }
         if (driving && menu_page() < 0 && !g_photo.on && !g_again.on) look_back(&v, w, h); else draw_mirror(NULL, 0, 0);
         draw_frame(seen, sky, &c), frames++, seconds += dt, gpu = c.gpu_ms;
         if (picture || shoot) picture = 0, keep_picture();

@@ -445,7 +445,7 @@ static void paint(int by) { if (g_paints > 0) g_c->paint = (g_c->paint % g_paint
 
 /* ---- pages */
 enum { G_FULL, G_LOOK, G_INNER, G_RAYS, G_LAMPS, G_GRASS, G_FINE, G_EFFECTS, G_EYES, G_SURF, G_TREES, G_CITY, G_ALIVE, G_TUNNELS, G_ROCK, G_LAND, G_FILTER, G_SCENIC, G_BLUR, G_GLASS, G_FLAMES, GRAPHICS_ROWS };
-static const char *const g_day[3] = {"Tunnel lights by day", "Light on dark rock", "Far horizon, mood"};      /* as DAY_... of draw.h; N.I.C.E. 1 */
+static const char *const g_day[3] = {"Tunnel lights", "Light on dark rock", "Far horizon, mood"};      /* as DAY_... of draw.h; N.I.C.E. 1 */
 static const struct { const char *name; int row, bits; } g_switch[] = {{"Car lamps", G_LAMPS, LOOK_LAMPS}, {"Grass", G_GRASS, LOOK_GRASS}, {"Fine textures", G_FINE, LOOK_FINE | LOOK_RELIEF}, {"Smoke and fire", G_EFFECTS, LOOK_CRASH}, {"Eyes adapt", G_EYES, LOOK_EYES}, {"Surf on beaches", G_SURF, LOOK_SURF}, {"Full trees", G_TREES, LOOK_TREES}, {"City lights", G_CITY, LOOK_CITY}, {"Sand and boats", G_ALIVE, LOOK_ALIVE}};
 enum { O_EASE, O_GEARS, O_STRENGTH, O_DAMAGE, O_FRAIL, O_ARMS, O_ALIKE, O_NITRO, O_THINGS, O_SLICK, O_PLAYER, O_CONTROLS, O_STEERING, O_DISPLAY, O_GRAPHICS, O_SOUND, O_AROUND, O_ENGINES, O_MUSIC, O_TUNES, O_MENU, OPTION_ROWS };
 enum { D_VIEW, D_CAMERA, D_DIALS, D_ARROWS, D_MAP, D_IDEAL, D_GHOST, D_GAP, D_MIRROR, D_MILES, D_TRICKS, D_LIGHT, D_OFF, DISPLAY_ROWS };

@@ -378,8 +378,9 @@ float3 relief(float3 p, float3 n, float h, float strength)
 /* a house's window that is lit or not, as a whole: its picture says for each spot where the middle of its window is (night.c). wide: of a pixel, in parts of the picture */
 /* N.I.C.E. 1: what its second picture of a house shows by night. In the Sci-Fi city the lamps in it really shine; what is dark there stays so */
 /* the same by day: the lamps in its tunnels (2) and the panes in their roofs (3) */
-float3 by_day(float3 c, float kind) { c = kind > 2.5 ? c : lerp(c, luma(c) * float3(1.2, 1.0, .76), .6); return (int(night.w) & 1) && kind > 1.5 ? c * (kind > 2.5 ? 1 : 4) : 0; }
-float3 by_night(float3 c, float city) { return c * night.x * (ON(CITY) && city > .5 ? .5 + 5 * smoothstep(.05, .5, max(c.r, max(c.g, c.b))) : city > 1.5 ? 0 : .5); }
+/* 4 = glass of a tunnel's lamp of N.I.C.E. 2, 5 = of a street lamp there */
+float3 by_day(float3 c, float kind) { if (kind > 3.5) return kind < 4.5 && (int(night.w) & 1) ? c * 3.5 : 0; c = kind > 2.5 ? c : lerp(c, luma(c) * float3(1.2, 1.0, .76), .6); return (int(night.w) & 1) && kind > 1.5 ? c * (kind > 2.5 ? 1 : 4) : 0; }
+float3 by_night(float3 c, float city) { if (city > 3.5) return (city < 4.5 ? int(night.w) & 1 : ON(CITY)) ? c * 3.5 : 0; return c * night.x * (ON(CITY) && city > .5 ? .5 + 5 * smoothstep(.05, .5, max(c.r, max(c.g, c.b))) : city > 1.5 ? 0 : .5); }
 float3 window_light(uint pic, float2 uv, float3 p, float3 along_u, float3 along_v, float bright, float wide)
 {
     if (!pic || !ON(NIGHT)) return 0;

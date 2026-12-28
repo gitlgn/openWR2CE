@@ -14,7 +14,7 @@
 
 enum { NIGHT_STREET /* head on a pole over the road */, NIGHT_LANTERN, NIGHT_FLOOD /* bank on a mast */, NIGHT_SIGNAL /* traffic light */,
        NIGHT_SIGN /* small lamp at a sign or board */, NIGHT_CITY /* lights painted on the houses of N.I.C.E. 1's cities */,
-       NIGHT_POST /* street lamp there, theirs or ours */, NIGHT_KINDS };
+       NIGHT_POST /* street lamp there, theirs or ours */, NIGHT_TUNNEL /* lamp in a tunnel of N.I.C.E. 2, burns by day, too */, NIGHT_KINDS };
 typedef struct {
     float pos[3], dir[3] /* unit; where it shines */, cone /* cosine of half its opening, -1 = all round */, colour[3] /* linear, most = 1 */;
     float reach /* dm */, size /* of what glows, dm */, foot /* height of the ground under it; = pos[1] if none was found */;
@@ -26,7 +26,10 @@ typedef struct { int n; night_lamp *lamp; int without /* a bit for each kind tha
 typedef struct { int lamp; float weight /* 0 .. 1, fades in and out */; } night_choice;
 
 int   night_load(const wr2_scenery *s, int weather, night_lamps *o);    /* needs vertices and triangles of s; 0 = out of memory. Before anything is knocked over */
-extern int night_by_day;                                 /* the scenery is one of N.I.C.E. 1 by day: night_load finds only what shines in its tunnels. Set before night_load and draw_scenery */
+extern int night_by_day;                                 /* day, and the scenery is one of N.I.C.E. 1 (1) or 2 (2): night_load finds only what shines in its tunnels. Set before night_load and draw_scenery */
+#define NIGHT_LENSES 8
+int   night_lens(const wr2_scenery *s, int mat, const uint32_t *corner /* of a triangle */);        /* N.I.C.E. 2: which kind of lamp's glass it is, 1 .. NIGHT_LENSES; 0 = none */
+const float *night_lens_colour(int lens, int *street /* it burns only by night */);
 int   night_nice1(const wr2_scenery *s);                 /* 1 = it is one of N.I.C.E. 1 */
 int   night_day_page(const char *tex);                   /* of tunnels: 2 = with lamps that burn by day, 3 = with panes, 0 = another picture */
 int   night_day(const char *tex, const wr2_picture *p, wr2_picture *o);       /* those alone, the rest black */

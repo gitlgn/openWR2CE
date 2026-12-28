@@ -10,7 +10,7 @@
 
 static int failed;
 #define CHECK(x, ...) ((x) ? 0 : failed++ < 20 ? (printf("FAILED: "), printf(__VA_ARGS__), printf("\n")) : 0)
-static const char *const KIND[NIGHT_KINDS] = {"street", "lantern", "flood", "signal", "sign", "city", "post"};
+static const char *const KIND[NIGHT_KINDS] = {"street", "lantern", "flood", "signal", "sign", "city", "post", "tunnel"};
 
 /* the eye moves along a line past the lamps: the sum of all weights of one lamp never jumps */
 static void along(const wr2_scenery *s, const night_lamps *a, const float *from, const float *to, int most)
@@ -70,6 +70,33 @@ static void by_day(const char *game, const char *nice2)
     night_by_day = 0;
 }
 
+/* N.I.C.E. 2: every tunnel with lamp boxes has lamps, over the road or its roof's middle, the same by day and by night and on mirrored ways */
+static void lenses(const char *game, const char *nice2)
+{
+    static const struct { const char *name; int lamps; } T[] = {{"Korse1", 1}, {"Korse2", 1}, {"Korse3", 1}, {"Austria1", 1}, {"Austria2", 1}, {"Austria3", 1}, {"Austria4", 1}, {"Hawaii1", 1}, {"Hawaii2", 1}, {"Hawaii3", 1}, {"Arizona1", 1}, {"Arizona2", 1}, {"Arizona3", 1}, {"Kanada1", 0}, {"Kanada2", 0}, {"Kanada3", 1},
+        {"Austral1", 0}, {"Austral2", 0}, {"Austral3", 0}, {"Germany1", 0}, {"Germany2", 0}, {"Germany3", 0}, {"EGYPT2", 0}, {"Italien1", 0}, {"Italien2", 0}, {"Deutschl", 0}, {"AustKang", 0}, {"Belgien", 0}};
+    static wr2_scenery s; night_lamps a; char why[200], name[40]; int m, w, i, k, nway;
+    for (m = 0; m < (int)(sizeof T / sizeof *T); m++) for (printf("%-9s", T[m].name), w = 1; w <= 3; printf(w == 3 ? "\n" : ";"), w += 2) {
+        wr2_node *way; int n[2] = {0}, posts = 0, inside = 0; float low = 1e9f, high = -1e9f;
+        snprintf(name, sizeof name, "n2_%s", T[m].name);
+        if (!world_load(game, nice2, name, 1, w, &s, why, sizeof why)) { printf("%s\n", why), failed++; continue; }
+        for (way = world_track(&s, 1, w, &nway), night_by_day = 0; night_by_day <= 2; night_by_day += 2) {
+            if (!night_load(&s, 1, &a)) { printf("out of memory\n"), failed++; return; }
+            for (i = 0; i < a.n; i++) if (a.lamp[i].kind == NIGHT_TUNNEL) {
+                int best = 0; float far_ = 1e9f; const float *p = a.lamp[i].pos;
+                for (n[night_by_day / 2]++, k = 0; way && k < nway; k++) { const float d = hypotf(way[k].pos[0] - p[0], way[k].pos[2] - p[2]); if (d < far_) far_ = d, best = k; }
+                CHECK(way && far_ < 120 && p[1] > way[best].pos[1] + 30 && p[1] < way[best].pos[1] + 170, "%s: a lamp %.0f from the road at %.0f %.0f %.0f", name, far_, p[0], p[1], p[2]);
+                if (way) inside += way[best].tunnel, low = fminf(low, p[1] - way[best].pos[1]), high = fmaxf(high, p[1] - way[best].pos[1]);
+            } else if (a.lamp[i].kind == NIGHT_POST) posts++; else CHECK(0, "%s: a lamp of another kind", name);
+            night_free(&a);
+        }
+        night_by_day = 0;
+        CHECK(n[0] == n[1] && !n[0] == !T[m].lamps, "%s: %d lamps by night, %d by day", name, n[0], n[1]);
+        printf(" way %d: %d lamps in tunnels (%d where the track says so), %.0f..%.0f dm up, %d posts", w, n[0], inside / 2, n[0] ? low : 0, n[0] ? high : 0, posts);
+        free(way);
+    }
+}
+
 int main(int argc, char **argv)
 {
     static const char *const name[6] = {"Egypten", "HHeimRing", "Hawaii", "Italien", "Miami", "Testcenter"};
@@ -120,7 +147,7 @@ int main(int argc, char **argv)
             }
         }
     }
-    if (argc > 2) by_day(argv[1], argv[2]);
+    if (argc > 2) by_day(argv[1], argv[2]), lenses(argv[1], argv[2]);
     printf(failed ? "%d checks failed\n" : "all checks passed\n", failed);
     return failed != 0;
 }
