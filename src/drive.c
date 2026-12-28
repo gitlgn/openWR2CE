@@ -13,7 +13,7 @@ static void unit(float *a) { float l = sqrtf(dot(a, a)); int k; if (l > 0) for (
 
 static const ground *g_ground; static loose *g_loose; static int g_car;
 static wr2_track g_track; static int g_new_track = 1; static float g_quiet[DRIVE_CARS], g_calm[DRIVE_CARS], g_clear[DRIVE_CARS][2];
-static struct { const drive_physics *drive; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go, held /* 1 from now on, 2 there */; float held_at[2]; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; float stood /* s, in the pits */; int pit, pit_aim /* a computer driver's stop in N.I.C.E. 1's pit lane: how far, 1 across the lane, 2 back to the middle */; struct { int on, news, dead; float age /* s since the last word */; drive_state s; } far; } g_all[DRIVE_CARS], *g_me = g_all;
+static struct { const drive_physics *drive; float grade, graded /* its strength squared x s, and the s */; int done; wr2_spot spot; wr2_rival rival; wr2_other seen; int self, go, held /* 1 from now on, 2 there */; float held_at[2]; float safe, full, fill, fill_for; struct { float pos[3], forward[3]; } good[4]; int since, resets; float below /* s in a gap of the road */, stuck; int fails, failed_at; float spared, wrecked; water_swim swim; water_splash splash; int touches, washed; float drowned; drive_spell spell; float stood /* s, in the pits */; int pit, pit_aim /* a computer driver's stop in N.I.C.E. 1's pit lane: how far, 1 across the lane, 2 back to the middle */; struct { int on, news, dead; float age /* s since the last word */; drive_state s; } far; } g_all[DRIVE_CARS], *g_me = g_all;
 
 static float g_wet, g_snow, (*g_pool)(float, float, float); static struct { int count, roof; } g_dry[DRIVE_CARS];
 static struct { int want /* TYRES_ */, kind, on; } g_tyres[DRIVE_CARS];
@@ -347,8 +347,9 @@ void drive_grid(int place, float further)                               /* the f
 }
 void drive_self(float strength, int favoured)
 {
+    g_me->done = 0;
     if (!g_me->drive || !g_me->drive->think) return;
-    g_me->self = strength > 0, wr2_rival_start(&g_me->rival, strength, favoured), g_me->rival.dice = 77 + 1000u * (unsigned)g_car, g_me->drive->favour(g_me->self && favoured ? 1.2f : 1);
+    g_me->self = strength > 0, wr2_rival_start(&g_me->rival, strength, favoured), g_me->grade = 10 * g_me->rival.base * g_me->rival.base, g_me->graded = 10, g_me->rival.dice = 77 + 1000u * (unsigned)g_car, g_me->drive->favour(g_me->self && favoured ? 1.2f : 1);
 }
 void drive_nitro(float full, int slowly)
 {
@@ -451,6 +452,20 @@ static int stranger_near(void)                           /* could it be in one o
     return 0;
 }
 static int g_band, g_band_laps; void drive_band(int how, int laps) { g_band = how, g_band_laps = laps; }
+void drive_done(int car) { if (car >= 0 && car < DRIVE_CARS) g_all[car].done = 1; }
+float drive_level(void)
+{
+    float s = 0, t = 0; int i;
+    for (i = 1; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].self) s += g_all[i].grade, t += g_all[i].graded;
+    return t > 0 ? sqrtf(s / t) : 0;
+}
+/* what the rubber band pulls at: not what was set, but half way between how strong they are now and how strong they were all the time (0x4efd2a) */
+static float level(void)
+{
+    float s = 0, t = 0, now = 0; int i, n = 0;
+    for (i = 1; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].self && !g_all[i].done) n++, now += g_all[i].rival.strength * g_all[i].rival.strength, s += g_all[i].grade, t += g_all[i].graded;
+    return n && t > 0 ? .5f * (fminf(1, sqrtf(now / n)) + fminf(1, sqrtf(s / t))) : g_me->rival.base;
+}
 static float driven(int i) { return g_all[i].spot.laps * g_track.length + g_all[i].spot.along; }        /* dm since the line, in the whole race */
 /* N.I.C.E. 2's rule: only while the player is the very last. More than 600 m behind the next one, nobody plans more than 200 km/h, from 1500 m on 40 */
 static float waits(void)
@@ -463,10 +478,12 @@ static float waits(void)
 static void think(void)
 {
     wr2_other o[DRIVE_CARS + STRANGERS]; int i, n = 0, me = 0, between = 0; float gap;
-    if (g_all[0].drive && g_all[0].seen.spot && g_car && (g_me->rival.favoured || g_band == 1)) {
+    if (g_all[0].drive && g_all[0].seen.spot && g_car && (g_band == 3 ? !g_me->done && !g_all[0].done : g_me->rival.favoured || g_band == 1)) {
         const float own = driven(0), end = g_band_laps * g_track.length;
         for (gap = driven(g_car) - own, i = 1; i < DRIVE_CARS; i++) if (g_all[i].drive && i != g_car) { const float q = driven(i) - own; between += q * gap > 0 && fabsf(q) < fabsf(gap); }
+        if (g_band == 3) g_me->rival.base = level();
         wr2_rival_band(&g_me->rival, gap / 10, between, g_band_laps && end - own <= 5000, 1.f / DRIVE_RATE);
+        if (g_band == 3 && g_me->go) g_me->grade += g_me->rival.strength * g_me->rival.strength / DRIVE_RATE, g_me->graded += 1.f / DRIVE_RATE;
     }
     g_me->rival.wait = g_car && g_band == 2 ? waits() : 0;
     for (i = 0; i < DRIVE_CARS; i++) if (g_all[i].drive && g_all[i].seen.spot) { if (i == g_car) me = n; o[n++] = g_all[i].seen; }

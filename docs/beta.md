@@ -38,7 +38,7 @@ One line for each gap that was found by going through the games' files and rules
 |---|---|---|
 | Radio messages (8 sounds) | done | 7 of 8 by the original's rule, in its cars, with "Messages while racing"; when the eighth is spoken is not certain |
 | Its own sounds for skidding, blows, tyres | done | with "N.I.C.E. engines: Own", while driving one of its cars; N.I.C.E. 1's cars likewise |
-| "Opponents wait": over 600 m ahead they slow down | done | "Rubberband (original)" in the extras, off at the start; on the tracks of World Racing 2 it gives that game's own rule |
+| "Opponents wait": over 600 m ahead they slow down | done | "Opponents adapt" in the extras, off at the start; on the tracks of World Racing 2 it gives that game's own rule |
 | Warm-up laps, race by distance, gravity and grip as options | no | not for the beta |
 | Pictures in the career: drivers, sponsors, weapons, cars | done | `src/art.c` |
 | Profiles of the drivers, descriptions of the weapons | done | on the same pages |
