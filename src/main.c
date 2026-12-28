@@ -2104,7 +2104,7 @@ int main(int argc, char **argv)
     noise_engines(g_last.engines), noise_around(100 - g_last.extra[EXTRA_QUIET]);
     if (!quiet || wav) noise_ready(g_folder, &s), noise_track(g_nice2, s.game == 2 ? s.name + (SDL_strncasecmp(s.name, "n2_", 3) ? 0 : 3) : NULL, track);
     if (!s.game) wr2_load_grass(&s, weather, 4, &grass), wr2_load_shade(&s, weather, &g_shade), g_nosun = weather == 3;
-    else if (n2grass_make(&s, &grass) && quiet) printf("grass: %d tufts\n", grass.n);
+    else { int nodes = 0; wr2_node *way = world_track(&s, weather, track, &nodes); if (n2grass_make(&s, way, way ? nodes : 0, &grass) && quiet) printf("grass: %d tufts\n", grass.n); free(way); }
     while (code[0] && !load_car(code, paint, why, sizeof why)) { if (quiet) return stop(1, why); fprintf(stderr, "%s\n", why), next_car(code, sizeof code, code[0] == '@'), paint = 0; }
     camera_car(&g_car), g_paint = paint;
     lamps_make(&g_lamps[0], g_car.spot, code[0] ? g_car.nspots : 0);

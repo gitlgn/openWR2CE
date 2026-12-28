@@ -1088,6 +1088,7 @@ int draw_scenery(const char *game, const wr2_scenery *s, const wr2_grass *grass,
         p.w = p.h = 4, p.levels = 1, p.kind = 4, p.size[0] = 64, q->diffuse[3] = street ? 5.f : 4.f;
         if ((p.data[0] = malloc(64))) { for (k = 0; k < 64; k++) p.data[0][k] = k % 4 == 3 ? 255 : (uint8_t)(255 * powf(c[2 - k % 4], 1 / 2.2f)); if ((k = take_picture(p, 1))) q->tex[2] = k, q->damp = 3; }
     }
+    for (i = 0; s->game == 2 && i < s->nmats; i++) if (s->mat[i].tex[0] < s->ntex && s->tex[s->mat[i].tex[0]][0] != '#' && s->surface[s->surface_of[s->mat[i].tex[0]]].marks & 2) mat[i].gain = 2;      /* soft ground: the rain goes into it (wet_at); a ground's gain is used for nothing else */
     shores(s, mat);
     for (i = 0; i < s->nmats; i++) if (mat[i].mode == 112 && s->mat[i].tex[0] < s->ntex) {      /* houses: which window each spot of the picture belongs to */
         wr2_picture p, q; int done = 0;

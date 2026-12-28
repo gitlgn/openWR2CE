@@ -156,8 +156,8 @@ float snow_on(float3 p, float3 n, float worn)
 /* x = how wet the ground is, y = how much of a puddle. A slope carries none */
 float2 wet_at(float3 p, float3 n)
 {
-    float w, soft = M.mode == 0 ? .35 : 1;               /* meadow and sand swallow it */
-    if (ON(RAIN) && snow.y > 0 && M.mode != 112 && M.mode != 0) { w = ice(p, n) * in_rain(p); if (rain.y <= 0) return float2(.2, .62) * w; } else w = 0;
+    float w, soft = M.mode == 0 || M.gain > 1.5 ? .35 : 1;               /* meadow and sand swallow it; gain: those of the older games */
+    if (ON(RAIN) && snow.y > 0 && M.mode != 112 && soft == 1) { w = ice(p, n) * in_rain(p); if (rain.y <= 0) return float2(.2, .62) * w; } else w = 0;
     if (!ON(RAIN) || rain.y <= 0 || M.mode == 112) return 0;
     w = rain.y * in_rain(p) * saturate(n.y * 2 - .6);
     return float2(w * soft, saturate(w * 2 - .6) * smoothstep(.975, .995, n.y) * saturate(puddle(p.xz) * 1.6 - (1 - soft) * 1.1));
