@@ -1238,7 +1238,9 @@ static void new_shapes(VkCommandBuffer c)
 static const lamp *g_lamp; static const lamp_view *g_lamp_view; static int g_nlamps, g_nlamp_views;
 void draw_lamps(const lamp *l, int n, const lamp_view *v, int nviews) { g_lamp = l, g_nlamps = SDL_clamp(n, 0, LAMPS), g_lamp_view = v, g_nlamp_views = SDL_clamp(nviews, 0, LAMP_VIEWS); }
 void draw_coats(int picture, int no_sun) { g_envpic = picture, g_nosunpic = no_sun; }
-void draw_things(const draw_thing *t, int n) { g_nthings = SDL_clamp(n, 0, THINGS), memcpy(g_thing, t, (size_t)g_nthings * sizeof *t), g_nblobs = g_ncasts = 0; }
+static int g_hung = -1, g_in_mirror;
+void draw_hang(int id, const float at[3][4]) { int i; for (i = 0; i < g_nthings; i++) if (id && g_thing[i].id == id) memcpy(g_thing[g_hung = i].at, at, sizeof g_thing[i].at); }
+void draw_things(const draw_thing *t, int n) { g_hung = -1, g_nthings = SDL_clamp(n, 0, THINGS), memcpy(g_thing, t, (size_t)g_nthings * sizeof *t), g_nblobs = g_ncasts = 0; }
 void draw_shadows(const draw_blob *b, int n, int picture, const draw_cast *c, int ncasts)
 {
     g_nblobs = SDL_clamp(n, 0, BLOBS), g_ncasts = SDL_clamp(ncasts, 0, DRAW_CASTS), g_blobpic = picture;
@@ -1308,7 +1310,7 @@ static void draw_cars(VkCommandBuffer c, int pass, int modern, int clear, draw_c
 {
     int i, k;
     for (i = 0; i < g_nthings; i++) {
-        const model *m; if (g_thing[i].model < 0 || g_thing[i].model >= g_nmodels || (g_thing[i].sign == 2 && !(clear && modern))) continue;
+        const model *m; if ((i == g_hung && (pass || g_in_mirror)) /* no shadow either */ || g_thing[i].model < 0 || g_thing[i].model >= g_nmodels || (g_thing[i].sign == 2 && !(clear && modern))) continue;
         {   /* like their game: an inner side may lie exactly on the outer one. A mirrored wheel is turned inside out */
             float (*t)[4] = g_thing[i].at, d = t[0][0] * (t[1][1] * t[2][2] - t[1][2] * t[2][1]) - t[0][1] * (t[1][0] * t[2][2] - t[1][2] * t[2][0]) + t[0][2] * (t[1][0] * t[2][1] - t[1][1] * t[2][0]);
             vkCmdSetCullMode(c, pass ? VK_CULL_MODE_NONE : d > 0 ? VK_CULL_MODE_FRONT_BIT : VK_CULL_MODE_BACK_BIT);
@@ -1866,7 +1868,7 @@ static void draw_back(VkCommandBuffer c, frame_data f, int sky, int listed, draw
         NEW(VkRenderingAttachmentInfo, a, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO); NEW(VkRenderingAttachmentInfo, z, VK_STRUCTURE_TYPE_RENDERING_ATTACHMENT_INFO);
         a.imageView = g_mcolor.v, a.imageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, a.resolveMode = VK_RESOLVE_MODE_AVERAGE_BIT, a.resolveImageView = g_mview.v, a.resolveImageLayout = VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, a.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, a.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
         memcpy(a.clearValue.color.float32, f.fog_col, 12), a.clearValue.color.float32[3] = 1, z.imageView = g_mdepth.v, z.imageLayout = VK_IMAGE_LAYOUT_DEPTH_ATTACHMENT_OPTIMAL, z.loadOp = VK_ATTACHMENT_LOAD_OP_CLEAR, z.storeOp = VK_ATTACHMENT_STORE_OP_DONT_CARE;
-        draw_into(c, g_mw, g_mh, &a, &z), draw_all(c, first, sky, count, n), vkCmdEndRendering(c);
+        draw_into(c, g_mw, g_mh, &a, &z), g_in_mirror = 1, draw_all(c, first, sky, count, n), g_in_mirror = 0, vkCmdEndRendering(c);
     }
     turn(c, g_mview.i, ca, VK_IMAGE_LAYOUT_COLOR_ATTACHMENT_OPTIMAL, VK_IMAGE_LAYOUT_SHADER_READ_ONLY_OPTIMAL);
 }

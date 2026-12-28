@@ -72,13 +72,29 @@ static const char *const g_names[] = {"Italien", "Egypten", "Hawaii", "Miami", "
 
 static struct { int on; float yaw, pitch, right[3], up[3]; } g_tilted;            /* the last view from the car: that one leans with it */
 static struct { float eye[3], fwd[3], right[3], up[3], tan_y; } g_sight;      /* where the picture is looking */
+static void hang(const draw_view *v);
 static void view_from(draw_view *v, float yaw, float pitch)
 {
     v->fwd[0] = sinf(yaw) * cosf(pitch), v->fwd[1] = sinf(pitch), v->fwd[2] = cosf(yaw) * cosf(pitch);
     v->right[0] = cosf(yaw), v->right[1] = 0, v->right[2] = -sinf(yaw);
     v->up[0] = -sinf(yaw) * sinf(pitch), v->up[1] = cosf(pitch), v->up[2] = -cosf(yaw) * sinf(pitch);
     if (g_tilted.on && yaw == g_tilted.yaw && pitch == g_tilted.pitch) memcpy(v->right, g_tilted.right, 12), memcpy(v->up, g_tilted.up, 12);
-    memcpy(g_sight.eye, v->eye, 12), memcpy(g_sight.fwd, v->fwd, 12), memcpy(g_sight.right, v->right, 12), memcpy(g_sight.up, v->up, 12), g_sight.tan_y = v->tan_y;
+    memcpy(g_sight.eye, v->eye, 12), memcpy(g_sight.fwd, v->fwd, 12), memcpy(g_sight.right, v->right, 12), memcpy(g_sight.up, v->up, 12), g_sight.tan_y = v->tan_y, hang(v);
+}
+/* the same thing keeps its number from frame to frame (draw.h): the cars, the traffic, what swings on a car, what lies about, the arrow */
+enum { ID_CARS = 1, ID_TRAFFIC = ID_CARS + 5 * DRIVE_CARS, ID_PARTS = ID_TRAFFIC + 5 * TRAFFIC_MOST, ID_DRIVERS = ID_PARTS + CAR_JOINTS * DRIVE_CARS, ID_BITS = ID_DRIVERS + 2 * DRIVE_CARS, ID_ARROW = ID_BITS + CRASH_BITS, ID_OVER, ID_COUNT };
+SDL_COMPILE_TIME_ASSERT(ids, (int)ID_COUNT <= (int)DRAW_IDS);
+/* the arrow to the gate, as in the original (0x4dce36): it hangs 2 dm before the eye and .8 above its line of sight, .005 times as large as the model, upright, and points from the car to the gate.
+ * Here HANG times as far and as large, which looks the same: we draw nothing so near. Our calm camera has a narrower lens: the same place in the picture */
+#define HANG 2.f
+static float g_hang[3]; static int g_hangs;
+static void hang(const draw_view *v)
+{
+    const float k = HANG * (camera_ours ? v->tan_y / .75f : 1), *z = g_hang, l = hypotf(z[0], z[2]); float at[3][4]; int i;
+    if (!g_hangs || l < 1e-4f) return;
+    { const float x[3] = {z[2] / l, 0, -z[0] / l}, y[3] = {z[1] * x[2], z[2] * x[0] - z[0] * x[2], -z[1] * x[0]};
+    for (i = 0; i < 3; i++) at[i][0] = x[i] * .005f * k, at[i][1] = y[i] * .005f * k, at[i][2] = z[i] * .005f * k, at[i][3] = v->eye[i] + v->up[i] * .8f * k + v->fwd[i] * 2 * HANG; }
+    draw_hang(ID_ARROW, at);
 }
 /* above a point of the track, looking along it */
 static int stand(const wr2_scenery *s, int weather, int track, int node, draw_view *v, float *yaw, float *pitch)
@@ -339,13 +355,12 @@ static void line_lamps(const draw_view *v)               /* two more on each sid
         effects_lamp(a, ahead, s->size[0], c, 1, v->eye, v->right, v->up, v->tan_y);
     }
 }
-/* the same thing keeps its number from frame to frame (draw.h): the cars, the traffic, what swings on a car, what lies about, the arrow */
-enum { ID_CARS = 1, ID_TRAFFIC = ID_CARS + 5 * DRIVE_CARS, ID_PARTS = ID_TRAFFIC + 5 * TRAFFIC_MOST, ID_DRIVERS = ID_PARTS + CAR_JOINTS * DRIVE_CARS, ID_BITS = ID_DRIVERS + 2 * DRIVE_CARS, ID_ARROW = ID_BITS + CRASH_BITS, ID_OVER, ID_COUNT };
-SDL_COMPILE_TIME_ASSERT(ids, (int)ID_COUNT <= (int)DRAW_IDS);
-/* the gate to come and the one after it, and an arrow over the car that points to it */
+/* the gates, and the arrow to the one to come; hang() gives it its place */
+static int seen_again(void);
 static int gates_of(const drive_pose *p, draw_thing *g)
 {
     int i, k, n = 0; float to[3], l;
+    g_hangs = 0;
     if (!g_race.on || !g_ngates || g_race.car[0].there) return 0;
     /* all of them, those behind too. On a track two posts just inside of the borders; across country one in the way, at the start and the end two, 8 m apart */
     for (i = 0; i < g_ngates; i++) {
@@ -364,10 +379,13 @@ static int gates_of(const drive_pose *p, draw_thing *g)
     }
     if (g_race.at < g_ngates) {
         for (k = 0; k < 3; k++) to[k] = g_gate[g_race.at].pos[k] - p->pos[k];
-        if ((l = hypotf(to[0], to[2])) > 80) {           /* it lies on a plane that leans towards the eye behind the car */
-            const float yaw = atan2f(p->axis[2][0], p->axis[2][2]), s = sinf(yaw), c = cosf(yaw), x = (to[0] * c - to[2] * s) / l, z = (to[0] * s + to[2] * c) / l, r[3] = {c, 0, -s}, f[3] = {s * .64f, .77f, c * .64f}, up[3] = {-s * .77f, .64f, -c * .77f};
-            for (g[n].model = g_thing_model[THING_ARROW], g[n].id = ID_ARROW, g[n].sign = 1, k = 0; k < 3; k++) g[n].at[k][0] = (r[k] * z - f[k] * x) * .12f, g[n].at[k][1] = up[k] * .12f, g[n].at[k][2] = (r[k] * x + f[k] * z) * .12f, g[n].at[k][3] = p->pos[k] + (k == 1) * 28;
-            n++;
+        l = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+        if (l < 150) to[1] *= l / 150;                   /* near by it turns to where the car is heading */
+        for (k = 0; k < 3; k++) to[k] += 30 * p->axis[2][k];
+        l = sqrtf(to[0] * to[0] + to[1] * to[1] + to[2] * to[2]);
+        if (l > .01f && !g_film.on && !seen_again() && g_thing_model[THING_ARROW] >= 0) {
+            for (k = 0; k < 3; k++) g_hang[k] = to[k] / l, g[n].at[k][k] = .001f, g[n].at[k][3] = p->pos[k];
+            g[n].model = g_thing_model[THING_ARROW], g[n].id = ID_ARROW, g[n].sign = 1, g_hangs = 1, n++;
         }
     }
     for (i = 0; i < n; i++) if (g[i].model < 0) g[i--] = g[--n];
@@ -744,6 +762,7 @@ static void show_car(const drive_pose *p)
     n += gates_of(p, g + n), n += lights_of(g + n);
     if (g_last.ideal == 1 && g_ideal_model >= 0) { static float at[GUIDE_LINE][3][4]; const int m = guide_line(at); for (i = 0; i < m; i++) g[n].model = g_ideal_model, g[n].sign = 1, memcpy(g[n++].at, at[i], sizeof at[i]); }
     draw_things(g, n), show_shadows();
+    if (g_hangs) { draw_view v = {0}; memcpy(v.eye, g_sight.eye, 12), memcpy(v.fwd, g_sight.fwd, 12), memcpy(v.up, g_sight.up, 12), v.tan_y = g_sight.tan_y, hang(&v); }
 }
 static float g_aside[2];            /* looks back; the stick, smoothed */
 static void chase(const drive_pose *p, float dt /* < 0 = at once */, draw_view *v, float *yaw, float *pitch)
@@ -854,7 +873,7 @@ static int find_rivals(const char *code, int want, int others)
     SDL_free(c);
     return got;
 }
-static moment g_moment; static struct { int due, on, at; float rest; drive_pose now[MOMENT_CARS][2]; } g_again /* great moments, see again_watch */; static judge g_judge; static judge_line g_line_said; static tricks g_tricks; static int g_taken /* places won by overtaking */;
+static moment g_moment; static struct { int due, on, at; float rest; drive_pose now[MOMENT_CARS][2]; } g_again /* great moments, see again_watch */; static int seen_again(void) { return g_again.on; } static judge g_judge; static judge_line g_line_said; static tricks g_tricks; static int g_taken /* places won by overtaking */;
 static int g_go, g_laps /* 0 = no race */, g_wr2 /* this car is of that game */; static float g_max_revs; static int g_rev_dial, g_kmh_dial, g_mph_dial;
 /* ---- the career: its race under way, and what it wants to know of the drive */
 static career g_career; static career_task g_task; static int g_on /* the race is one of the career */, g_free /* ... but driven alone, the career knows nothing of it */, g_keep = 1 /* it may be written */; static struct { int fast; float held, way; } g_did;
