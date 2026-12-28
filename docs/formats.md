@@ -291,7 +291,7 @@ Compared with the original: wear, damaged driving and 3000 blows, all equal but 
   * Replay: a strip of film (`filmstreifen`), an eighth of the height at the top and the bottom, ten pictures wide, ten pictures a second, and a camera (`InstRepLogo`). The original's word under it is left out.
   * Ours: cars of N.I.C.E. have no speedometer of their own (320 for cars, 180 for buses and the like); the gap to the best lap and the thirds of a lap; the size on the screen.
 * **Sounds of breaking:** `rd_platz` when a tyre bursts (text 536 with it), `fg_motor` when the engine is gone.
-* **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone. They stand on the rev counter (24 each, from its top left corner): body 120, 20; brakes 128, 36; axle 133, 54; tyre 131, 73; engine 126, 89; gearbox 115, 103;
+* **Display:** `d_symbol.ptx`, 24 x 24 each: brakes, axle, body, heat, tyre, traction control, engine, gearbox. Grey = not felt, yellow to red, blinking above 90 %, black = gone (cars of N.I.C.E. have one wear for all tyres; a tyre cut by a weapon shows all the same). They stand on the rev counter (24 each, from its top left corner): body 120, 20; brakes 128, 36; axle 133, 54; tyre 131, 73; engine 126, 89; gearbox 115, 103;
   inside the dial the heat 81, 66 (red and blinking from 0.5) and traction control 40, 67 (yellow and black twice a second while it takes gas away). Without the dial ours stand down the left side.
 * **Ours:** damage from the start of a race on; R repairs when no race is on; the pits repair as in the original; The dice that shake the sheet's normals depend on the place, not on chance.
 
@@ -760,6 +760,7 @@ Option `--knock 2` = the player is the fox, 3 = hunts.
 Death match by N.I.C.E. 2's rule: no laps count, who is a wreck is out and takes the place it has then (the player too, prizes go by it), the last one that drives wins; weapons work from 8 s on. A computer driver far ahead of all others waits for them.
 Rush hour is our own: three minutes, a car of the street traffic that is stopped is a point, for whoever hit it with a weapon within the last ten seconds, else for the nearest racer within 15 m. Traffic is at
 least "normal" (70 %) in it. In both, weapons are there and cars break whatever the options say. `--knock 4`, `--knock 5`.
+The menu offers rush hour only where there is traffic: not on tracks of N.I.C.E., on Hockenheim and the test centre with "Traffic on race circuits" only.
 
 ### Knock-out (`knock` in src/race.c)
 

@@ -209,6 +209,8 @@ static void lands(const char *nice2)
     }
 }
 static int scenery_now(void) { int i; for (i = 0; i < g_front.ntracks; i++) if (!SDL_strcasecmp(g_front.track[i].place, g_c->scenery)) return g_front.track[i].scenery; return 1; }
+/* rush hour needs a street traffic: there is none on the tracks of N.I.C.E., and on the two race circuits only with the switch for it */
+static int rush_here(void) { const int s = scenery_now(); return s < 5 || (s < 7 && g_c->extra[EXTRA_RINGS]); }
 static int track_now(void)
 {
     int i, s = scenery_now(), first = -1;
@@ -623,6 +625,7 @@ static const char *race_icon(int mode)
 static void page_race(int scene)
 {
     char t[64]; const int k = track_now();
+    if (g_c->knock == RACE_RUSH && !rush_here() && !g_visit) g_c->knock = RACE_LAPS;
     const int part = g_row[MENU_RACE] == R_RIMS ? 0 : g_row[MENU_RACE] == R_VINYL ? 1 : -1;          /* on these two lines the head shows the maker's sign */
     frame(T(g_c->way ? 544 : g_c->laps ? 57 : 128), part >= 0 && g_c->who && g_c->car[0] == '@' ? (dress(), logo_of(part)) : race_icon(g_c->way ? 3 : !g_c->laps ? 0 : !g_c->rivals ? 2 : g_c->knock == RACE_KNOCK ? 7 : 1), T(2), scene, NULL);
     text(track_name(k, t, sizeof t), 316, 84, 120, 24, RIGHT, 1, 192), text(g_ncars ? g_car[car_now()].title : "", 316, 110, 120, 24, RIGHT, 1, 192);
@@ -1649,7 +1652,7 @@ static int turn(int by)                                  /* left, right */
     else if (g_page == MENU_MISSION) paint(by);
     else if (g_page == MENU_RACE && row == R_PAINT) paint(by);
     else if (g_page == MENU_RACE && (row == R_RIMS || row == R_VINYL)) { change(row - R_RIMS, by); return MENU_CHANGED; }
-    else if (g_page == MENU_RACE && row == R_KIND) { if (g_c->laps && !g_c->way) { g_c->knock = ((g_c->rivals ? g_c->knock : 0) + by + RACE_KINDS) % RACE_KINDS; if (g_c->knock && !g_c->rivals) g_c->rivals = 3; } }
+    else if (g_page == MENU_RACE && row == R_KIND) { if (g_c->laps && !g_c->way) { g_c->knock = ((g_c->rivals ? g_c->knock : 0) + by + RACE_KINDS) % RACE_KINDS; if (g_c->knock == RACE_RUSH && !rush_here()) g_c->knock = by < 0 ? RACE_DEATH : RACE_LAPS; if (g_c->knock && !g_c->rivals) g_c->rivals = 3; } }
     else if (g_page == MENU_RACE && row == R_RIVALS) {             /* 0, 3 and 7 of each game, then of both */
         int at = g_c->rivals ? 1 + (g_c->rivals > 3) + 2 * (g_nice[0] ? g_c->others : 0) : 0; const int n = g_nice[0] ? 7 : 3;
         at = (at + by + n) % n, g_c->rivals = !at ? 0 : at & 1 ? 3 : 7;

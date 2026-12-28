@@ -68,7 +68,7 @@ The fourth track of Austria:
 * All 73 missions of the career, with the right cars: races that need a second version of a car get it.
 * 31 tracks of N.I.C.E. 2 and 25 of N.I.C.E. 1, loops and jumps included, for the cars of all three games.
 * The careers of N.I.C.E. 2 and N.I.C.E. 1 and the arcade game.
-* Knock-out, fox hunt, death match, rush hour, a championship of your own over the tracks of all games.
+* [Knock-out, fox hunt, death match, rush hour](docs/modes.md), a championship of your own over the tracks of all games.
 * N.I.C.E. 2's weapons for every car, against racers or street traffic.
 * Menu in the style of any of the three games, with their films and music.
 
@@ -95,6 +95,7 @@ The host's rules count for all. Only lap races, without street traffic and weapo
 
 ## More to read
 
+* `docs/modes.md`: every kind of race and its rules.
 * `docs/controls.md`: all keys, gamepad, wheel, replays, photo mode, options for the command line.
 * `docs/steps.md`: what has been built, step by step, with the files it lies in.
 * `docs/formats.md`: the games' files and rules, and where we differ from them.
