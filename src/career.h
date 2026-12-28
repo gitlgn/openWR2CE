@@ -10,10 +10,10 @@ typedef struct { int open, medal /* 1 gold, 2 silver, 3 bronze */, cash, bonus /
 typedef struct {
     career_mission mission[FRONT_MISSIONS];
     int now /* the mission under way, 0 = none */, race /* its next one, in front.race */, order /* the how manieth, from 0 */;
-    int won /* its races passed so far, or their medals */, spare /* what "so many times the prize" counts */, place /* in the race before */, left, ahead /* 1/10 s, likewise */, series[CAREER_CARS] /* points of a championship */;
+    int won /* its races passed so far, or their medals */, spare /* what "so many times the prize" counts */, place /* in the race before */, left, ahead /* 1/10 s, likewise */, spared /* % of damage, likewise */, series[CAREER_CARS] /* points of a championship */;
 } career;
 /* the next race as it is to be driven: what depends on the race before is filled in */
-typedef struct { front_race r; int index, order, of /* so many, 0 = without end */, soft /* opponents a tenth weaker than the setting */; } career_task;
+typedef struct { front_race r; int index, order, of /* so many, 0 = without end */, soft /* opponents weaker than the setting */, gold /* 1/10 s, the makers' time, 0 = only the track's file knows it */; } career_task;
 /* what came out of it; times s, 0 = not there */
 typedef struct { int drifts, cars, out /* its time ran out */, place[CAREER_CARS] /* of each car, 0 = the player */, fast /* times it held the top speed */; float time, best, time_at[CAREER_CARS + 1] /* of who came 1st, 2nd ... */, damage /* % */, after /* s since the finish: so far ahead of all who are not there */, average /* km/h */; } career_drive;
 typedef struct {

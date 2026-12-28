@@ -8,6 +8,18 @@
 #include <string.h>
 #include "../src/career.h"
 static wr2_front f;
+/* what the menu's script pays, on a mission made up for it */
+static int paid(int event, int drifts, int row, int got, int place, int race_event, int want)
+{
+    static wr2_front g; static career c; career_task t; career_drive d; career_verdict v;
+    memset(&g, 0, sizeof g), g.nmissions = g.nraces = 2, g.mission[1].races = 1, g.mission[1].event = event, g.mission[1].cash = 100, g.mission[1].series = 3;
+    g.race[1].mission = g.race[1].order = g.race[1].laps = 1, g.race[1].cars = 3, g.race[1].drifts = drifts, g.race[1].bonus_row = row, g.race[1].place = want, g.race[1].event = race_event;
+    career_new(&c, &g), career_begin(&c, &g, 1);
+    if (!career_next(&c, &g, &t)) return -1;
+    memset(&d, 0, sizeof d), d.cars = 3, d.drifts = got, d.place[0] = place, d.place[1] = place == 1 ? 2 : 1, d.place[2] = place == 3 ? 2 : 3, d.time = 60;
+    career_settle(&c, &g, &t, 0, &d, &v);
+    return c.mission[1].cash + c.mission[1].bonus;
+}
 static void drive(const career_task *t, int well, career_drive *d)           /* well: all that is asked, by a little; else anything */
 {
     int want[GOALS], i; const int n = t->r.cars;
@@ -23,6 +35,7 @@ int main(int argc, char **argv)
 {
     static career c, back; static char text[20000], cut[20000]; career_task t; career_drive d; career_verdict v; int round, i, k, races = 0, open, gold, bad = 0, n, fresh = 1, again = 0;
     if (argc < 2 || !wr2_load_front(argv[1], &f)) return printf("no tables\n"), 1;
+    if (paid(10, 300, 11, 450, 1, 0, 0) != 15150 || paid(10, 300, 11, 299, 1, 0, 0) || paid(5, 0, 0, 0, 3, 0, 2) != 25 || paid(5, 0, 0, 0, 3, 8, 2)) return printf("the prizes are wrong: %d %d %d %d\n", paid(10, 300, 11, 450, 1, 0, 0), paid(10, 300, 11, 299, 1, 0, 0), paid(5, 0, 0, 0, 3, 0, 2), paid(5, 0, 0, 0, 3, 8, 2)), 1;
     printf("%d missions, %d races\n", f.nmissions - 1, f.nraces - 1), career_new(&c, &f);
     for (round = 0; round < 400; round++) {
       for (gold = 0, i = 1; i < f.nmissions; i++) gold += c.mission[i].medal == 1;

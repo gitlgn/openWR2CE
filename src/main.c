@@ -899,7 +899,9 @@ static void camp_take(const campaign_race *r)            /* its rules instead of
     for (i = 0; i < 8; i++) g_alone[i] = *g_cups[i];
     g_camp = *r, g_last.knock = r->kind, g_last.others = 1, g_last.alike = 0, g_last.rain = r->rain, g_last.nitro = r->nitro, g_last.arms = r->arms, g_last.frail = r->breaks, g_last.traffic = 0;
 }
-static int hard(void) { if (g_camp.of) return 0; return g_on && g_task.r.strength > 0 ? fair(g_task.r.strength) : g_on && g_task.soft && g_strength ? fair(g_strength - 10) : g_strength; }
+static int hard(void) { if (g_camp.of) return 0;
+    if (g_on && g_task.soft) { const int s = g_strength ? g_strength : 80; return fair(s - s * 15 / 100); }      /* the original's middle setting; before what the race names, which is a stand-in there */
+    return g_on && g_task.r.strength > 0 ? fair(g_task.r.strength) : g_strength; }
 static int camp_rivals(void)
 {
     int i, n = 0, k;
@@ -932,7 +934,7 @@ static void gate_models(void)
 /* a way of gates outside the career: the place in the table of its races */
 static void alone(int race)
 {
-    memset(&g_task, 0, sizeof g_task), g_task.r = menu_front()->race[race], g_task.index = race, g_task.of = 1, g_on = g_free = 1;
+    memset(&g_task, 0, sizeof g_task), g_task.r = menu_front()->race[race], g_task.index = race, g_task.gold = menu_front()->gold[race], g_task.of = 1, g_on = g_free = 1;
     g_task.r.cars = g_task.r.start = 1, g_task.r.init = 0, g_task.r.traffic = g_last.traffic;
 }
 /* where the player starts, and how much later than the first; the others take the places that are left */
@@ -1113,6 +1115,9 @@ static void drove(const char *code, const char *scenery, int track)             
     if (g_race.cars > 1) r.lead = g_drove.steps ? 100 * g_drove.first / g_drove.steps : 0, r.best_lap = c->best > 0 ? fast[SDL_min(better, 5)] : 0;
     r.misfortune = g_judge.points[JUDGE_ERROR], r.cheating = g_judge.points[JUDGE_CUT], r.fairness = g_judge.points[JUDGE_UNFAIR], r.drifts = g_drift.count, r.drift_points = g_drift.total;
     if (g_last.tricks) r.overtaking = g_taken * 10, r.two_count = g_tricks.twos, r.two_tenths = g_tricks.two_sum, r.jump_count = g_tricks.jumps, r.jump_metres = (float)g_tricks.jump_sum, r.combo_count = g_tricks.combos, r.combo_sum = g_tricks.combo_total;
+    r.alone = g_race.cars == 1;                          /* no place to win; laps and the makers' time pay instead */
+    if (r.alone && g_ngates && g_gold > 0 && r.finished) { const int gold = (int)(g_gold * 10 + .5f), t = (int)(c->time * 10); r.extra[1] = (t <= gold ? gold : 2 * gold - t) / 100, r.extra[2] = t <= gold ? (gold - t) / 10 : 0; }
+    else if (r.alone && !g_ngates) r.extra[0] = c->laps;
     profile_drove(&g_who, &r), who_file(1);
 }
 static float full_tank(void) { return g_camp.of && g_camp.endless ? 0 : (g_on ? g_task.r.nitro : g_last.nitro) / 100.f; }      /* what the race gives */

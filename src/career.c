@@ -30,7 +30,7 @@ static int nth_race(const wr2_front *f, int m, int n)
 }
 void career_begin(career *c, const wr2_front *f, int m)
 {
-    c->now = c->race = c->order = c->won = c->spare = c->place = c->left = c->ahead = 0, memset(c->series, 0, sizeof c->series);
+    c->now = c->race = c->order = c->won = c->spare = c->place = c->left = c->ahead = c->spared = 0, memset(c->series, 0, sizeof c->series);
     if (mission_of(f, m) && c->mission[m].open && (c->race = nth_race(f, m, 0))) c->now = m;
 }
 int career_next(const career *c, const wr2_front *f, career_task *t)
@@ -38,10 +38,11 @@ int career_next(const career *c, const wr2_front *f, career_task *t)
     const front_mission *m = mission_of(f, c->now); front_race *r = &t->r;
     memset(t, 0, sizeof *t);
     if (!m || c->race < 1 || c->race >= f->nraces) return 0;
-    *r = f->race[c->race], t->index = c->race, t->order = c->order, t->of = r->event > 20 ? 0 : m->races;
+    *r = f->race[c->race], t->index = c->race, t->gold = f->gold[c->race], t->order = c->order, t->of = r->event > 20 ? 0 : m->races;
     if (!r->cars) r->cars = m->series ? m->series : 1;
     switch (r->init) {
-    case 1: case 16: t->soft = 1; break;
+    case 16: r->damage = c->spared; /* fall through */       /* what the race before left of it; nothing left = no limit, as there */
+    case 1: t->soft = 1; break;
     case 3: case 7: r->lead = c->left; break;
     case 4: r->lead = c->ahead; break;
     case 5: r->total = c->left > 0 ? c->left : 1; break;
@@ -54,7 +55,7 @@ int career_next(const career *c, const wr2_front *f, career_task *t)
 static int tenths(float s) { return (int)ceilf(s * 10 - .001f); }
 void career_limits(const career_task *t, float gold, int want[GOALS])
 {
-    const front_race *r = &t->r; int i, best = (r->gold ? r->gold : tenths(gold)) + (r->init == 10 ? r->carry : 0);
+    const front_race *r = &t->r; int i, best = (t->gold ? t->gold : tenths(gold)) + (r->init == 10 ? r->carry : 0);
     for (i = 0; i < GOALS; i++) want[i] = -1;
     if (r->place) want[GOAL_PLACE] = r->place;
     if (r->ahead) want[GOAL_AHEAD] = r->ahead;
@@ -64,10 +65,10 @@ void career_limits(const career_task *t, float gold, int want[GOALS])
     if (r->fast_times) want[GOAL_FAST] = r->fast_times;
     if (r->average) want[GOAL_AVERAGE] = r->average;
     if (r->drifts) want[GOAL_DRIFTS] = r->drifts;
-    if (r->mode >= 3 && r->mode <= 5 && (r->gold || gold > 0)) { if (r->total) want[GOAL_GOLD] = best, want[GOAL_SILVER] = best + (r->total - best) / 2; else want[GOAL_TIME] = best; }      /* one limit, or three medals */
+    if (r->mode >= 3 && r->mode <= 5 && (t->gold || gold > 0)) { if (r->total) want[GOAL_GOLD] = best, want[GOAL_SILVER] = best + (r->total - best) / 2; else want[GOAL_TIME] = best; }      /* one limit, or three medals */
 }
 /* the mission is through: what is it worth? The numbers are its event codes */
-static void finish(career *c, const wr2_front *f, const front_mission *m, const career_verdict *race, int place, int cars, career_verdict *v)
+static void finish(career *c, const wr2_front *f, const front_mission *m, const career_verdict *race, int must, int place, int cars, career_verdict *v)
 {
     static const int same[] = {0, 1064, 1066, 1065}; career_mission *q = &c->mission[c->now]; int medal = 0, times = -1, sum = c->won, i, final = 1; const int was = q->medal, now = c->now;
     v->over = 1;
@@ -75,7 +76,7 @@ static void finish(career *c, const wr2_front *f, const front_mission *m, const 
     case 1: case 2: medal = 1; break;
     case 4: sum--; /* fall through */
     case 3: medal = sum >= 3 ? 1 : sum == 2 ? 2 : sum == 1 ? 3 : 0; break;
-    case 5: for (i = 1; i < cars; i++) final += c->series[i] > c->series[0]; medal = race->passed && final <= 3 ? final : 0; break;
+    case 5: for (i = 1; i < cars; i++) final += c->series[i] > c->series[0]; medal = (race->passed || !must) && final <= 3 ? final : 0; break;       /* the table alone, unless a race had to be passed */
     case 6: medal = race->passed; break;
     case 7: medal = race->passed ? race->medal > 0 ? 4 - race->medal : 3 : 0; break;
     case 8: times = c->spare > 0 ? c->spare : 0; medal = times > 0; break;
@@ -126,6 +127,7 @@ void career_settle(career *c, const wr2_front *f, const career_task *t, float go
     v->medal = v->passed ? 1 + (v->goal[GOAL_SILVER].set && v->goal[GOAL_SILVER].met) + (v->goal[GOAL_GOLD].set && v->goal[GOAL_GOLD].met) : 0;       /* 3 gold, as the original counts them */
     c->mission[c->now].bonus = most(c->mission[c->now].bonus + v->bonus, MOST), c->won += v->medal, c->place = place;
     c->left = want[GOAL_TIME] >= 0 ? want[GOAL_TIME] - tenths(d->time) : 0, c->left = c->left < 0 ? 0 : c->left;
+    c->spared = v->goal[GOAL_DAMAGE].bonus;
     c->ahead = place < d->cars ? tenths(d->time_at[place + 1] > 0 ? d->time_at[place + 1] - d->time : d->after) : 0, c->ahead = c->ahead < 0 ? 0 : c->ahead;
     for (i = 0; i < d->cars && i < CAREER_CARS; i++) if (d->place[i] >= 1 && d->place[i] <= CAREER_CARS) c->series[i] += prize[d->place[i] - 1];
     {   static const int row[12] = {-1, -1, GOAL_PLACE, GOAL_AHEAD, GOAL_DAMAGE, GOAL_TIME, GOAL_LAP, GOAL_FAST, GOAL_AVERAGE, GOAL_SILVER, GOAL_GOLD, GOAL_DRIFTS};
@@ -140,7 +142,7 @@ void career_settle(career *c, const wr2_front *f, const career_task *t, float go
         if (!over) c->race = i, c->order++;
     }
     v->text = v->passed ? r->success : r->failed;
-    if (over) { career_verdict race = *v; finish(c, f, m, &race, place, d->cars, v); }
+    if (over) { career_verdict race = *v; finish(c, f, m, &race, r->event >= 6 && r->event <= 8, place, d->cars, v); }
     v->opened += release(c, f);
 }
 
@@ -150,6 +152,7 @@ int career_save(const career *c, char *to, int size)
     int i, n = snprintf(to, size, "openwr2ce career 1\n");
     for (i = 1; i < FRONT_MISSIONS && n < size; i++) if (c->mission[i].open) n += snprintf(to + n, size - n, "mission %d %d %d %d\n", i, c->mission[i].medal, c->mission[i].cash, c->mission[i].bonus);
     if (c->now && n < size) n += snprintf(to + n, size - n, "now %d %d %d %d %d %d %d %d\nseries %d %d %d %d %d %d %d %d\n", c->now, c->race, c->order, c->won, c->spare, c->place, c->left, c->ahead, c->series[0], c->series[1], c->series[2], c->series[3], c->series[4], c->series[5], c->series[6], c->series[7]);
+    if (c->now && c->spared && n < size) n += snprintf(to + n, size - n, "spared %d\n", c->spared);
     return n < size ? n : 0;
 }
 int career_load(career *c, const wr2_front *f, const char *t)
@@ -165,7 +168,8 @@ int career_load(career *c, const wr2_front *f, const char *t)
         } else if (sscanf(t, "now %d %d %d %d %d %d %d %d", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7) == 8) {
             for (k = 1, i = 0; i < 8; i++) k &= v[i] >= 0 && v[i] <= 1000000;
             if (k && mission_of(f, v[0]) && n.mission[v[0]].open && v[1] > 0 && v[1] < f->nraces && v[5] <= CAREER_CARS) n.now = v[0], n.race = v[1], n.order = v[2], n.won = v[3], n.spare = v[4], n.place = v[5], n.left = v[6], n.ahead = v[7];
-        } else if (sscanf(t, "series %d %d %d %d %d %d %d %d", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7) == 8) for (i = 0; i < 8; i++) n.series[i] = v[i] < 0 || v[i] > 10000 ? 0 : v[i];
+        } else if (sscanf(t, "spared %d", v) == 1) n.spared = v[0] > 0 && v[0] <= 100 ? v[0] : 0;
+        else if (sscanf(t, "series %d %d %d %d %d %d %d %d", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7) == 8) for (i = 0; i < 8; i++) n.series[i] = v[i] < 0 || v[i] > 10000 ? 0 : v[i];
     }
     release(&n, f), *c = n;
     return 1;

@@ -90,7 +90,7 @@ int profile_score(const profile_race *r, int row[SCORE_ROWS])
     row[SCORE_JUMPS] = whole(r->jump_metres), row[SCORE_COMBOS] = clamp(r->combo_sum, 0, BIG);
     row[SCORE_MISFORTUNE] = -clamp(r->misfortune, 0, BIG), row[SCORE_FAIRNESS] = -clamp(r->fairness, 0, BIG), row[SCORE_CHEATING] = -clamp(r->cheating, 0, BIG);
     if (!r->career) {                                                        /* place and the drive's own rows pay only outside the career */
-        row[SCORE_RANKING] = r->finished && r->place >= 1 && r->place <= 6 ? prize[r->place] : 0;
+        row[SCORE_RANKING] = r->finished && !r->alone && r->place >= 1 && r->place <= 6 ? prize[r->place] : 0;
         for (i = 0; i < 3; i++) row[SCORE_LAPS + i] = clamp(r->extra[i], -BIG, BIG);
     }
     for (i = 0; i < SCORE_ROWS; i++) sum += row[i];

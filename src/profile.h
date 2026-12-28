@@ -35,6 +35,7 @@ typedef struct {
     const char *car, *track;             /* NULL or "" = leave out */
     int career /* a mission or championship, else a single race */, drift_goal /* the mission asks for drift points: they are not paid for */;
     int finished, place;                 /* 1 = won */
+    int alone;                           /* nobody else drove: the place pays nothing */
     float seconds, km, damage /* % */, top_speed /* km/h */;
     int lead /* 0 .. 100 */, best_lap /* 0, 2 .. 12 */;
     int drifts, drift_points, overtaking /* points, 10 a place */;

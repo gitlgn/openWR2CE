@@ -66,7 +66,7 @@ static void career_tables(span all, span cars, span shapes, wr2_front *f, span *
         for (bad = i >= n, k = 0; k < 4 && !bad; k++) bad = !cell(tracks, want[k], (int)v[i], &w[k], NULL);
         if (bad || w[0] < 1 || w[0] > 6 || w[1] < 1 || w[1] > 32 || !r->car[0] || r->laps < 1 || r->laps > 99) { r->laps = r->mission = 0; continue; }
         r->scenery = (int)w[0], r->number = (int)w[1], r->metres = (int)w[2], r->open = w[3] != 0;
-        if (r->mode >= 3 && r->mode <= 5 && cell(tracks, "TimeTotal", (int)v[i], &gold, NULL) && gold > 0 && gold < 36000) r->gold = (int)gold;
+        if (r->mode >= 3 && r->mode <= 5 && cell(tracks, "TimeTotal", (int)v[i], &gold, NULL) && gold > 0 && gold < 36000) f->gold[i] = (int)gold;
     }
 }
 

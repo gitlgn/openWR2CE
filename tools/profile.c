@@ -34,6 +34,7 @@ int main(int argc, char **argv)
     CHECK(n == 30 + 40 + 4 + 700 + 20 + 310 + 12 + 2 - 5 + 7);
     r.career = 1, r.drift_goal = 1, m = profile_score(&r, row), CHECK(m == n - 30 - 7 - 700 && !row[SCORE_RANKING] && !row[SCORE_DRIFT]);
     r.career = r.drift_goal = 0;
+    r.alone = 1, CHECK(profile_score(&r, row) == n - 30 && !row[SCORE_RANKING]), r.alone = 0;
     profile_drove(&p, &r), money = profile_money(&p, 0);
     CHECK(money == n && profile_money(&p, 1000) == n + 1000);
     CHECK(profile_experience(&p, 0) == 1 + 1 + 2 && profile_experience(&p, 3) == 7 && profile_total_score(&p, 0, 0) == n + 4);
