@@ -7,6 +7,8 @@
 #include "career.h"
 
 static const front_mission *mission_of(const wr2_front *f, int m) { return m > 0 && m < f->nmissions ? &f->mission[m] : NULL; }
+#define MOST 10000000        /* a mission's prize or bonuses: all of them together still fit, and the file takes nothing above */
+static int most(int v, int top) { return v > top ? top : v; }
 int career_points(const career *c) { int i, n = 0; for (i = 1; i < FRONT_MISSIONS; i++) n += c->mission[i].cash + c->mission[i].bonus; return n; }
 /* open for so many points, unless another mission has to be done for it first */
 static int release(career *c, const wr2_front *f)
@@ -52,7 +54,7 @@ int career_next(const career *c, const wr2_front *f, career_task *t)
 static int tenths(float s) { return (int)ceilf(s * 10 - .001f); }
 void career_limits(const career_task *t, float gold, int want[GOALS])
 {
-    const front_race *r = &t->r; int i, best = tenths(gold) + (r->init == 10 ? r->carry : 0);
+    const front_race *r = &t->r; int i, best = (r->gold ? r->gold : tenths(gold)) + (r->init == 10 ? r->carry : 0);
     for (i = 0; i < GOALS; i++) want[i] = -1;
     if (r->place) want[GOAL_PLACE] = r->place;
     if (r->ahead) want[GOAL_AHEAD] = r->ahead;
@@ -62,7 +64,7 @@ void career_limits(const career_task *t, float gold, int want[GOALS])
     if (r->fast_times) want[GOAL_FAST] = r->fast_times;
     if (r->average) want[GOAL_AVERAGE] = r->average;
     if (r->drifts) want[GOAL_DRIFTS] = r->drifts;
-    if (r->mode == 3 && gold > 0) { if (r->total) want[GOAL_GOLD] = best, want[GOAL_SILVER] = best + (r->total - best) / 2; else want[GOAL_TIME] = best; }      /* one limit, or three medals */
+    if (r->mode >= 3 && r->mode <= 5 && (r->gold || gold > 0)) { if (r->total) want[GOAL_GOLD] = best, want[GOAL_SILVER] = best + (r->total - best) / 2; else want[GOAL_TIME] = best; }      /* one limit, or three medals */
 }
 /* the mission is through: what is it worth? The numbers are its event codes */
 static void finish(career *c, const wr2_front *f, const front_mission *m, const career_verdict *race, int place, int cars, career_verdict *v)
@@ -78,14 +80,14 @@ static void finish(career *c, const wr2_front *f, const front_mission *m, const 
     case 7: medal = race->passed ? race->medal > 0 ? 4 - race->medal : 3 : 0; break;
     case 8: times = c->spare > 0 ? c->spare : 0; medal = times > 0; break;
     case 9: medal = race->passed && place <= 3 ? place : 0; break;
-    case 10: medal = race->passed, times = medal ? c->spare > 1 ? c->spare : 1 : 0; break;
+    case 10: medal = race->passed, times = medal ? c->spare : 0; break;
     case 11: times = sum - 2 > 0 ? sum - 2 : 0, medal = times > 0; break;
     case 12: medal = race->passed, times = medal && place < 4 ? 4 - place : 0; break;
     default: medal = race->passed;
     }
     if (!medal) v->text = was ? 122 : m->failed;
     else {
-        const int worth = times >= 0 ? times * m->cash : medal == 1 ? m->cash : m->cash / (medal == 2 ? 2 : 4);
+        const int worth = times >= 0 ? most(times, MOST / (m->cash > 0 ? m->cash : 1)) * m->cash : medal == 1 ? m->cash : m->cash / (medal == 2 ? 2 : 4);
         if (was && (times >= 0 ? worth <= q->cash : medal > was)) v->text = 122;
         else if (was && times < 0 && medal == was) v->text = same[medal];
         else v->text = was && times >= 0 ? 1083 : m->event == 1 ? 1027 : m->event == 2 ? 1036 : medal == 1 ? m->gold : medal == 2 ? m->silver : m->bronze, q->cash = worth, q->medal = medal;
@@ -114,7 +116,7 @@ void career_settle(career *c, const wr2_front *f, const career_task *t, float go
         case GOAL_AVERAGE: got = (int)lroundf(d->average), met = got >= want[i], bonus = got - want[i]; break;
         case GOAL_DAMAGE: got = (int)d->damage, met = got <= want[i], bonus = want[i] - got; break;
         case GOAL_SILVER: case GOAL_GOLD: got = tenths(d->time), met = got <= want[i], bonus = (want[i] - got) / 10; break;
-        default: got = d->drifts, met = got >= want[i];          /* no bonus for these */
+        default: got = d->drifts, met = got >= want[i], bonus = got - want[i];
         }
         if (d->out) met = 0;
         if (!met) bonus = 0;
@@ -122,12 +124,14 @@ void career_settle(career *c, const wr2_front *f, const career_task *t, float go
         if (i != GOAL_SILVER && i != GOAL_GOLD) v->passed &= met;
     }
     v->medal = v->passed ? 1 + (v->goal[GOAL_SILVER].set && v->goal[GOAL_SILVER].met) + (v->goal[GOAL_GOLD].set && v->goal[GOAL_GOLD].met) : 0;       /* 3 gold, as the original counts them */
-    c->mission[c->now].bonus += v->bonus, c->won += v->medal, c->place = place;
+    c->mission[c->now].bonus = most(c->mission[c->now].bonus + v->bonus, MOST), c->won += v->medal, c->place = place;
     c->left = want[GOAL_TIME] >= 0 ? want[GOAL_TIME] - tenths(d->time) : 0, c->left = c->left < 0 ? 0 : c->left;
     c->ahead = place < d->cars ? tenths(d->time_at[place + 1] > 0 ? d->time_at[place + 1] - d->time : d->after) : 0, c->ahead = c->ahead < 0 ? 0 : c->ahead;
     for (i = 0; i < d->cars && i < CAREER_CARS; i++) if (d->place[i] >= 1 && d->place[i] <= CAREER_CARS) c->series[i] += prize[d->place[i] - 1];
     {   static const int row[12] = {-1, -1, GOAL_PLACE, GOAL_AHEAD, GOAL_DAMAGE, GOAL_TIME, GOAL_LAP, GOAL_FAST, GOAL_AVERAGE, GOAL_SILVER, GOAL_GOLD, GOAL_DRIFTS};
-        if (r->bonus_row >= 2 && r->bonus_row < 12) c->spare += v->goal[row[r->bonus_row]].bonus; }
+        int k = r->bonus_row >= 2 && r->bonus_row < 12 ? row[r->bonus_row] : -1;
+        if (k == GOAL_GOLD && !v->goal[k].set) k = GOAL_TIME;      /* one limit only: that is the makers' time */
+        if (k >= 0) c->spare = most(c->spare + v->goal[k].bonus, 1000000); }
     if (r->event > 20) {                                 /* the same race again and again, for as long as it is passed */
         over = !v->passed || r->event >= f->nraces || !f->race[r->event].laps;
         if (v->passed) c->spare = ++c->order, c->race = r->event;
@@ -156,7 +160,7 @@ int career_load(career *c, const wr2_front *f, const char *t)
     while ((t = strchr(t, '\n'))) {
         t++;
         if (sscanf(t, "mission %d %d %d %d", v, v + 1, v + 2, v + 3) == 4) {
-            if (!mission_of(f, v[0]) || v[1] < 0 || v[1] > 3 || v[2] < 0 || v[2] > 1000000 || v[3] < 0 || v[3] > 1000000) continue;
+            if (!mission_of(f, v[0]) || v[1] < 0 || v[1] > 3 || v[2] < 0 || v[2] > MOST || v[3] < 0 || v[3] > MOST) continue;
             n.mission[v[0]].open = 1, n.mission[v[0]].medal = v[1], n.mission[v[0]].cash = v[2], n.mission[v[0]].bonus = v[3];
         } else if (sscanf(t, "now %d %d %d %d %d %d %d %d", v, v + 1, v + 2, v + 3, v + 4, v + 5, v + 6, v + 7) == 8) {
             for (k = 1, i = 0; i < 8; i++) k &= v[i] >= 0 && v[i] <= 1000000;

@@ -338,7 +338,7 @@ Ours, with the option "damage" at strong (`crashes=2`, the start value; 1 = as i
 * While the car slides it earns, each step: metres along the track * |angle between nose and way, rad| * sideways acceleration / (9.81 * grip of car and ground). The acceleration must point against the slide.
 * A drift begins when angle * acceleration share is over 0.25, faster than 7 m/s, at most 12 m from the track's middle. Below 0.25 it pauses: within half a second it can go on, after one second it is counted.
 * It is lost by touching a wall or a car (also up to one second before it began), below 7 m/s, further than 12 m from the middle, going back along the track, or with the nose against the track's direction during the pause.
-* Fewer than 10 points are none. A mission's `Drifts` asks for the sum of the race; there is no bonus for more. Checked against the original's routine: 41,000 random steps, 94 drifts, the same sums.
+* Fewer than 10 points are none. A mission's `Drifts` asks for the sum of the race; every point above it is a bonus (see "The career"). Checked against the original's routine: 41,000 random steps, 94 drifts, the same sums.
 * Not there yet: the original's other tricks (two wheels, jumps, combinations of them), which no mission asks for. Ours: where the points stand on the screen; no drifts where there is no track.
 
 ## Tricks (src/tricks.c, `does_tricks` in src/main.c)
@@ -1001,13 +1001,14 @@ For tests: `--menu championship|table --cup n[:start[:1]]` = race n of a season 
 ## The career (MissionsDB, MissionRacesDB; src/career.c)
 
 * **Open:** points = prizes + all bonuses ever got. A mission opens at `Score` points, or, with `ReleaseMission`, when that mission is won with gold. The points are meant to need repeating some missions.
-* **Goals of a race**, all must be met: place, lead over the next car, total time, best lap, times at top speed (all wheels down for half a second, then five seconds pause), average speed, damage, drift points. Times in 1/10 s, rounded up. Bonus: place 10 each, lead 1 per 1/10 s, times 1 per s, top speed 10 each, average 1 per km/h, damage 1 per % below the limit.
-* **Prize:** gold all of `DefCash`, silver half, bronze a quarter, only if better than before; "as many as you can" missions pay `DefCash` for each. How a mission is judged is `EventCode` (see `finish` in career.c); above 20 in a race = this race again and again.
+* **Goals of a race**, all must be met: place, lead over the next car, total time, best lap, times at top speed (all wheels down for half a second, then five seconds pause), average speed, damage, drift points. Times in 1/10 s, rounded up. Bonus: place 10 each, lead 1 per 1/10 s, times 1 per s, top speed 10 each, average 1 per km/h, damage 1 per % below the limit, drift points 1 each above the goal. Bonuses count every time, also when a race is driven again or not passed.
+* **Ways of gates** (modes 3, 4, 5): `TimeTotal` of TracksDB, the makers' time, is the limit; with a `RaceTimeTotal` as well that one is bronze, the makers' gold, silver half way between. In 4 and 5 it has to be kept besides the clock that is filled up.
+* **Prize:** gold all of `DefCash`, silver half, bronze a quarter, only if better than before; "as many as you can" missions pay `DefCash` for each point of the bonus of one goal, the row `BonusIndex` of the last races (2 place, 3 lead, 6 best lap, 7 top speed, 8 average, 10 the makers' time, 11 drift points), nothing for a goal just met. How a mission is judged is `EventCode` (see `finish` in career.c); above 20 in a race = this race again and again.
 * **Series:** `InitCShip` cars, points 30 24 18 12 6 3; the next grid is the last result.
 * **Carried over** by `InitCode`: start place, seconds left as head start or as time limit, the lead at the finish as head start; opponents 10 % weaker.
 * **Head start:** with `LeadPositions` all from that place on start `LeadTime` later, else each place that much after the one before; `LeadMetre` puts the first car so far ahead.
 * **Weather, ours:** MissionRacesDB names none and World Racing 2 has only dry roads, so a race of its career is dry whatever the player has chosen for single races; "Weather in the career" in the Extras takes the player's own. The grip stays dry either way.
-* **Ours, or not there yet:** "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
+* **Ours, or not there yet:** "Similar cars" as opponents are chosen as in a single race. The list is sorted by the points needed; a closed mission shows the points one has beside them. A prize or a mission's bonuses end at 10,000,000. The light is that of the last single race. The career is kept in `openwr2ce-career.txt` beside the program, not in the game's own saves.
 
 ## Pages that are lists (src/pages.c, `page_sheet` in src/menu.c)
 Films, music and the older games' careers have pages of one kind: rows on the right, a car or track and facts on the left. They lie on a pile; Back takes the top one away. A module fills a `menu_sheet` and says what a row does; it knows nothing of how it looks.

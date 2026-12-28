@@ -62,10 +62,11 @@ static void career_tables(span all, span cars, span shapes, wr2_front *f, span *
     for (n = cells(x, "PlayerCarID", NULL, v, FRONT_RACES), i = 1; i < n; i++) car_code(cars, shapes, (int)v[i], f->race[i].car, sizeof f->race[i].car);
     for (k = 0; k < 5; k++) for (n = cells(x, other[k], NULL, v, FRONT_RACES), i = 1; i < n; i++) if (v[i] > 0) car_code(cars, shapes, (int)v[i], f->race[i].other[k], sizeof f->race[i].other[k]);
     for (n = cells(x, "TrackID", NULL, v, FRONT_RACES), i = 1; i < f->nraces; i++) {
-        front_race *r = &f->race[i]; static const char *const want[] = {"SceneryID", "TrackNo", "mDistance", "FlagWaypoint"};
+        front_race *r = &f->race[i]; static const char *const want[] = {"SceneryID", "TrackNo", "mDistance", "FlagWaypoint"}; float gold;
         for (bad = i >= n, k = 0; k < 4 && !bad; k++) bad = !cell(tracks, want[k], (int)v[i], &w[k], NULL);
         if (bad || w[0] < 1 || w[0] > 6 || w[1] < 1 || w[1] > 32 || !r->car[0] || r->laps < 1 || r->laps > 99) { r->laps = r->mission = 0; continue; }
         r->scenery = (int)w[0], r->number = (int)w[1], r->metres = (int)w[2], r->open = w[3] != 0;
+        if (r->mode >= 3 && r->mode <= 5 && cell(tracks, "TimeTotal", (int)v[i], &gold, NULL) && gold > 0 && gold < 36000) r->gold = (int)gold;
     }
 }
 

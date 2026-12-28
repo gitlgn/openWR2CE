@@ -1055,7 +1055,7 @@ static void page_career(int scene)
     snprintf(t, sizeof t, m->event == 8 || m->event >= 10 ? "%d x" : "%d", m->cash), fact(T(207), t, y), y += 24;
     if (q->medal) { text(special(g_mission) ? T(129) : T(g_medal_text[q->medal]), 190, y, 130, 24, LEFT, .8f, 128), snprintf(t, sizeof t, "%d", q->cash), text(t, 300, y, 136, 24, RIGHT, .8f, 192), y += 24; }
     if (q->bonus) snprintf(t, sizeof t, "%d", q->bonus), fact("Bonus", t, y), y += 24;
-    if (!q->open) { y += 8, image("Buttons/Lock.tga", 190, y + 2, 20, 20, 255, 255, 255, 255), text(T(1072), 216, y, 110, 24, LEFT, .8f, 160); if (m->after) lines(T(g_front.mission[m->after].name), 216, y + 22, 220, .8f, 220, 400); else snprintf(t, sizeof t, "%d", m->points), text(t, 300, y, 136, 24, RIGHT, .9f, 255); }
+    if (!q->open) { y += 8, image("Buttons/Lock.tga", 190, y + 2, 20, 20, 255, 255, 255, 255), text(T(1072), 216, y, 110, 24, LEFT, .8f, 160); if (m->after) lines(T(g_front.mission[m->after].name), 216, y + 22, 220, .8f, 220, 400); else snprintf(t, sizeof t, "%d / %d", points, m->points), text(t, 316, y, 120, 24, RIGHT, .9f, 255); }
     else if (g_c->career->now == g_mission && g_c->career->order) snprintf(t, sizeof t, "%d", g_c->career->order + 1), fact(T(14), t, y);
 }
 static void page_mission(int scene)
