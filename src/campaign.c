@@ -17,6 +17,7 @@
 #include "n2track.h"
 #include "race.h"
 #include "nice1/nice1.h"
+#include "nice2.h"
 #include "tables.h"
 #include "wr2.h"
 
@@ -944,13 +945,16 @@ static void nice_fill(menu_sheet *s, int at)
     (void)at, S(s->head, "N.I.C.E."), S(row(s, ROW_OK, "N.I.C.E. 2 career")->right, "%s", g_c.on ? cash(g_c.money) : g_can ? "New" : "Not installed"), S(row(s, ROW_OK, "N.I.C.E. 2 arcade game")->right, "%s", !g_ncars ? "Not installed" : g_a.on ? "Runs" : "New");
     S(row(s, ROW_OK, "N.I.C.E. 1 career")->right, "%s", !g_has1 ? "Not installed" : g_non ? g_leagues[g_n.league] : "New");
     S(row(s, ROW_TURN, "Films in the career")->right, "%s", g_want.clips ? "On" : "Off");
-    S(s->note, "The careers of the older games, with their cars and tracks, prices and rules, driven here.");
+    S(row(s, ROW_OK, "Folder of N.I.C.E. 2")->right, "%s", nice2_is_game(g_nice2) ? "Found" : "Choose ..."), S(row(s, ROW_OK, "Folder of N.I.C.E. 1")->right, "%s", nice1_is_game(nice1_folder()) ? "Found" : "Choose ...");
+    if (at == 4 || at == 5) S(s->note, "Games from Steam and GOG are found by themselves. For another one, or another version, choose its folder here. Everything of it appears in the menus then.");
+    else S(s->note, "The careers of the older games, with their cars and tracks, prices and rules, driven here.");
 }
 static int nice_act(int r, int by)
 {
     static int greeted;                                  /* once for each start of the program */
     if (r == 3) { g_want.clips = !g_want.clips, wants(1); return MENU_STAY; }
     if (by) return MENU_STAY;
+    if (r == 4 || r == 5 || (r < 2 && !nice2_is_game(g_nice2)) || (r == 2 && !nice1_is_game(nice1_folder()))) return r == 4 || r < 2 ? MENU_NICE2 : MENU_NICE1;
     g_sure = -1, pages_open(r == 0 ? &g_home : r == 1 ? &g_arcade : &g_n1home);
     if (r == 0 && g_can && g_want.clips && !greeted) greeted = 1, n2career_greet(&g_c, (unsigned)SDL_rand_bits()), next_clip();
     return MENU_STAY;

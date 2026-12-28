@@ -13,9 +13,9 @@ You need Windows 10 or 11 (64 bit), a graphics card with Vulkan 1.3 and a curren
 
 1. Get the ZIP from the [releases](https://github.com/gitlgn/openWR2CE/releases) and unpack it to a folder you can write to, not "C:\Program Files".
 2. Start `openwr2ce.exe`. Windows may warn, as the program is not signed: "More info", "Run anyway".
-3. Choose the folder of World Racing 2 (the one with `Scenarios` in it). It is only read, never changed.
+3. World Racing 2 is found by itself if it comes from Steam or GOG. Otherwise the program asks for its folder (the one with `Scenarios` in it).
 
-N.I.C.E. 2 is asked for with its first car or track; N.I.C.E. 1 from GOG is then found by itself. Your saves in the original are not touched: openWR2CE keeps its own career beside the program.
+N.I.C.E. 2 and N.I.C.E. 1 are found the same way; for any other copy choose the folder in the main menu, "N.I.C.E. games". The games are only read, never changed. Your saves in the original are not touched: openWR2CE keeps its own career beside the program.
 
 Something wrong? [Report it](https://github.com/gitlgn/openWR2CE/issues/new/choose) with `openwr2ce.log` from the program's folder.
 
@@ -112,7 +112,7 @@ The host's rules count for all. Only lap races, without street traffic and weapo
 | original or modern picture, single effects | Options, Graphics (key G) |
 | tracks of N.I.C.E. | the track menu, behind World Racing 2's |
 | hidden cars | the car menu, groups "Lost cars" and "Street vehicles" |
-| older careers, arcade game | main menu, "N.I.C.E. games" |
+| older careers, arcade game, folders of the older games | main menu, "N.I.C.E. games" |
 | races in the LAN | main menu, "Multiplayer" |
 
 ## More to read

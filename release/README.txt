@@ -23,10 +23,11 @@ Start
 -----
 1. Unpack the folder to a place where you can write, not "C:\Program Files".
 2. Start openwr2ce.exe. Windows may warn because it is not signed: "More info", "Run anyway".
-3. Choose the folder of World Racing 2, the one with "Scenarios" in it.
-   (Steam: right click on the game, Manage, Browse local files.)
+3. World Racing 2 is found by itself if it comes from Steam or GOG. Otherwise the program asks
+   for its folder: the one with "Scenarios" in it.
 
-N.I.C.E. 2 is asked for with its first car or track. N.I.C.E. 1 from GOG is then found by itself.
+N.I.C.E. 2 and N.I.C.E. 1 are found the same way. For any other copy choose the folder in the
+main menu, "N.I.C.E. games".
 The games are only read, never changed. Your career in the original is not touched either.
 
 

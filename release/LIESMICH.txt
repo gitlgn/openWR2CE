@@ -25,11 +25,11 @@ Start
 1. Den Ordner dorthin entpacken, wo du schreiben darfst, nicht nach "C:\Programme".
 2. openwr2ce.exe starten. Windows warnt eventuell, weil sie nicht signiert ist:
    "Weitere Informationen", "Trotzdem ausführen".
-3. Den Ordner von World Racing 2 wählen, in dem "Scenarios" liegt.
-   (Steam: Rechtsklick auf das Spiel, Verwalten, Lokale Dateien durchsuchen.)
+3. World Racing 2 von Steam oder GOG wird von selbst gefunden. Sonst fragt das Programm nach dem
+   Ordner des Spiels: der, in dem "Scenarios" liegt.
 
-Nach N.I.C.E. 2 wird bei dessen erstem Auto oder dessen erster Strecke gefragt. N.I.C.E. 1 von GOG
-wird dann von selbst gefunden. Die Spiele werden nur gelesen, nie verändert. Auch deine Karriere im
+N.I.C.E. 2 und N.I.C.E. 1 werden genauso gefunden. Für andere Fassungen den Ordner im Hauptmenü
+unter "N.I.C.E. games" wählen. Die Spiele werden nur gelesen, nie verändert. Auch deine Karriere im
 Original bleibt unberührt.
 
 

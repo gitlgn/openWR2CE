@@ -41,6 +41,7 @@
 #include "drive.h"
 #include "adapt.h"
 #include "log.h"
+#include "find.h"
 #include "version.h"
 #include "arms.h"
 #include "armlook.h"
@@ -167,15 +168,47 @@ static void who_file(int write)
     else if ((write = profile_load(&g_who, g_who_at)) < 1) { profile_set_name(&g_who, "", "OPENWR2"); if (write < 0) fprintf(stderr, "%s is damaged and stays as it is\n", g_who_at), g_who_at[0] = 0; }
 }
 static void SDLCALL chosen(void *into, const char *const *list, int filter) { (void)filter; if (list && list[0]) snprintf(into, sizeof g_folder, "%s", list[0]), g_asked = 2; else g_asked = 3; }
-static int ask(SDL_Window *w, int nice2)
+/* ---- the games: found by themselves (find.h), else a question that says what is wanted. which: 0 World Racing 2, 2 and 1 = N.I.C.E. */
+static int is_game(int which, const char *f) { return which == 2 ? nice2_is_game(f) : which == 1 ? nice1_is_game(f) : wr2_is_game(f); }
+static int german(void) { int n = 0, yes = 0; SDL_Locale **l = SDL_GetPreferredLocales(&n); if (l && n) yes = !strncmp(l[0]->language, "de", 2); SDL_free(l); return yes; }
+static int look_for(int which)
 {
-    SDL_Event e; char to[300] = "";
-    SDL_SetWindowTitle(w, nice2 ? "openWR2CE - choose the folder of N.I.C.E. 2 (with Autos in it)" : "openWR2CE - choose the folder of World Racing 2 (with Scenarios in it)");
+    char *to = which == 2 ? g_nice2 : which == 1 ? g_nice1 : g_folder; const int ok = find_game(which == 2 ? nice2_is_game : which == 1 ? nice1_is_game : wr2_is_game, to, sizeof g_folder);
+    printf("%s: %s\n", which == 2 ? "N.I.C.E. 2" : which == 1 ? "N.I.C.E. 1" : "World Racing 2", ok ? "found by itself" : "not found by itself");
+    return ok;
+}
+/* the folder itself, the one above or one right in it: who picks "Scenarios" or "common" means the game */
+static int meant(int which, char *f, int size)
+{
+    static const char *const in[] = {"World Racing 2", "World Racing 2 - Champion Edition"}; char t[300]; int i; char *e;
+    if (is_game(which, f)) return 1;
+    snprintf(t, sizeof t, "%s", f), e = strrchr(t, '/'); { char *q = strrchr(t, '\\'); if (q && (!e || q > e)) e = q; }
+    if (e && e > t) { *e = 0; if (is_game(which, t)) { snprintf(f, (size_t)size, "%s", t); return 1; } }
+    if (!which) for (i = 0; i < 2; i++) if (snprintf(t, sizeof t, "%s/%s", f, in[i]) < (int)sizeof t && is_game(0, t)) { snprintf(f, (size_t)size, "%s", t); return 1; }
+    return 0;
+}
+static int ask(SDL_Window *w, int which)
+{
+    static const char *const name[3] = {"World Racing 2 - Champion Edition", "N.I.C.E. 1 (\"Have a N.I.C.E. day!\")", "N.I.C.E. 2 (BreakNeck)"}, *const inside[3] = {"Scenarios", "LvlMaps", "Autos"},
+        *const shop[3] = {"https://store.steampowered.com/app/1301010/", "https://www.gog.com/en/game/have_a_nice_day", "https://www.gog.com/en/game/nice_2"};
+    const int de = german(); int wrong = 0, hit; char text[1200], title[160], to[300], from[700] = ""; SDL_Event e; SDL_PropertiesID p;
+    const SDL_MessageBoxButtonData button[3] = {{SDL_MESSAGEBOX_BUTTON_ESCAPEKEY_DEFAULT, 0, which ? de ? "Abbrechen" : "Cancel" : de ? "Beenden" : "Quit"}, {0, 1, de ? "Spiel kaufen ..." : "Get the game ..."}, {SDL_MESSAGEBOX_BUTTON_RETURNKEY_DEFAULT, 2, de ? "Ordner w\xc3\xa4hlen ..." : "Choose folder ..."}};
     for (;;) {
-        for (g_asked = 1, SDL_ShowOpenFolderDialog(chosen, to, w, NULL, false); g_asked == 1; SDL_Delay(10)) while (SDL_PollEvent(&e)) if (e.type == SDL_EVENT_QUIT) return 0;
-        if (g_asked == 3) return 0;
-        if (nice2 ? nice2_is_game(to) : wr2_is_game(to)) { memcpy(nice2 ? g_nice2 : g_folder, to, sizeof to), nice1_use(g_nice1, g_nice2), guests_use(g_folder); return 1; }
-        SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_WARNING, "openWR2CE", nice2 ? "This is not the folder of N.I.C.E. 2: there are no cars in Autos." : "This is not the folder of World Racing 2: there is no Scenarios in it.", w);
+        snprintf(text, sizeof text, de ? "%s%s wurde bei deinen Spielen von Steam und GOG nicht gefunden.\n\n%s\n\nSchon installiert? Dann \"Ordner w\xc3\xa4hlen\" und den Ordner des Spiels angeben. Es ist der, in dem der Ordner \"%s\" liegt%s.\n\nDas Spiel wird nur gelesen, nie ver\xc3\xa4ndert."
+            : "%s%s was not found among your games from Steam and GOG.\n\n%s\n\nInstalled already? Then \"Choose folder\" and pick the game's folder. It is the one with the folder \"%s\" in it%s.\n\nThe game is only read, never changed.",
+            wrong ? de ? "Das war nicht der richtige Ordner.\n\n" : "That was not the right folder.\n\n" : "", name[which],
+            which ? de ? "Es ist nicht n\xc3\xb6tig, bringt aber seine Strecken, Autos und seine Karriere mit." : "It is not needed, but brings its tracks, cars and career." : de ? "openWR2CE ist eine neue Engine und enth\xc3\xa4lt kein Spiel. Du brauchst es installiert auf diesem Computer." : "openWR2CE is a new engine and contains no game. You need it installed on this computer.",
+            inside[which], which ? "" : de ? ", bei Steam meist ...\\steamapps\\common\\World Racing 2" : ", with Steam usually ...\\steamapps\\common\\World Racing 2");
+        { const SDL_MessageBoxData box = {wrong ? SDL_MESSAGEBOX_WARNING : SDL_MESSAGEBOX_INFORMATION, w, "openWR2CE", text, 3, button, NULL}; if (!SDL_ShowMessageBox(&box, &hit) || hit <= 0) return 0; }
+        if (hit == 1) { SDL_OpenURL(shop[which]); wrong = 0; continue; }
+        snprintf(title, sizeof title, de ? "%s: Ordner w\xc3\xa4hlen, in dem \"%s\" liegt" : "%s: choose the folder with \"%s\" in it", name[which], inside[which]);
+        p = SDL_CreateProperties(), SDL_SetStringProperty(p, SDL_PROP_FILE_DIALOG_TITLE_STRING, title), SDL_SetPointerProperty(p, SDL_PROP_FILE_DIALOG_WINDOW_POINTER, w);
+        if (from[0] || find_steam(from, sizeof from)) SDL_SetStringProperty(p, SDL_PROP_FILE_DIALOG_LOCATION_STRING, from);
+        for (to[0] = 0, g_asked = 1, SDL_ShowFileDialogWithProperties(SDL_FILEDIALOG_OPENFOLDER, chosen, to, p); g_asked == 1; SDL_Delay(10)) while (SDL_PollEvent(&e)) if (e.type == SDL_EVENT_QUIT) return 0;
+        SDL_DestroyProperties(p), wrong = 0;
+        if (g_asked == 3) continue;                      /* back to what it is about */
+        if (meant(which, to, sizeof to)) { memcpy(which == 2 ? g_nice2 : which == 1 ? g_nice1 : g_folder, to, sizeof to), nice1_use(g_nice1, g_nice2), guests_use(g_folder); return 1; }
+        wrong = 1, snprintf(from, sizeof from, "%s", to);
     }
 }
 /* ---- a car that stands on the track */
@@ -1849,6 +1882,11 @@ static int film_keep(void)
 }
 /* ---- the program starts anew for another scenery and for the menu: the window of the old one stays until the new one has a picture. A file says so, the new one takes it away */
 #define LEAVING beside("openwr2ce-leaving.tmp")
+#ifdef _WIN32
+#define PROGRAM "openwr2ce.exe"
+#else
+#define PROGRAM "openwr2ce"
+#endif
 static SDL_Window *g_unseen; static int g_first;         /* still hidden: nothing to show yet; shown, but the first picture is not in it */
 /* right before the first picture. Not clear as glass instead: Windows takes no pictures for a window that cannot be seen, and drawing would wait for ever */
 static void appears(int *w, int *h)
@@ -1969,7 +2007,9 @@ static int choose(SDL_Window *win, int *w, int *h, menu_choice *m)
             if (m->changed) m->changed = 0, career_file(1), series_file(1);
             if (r == MENU_QUIT) { lan_leave(0); return 0; }
             if (r == MENU_CHANGED) g_last.damage = m->damage, g_strength = m->strength, settings(win, m);
-            if (r == MENU_GO) return 1;
+            if (r == MENU_NICE2 || r == MENU_NICE1) {    /* its cars, tracks and pages are read at the start: so once more from there */
+                if (ask(win, r == MENU_NICE2 ? 2 : 1)) { const char *cmd[] = {beside(PROGRAM), g_folder, "--menu", "nice", NULL}; remember(1), lan_leave(0), stays(cmd, *w, *h, 1); return 0; }
+            } else if (r == MENU_GO) return 1;
         }
         if (SDL_GetWindowFlags(win) & SDL_WINDOW_MINIMIZED) { SDL_Delay(50); continue; }
         lobby_step();
@@ -2112,7 +2152,15 @@ int main(int argc, char **argv)
         SDL_SetWindowMinimumSize(win, 640, 480), SDL_SetWindowAspectRatio(win, 1.25f, 0);      /* narrower, the menu would lose its sides */
         g_small[0] = w, g_small[1] = h;
     }
-    if (!wr2_is_game(g_folder)) { appears(&w, &h); if (quiet || !ask(win, 0)) return stop(1, "folder of World Racing 2 not found"); remember(1); }
+    if (!wr2_is_game(g_folder)) { if (quiet && !SDL_getenv("OPENWR2CE_FIND")) return stop(1, "folder of World Racing 2 not found"); if (!look_for(0) && (quiet || !ask(NULL, 0))) return stop(1, "folder of World Racing 2 not found"); if (!quiet) remember(1); }
+    if ((!quiet || SDL_getenv("OPENWR2CE_FIND")) && !SDL_getenv("OPENWR2CE_LOOKED")) {       /* once, not again for each race; the second for tests */
+        int new_ = 0; char was[300];
+        SDL_setenv_unsafe("OPENWR2CE_LOOKED", "1", 1), memcpy(was, g_nice2, sizeof was);
+        if (!nice2_is_game(g_nice2)) { if (look_for(2)) new_ = 1; else memcpy(g_nice2, was, sizeof was); }
+        nice1_use(g_nice1, g_nice2), memcpy(was, g_nice1, sizeof was);
+        if (!nice1_is_game(nice1_folder())) { if (look_for(1)) new_ = 1; else memcpy(g_nice1, was, sizeof was); }
+        if (new_ && !quiet) remember(1);
+    }
     if (!draw_init(win, w, h, why, sizeof why)) return stop(quiet, why);
     if (!quiet || SDL_getenv("OPENWR2CE_LOG")) printf("%s, %dx%d, ray tracing %s; %s track %d, car %s, opponents %d\n", draw_card(), w, h, draw_can_trace() ? "yes" : "no", page >= 0 || plain ? "menu, last" : scen, page >= 0 || plain ? g_last.track : track, page >= 0 || plain ? g_last.car : code[0] ? code : "-", rivals);
     if (!quiet && page < 0 && code[0]) SDL_HideCursor();              /* it loads a drive: arrow() */
@@ -2394,7 +2442,7 @@ int main(int argc, char **argv)
             else if (e.key.key == SDLK_T && !s.game) for (i = 0; i < 32; i++) { track = track % 32 + 1; node = 0; if (code[0] ? park(&s, weather, track, 0, &v, &yaw, &pitch) : stand(&s, weather, track, 0, &v, &yaw, &pitch)) { there = 0; if (driving && !(driving = sit(&s, code, weather, track, why, sizeof why))) fprintf(stderr, "%s\n", why); if (driving) chase(&g_pose[1], -1, &v, &yaw, &pitch); break; } }
             else if (e.key.key == SDLK_C || e.key.key == SDLK_X || (e.key.key == SDLK_L && code[0]) || e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) {
                 int own = e.key.key == SDLK_X || (code[0] == '@' && e.key.key == SDLK_L);
-                if (!own && !nice2_is_game(g_nice2) && !(ask(win, 1) && (remember(1), 1))) break;
+                if (!own && !nice2_is_game(g_nice2) && !(ask(win, 2) && (remember(1), 1))) break;
                 if (e.key.key == SDLK_L) paint = (paint + 1) % SDL_max(g_car.npaints, 1); else { fresh = !code[0], paint = 0, next_car(code, sizeof code, own); }
                 if (e.key.key == SDLK_RETURN || e.key.key == SDLK_KP_ENTER) driving = 1;       /* no car yet: fetch one and sit in it */
                 next = 9;
@@ -2411,11 +2459,7 @@ int main(int argc, char **argv)
         if (next == 9 && g_free) leave = 1;
         if (next >= 0) {                                 /* another scenery: the program starts anew */
             char at[5][32], pl[4][32], size[32], wt[8], lk[8], tr[12], nd[12], pt[12], rv[12], lp[12], tf[12]; const char *cmd[72]; float f[5]; int n = 0;
-#ifdef _WIN32
-            cmd[n++] = beside("openwr2ce.exe");
-#else
-            cmd[n++] = beside("openwr2ce");
-#endif
+            cmd[n++] = beside(PROGRAM);
             snprintf(size, sizeof size, "%dx%d", g_last.full ? g_small[0] : w, g_last.full ? g_small[1] : h), snprintf(wt, sizeof wt, "%d", next == 9 ? g_night ? 4 : weather : 1), snprintf(lk, sizeof lk, "%d", v.look);
             cmd[n++] = g_folder, cmd[n++] = "--size", cmd[n++] = size, cmd[n++] = "--look", cmd[n++] = lk;
             if (g_lan.on) { static char way[96]; lan_way_back(way, sizeof way), lan_leave(1), cmd[n++] = "--lan", cmd[n++] = way; goto start; }

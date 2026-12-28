@@ -16,7 +16,7 @@ This is the first beta. It has been driven by very few people so far, so every r
 
 ### Install
 
-Unpack the ZIP to a folder you can write to, start `openwr2ce.exe` and choose the folder of World Racing 2. Windows may warn, as the program is not signed: "More info", "Run anyway".
+Unpack the ZIP to a folder you can write to, and start `openwr2ce.exe`. It finds games from Steam and GOG by itself, otherwise it asks for the folder. Windows may warn, as the program is not signed: "More info", "Run anyway".
 
 Needs Windows 10 or 11 (64 bit) and a graphics card with Vulkan 1.3 and a current driver.
 
